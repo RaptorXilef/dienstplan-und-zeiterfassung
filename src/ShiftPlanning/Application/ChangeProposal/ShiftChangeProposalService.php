@@ -915,7 +915,7 @@ final readonly class ShiftChangeProposalService
         $isEmergencyFallback = $assignedApprovers === [];
         $recipientIds = $isEmergencyFallback
             ? $this->leadApprovalPolicy->emergencyFallbackAdminUserIds()
-            : $assignedApprovers;
+            : $this->mergeOptInAdmins($assignedApprovers);
 
         $actionUrl = sprintf('/facilities/%s/schedule/changes', $facility->id->toString());
         $dateLabel = $proposal->getWorkDate()->format('d.m.Y');
@@ -953,6 +953,25 @@ final readonly class ShiftChangeProposalService
         if ($items !== []) {
             $this->notificationDispatcher->dispatch(...$items);
         }
+    }
+
+    /**
+     * @param list<UserId> $recipients
+     *
+     * @return list<UserId>
+     */
+    private function mergeOptInAdmins(array $recipients): array
+    {
+        $merged = [];
+        foreach ($recipients as $userId) {
+            $merged[$userId->toString()] = $userId;
+        }
+
+        foreach ($this->recipientLookup->findOptInAdminUserIds() as $adminUserId) {
+            $merged[$adminUserId->toString()] = $adminUserId;
+        }
+
+        return array_values($merged);
     }
 
     private function notifyOnProposalDecided(

@@ -63,6 +63,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertCount(2, $nav->switcherItems);
         self::assertSame(['Systemwartung'], $this->activeLabels($nav));
         self::assertContains('Begriffs-Katalog', $this->allLabels($nav));
+        self::assertContains('Support-Tickets', $this->allLabels($nav));
         self::assertNoDuplicateHrefs($nav);
 
         // On carrier subroute, carrier context group appears and Traeger in global_admin is NOT active (still 1 active)
@@ -134,7 +135,16 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertSame(['global_admin'], $this->groupKeys($globalNav));
         self::assertNotContains('system', $this->groupKeys($globalNav));
         self::assertNotContains('Begriffs-Katalog', $this->allLabels($globalNav));
+        self::assertContains('Support-Tickets', $this->allLabels($globalNav));
         self::assertSame(['Einrichtungen'], $this->activeLabels($globalNav));
+
+        $supportRouteNav = $builder->build($this->makeRequest('app_support_index'));
+        self::assertTrue($supportRouteNav->isSupportActive);
+        self::assertSame('Support / Fehler melden', $supportRouteNav->activeSectionTitle);
+
+        $adminSupportNav = $builder->build($this->makeRequest('app_admin_support_show', ['id' => '019b3000-0000-7000-8000-000000000055']));
+        self::assertSame(['Support-Tickets'], $this->activeLabels($adminSupportNav));
+        self::assertFalse($adminSupportNav->isSupportActive);
 
         $facilityNav = $builder->build($this->makeRequest('app_facility_settings', ['id' => self::FACILITY_A]));
         self::assertSame(['global_admin', 'facility_management', 'planning'], $this->groupKeys($facilityNav));
@@ -183,6 +193,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertSame('Kita Traeger A', $nav->switcherItems[0]->name);
         self::assertSame(['Meine Einrichtungen'], $this->activeLabels($nav));
         self::assertContains('Funktionsuebersicht', $this->allLabels($nav));
+        self::assertNotContains('Support-Tickets', $this->allLabels($nav));
 
         $carrierFunctionsNav = $builder->build($this->makeRequest('app_reporting_functions_carrier', ['carrierId' => self::CARRIER_A]));
         self::assertSame(['carrier'], $this->groupKeys($carrierFunctionsNav));

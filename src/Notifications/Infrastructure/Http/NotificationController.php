@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Notifications\Infrastructure\Http;
 
 use App\Contracts\Security\CurrentActorProviderInterface;
+use App\Contracts\Support\AssignedSupportTicketLookupInterface;
 use App\Notifications\Application\NotificationCenterService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -20,6 +21,7 @@ final class NotificationController extends AbstractController
     public function __construct(
         private readonly NotificationCenterService $notificationCenterService,
         private readonly CurrentActorProviderInterface $currentActorProvider,
+        private readonly ?AssignedSupportTicketLookupInterface $assignedSupportTicketLookup = null,
     ) {
     }
 
@@ -34,6 +36,10 @@ final class NotificationController extends AbstractController
         $notifications = $this->notificationCenterService->listForActor($actor, $onlyUnread, 200);
         $unreadCount = $this->notificationCenterService->countUnreadForActor($actor);
         $readCount = $this->notificationCenterService->countReadForActor($actor);
+        $isSystemAdmin = $actor->isSystemAdmin();
+        $assignedSupportTickets = $isSystemAdmin && $this->assignedSupportTicketLookup !== null
+            ? $this->assignedSupportTicketLookup->findActiveAssignedToAdmin($actor->getActorUserId())
+            : [];
 
         return $this->render('notifications/index.html.twig', [
             'filter' => $filter,
@@ -41,6 +47,8 @@ final class NotificationController extends AbstractController
             'unreadCount' => $unreadCount,
             'readCount' => $readCount,
             'totalCount' => $unreadCount + $readCount,
+            'isSystemAdmin' => $isSystemAdmin,
+            'assignedSupportTickets' => $assignedSupportTickets,
         ]);
     }
 

@@ -1,0 +1,243 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Support-Tickets - Administration - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+  <section class="page-header">
+    <div>
+      <h1>Support-Tickets</h1>
+      <p class="text-muted">
+        Zentrale Uebersicht fuer alle gemeldeten Bugs, Bedienungsprobleme und Verbesserungsvorschlaege. Status und Zuweisungen gelten fuer alle Administratoren gemeinsam.
+      </p>
+    </div>
+    <div class="card-actions">
+      <a class="btn btn-secondary touch-action" href="{{ path('app_support_index') }}">
+        Neue Meldung erfassen
+      </a>
+    </div>
+  </section>
+
+  <section class="kpi-strip" aria-label="Ticket-Kennzahlen">
+    <div class="kpi-tile kpi-tile-primary">
+      <span class="kpi-label">Offen</span>
+      <strong class="kpi-value">{{ statusCounts.open }}</strong>
+      <span class="kpi-meta">Noch nicht in Bearbeitung</span>
+    </div>
+    <div class="kpi-tile kpi-tile-warning">
+      <span class="kpi-label">In Arbeit</span>
+      <strong class="kpi-value">{{ statusCounts.in_progress }}</strong>
+      <span class="kpi-meta">Aktiv in Bearbeitung</span>
+    </div>
+    <div class="kpi-tile kpi-tile-success">
+      <span class="kpi-label">Erledigt</span>
+      <strong class="kpi-value">{{ statusCounts.resolved }}</strong>
+      <span class="kpi-meta">Abgeschlossen</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <form method="get" action="{{ path('app_admin_support_index') }}" class="form-stack">
+      <div class="support-filter-grid">
+        <div class="form-field">
+          <label for="support-filter-status">Status</label>
+          <select id="support-filter-status" name="status">
+            <option value="active" {% if filterStatus == 'active' %}selected{% endif %}>Offen &amp; In Arbeit</option>
+            <option value="open" {% if filterStatus == 'open' %}selected{% endif %}>Nur Offen</option>
+            <option value="in_progress" {% if filterStatus == 'in_progress' %}selected{% endif %}>Nur In Arbeit</option>
+            <option value="resolved" {% if filterStatus == 'resolved' %}selected{% endif %}>Erledigt</option>
+            <option value="all" {% if filterStatus == 'all' %}selected{% endif %}>Alle Status</option>
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="support-filter-urgency">Dringlichkeit</label>
+          <select id="support-filter-urgency" name="urgency">
+            <option value="all" {% if filterUrgency == 'all' %}selected{% endif %}>Alle Dringlichkeiten</option>
+            {% for urgency in urgencies %}
+              <option value="{{ urgency.value }}" {% if filterUrgency == urgency.value %}selected{% endif %}>
+                {{ urgency.label }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="support-filter-assignee">Zuweisung</label>
+          <select id="support-filter-assignee" name="assignee">
+            <option value="all" {% if filterAssignee == 'all' %}selected{% endif %}>Alle</option>
+            <option value="mine" {% if filterAssignee == 'mine' %}selected{% endif %}>Mir zugewiesen</option>
+            <option value="unassigned" {% if filterAssignee == 'unassigned' %}selected{% endif %}>Nicht zugewiesen</option>
+            {% for admin in activeAdmins %}
+              {% set adminId = admin.userId.toString %}
+              <option value="{{ adminId }}" {% if filterAssignee == adminId %}selected{% endif %}>
+                {{ admin.displayName }} ({{ admin.role.label }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="support-filter-search">Suche (Nummer, Betreff, Text)</label>
+          <input
+            id="support-filter-search"
+            type="search"
+            name="q"
+            value="{{ filterSearch }}"
+            placeholder="z. B. SUP-2026 oder Wochenplan"
+          >
+        </div>
+      </div>
+
+      {% if allTags is not empty %}
+        <fieldset class="automation-fieldset">
+          <legend>Nach Tags filtern</legend>
+          <div class="support-tag-picker">
+            {% for tag in allTags %}
+              <label class="support-tag-checkbox">
+                <input
+                  type="checkbox"
+                  name="tags[]"
+                  value="{{ tag.id }}"
+                  {% if tag.id in filterTagIds %}checked{% endif %}
+                >
+                <span>{{ tag.name }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+      {% endif %}
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary touch-action">Filter anwenden</button>
+        <a class="btn btn-secondary touch-action" href="{{ path('app_admin_support_index') }}">Zuruecksetzen</a>
+      </div>
+    </form>
+  </section>
+
+  {% if tickets is empty %}
+    <section class="card empty-state">
+      <h2>Keine Support-Tickets gefunden</h2>
+      <p class="text-muted">
+        Fuer die aktuellen Filterkriterien liegen keine Meldungen vor.
+      </p>
+    </section>
+  {% else %}
+    <div class="support-ticket-list">
+      {% for ticket in tickets %}
+        {% set ticketTags = tagsByTicketId[ticket.id] ?? [] %}
+        {% set assigneeName = ticket.assignedAdminUserIdString ? (adminNames[ticket.assignedAdminUserIdString] ?? formerAdminLabel) : null %}
+        {% set inProgressName = ticket.inProgressByUserIdString ? (adminNames[ticket.inProgressByUserIdString] ?? formerAdminLabel) : formerAdminLabel %}
+        <article class="card support-admin-ticket-card support-priority-urgency-{{ ticket.urgency.value }}">
+          <div class="support-ticket-card-header">
+            <div class="support-ticket-badges">
+              <span class="badge badge-muted tabular-nums">{{ ticket.ticketNumber }}</span>
+              <span class="badge badge-{{ ticket.urgency.badgeVariant == 'danger' ? 'danger-soft' : (ticket.urgency.badgeVariant == 'warning' ? 'warning' : (ticket.urgency.badgeVariant == 'muted' ? 'muted' : 'info')) }}">
+                {{ ticket.urgency.label }}
+              </span>
+              <span class="badge badge-{{ ticket.status.badgeVariant == 'success' ? 'success-soft' : (ticket.status.badgeVariant == 'warning' ? 'warning' : 'info') }}">
+                {% if ticket.status.value == 'in_progress' %}
+                  In Arbeit - {{ inProgressName }}
+                {% else %}
+                  {{ ticket.status.label }}
+                {% endif %}
+              </span>
+              <span class="badge badge-muted">{{ ticket.category.label }}</span>
+            </div>
+            <time class="text-muted tabular-nums" datetime="{{ ticket.createdAt|date('c') }}">
+              {{ ticket.createdAt|date('d.m.Y H:i') }}
+            </time>
+          </div>
+
+          <h2 class="support-ticket-subject">
+            <a href="{{ path('app_admin_support_show', {id: ticket.id}) }}">{{ ticket.subject }}</a>
+          </h2>
+
+          <div class="support-admin-meta-line text-muted">
+            <span>
+              <strong>Gemeldet von:</strong>
+              {{ ticket.reporterNameSnapshot ?? deletedReporterLabel }} ({{ ticket.reporterRoleSnapshot }})
+            </span>
+            {% if ticket.contextFacilityName %}
+              <span><strong>Bereich:</strong> {{ ticket.contextFacilityName }}</span>
+            {% endif %}
+            <span>
+              <strong>Zugewiesen an:</strong>
+              {{ assigneeName ?? 'Nicht zugewiesen' }}
+            </span>
+          </div>
+
+          {% if ticketTags is not empty %}
+            <div class="support-ticket-tags-row">
+              {% for tag in ticketTags %}
+                <span class="support-tag-chip">{{ tag.name }}</span>
+              {% endfor %}
+            </div>
+          {% endif %}
+
+          <div class="card-actions">
+            <a class="btn btn-primary touch-action" href="{{ path('app_admin_support_show', {id: ticket.id}) }}">
+              Ticket bearbeiten
+            </a>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {% if allTags is not empty %}
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Tag-Verwaltung</h2>
+          <p class="text-muted">
+            Bestehende Tags koennen umbenannt oder entfernt werden. Neue Tags lassen sich direkt im Ticket anlegen.
+          </p>
+        </div>
+        <span class="badge badge-muted tabular-nums">{{ allTags|length }} Tags</span>
+      </div>
+
+      <div class="support-tag-manage-list">
+        {% for tag in allTags %}
+          {% set usageCount = tagCounts[tag.id] ?? 0 %}
+          <div class="support-tag-manage-row">
+            <form method="post" action="{{ path('app_admin_support_tag_rename', {id: tag.id}) }}" class="inline-form">
+              <input type="hidden" name="_token" value="{{ csrf_token('admin_support_tag_rename_' ~ tag.id) }}">
+              <label class="sr-only" for="tag-rename-{{ tag.id }}">Tag umbenennen</label>
+              <input
+                id="tag-rename-{{ tag.id }}"
+                type="text"
+                name="name"
+                value="{{ tag.name }}"
+                maxlength="50"
+                required
+              >
+              <span class="badge badge-muted tabular-nums">{{ usageCount }} Ticket(s)</span>
+              <button type="submit" class="btn btn-secondary touch-action">Umbenennen</button>
+            </form>
+            <button
+              type="button"
+              class="btn btn-danger touch-action"
+              data-dialog-open="delete-support-tag-dialog-{{ tag.id }}"
+            >
+              Loeschen
+            </button>
+
+            <dialog id="delete-support-tag-dialog-{{ tag.id }}" class="app-dialog" aria-labelledby="delete-support-tag-title-{{ tag.id }}">
+              <h3 id="delete-support-tag-title-{{ tag.id }}">Tag "{{ tag.name }}" loeschen?</h3>
+              <p class="text-muted">
+                Das Tag wird aus allen {{ usageCount }} zugeordneten Ticket(s) entfernt. Die Tickets selbst bleiben unveraendert erhalten.
+              </p>
+              <form method="post" action="{{ path('app_admin_support_tag_delete', {id: tag.id}) }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ csrf_token('admin_support_tag_delete_' ~ tag.id) }}">
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-danger touch-action">Endgueltig loeschen</button>
+                  <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
+                </div>
+              </form>
+            </dialog>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

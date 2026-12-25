@@ -30,6 +30,8 @@ final class NotificationMailPolicyTest extends TestCase
             NotificationType::AbsenceRequestSubmitted->value => MailTriggerType::Notifications,
             NotificationType::TimeCorrectionRequested->value => MailTriggerType::Notifications,
             NotificationType::LeadApprovalEmergencyFallback->value => MailTriggerType::Notifications,
+            NotificationType::SupportTicketCreated->value => MailTriggerType::Notifications,
+            NotificationType::SupportTicketAssigned->value => MailTriggerType::Notifications,
             NotificationType::ShiftSwapApproved->value => MailTriggerType::RequestDecisions,
             NotificationType::ShiftSwapRejected->value => MailTriggerType::RequestDecisions,
             NotificationType::ShiftAdjustmentApproved->value => MailTriggerType::RequestDecisions,
@@ -43,6 +45,7 @@ final class NotificationMailPolicyTest extends TestCase
             NotificationType::SickCertificateRequested->value => MailTriggerType::RequestDecisions,
             NotificationType::AbsenceCancellationApproved->value => MailTriggerType::RequestDecisions,
             NotificationType::AbsenceCancellationRejected->value => MailTriggerType::RequestDecisions,
+            NotificationType::SupportTicketResolved->value => MailTriggerType::RequestDecisions,
             NotificationType::OwnScheduleChanged->value => MailTriggerType::OwnScheduleChanges,
             NotificationType::SchedulePublished->value => MailTriggerType::SchedulePublish,
         ];
@@ -153,5 +156,28 @@ final class NotificationMailPolicyTest extends TestCase
         self::assertFalse($policy->shouldSendEmail($optedOutRecipient, MailTriggerType::Notifications, true, 'jus', 'de'));
         self::assertTrue($policy->shouldSendEmail($optedOutRecipient, MailTriggerType::RequestDecisions, true, 'jus', 'de'));
         self::assertFalse($policy->shouldSendEmail($optedOutRecipient, MailTriggerType::OwnScheduleChanges, true, 'jus', 'de'));
+
+        // Support ticket notifications honor dedicated receiveSupportTicketEmails preference independently of routine receiveNotificationEmails
+        self::assertTrue($policy->shouldSendEmail($optedOutRecipient, MailTriggerType::Notifications, true, 'jus', 'de', NotificationType::SupportTicketCreated));
+        self::assertTrue($policy->shouldSendEmail($optedOutRecipient, MailTriggerType::Notifications, true, 'jus', 'de', NotificationType::SupportTicketAssigned));
+
+        $supportOptOutRecipient = new MailRecipientProfile(
+            userId: $userId,
+            email: 'admin@example.org',
+            displayName: 'Admin Muster',
+            facilityId: null,
+            carrierId: null,
+            isActive: true,
+            preferences: new UserMailPreferences(
+                receiveNotificationEmails: true,
+                receiveRequestDecisionEmails: true,
+                receiveOwnScheduleChangeEmails: true,
+                receiveSchedulePublishEmail: false,
+                receiveSupportTicketEmails: false,
+            ),
+        );
+        self::assertFalse($policy->shouldSendEmail($supportOptOutRecipient, MailTriggerType::Notifications, true, null, null, NotificationType::SupportTicketCreated));
+        self::assertFalse($policy->shouldSendEmail($supportOptOutRecipient, MailTriggerType::Notifications, true, null, null, NotificationType::SupportTicketAssigned));
+        self::assertTrue($policy->shouldSendEmail($supportOptOutRecipient, MailTriggerType::Notifications, true, null, null, NotificationType::SickReportSubmitted));
     }
 }

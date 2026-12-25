@@ -10,6 +10,7 @@ use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\RegionalLeadScopeManagerInterface;
 use App\Contracts\Security\UserRole;
+use App\Contracts\Support\SupportTicketUserCleanupInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\CreateUser\CreateUserHandler;
 use App\Identity\Application\Port\PermissionGroupRepositoryInterface;
@@ -38,6 +39,7 @@ final readonly class UpdateUserHandler
         private AccountLifecyclePolicy $lifecyclePolicy = new AccountLifecyclePolicy(),
         private ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
         private ?LeadApproverManagerInterface $leadApproverManager = null,
+        private ?SupportTicketUserCleanupInterface $supportTicketCleanup = null,
     ) {
     }
 
@@ -266,6 +268,10 @@ final readonly class UpdateUserHandler
             $this->leadApproverManager?->clearForUser($user->getId());
         } elseif ($command->role === UserRole::RegionalLead) {
             $this->leadApproverManager?->clearForUserExceptFacilities($user->getId(), $normalizedRegionalFacilityIds);
+        }
+
+        if (!$user->isSystemAdmin()) {
+            $this->supportTicketCleanup?->unassignAdmin($user->getId());
         }
 
         $newDelegated = $user->getDelegatedPermissionValues();

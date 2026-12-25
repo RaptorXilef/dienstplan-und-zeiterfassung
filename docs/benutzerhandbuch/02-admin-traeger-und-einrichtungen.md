@@ -313,7 +313,44 @@ Speziell fuer Shared Hosting ohne SSH-Zugang bietet `/admin/system` fuenf Wartun
 
 ### Sicherheits-Audit-Log (`/admin/audit-log`)
 
-Das unveraenderliche Audit-Log protokolliert alle sicherheitsrelevanten Ereignisse mit Zeitstempel, ausloesender Person, Zielobjekt und Details - darunter erfolgreiche/fehlgeschlagene Logins, MFA-Einrichtungen und -Resets, Kontoaenderungen, Kiosk-PIN-Aktionen, Aenderungen an Mail-Konfigurationen, saemtliche AES-256-Datenexporte (`facility.data_exported`), Aenderungen an Export-ZIP-Passwoertern (`facility.export_password_updated`, jeweils ohne Passwort), Aenderungen an der Leitungs-Freigabekette (`facility.lead_approval_settings_updated`) sowie Freigabe-/Ablehnungsentscheidungen zu Leitungs-Antraegen (`lead_approval.request_approved`, `lead_approval.request_rejected`), Schluesselrotationen (`security.encryption_key_rotated`), Nachverschluesselungen von Klartext-Altdaten (`security.legacy_fields_encrypted`) und Wartungsaktionen aus `/admin/system` und `/deploy`.
+Das unveraenderliche Audit-Log protokolliert alle sicherheitsrelevanten Ereignisse mit Zeitstempel, ausloesender Person, Zielobjekt und Details - darunter erfolgreiche/fehlgeschlagene Logins, MFA-Einrichtungen und -Resets, Kontoaenderungen, Kiosk-PIN-Aktionen, Aenderungen an Mail-Konfigurationen, saemtliche AES-256-Datenexporte (`facility.data_exported`), Aenderungen an Export-ZIP-Passwoertern (`facility.export_password_updated`, jeweils ohne Passwort), Aenderungen an der Leitungs-Freigabekette (`facility.lead_approval_settings_updated`) sowie Freigabe-/Ablehnungsentscheidungen zu Leitungs-Antraegen (`lead_approval.request_approved`, `lead_approval.request_rejected`), Support-Ticket-Aktionen (`support.ticket_created`, `support.ticket_updated`, `support.ticket_resolved`, `support.tag_deleted`), Schluesselrotationen (`security.encryption_key_rotated`), Nachverschluesselungen von Klartext-Altdaten (`security.legacy_fields_encrypted`) und Wartungsaktionen aus `/admin/system` und `/deploy`.
+
+---
+
+## 9. Admin-Benachrichtigungs-Ruhe & Internes Support-Ticketsystem (`/admin/support`)
+
+Dieser Bereich richtet sich ausschliesslich an **System-Admins (`ROLE_ADMIN`)** und **Superadmins (`ROLE_SUPER_ADMIN`)** (Phase 21-3 / 21C).
+
+### Admin-Benachrichtigungs-Ruhe (Standard AUS) mit Test-/Kontrollmodus
+
+Im laufenden Betrieb werden **System-Admins** und **Superadmins** bewusst nicht mehr mit taeglichen operativen Einrichtungs-Benachrichtigungen (z. B. Urlaubs- und Abwesenheitsantraege, Krankmeldungen, Schichttausch oder Zeitanpassungen) ueberflutet:
+
+- **Standardmaessig ausgeschaltet:** Das Flag `receive_admin_facility_notifications` steht fuer jedes Admin-/Superadmin-Konto standardmaessig auf **AUS**.
+- **Expliziter Opt-In fuer Tests & Kontrollen:** Unter **`/account/security` -> Reiter "Benachrichtigungen"** koennen Administratoren fuer ihr eigenes Konto gezielt die Checkbox **"Operative Einrichtungs-Benachrichtigungen auch als Admin erhalten (Test-/Kontrollmodus)"** einschalten. Die Einstellung wird im Sicherheits-Audit-Log protokolliert (`account.mail_preferences_updated`).
+- **Immer aktive System- und Notfall-Hinweise:** Unabhaengig von dieser Einstellung werden kritische System- und Notfallmeldungen (z. B. **`LeadApprovalEmergencyFallback`** bei `0` aktiven Freigebern einer Einrichtung) sowie **neue Support-/Bug-Meldungen** und **direkte Ticket-Zuweisungen** zuverlaessig zugestellt.
+
+### Zentrales Support-Ticketsystem (`/admin/support` - Single Source of Truth)
+
+In der Seitennavigation unter **`Globale Verwaltung` -> `"Support-Tickets"`** (mit Live-Zaehler fuer offene und in Arbeit befindliche Tickets) verwalten alle Administratoren gemeinsam alle ueber `/support` eingereichten Meldungen:
+
+- **Ticket-Kennzahlen (KPI-Leiste):** Zeigt live die Gesamtzahlen fuer **`Offen`**, **`In Arbeit`** und **`Erledigt`**.
+- **Gemeinsamer Status fuer alle Administratoren (Single Source of Truth):**
+  - Jede Meldung existiert genau einmal zentral fuer das gesamte Admin-Team: **`Offen`**, **`In Arbeit`** und **`Erledigt`**.
+  - Setzt ein Admin ein Ticket auf **`In Arbeit`**, sehen alle anderen Administratoren sofort das Status-Badge **`In Arbeit - [Name]`** (bei spaeter entferntem/deaktiviertem Admin-Konto: `In Arbeit - ehem. Admin`).
+  - Setzt ein Admin ein Ticket auf **`Erledigt`**, ist es sofort fuer **alle** Admins und Superadmins abgeschlossen; dabei werden offene ungelesene Admin-Benachrichtigungen zu diesem Ticket automatisch ueber alle Admin-Konten hinweg als gelesen bereinigt, **bevor** die meldende Person eine Erledigt-Meldung erhaelt.
+- **Direkte Zuweisung & Prioritaets-Bereich auf `/notifications`:**
+  - Auf der Ticket-Detailseite (`/admin/support/{id}`) laesst sich jedes Ticket ueber **"Direkt zuweisen an"** einem aktiven Admin- oder Superadmin-Konto zuordnen (oder wieder freigeben).
+  - Wird ein Ticket einem anderen Admin zugewiesen, erhaelt diese Person sofort eine In-App-Benachrichtigung (und - bei aktivem Opt-In - eine System-E-Mail).
+  - Auf **`/notifications`** erscheint fuer Administratoren mit zugewiesenen aktiven Tickets ganz oben der hervorgehobene Abschnitt **"Mir zugeordnete Support-Meldungen"** (sortiert nach Dringlichkeit, inklusive Schnelllink `Alle meine Tickets` auf `/admin/support?assignee=mine`).
+- **4-Stufen-Dringlichkeit & Anpassung:** Die Dringlichkeit laesst sich jederzeit nachsteuern (**`Hat Zeit`**, **`Normal`**, **`Zeitnah loesen`**, **`Kritisch (Sofort loesen)`**); aktive Tickets werden standardmaessig absteigend nach Dringlichkeit und aelteste zuerst sortiert.
+- **Mehrfach-Tags mit Inline-Anlage & Verwaltung:**
+  - Im Bearbeitungsformular eines Tickets lassen sich beliebig viele vorhandene Tags per Checkbox zuordnen **und** im Feld **"Neue Tags anlegen (kommagetrennt, optional)"** direkt neue Tags anlegen (z. B. `Wochenplan, Stempeluhr, Dark Mode`). Normalisierung und eindeutige Slugs verhindern Dubletten (Umlaute werden sauber umgewandelt).
+  - Am unteren Ende von `/admin/support` steht die **Tag-Verwaltung** bereit, um bestehende Tags inklusive Ticket-Nutzungszaehler **umzubenennen** (`POST /admin/support/tags/{id}/rename`) oder ueber einen `<dialog>`-Bestaetigungsdialog **dauerhaft zu loeschen** (`POST /admin/support/tags/{id}/delete`; die Tickets selbst bleiben erhalten).
+- **Strenge Trennung von interner Admin-Notiz & Rueckmeldung:**
+  - **"Interne Admin-Notiz (nur fuer Administratoren sichtbar)"** (`internal_note`): Fuer technische Analyse, Code-Pfade und Abstimmungen im Admin-Team - wird niemals auf `/support` angezeigt.
+  - **"Rueckmeldung an meldende Person (sichtbar unter /support)"** (`reporter_reply`): Erscheint direkt an der Ticket-Karte der meldenden Person unter `/support` (und als Auszug in der Erledigt-Benachrichtigung).
+- **Umfangreiche Filter & Suche:** Kombinierbare Filter nach **Status** (`Offen & In Arbeit` [Standard], `Nur Offen`, `Nur In Arbeit`, `Erledigt`, `Alle Status`), **Dringlichkeit**, **Zuweisung** (`Alle`, `Mir zugewiesen`, `Nicht zugewiesen` oder konkreter Admin), **Mehrfach-Tags** sowie Freitext-**Suche** nach Ticketnummer (`SUP-JJJJ-NNNN`), Betreff oder Beschreibung.
+- **Zusaetzlicher E-Mail-Versand (Opt-In/Out in `/account/security`):** Neue Support-Meldungen (`support_ticket_created`) und direkte Ticket-Zuweisungen (`support_ticket_assigned`) werden als System-Mails (`isSystemLevelMail = true`) ueber `mail_outbox` zugestellt, sofern der globale System-E-Mail-Ausgang aktiv ist und die Checkbox **"E-Mail bei neuen Support-/Bug-Meldungen & Zuweisungen erhalten"** unter `/account/security` (Tab _Benachrichtigungen_) aktiviert ist. In-App-Benachrichtigungen in der Glocke bleiben davon unabhaengig immer aktiv.
 
 ---
 

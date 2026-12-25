@@ -138,6 +138,9 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     #[ORM\Column(name: 'mail_preferences_json', type: Types::JSON, nullable: true)]
     private ?array $mailPreferencesJson = null;
 
+    #[ORM\Column(name: 'receive_admin_facility_notifications', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $receiveAdminFacilityNotifications = false;
+
     #[ORM\Column(name: 'preferred_start_page', type: Types::STRING, length: 64, nullable: true)]
     private ?string $preferredStartPage = null;
 
@@ -742,6 +745,9 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         }
 
         $this->roles = [$role->value];
+        if (!$role->isGlobal()) {
+            $this->receiveAdminFacilityNotifications = false;
+        }
         $this->facilityId = $facilityId?->toString();
         $this->carrierId = $carrierId?->toString();
         $this->linkedStaffId = $role->isFacilityScoped() ? $linkedStaffId?->toString() : null;
@@ -896,6 +902,7 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         $this->clearKioskPin();
         $this->setAvatarFilename(null);
         $this->mailPreferencesJson = null;
+        $this->receiveAdminFacilityNotifications = false;
         $this->preferredStartPage = null;
         $this->themePreference = ThemePreference::System->value;
         $this->preferredWorkLocation = null;
@@ -960,6 +967,16 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     public function setKioskAllowRemoteToggle(bool $allowed): void
     {
         $this->kioskAllowRemoteToggle = $allowed;
+    }
+
+    public function receivesAdminFacilityNotifications(): bool
+    {
+        return $this->isSystemAdmin() && $this->receiveAdminFacilityNotifications;
+    }
+
+    public function setReceiveAdminFacilityNotifications(bool $enabled): void
+    {
+        $this->receiveAdminFacilityNotifications = $this->isSystemAdmin() && $enabled;
     }
 
     private static function normalizeDeactivationReason(?string $reason): ?string

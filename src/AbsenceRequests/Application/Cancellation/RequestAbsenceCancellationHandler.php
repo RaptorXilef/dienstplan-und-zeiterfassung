@@ -18,6 +18,7 @@ use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\UserId;
 
 final readonly class RequestAbsenceCancellationHandler
 {
@@ -81,7 +82,7 @@ final readonly class RequestAbsenceCancellationHandler
                 $isEmergencyFallback = $assignedApprovers === [];
                 $recipientIds = $isEmergencyFallback
                     ? $this->leadApprovalPolicy->emergencyFallbackAdminUserIds()
-                    : $assignedApprovers;
+                    : $this->mergeOptInAdmins($assignedApprovers);
             } elseif ($this->recipientLookup !== null) {
                 $recipientIds = $this->recipientLookup->findPlannerAndLeitungUserIds($facility->id, $staff?->areaId);
             } else {
@@ -123,5 +124,26 @@ final readonly class RequestAbsenceCancellationHandler
         }
 
         return $request;
+    }
+
+    /**
+     * @param list<UserId> $recipients
+     *
+     * @return list<UserId>
+     */
+    private function mergeOptInAdmins(array $recipients): array
+    {
+        $merged = [];
+        foreach ($recipients as $userId) {
+            $merged[$userId->toString()] = $userId;
+        }
+
+        if ($this->recipientLookup !== null) {
+            foreach ($this->recipientLookup->findOptInAdminUserIds() as $adminUserId) {
+                $merged[$adminUserId->toString()] = $adminUserId;
+            }
+        }
+
+        return array_values($merged);
     }
 }

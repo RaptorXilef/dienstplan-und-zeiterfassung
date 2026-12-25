@@ -21,6 +21,56 @@
         {% endif %}
     </section>
 
+    {% if isSystemAdmin is defined and isSystemAdmin and assignedSupportTickets is defined and assignedSupportTickets is not empty %}
+        <section class="card card-accent-warning support-priority-card" aria-labelledby="assigned-support-tickets-heading">
+            <div class="card-header">
+                <div>
+                    <h2 id="assigned-support-tickets-heading">Mir zugeordnete Support-Meldungen</h2>
+                    <p class="text-muted">
+                        Offene und in Bearbeitung befindliche Support-/Bug-Tickets, die Ihnen direkt zugewiesen sind (sortiert nach Dringlichkeit).
+                    </p>
+                </div>
+                <div class="card-actions">
+                    <a class="btn btn-secondary touch-action" href="{{ path('app_admin_support_index', {assignee: 'mine'}) }}">
+                        Alle meine Tickets ({{ assignedSupportTickets|length }})
+                    </a>
+                </div>
+            </div>
+
+            <div class="support-priority-list">
+                {% for ticket in assignedSupportTickets %}
+                    <article class="support-priority-item support-priority-urgency-{{ ticket.urgencyValue }}">
+                        <div class="support-priority-item-main">
+                            <div class="support-ticket-badges">
+                                <span class="badge badge-{{ ticket.urgencyBadgeVariant == 'danger' ? 'danger-soft' : (ticket.urgencyBadgeVariant == 'warning' ? 'warning' : (ticket.urgencyBadgeVariant == 'muted' ? 'muted' : 'info')) }}">
+                                    {{ ticket.urgencyLabel }}
+                                </span>
+                                <span class="badge badge-{{ ticket.statusValue == 'in_progress' ? 'warning' : 'info' }}">
+                                    {% if ticket.statusValue == 'in_progress' and ticket.inProgressByName %}
+                                        In Arbeit - {{ ticket.inProgressByName }}
+                                    {% else %}
+                                        {{ ticket.statusLabel }}
+                                    {% endif %}
+                                </span>
+                                <span class="badge badge-muted tabular-nums">{{ ticket.ticketNumber }}</span>
+                                {% for tagName in ticket.tagNames %}
+                                    <span class="support-tag-chip">{{ tagName }}</span>
+                                {% endfor %}
+                            </div>
+                            <strong class="support-priority-subject">{{ ticket.subject }}</strong>
+                            <span class="text-muted support-priority-meta">
+                                {{ ticket.categoryLabel }} - erstellt am {{ ticket.createdAt|date('d.m.Y H:i') }}
+                            </span>
+                        </div>
+                        <div class="support-priority-actions">
+                            <a class="btn btn-primary touch-action" href="{{ ticket.detailUrl }}">Ticket oeffnen</a>
+                        </div>
+                    </article>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
     <nav class="facility-subnav" aria-label="Benachrichtigungs-Filter">
         <a
             class="facility-subnav-link"
@@ -95,7 +145,7 @@
                                         aria-label="Benachrichtigung {{ item.title }} auswaehlen"
                                     >
                                 </label>
-                                <span class="badge badge-{{ item.type.badgeVariant == 'success' ? 'success-soft' : (item.type.badgeVariant == 'danger' ? 'danger-soft' : 'info') }}">
+                                <span class="badge badge-{{ item.type.badgeVariant == 'success' ? 'success-soft' : (item.type.badgeVariant == 'danger' ? 'danger-soft' : (item.type.badgeVariant == 'warning' ? 'warning' : 'info')) }}">
                                     {{ item.type.label }}
                                 </span>
                                 <strong class="notification-card-title">{{ item.title }}</strong>

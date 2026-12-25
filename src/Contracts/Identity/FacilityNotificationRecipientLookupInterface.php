@@ -15,9 +15,18 @@ interface FacilityNotificationRecipientLookupInterface
 
     /**
      * Returns active ROLE_LEITUNG users of the facility plus active ROLE_PLANER
-     * users of the facility whose allowedAreaIds is empty or contains $areaId.
+     * users of the facility whose allowedAreaIds is empty or contains $areaId,
+     * plus active system admins who explicitly opted into routine facility notifications.
      *
      * @return list<UserId>
      */
     public function findPlannerAndLeitungUserIds(FacilityId $facilityId, ?AreaId $areaId): array;
+
+    /**
+     * Returns active ROLE_ADMIN and ROLE_SUPER_ADMIN users who explicitly enabled
+     * the routine facility notifications opt-in toggle (default OFF).
+     *
+     * @return list<UserId>
+     */
+    public function findOptInAdminUserIds(): array;
 }

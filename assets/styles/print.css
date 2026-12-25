@@ -771,10 +771,6 @@
       border: 0.6pt solid var(--border-strong);
       vertical-align: top;
     }
-
-    & thead th {
-      position: static;
-    }
   }
 
   .schedule-print-cell {
@@ -815,40 +811,6 @@
     border-top: 0.75pt solid var(--border-strong);
     font-size: 6.8pt;
     break-inside: avoid;
-  }
-
-  .timesheet-density-normal .timesheet-table {
-    font-size: 8pt;
-    line-height: 1.26;
-
-    & th,
-    & td {
-      padding: 0.2rem 0.24rem;
-    }
-  }
-
-  .timesheet-density-compact .timesheet-table {
-    font-size: 7.1pt;
-    line-height: 1.18;
-
-    & th,
-    & td {
-      padding: 0.13rem 0.2rem;
-    }
-  }
-
-  .timesheet-density-tight .timesheet-table {
-    font-size: 6.3pt;
-    line-height: 1.12;
-
-    & th,
-    & td {
-      padding: 0.08rem 0.16rem;
-    }
-  }
-
-  .timesheet-density-tight .timesheet-signatures {
-    padding-top: 0.65rem;
   }
 
   .schedule-simple-toolbar,
@@ -934,6 +896,44 @@
   .schedule-simple-time {
     color: #000000;
     font-weight: 700;
+  }
+
+  .schedule-table thead th {
+    position: static;
+  }
+
+  .timesheet-density-normal .timesheet-table {
+    font-size: 8pt;
+    line-height: 1.26;
+
+    & th,
+    & td {
+      padding: 0.2rem 0.24rem;
+    }
+  }
+
+  .timesheet-density-compact .timesheet-table {
+    font-size: 7.1pt;
+    line-height: 1.18;
+
+    & th,
+    & td {
+      padding: 0.13rem 0.2rem;
+    }
+  }
+
+  .timesheet-density-tight .timesheet-table {
+    font-size: 6.3pt;
+    line-height: 1.12;
+
+    & th,
+    & td {
+      padding: 0.08rem 0.16rem;
+    }
+  }
+
+  .timesheet-density-tight .timesheet-signatures {
+    padding-top: 0.65rem;
   }
 
   .brand-logo-plate {

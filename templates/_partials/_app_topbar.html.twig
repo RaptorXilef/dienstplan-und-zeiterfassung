@@ -177,12 +177,18 @@
                 </a>
                 <a class="app-popover-item" href="{{ path('app_notifications_index') }}">
                     <span class="app-popover-action-inner">
-                        {{ include('_partials/_nav_icon.html.twig', {icon: 'bell'}, false) }}
+                        {{ include('_partials/_nav_icon.html.twig', {icon: 'bell'}, with_context: false) }}
                         <span>Benachrichtigungen</span>
                     </span>
                     {% if unreadNotifications > 0 %}
                         <span class="app-sidebar-badge">{{ unreadNotifications }}</span>
                     {% endif %}
+                </a>
+                <a class="app-popover-item" href="{{ path('app_support_index', app.request and app.request.pathInfo != '/support' ? {from: app.request.pathInfo} : {}) }}">
+                    <span class="app-popover-action-inner">
+                        {{ include('_partials/_nav_icon.html.twig', {icon: 'life-buoy'}, with_context: false) }}
+                        <span>Support / Fehler melden</span>
+                    </span>
                 </a>
                 <div class="app-popover-divider" role="separator"></div>
                 {{ include('_partials/_theme_switcher.html.twig', {

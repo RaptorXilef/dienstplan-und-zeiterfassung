@@ -22,6 +22,7 @@ use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceQuotaRuleEntity
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
@@ -33,6 +34,7 @@ use App\SharedKernel\Domain\ScheduleCodeEffect;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
+use App\SharedKernel\Domain\UserId;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 use App\ShiftPlanning\Domain\AnnualCounterType;
 
@@ -53,6 +55,7 @@ final readonly class SubmitAbsenceRequestHandler
         private ?SickLeaveRecordRepositoryInterface $sickLeaveRepository = null,
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?NotificationDispatcherInterface $notificationDispatcher = null,
+        private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
     ) {
     }
 
@@ -240,7 +243,7 @@ final readonly class SubmitAbsenceRequestHandler
             $isEmergencyFallback = $assignedApproverIds === [];
             $recipientIds = $isEmergencyFallback
                 ? $this->leadApprovalPolicy->emergencyFallbackAdminUserIds()
-                : $assignedApproverIds;
+                : $this->mergeOptInAdmins($assignedApproverIds);
             $requesterUserId = $command->actor->getActorUserId();
             $staffName = $staff->displayName ?? $command->actor->getDisplayName();
             $dateRange = $entity->getStartDateIso() === $entity->getEndDateIso()
@@ -273,6 +276,27 @@ final readonly class SubmitAbsenceRequestHandler
         }
 
         return $entity;
+    }
+
+    /**
+     * @param list<UserId> $recipients
+     *
+     * @return list<UserId>
+     */
+    private function mergeOptInAdmins(array $recipients): array
+    {
+        $merged = [];
+        foreach ($recipients as $userId) {
+            $merged[$userId->toString()] = $userId;
+        }
+
+        if ($this->recipientLookup !== null) {
+            foreach ($this->recipientLookup->findOptInAdminUserIds() as $adminUserId) {
+                $merged[$adminUserId->toString()] = $adminUserId;
+            }
+        }
+
+        return array_values($merged);
     }
 
     private function parseHourlyRange(?string $rawStart, ?string $rawEnd): TimeRange

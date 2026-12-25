@@ -37,6 +37,11 @@ deptrac:
         - type: directory
           value: src/Notifications/Domain/.*
 
+    - name: SupportDomain
+      collectors:
+        - type: directory
+          value: src/Support/Domain/.*
+
     # Global shared layers
     - name: SharedKernel
       collectors:
@@ -129,6 +134,16 @@ deptrac:
             - type: directory
               value: src/Notifications/Domain/.*
 
+    - name: Support
+      collectors:
+        - type: bool
+          must:
+            - type: directory
+              value: src/Support/.*
+          must_not:
+            - type: directory
+              value: src/Support/Domain/.*
+
     # Application bootstrap
     - name: Bootstrap
       collectors:
@@ -184,6 +199,11 @@ deptrac:
       - Vendor
 
     NotificationsDomain:
+      - SharedKernelDomain
+      - Contracts
+      - Vendor
+
+    SupportDomain:
       - SharedKernelDomain
       - Contracts
       - Vendor
@@ -288,6 +308,15 @@ deptrac:
     # In-app notification inbox, unread badge, and multi-provider outbound mail
     Notifications:
       - NotificationsDomain
+      - SharedKernelDomain
+      - SharedKernel
+      - Contracts
+      - FrameworkAndOrm
+      - Vendor
+
+    # Internal support & bug ticket system with shared admin state and tagging
+    Support:
+      - SupportDomain
       - SharedKernelDomain
       - SharedKernel
       - Contracts

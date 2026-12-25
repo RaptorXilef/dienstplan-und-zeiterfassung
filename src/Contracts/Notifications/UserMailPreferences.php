@@ -11,6 +11,7 @@ final readonly class UserMailPreferences
         public bool $receiveRequestDecisionEmails = true,
         public bool $receiveOwnScheduleChangeEmails = true,
         public bool $receiveSchedulePublishEmail = false,
+        public bool $receiveSupportTicketEmails = true,
     ) {
     }
 
@@ -39,6 +40,9 @@ final readonly class UserMailPreferences
                 ? (bool) $data['receive_own_schedule_change_emails']
                 : true,
             receiveSchedulePublishEmail: array_key_exists('receive_schedule_publish_email', $data) && (bool) $data['receive_schedule_publish_email'],
+            receiveSupportTicketEmails: array_key_exists('receive_support_ticket_emails', $data)
+                ? (bool) $data['receive_support_ticket_emails']
+                : true,
         );
     }
 
@@ -48,6 +52,7 @@ final readonly class UserMailPreferences
      *     receive_request_decision_emails: bool,
      *     receive_own_schedule_change_emails: bool,
      *     receive_schedule_publish_email: bool,
+     *     receive_support_ticket_emails: bool,
      * }
      */
     public function toArray(): array
@@ -57,6 +62,7 @@ final readonly class UserMailPreferences
             'receive_request_decision_emails' => $this->receiveRequestDecisionEmails,
             'receive_own_schedule_change_emails' => $this->receiveOwnScheduleChangeEmails,
             'receive_schedule_publish_email' => $this->receiveSchedulePublishEmail,
+            'receive_support_ticket_emails' => $this->receiveSupportTicketEmails,
         ];
     }
 

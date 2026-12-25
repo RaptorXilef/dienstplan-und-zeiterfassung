@@ -29,6 +29,8 @@ interface NotificationRepositoryInterface
 
     public function markAllReadForUser(UserId $recipientUserId, \DateTimeImmutable $now): int;
 
+    public function markUnreadReadByReference(string $referenceType, string $referenceId, \DateTimeImmutable $now): int;
+
     public function deleteOneForUser(string $id, UserId $recipientUserId): bool;
 
     /**

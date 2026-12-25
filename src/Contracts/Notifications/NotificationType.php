@@ -32,6 +32,9 @@ enum NotificationType: string
     case AbsenceRequestSubmitted = 'absence_request_submitted';
     case TimeCorrectionRequested = 'time_correction_requested';
     case LeadApprovalEmergencyFallback = 'lead_approval_emergency_fallback';
+    case SupportTicketCreated = 'support_ticket_created';
+    case SupportTicketAssigned = 'support_ticket_assigned';
+    case SupportTicketResolved = 'support_ticket_resolved';
 
     public function label(): string
     {
@@ -62,6 +65,9 @@ enum NotificationType: string
             self::AbsenceRequestSubmitted => 'Antrag eingegangen',
             self::TimeCorrectionRequested => 'Zeitkorrektur angefragt',
             self::LeadApprovalEmergencyFallback => 'Leitungs-Freigabe (Notfall-Fallback)',
+            self::SupportTicketCreated => 'Neue Support-Meldung',
+            self::SupportTicketAssigned => 'Support-Meldung zugewiesen',
+            self::SupportTicketResolved => 'Support-Meldung erledigt',
         };
     }
 
@@ -77,7 +83,9 @@ enum NotificationType: string
             self::SickCertificateRequested,
             self::AbsenceCancellationRequested,
             self::AbsenceRequestSubmitted,
-            self::TimeCorrectionRequested => 'info',
+            self::TimeCorrectionRequested,
+            self::SupportTicketAssigned => 'info',
+            self::SupportTicketCreated => 'warning',
             self::ShiftSwapApproved,
             self::ShiftAdjustmentApproved,
             self::AbsenceRequestApproved,
@@ -85,7 +93,8 @@ enum NotificationType: string
             self::SchedulePublished,
             self::OvertimeCreditGranted,
             self::RemoteWorkApproved,
-            self::AbsenceCancellationApproved => 'success',
+            self::AbsenceCancellationApproved,
+            self::SupportTicketResolved => 'success',
             self::ShiftSwapRejected,
             self::ShiftAdjustmentRejected,
             self::AbsenceRequestRejected,

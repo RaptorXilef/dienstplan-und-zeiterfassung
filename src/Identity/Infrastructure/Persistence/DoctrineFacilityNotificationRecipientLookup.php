@@ -84,6 +84,31 @@ final readonly class DoctrineFacilityNotificationRecipientLookup implements Faci
             }
         }
 
+        foreach ($this->findOptInAdminUserIds() as $adminUserId) {
+            $recipients[$adminUserId->toString()] = $adminUserId;
+        }
+
+        return array_values($recipients);
+    }
+
+    public function findOptInAdminUserIds(): array
+    {
+        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $recipients = [];
+
+        foreach ($this->userRepository->findAllOrdered() as $user) {
+            if (!$user->isEffectivelyActive($now)) {
+                continue;
+            }
+
+            if (!$user->isSystemAdmin() || !$user->receivesAdminFacilityNotifications()) {
+                continue;
+            }
+
+            $userId = $user->getId();
+            $recipients[$userId->toString()] = $userId;
+        }
+
         return array_values($recipients);
     }
 }

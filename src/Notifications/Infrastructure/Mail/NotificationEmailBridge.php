@@ -53,6 +53,7 @@ final readonly class NotificationEmailBridge
                 facilityId: $facilityId,
                 carrierId: $carrierId,
                 trigger: $trigger,
+                isSystemLevelMail: $item->isSystemLevelMail,
             );
 
             $shouldSend = $this->mailPolicy->shouldSendEmail(
@@ -61,6 +62,7 @@ final readonly class NotificationEmailBridge
                 scopeTriggerEnabled: $scopeTriggerEnabled,
                 carrierShortCode: $carrierSummary?->shortCode,
                 carrierDomainSuffix: $carrierSummary?->loginDomainSuffix,
+                notificationType: $item->type,
             );
 
             if (!$shouldSend) {
@@ -87,6 +89,7 @@ final readonly class NotificationEmailBridge
                     textBody: $textBody,
                     htmlBody: $htmlBody,
                 ),
+                isSystemLevelMail: $item->isSystemLevelMail,
                 priority: $priority,
             );
 

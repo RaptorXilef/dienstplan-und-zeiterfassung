@@ -4,6 +4,7 @@ import './styles/app.css';
 import './styles/schedule.css';
 import './styles/absence-requests.css';
 import './styles/calendar.css';
+import './styles/support.css';
 import './styles/print.css';
 import { initAbsenceRequestsUi } from './absence-requests/requests-ui.ts';
 import { initAvatarCropper } from './avatar-cropper.ts';

@@ -15,6 +15,7 @@ use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
+use App\Contracts\Support\AssignedSupportTicketLookupInterface;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
@@ -53,6 +54,7 @@ final readonly class AppShellNavigationBuilder
         private ?TerminologyContextProviderInterface $terminologyProvider = null,
         private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?AssignedSupportTicketLookupInterface $supportTicketLookup = null,
     ) {
     }
 
@@ -151,6 +153,7 @@ final readonly class AppShellNavigationBuilder
 
         $isNotificationsActive = str_starts_with($route, 'app_notifications_');
         $isSecurityActive = str_starts_with($route, 'identity_security_');
+        $isSupportActive = str_starts_with($route, 'app_support_');
 
         $activeSectionTitle = $activeFacility->name ?? 'Dienstplan & Zeiterfassung';
         $activeGroupTitle = null;
@@ -179,6 +182,9 @@ final readonly class AppShellNavigationBuilder
             } elseif ($isSecurityActive) {
                 $activeSectionTitle = 'Konto & Sicherheit';
                 $activeGroupTitle = 'Konto';
+            } elseif ($isSupportActive) {
+                $activeSectionTitle = 'Support / Fehler melden';
+                $activeGroupTitle = 'Konto';
             }
         }
 
@@ -194,6 +200,7 @@ final readonly class AppShellNavigationBuilder
             isScheduleRoute: in_array($route, ['app_schedule_index', 'app_schedule_week'], true),
             isNotificationsActive: $isNotificationsActive,
             isSecurityActive: $isSecurityActive,
+            isSupportActive: $isSupportActive,
         );
     }
 
@@ -335,6 +342,16 @@ final readonly class AppShellNavigationBuilder
                 isActive: str_starts_with($route, 'app_identity_users_') && $queryFacility === null,
             );
         }
+
+        $openSupportCount = $this->supportTicketLookup?->countOpenOrInProgress() ?? 0;
+        $items[] = new NavItem(
+            key: 'admin_support',
+            label: 'Support-Tickets',
+            href: $this->urlGenerator->generate('app_admin_support_index'),
+            icon: 'life-buoy',
+            isActive: str_starts_with($route, 'app_admin_support_'),
+            badgeCount: $openSupportCount > 0 ? $openSupportCount : null,
+        );
 
         return $this->finalizeGroup(
             key: 'global_admin',

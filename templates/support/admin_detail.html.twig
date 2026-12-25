@@ -1,0 +1,213 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ ticket.ticketNumber }} - Support-Ticket - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+  {% set assigneeName = ticket.assignedAdminUserIdString ? (adminNames[ticket.assignedAdminUserIdString] ?? formerAdminLabel) : null %}
+  {% set inProgressName = ticket.inProgressByUserIdString ? (adminNames[ticket.inProgressByUserIdString] ?? formerAdminLabel) : formerAdminLabel %}
+  {% set resolvedByName = ticket.resolvedByUserIdString ? (adminNames[ticket.resolvedByUserIdString] ?? formerAdminLabel) : null %}
+
+  <section class="page-header">
+    <div>
+      <div class="support-ticket-badges">
+        <span class="badge badge-muted tabular-nums">{{ ticket.ticketNumber }}</span>
+        <span class="badge badge-{{ ticket.urgency.badgeVariant == 'danger' ? 'danger-soft' : (ticket.urgency.badgeVariant == 'warning' ? 'warning' : (ticket.urgency.badgeVariant == 'muted' ? 'muted' : 'info')) }}">
+          {{ ticket.urgency.label }}
+        </span>
+        <span class="badge badge-{{ ticket.status.badgeVariant == 'success' ? 'success-soft' : (ticket.status.badgeVariant == 'warning' ? 'warning' : 'info') }}">
+          {% if ticket.status.value == 'in_progress' %}
+            In Arbeit - {{ inProgressName }}
+          {% else %}
+            {{ ticket.status.label }}
+          {% endif %}
+        </span>
+        <span class="badge badge-muted">{{ ticket.category.label }}</span>
+      </div>
+      <h1>{{ ticket.subject }}</h1>
+    </div>
+    <div class="card-actions">
+      <a class="btn btn-secondary touch-action" href="{{ path('app_admin_support_index') }}">
+        Zurueck zur Uebersicht
+      </a>
+    </div>
+  </section>
+
+  <div class="support-detail-layout">
+    <section class="card">
+      <div class="card-header">
+        <h2>Meldungsdetails</h2>
+      </div>
+
+      <dl class="meta-list support-context-summary">
+        <div>
+          <dt>Gemeldet von</dt>
+          <dd>{{ ticket.reporterNameSnapshot ?? deletedReporterLabel }}</dd>
+        </div>
+        <div>
+          <dt>Rolle zum Meldezeitpunkt</dt>
+          <dd>{{ ticket.reporterRoleSnapshot }}</dd>
+        </div>
+        <div>
+          <dt>Bereich / Einrichtung</dt>
+          <dd>{{ ticket.contextFacilityName ?? 'Global / System' }}</dd>
+        </div>
+        <div>
+          <dt>Betroffene Seite</dt>
+          <dd>
+            {% if ticket.contextRoute %}
+              <code>{{ ticket.contextRoute }}</code>
+            {% else %}
+              Keine Angabe
+            {% endif %}
+          </dd>
+        </div>
+        <div>
+          <dt>Erstellt am</dt>
+          <dd class="tabular-nums">{{ ticket.createdAt|date('d.m.Y H:i') }} UTC</dd>
+        </div>
+        <div>
+          <dt>Zuletzt aktualisiert</dt>
+          <dd class="tabular-nums">{{ ticket.updatedAt|date('d.m.Y H:i') }} UTC</dd>
+        </div>
+        <div>
+          <dt>Zugewiesen an</dt>
+          <dd>{{ assigneeName ?? 'Nicht zugewiesen' }}</dd>
+        </div>
+        {% if ticket.resolvedAt %}
+          <div>
+            <dt>Erledigt am</dt>
+            <dd class="tabular-nums">
+              {{ ticket.resolvedAt|date('d.m.Y H:i') }} UTC{% if resolvedByName %} ({{ resolvedByName }}){% endif %}
+            </dd>
+          </div>
+        {% endif %}
+      </dl>
+
+      <div class="support-description-box">
+        <h3>Beschreibung</h3>
+        <p class="support-ticket-description">{{ ticket.description }}</p>
+      </div>
+
+      {% if ticketTags is not empty %}
+        <div class="support-ticket-tags-row">
+          {% for tag in ticketTags %}
+            <span class="support-tag-chip">{{ tag.name }}</span>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Bearbeitung (Single Source of Truth)</h2>
+          <p class="text-muted">
+            Aenderungen an Status, Zuweisung, Dringlichkeit und Tags sind sofort fuer alle Administratoren sichtbar.
+          </p>
+        </div>
+      </div>
+
+      <form method="post" action="{{ path('app_admin_support_update', {id: ticket.id}) }}" class="form-stack">
+        <input type="hidden" name="_token" value="{{ csrf_token('admin_support_update_' ~ ticket.id) }}">
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="ticket-status">Status</label>
+            <select id="ticket-status" name="status" required>
+              {% for status in statuses %}
+                <option value="{{ status.value }}" {% if ticket.status.value == status.value %}selected{% endif %}>
+                  {{ status.label }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="ticket-urgency">Dringlichkeit</label>
+            <select id="ticket-urgency" name="urgency" required>
+              {% for urgency in urgencies %}
+                <option value="{{ urgency.value }}" {% if ticket.urgency.value == urgency.value %}selected{% endif %}>
+                  {{ urgency.label }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="ticket-assignee">Direkt zuweisen an</label>
+          <select id="ticket-assignee" name="assigned_admin_user_id">
+            <option value="">Nicht zugewiesen</option>
+            {% for admin in activeAdmins %}
+              {% set adminId = admin.userId.toString %}
+              <option value="{{ adminId }}" {% if ticket.assignedAdminUserIdString == adminId %}selected{% endif %}>
+                {{ admin.displayName }} ({{ admin.role.label }})
+              </option>
+            {% endfor %}
+          </select>
+          <p class="form-help">
+            Bei Zuweisung an einen anderen Admin erhaelt dieser eine Benachrichtigung und sieht das Ticket prominent unter "Mir zugeordnete Support-Meldungen" auf /notifications.
+          </p>
+        </div>
+
+        <fieldset class="automation-fieldset">
+          <legend>Tags zuordnen</legend>
+          {% if allTags is not empty %}
+            <div class="support-tag-picker">
+              {% for tag in allTags %}
+                <label class="support-tag-checkbox">
+                  <input
+                    type="checkbox"
+                    name="tag_ids[]"
+                    value="{{ tag.id }}"
+                    {% if tag.id in selectedTagIds %}checked{% endif %}
+                  >
+                  <span>{{ tag.name }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="text-muted">Noch keine Tags vorhanden - legen Sie unten direkt neue Tags an.</p>
+          {% endif %}
+        </fieldset>
+
+        <div class="form-field">
+          <label for="ticket-new-tags">Neue Tags anlegen (kommagetrennt, optional)</label>
+          <input
+            id="ticket-new-tags"
+            type="text"
+            name="new_tags"
+            placeholder="z. B. Wochenplan, Stempeluhr, Dark Mode"
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="ticket-internal-note">Interne Admin-Notiz (nur fuer Administratoren sichtbar)</label>
+          <textarea
+            id="ticket-internal-note"
+            name="internal_note"
+            rows="4"
+            placeholder="Analyse, betroffener Code-Pfad, Ruecksprache im Admin-Team..."
+          >{{ ticket.internalNote ?? '' }}</textarea>
+          <p class="form-help">
+            Diese Notiz wird niemals fuer die meldende Person unter /support angezeigt.
+          </p>
+        </div>
+
+        <div class="form-field">
+          <label for="ticket-reporter-reply">Rueckmeldung an meldende Person (sichtbar unter /support)</label>
+          <textarea
+            id="ticket-reporter-reply"
+            name="reporter_reply"
+            rows="4"
+            placeholder="Kurze Rueckmeldung zur Loesung oder zum aktuellen Stand..."
+          >{{ ticket.reporterReply ?? '' }}</textarea>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary touch-action">Aenderungen speichern</button>
+        </div>
+      </form>
+    </section>
+  </div>
+{% endblock %}

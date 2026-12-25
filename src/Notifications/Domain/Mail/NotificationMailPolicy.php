@@ -28,7 +28,9 @@ final readonly class NotificationMailPolicy
             NotificationType::AbsenceCancellationRequested,
             NotificationType::AbsenceRequestSubmitted,
             NotificationType::TimeCorrectionRequested,
-            NotificationType::LeadApprovalEmergencyFallback => MailTriggerType::Notifications,
+            NotificationType::LeadApprovalEmergencyFallback,
+            NotificationType::SupportTicketCreated,
+            NotificationType::SupportTicketAssigned => MailTriggerType::Notifications,
             NotificationType::ShiftSwapApproved,
             NotificationType::ShiftSwapRejected,
             NotificationType::ShiftAdjustmentApproved,
@@ -41,7 +43,8 @@ final readonly class NotificationMailPolicy
             NotificationType::RemoteWorkRejected,
             NotificationType::SickCertificateRequested,
             NotificationType::AbsenceCancellationApproved,
-            NotificationType::AbsenceCancellationRejected => MailTriggerType::RequestDecisions,
+            NotificationType::AbsenceCancellationRejected,
+            NotificationType::SupportTicketResolved => MailTriggerType::RequestDecisions,
             NotificationType::OwnScheduleChanged => MailTriggerType::OwnScheduleChanges,
             NotificationType::SchedulePublished => MailTriggerType::SchedulePublish,
         };
@@ -53,6 +56,7 @@ final readonly class NotificationMailPolicy
         bool $scopeTriggerEnabled,
         ?string $carrierShortCode,
         ?string $carrierDomainSuffix,
+        ?NotificationType $notificationType = null,
     ): bool {
         if (!$recipient->isActive || $recipient->isFictionalEmail) {
             return false;
@@ -62,7 +66,11 @@ final readonly class NotificationMailPolicy
             return false;
         }
 
-        if (!$recipient->preferences->allowsTrigger($trigger)) {
+        if (in_array($notificationType, [NotificationType::SupportTicketCreated, NotificationType::SupportTicketAssigned], true)) {
+            if (!$recipient->preferences->receiveSupportTicketEmails) {
+                return false;
+            }
+        } elseif (!$recipient->preferences->allowsTrigger($trigger)) {
             return false;
         }
 

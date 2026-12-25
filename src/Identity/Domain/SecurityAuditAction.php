@@ -96,6 +96,10 @@ enum SecurityAuditAction: string
     case CarrierLogoPlacementUpdated = 'carrier.logo_placement_updated';
     case FacilityLogoUpdated = 'facility.logo_updated';
     case FacilityLogoDeleted = 'facility.logo_deleted';
+    case SupportTicketCreated = 'support.ticket_created';
+    case SupportTicketUpdated = 'support.ticket_updated';
+    case SupportTicketResolved = 'support.ticket_resolved';
+    case SupportTagDeleted = 'support.tag_deleted';
 
     public function label(): string
     {
@@ -190,6 +194,10 @@ enum SecurityAuditAction: string
             self::CarrierLogoPlacementUpdated => 'Zentrale Logo-Anordnung aktualisiert',
             self::FacilityLogoUpdated => 'Einrichtungs-Logo aktualisiert',
             self::FacilityLogoDeleted => 'Einrichtungs-Logo entfernt',
+            self::SupportTicketCreated => 'Support-Meldung erstellt',
+            self::SupportTicketUpdated => 'Support-Meldung aktualisiert',
+            self::SupportTicketResolved => 'Support-Meldung als erledigt markiert',
+            self::SupportTagDeleted => 'Support-Tag geloescht',
         };
     }
 }

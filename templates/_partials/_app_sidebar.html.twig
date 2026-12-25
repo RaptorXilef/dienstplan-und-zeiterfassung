@@ -154,6 +154,15 @@
       {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
       <span class="app-sidebar-link-label">Konto &amp; Sicherheit</span>
     </a>
+    <a
+      class="app-sidebar-footer-link"
+      href="{{ path('app_support_index', app.request and app.request.pathInfo != '/support' ? {from: app.request.pathInfo} : {}) }}"
+      title="Support / Fehler melden"
+      {% if shellNav.isSupportActive %}aria-current="page"{% endif %}
+    >
+      {{ include('_partials/_nav_icon.html.twig', {icon: 'life-buoy'}, with_context: false) }}
+      <span class="app-sidebar-link-label">Support / Fehler melden</span>
+    </a>
   </div>
 </aside>
 <div class="app-sidebar-backdrop no-print" data-sidebar-backdrop hidden></div>

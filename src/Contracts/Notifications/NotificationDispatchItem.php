@@ -14,6 +14,8 @@ final readonly class NotificationDispatchItem
     public ?string $actionUrl;
     public ?string $emailHtmlBody;
     public ?string $emailTextBody;
+    public ?string $referenceType;
+    public ?string $referenceId;
 
     public function __construct(
         public UserId $recipientUserId,
@@ -24,6 +26,9 @@ final readonly class NotificationDispatchItem
         ?string $actionUrl = null,
         ?string $emailHtmlBody = null,
         ?string $emailTextBody = null,
+        ?string $referenceType = null,
+        ?string $referenceId = null,
+        public bool $isSystemLevelMail = false,
     ) {
         $trimmedTitle = trim($title);
         if ($trimmedTitle === '') {
@@ -38,11 +43,15 @@ final readonly class NotificationDispatchItem
         $trimmedUrl = $actionUrl !== null ? trim($actionUrl) : null;
         $trimmedHtml = $emailHtmlBody !== null ? trim($emailHtmlBody) : null;
         $trimmedText = $emailTextBody !== null ? trim($emailTextBody) : null;
+        $trimmedRefType = $referenceType !== null ? trim($referenceType) : null;
+        $trimmedRefId = $referenceId !== null ? trim($referenceId) : null;
 
         $this->title = $trimmedTitle;
         $this->body = $trimmedBody;
         $this->actionUrl = $trimmedUrl === '' ? null : $trimmedUrl;
         $this->emailHtmlBody = $trimmedHtml === '' ? null : $trimmedHtml;
         $this->emailTextBody = $trimmedText === '' ? null : $trimmedText;
+        $this->referenceType = $trimmedRefType === '' ? null : $trimmedRefType;
+        $this->referenceId = $trimmedRefId === '' ? null : $trimmedRefId;
     }
 }

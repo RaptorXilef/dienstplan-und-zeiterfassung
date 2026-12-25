@@ -45,7 +45,7 @@ $steps = [];
 if ($runFrontend) {
     $steps[] = [
         'name' => 'Biome (JS/TS/CSS/JSON)',
-        'cmd' => 'npx biome check --colors=off .',
+        'cmd' => 'npx biome check --error-on-warnings --colors=off .',
     ];
     if (is_file($root.'/scripts/check-css-tokens.php')) {
         $steps[] = [

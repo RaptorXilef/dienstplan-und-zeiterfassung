@@ -14,6 +14,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name: 'user_notifications')]
 #[ORM\Index(name: 'idx_user_notifications_recipient_read_created', columns: ['recipient_user_id', 'is_read', 'created_at'])]
+#[ORM\Index(name: 'idx_user_notifications_ref', columns: ['reference_type', 'reference_id', 'is_read'])]
 class NotificationEntity
 {
     #[ORM\Id]
@@ -40,6 +41,12 @@ class NotificationEntity
     #[ORM\Column(name: 'action_url', type: Types::STRING, length: 255, nullable: true)]
     private ?string $actionUrl;
 
+    #[ORM\Column(name: 'reference_type', type: Types::STRING, length: 32, nullable: true)]
+    private ?string $referenceType;
+
+    #[ORM\Column(name: 'reference_id', type: Types::STRING, length: 36, nullable: true)]
+    private ?string $referenceId;
+
     #[ORM\Column(name: 'is_read', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $isRead = false;
 
@@ -58,6 +65,8 @@ class NotificationEntity
         string $body,
         ?string $actionUrl,
         \DateTimeImmutable $createdAt,
+        ?string $referenceType = null,
+        ?string $referenceId = null,
     ) {
         $this->id = $id;
         $this->recipientUserId = $recipientUserId->toString();
@@ -67,6 +76,10 @@ class NotificationEntity
         $this->body = trim($body);
         $trimmedUrl = $actionUrl !== null ? trim($actionUrl) : null;
         $this->actionUrl = ($trimmedUrl === null || $trimmedUrl === '') ? null : mb_substr($trimmedUrl, 0, 255);
+        $trimmedRefType = $referenceType !== null ? trim($referenceType) : null;
+        $this->referenceType = ($trimmedRefType === null || $trimmedRefType === '') ? null : mb_substr($trimmedRefType, 0, 32);
+        $trimmedRefId = $referenceId !== null ? trim($referenceId) : null;
+        $this->referenceId = ($trimmedRefId === null || $trimmedRefId === '') ? null : mb_substr($trimmedRefId, 0, 36);
         $this->createdAt = $createdAt;
     }
 
@@ -108,6 +121,16 @@ class NotificationEntity
     public function getActionUrl(): ?string
     {
         return $this->actionUrl;
+    }
+
+    public function getReferenceType(): ?string
+    {
+        return $this->referenceType;
+    }
+
+    public function getReferenceId(): ?string
+    {
+        return $this->referenceId;
     }
 
     public function isRead(): bool

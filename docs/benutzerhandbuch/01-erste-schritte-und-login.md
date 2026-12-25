@@ -109,7 +109,8 @@ Die Anwendung nutzt eine **rollengetrennte App Shell** aus einer einklappbaren *
   - **Kompakter Icon-Rail-Modus (Desktop):** Auf dem Desktop laesst sich die Sidebar ueber den Schalter oben links jederzeit zwischen voller Breite (`256px`) und einem kompakten **Icon-Rail-Modus (`64px`)** umschalten; der Zustand wird im Browser gespeichert. Im eingeklappten Rail-Modus werden die Pfeil-Schalter und Unterlisten ausgeblendet, sodass alle Hauptbereiche uebersichtlich als Symbole sichtbar bleiben und der aktive Bereich klar hervorgehoben ist. Im mobilen Slide-Over-Drawer (`< 1024px`) stehen alle aufklappbaren Untermenues vollstaendig mit touch-freundlichen `>= 44px`-Zielen zur Verfuegung.
 - **Einrichtungs-Kontext & Switcher:** Links in der Topbar sehen Einzel-Einrichtungs-Rollen den Namen ihrer Einrichtung als ruhiges Kontext-Badge. Rollen mit Zugriff auf mehrere Einrichtungen (`Traeger`, `System-Admin`, `Superadmin`) erhalten dort einen interaktiven **Einrichtungs-Switcher** mit schneller Suchfunktion.
 - **Benachrichtigungs-Glocke:** Rechts in der Topbar zeigt das **Glocken-Symbol** mit Zaehler-Badge ungelesene Meldungen an. Ein Klick oeffnet deinen persoenlichen Posteingang unter `/notifications`.
-- **Profilmenue:** Ganz rechts in der Topbar oeffnet ein Klick auf dein Profilbild bzw. deine Initialen ein kompaktes Menue mit Direktlinks zu **"Konto & Sicherheit"** (`/account/security`), **"Benachrichtigungen"** (`/notifications`), dem kompakten **3-Wege-Umschalter fuer den Design-Modus ("Erscheinungsbild": `System` / `Hell` / `Dunkel`)** sowie dem geschuetzten Button **"Abmelden"**.
+- **Profilmenue:** Ganz rechts in der Topbar oeffnet ein Klick auf dein Profilbild bzw. deine Initialen ein kompaktes Menue mit Direktlinks zu **"Konto & Sicherheit"** (`/account/security`), **"Benachrichtigungen"** (`/notifications`), **"Support / Fehler melden"** (`/support`), dem kompakten **3-Wege-Umschalter fuer den Design-Modus ("Erscheinungsbild": `System` / `Hell` / `Dunkel`)** sowie dem geschuetzten Button **"Abmelden"**.
+- **Support / Fehler melden (Sidebar-Fusszeile & Profilmenue):** Sowohl in der Fusszeile der Seitennavigation als auch im Profilmenue steht allen angemeldeten Konten ausserhalb des Kiosk-Modus der Direktlink **"Support / Fehler melden"** (`/support`) zur Verfuegung. Dabei wird der relative Pfad der Ausgangsseite automatisch als `?from=...` uebergeben (ohne Query-Parameter oder Tokens), damit sich Meldungen schneller einordnen lassen.
 
 ### Erscheinungsbild / Design-Modus (`System`, `Hell`, `Dunkel`)
 
@@ -182,12 +183,32 @@ Unter `/account/security` verwaltest du alle persoenlichen Kontoeinstellungen ue
     - Ist Homeoffice / Telearbeit noch nicht fuer dich freigeschaltet, zeigt die Karte stattdessen einen ruhigen Hinweis samt direktem Link **"Homeoffice / Telearbeit beantragen"** an die Einrichtungsleitung.
 - **Benachrichtigungen (Persoenliche E-Mail-Einstellungen / Opt-In):**
   - Wenn deine Einrichtung/dein Traeger E-Mail-Versand nutzt und du eine reale E-Mail-Adresse hinterlegt hast, steuerst du hier granular ueber vier einheitliche Einstellungszeilen (jeweils mit `"Auswirkung:"`-Erklaerung und eigenem **`(i)`-Beispiel** fuer Tauschanfragen, genehmigte Urlaubsantraege, kurzfristige Spaetdienst-Aenderungen und das Opt-In zur Wochenplan-Veroeffentlichung), ueber welche Ereignisse du zusaetzlich zur In-App-Glocke per E-Mail informiert werden moechtest.
+  - **Zusaetzliche Schalter fuer Admin & Superadmin:** Fuer Konten mit der Rolle **System-Admin (`ROLE_ADMIN`)** oder **Superadmin (`ROLE_SUPER_ADMIN`)** erscheinen im selben Reiter zwei weitere Einstellungszeilen:
+    - **"Operative Einrichtungs-Benachrichtigungen auch als Admin erhalten (Test-/Kontrollmodus)"** (**Standard: AUS**): Haelt den laufenden Betrieb ruhig, indem taegliche Krankmeldungen, Antraege und Zeitanpassungen aus Einrichtungen nicht an Administratoren zugestellt werden. Fuer Tests oder Kontrollen kann der Empfang gezielt fuer das eigene Konto eingeschaltet werden; kritische System-/Notfall-Hinweise (z. B. Leitungs-Freigabe Notfall-Fallback sowie Support-/Bug-Meldungen) werden davon unabhaengig immer zugestellt.
+    - **"E-Mail bei neuen Support-/Bug-Meldungen & Zuweisungen erhalten"** (**Standard: EIN**, wirksam bei aktivem globalem System-E-Mail-Ausgang): Steuert, ob bei neuen Meldungen unter `/support` oder direkten Ticket-Zuweisungen zusaetzlich zur Glocke eine System-E-Mail versendet wird.
   - Nutzt dein Konto eine **fiktive Login-Adresse** (mit Traeger-Domain oder explizit als fiktiv markiert, z. B. `einrichtung.local`), erscheint oben im Reiter automatisch der ruhige Info-Hinweis: _"Ihr Konto nutzt eine fiktive Login-Adresse ohne Postfach (kein E-Mail-Versand). In-App-Benachrichtigungen in der Glocke bleiben weiterhin vollstaendig aktiv."_
   - Ohne deine Zustimmung (Opt-In) bzw. bei fiktiven Login-Adressen werden keine optionalen Benachrichtigungs-E-Mails versendet.
 
 ---
 
-## 6. Bedienung am Smartphone & Tablet
+## 6. Support & Fehler melden (`/support`)
+
+Alle angemeldeten Benutzerkonten (von **Mitarbeitenden** bis **Superadmin**) koennen ueber **`/support`** direkt aus der Anwendung heraus Rueckmeldungen an die System-Administration uebermitteln (Link **"Support / Fehler melden"** in der Fusszeile der Sidebar und im Profilmenue).
+
+- **Formular fuer eine neue Meldung (`POST /support`):**
+  - **Kategorie:** Auswahl zwischen **`Fehler / Bug`**, **`Problem bei der Bedienung`** und **`Verbesserungsvorschlag`**.
+  - **4-Stufen-Dringlichkeit:** **`Hat Zeit`**, **`Normal`** (Standard), **`Zeitnah loesen`** und **`Kritisch (Sofort loesen)`**.
+  - **Betreff & Beschreibung:** Betreff (`1` bis `180` Zeichen) sowie ausfuehrliche Beschreibung (`1` bis `10.000` Zeichen). Ein gut sichtbarer **Datenschutz-Hinweis** erinnert daran, niemals Passwoerter, Sicherheits-Tokens, PINs oder sensible personenbezogene Gesundheitsdaten einzutragen.
+  - **Automatischer, datensparsamer Kontext:** Deine aktive Rolle und dein aktiver Bereich (Einrichtung, Organisation oder `Global / System`) werden automatisch beigefuegt. Optional laesst sich der **relative Pfad der betroffenen Seite** (z. B. `/schedule/week`) eintragen; beim Aufruf ueber die Navigation wird dieser Pfad vorbelegt, wobei Query-Parameter, Fragments und eventuelle Tokens aus Datenschutzgruenden automatisch entfernt werden.
+- **Eigene Meldungen verfolgen ("Meine gemeldeten Anliegen"):**
+  - Direkt neben bzw. unter dem Formular siehst du ausschliesslich **deine eigenen** bisher eingereichten Tickets mit fortlaufender Ticketnummer (`SUP-JJJJ-NNNN`), Kategorie, Dringlichkeit, Erstellungszeitpunkt und aktuellem Bearbeitungsstatus (**`Offen`**, **`In Arbeit`** oder **`Erledigt`**).
+  - Sobald die Administration eine **Rueckmeldung an die meldende Person** speichert, erscheint sie direkt an der jeweiligen Ticket-Karte. Interne Admin-Notizen sind auf `/support` niemals sichtbar.
+  - Bei Markierung als **`Erledigt`** erhaeltst du zusaetzlich eine In-App-Benachrichtigung in der Glocke (und - sofern E-Mail-Benachrichtigungen zu Entscheidungen aktiv sind - eine E-Mail-Information).
+- **Kiosk-Ausschluss (Hard-Firewall):** Am gemeinsamen Einrichtungs-Kiosk (`/kiosk/*`) ist `/support` strikt ausgeschlossen (`403 Forbidden` im Kiosk-PIN-Modus; kein Link auf `/kiosk/{facilityId}/punch`), damit auf gemeinsam genutzten Stempel-Tablets keine Support- oder Ticketdaten zugaenglich sind.
+
+---
+
+## 7. Bedienung am Smartphone & Tablet
 
 Die Oberflaeche ist vollstaendig fuer Smartphones (ab `360px` Breite ohne seitlichen Seiten-Ueberlauf), Tablets und Desktop-/UHD-Monitore ausgelegt:
 

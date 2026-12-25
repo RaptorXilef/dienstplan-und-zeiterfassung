@@ -7,6 +7,7 @@ namespace App\Identity\Application\DeleteUser;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Contracts\Security\RegionalLeadScopeManagerInterface;
+use App\Contracts\Support\SupportTicketUserCleanupInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\KioskDeviceEnrollmentRepositoryInterface;
 use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
@@ -27,6 +28,7 @@ final readonly class DeleteUserHandler
         private ?AvatarStorageService $avatarStorage = null,
         private ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
         private ?LeadApproverManagerInterface $leadApproverManager = null,
+        private ?SupportTicketUserCleanupInterface $supportTicketCleanup = null,
     ) {
     }
 
@@ -58,6 +60,8 @@ final readonly class DeleteUserHandler
         $this->kioskEnrollmentRepository?->deleteAllForUser($user->getId());
         $this->regionalLeadScopeManager?->clearAssignedFacilities($user->getId());
         $this->leadApproverManager?->clearForUser($user->getId());
+        $this->supportTicketCleanup?->anonymizeReporter($user->getId());
+        $this->supportTicketCleanup?->unassignAdmin($user->getId(), clearResolvedBy: true);
         $this->userRepository->delete($user);
         $this->avatarStorage?->delete($deletedAvatarFilename);
         $this->avatarStorage?->deleteAllForUser($user->getId());

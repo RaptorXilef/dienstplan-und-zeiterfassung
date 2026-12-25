@@ -66,7 +66,7 @@ Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NP
 | `npm run build`        | Baut Production-Assets nach `public/build/`.                                                                                                                                                                                                          |
 | `npm run preview`      | Lokale Vorschau des Vite-Builds.                                                                                                                                                                                                                      |
 | `npm run fix:biome`    | Formatiert und korrigiert Frontend-Dateien mit Biome.                                                                                                                                                                                                 |
-| `npm run chk:biome`    | Prueft Formatierung und Linter-Regeln (`biome.json`).                                                                                                                                                                                                 |
+| `npm run chk:biome`    | Prueft Formatierung und Linter-Regeln strikt mit **`biome check --error-on-warnings .`** (`biome.json`; **0 Warnungen Toleranz**).                                                                                                                    |
 | `npm run typecheck`    | Fuehrt strikte TypeScript-Pruefung fuer `assets/` (`tsc --noEmit --pretty false`), `tests/Frontend/` (`tsc -p tests/Frontend/tsconfig.json --noEmit --pretty false`) und `tests/E2E/` (`tsc -p tests/E2E/tsconfig.json --noEmit --pretty false`) aus. |
 | `npm run test:unit`    | Fuehrt alle nativen Node-26-TypeScript-Unit-Tests unter `tests/Frontend/**/*.test.ts` via `node --test` aus (0 extra npm-Testframeworks).                                                                                                             |
 | `npm run test:e2e`     | Startet den isolierten E2E-Testserver (`scripts/e2e-start.php`) und fuehrt die Playwright-Chromium- & `@axe-core/playwright`-Suite unter `tests/E2E/` aus (bewusst ausserhalb von `composer check-all`, eigener CI-Job `e2e-playwright`).             |
@@ -91,7 +91,7 @@ Fuer die taegliche Arbeit (und limit-optimiert fuer Antigravity) genuegt standar
 
 1. Optional vorab bei Formatierungs-/Refactoring-Bedarf: `composer fix-all` (Diffs auf PHP-8.3-Kompatibilitaet pruefen)
 2. Vollstaendiges Quality Gate: `composer check-all` (**19/19 OK**; bricht bei Fehlern nicht ab, zeigt alle Fehler kompakt gebuendelt und schreibt das volle Log nach `var/log/check-all.log`). Schritte im Komplettlauf:
-   - Frontend (6): Biome, CSS Token Guardrails (`scripts/check-css-tokens.php`), TypeScript (`npm run typecheck` inkl. `tests/Frontend/tsconfig.json`), TypeScript Unit Tests (`npm run test:unit` / `node --test`), Knip, Vite Production Build.
+   - Frontend (6): Biome (`npx biome check --error-on-warnings --colors=off .`, **0 Warnungen Toleranz**), CSS Token Guardrails (`scripts/check-css-tokens.php`), TypeScript (`npm run typecheck` inkl. `tests/Frontend/tsconfig.json` & `tests/E2E/tsconfig.json`), TypeScript Unit Tests (`npm run test:unit` / `node --test`), Knip, Vite Production Build.
    - Backend (13): Composer validate, Composer Dependency Analyser (`composer check-deps`), Apache `.htaccess` (`scripts/check-htaccess.php`), `lint:yaml`, `lint:twig --show-deprecations`, `lint:container`, `doctrine:schema:validate --skip-sync`, Twig CS Fixer, PHPStan, Deptrac, PHP-CS-Fixer `--dry-run`, Rector `--dry-run`, ParaTest (8 Prozesse).
 3. Fuer schnelle Zwischenpruefungen ohne Vite-Build/ParaTest: `composer check-fast`
 4. Optional bei Datenbank-, Entity- oder Migrationsaenderungen: `composer test-mariadb` (MariaDB-Paritaet gegen lokale `_tests`-Datenbank)
@@ -231,7 +231,7 @@ Bei jeder Aenderung an Doctrine-Entities unter `src/*/Infrastructure/Persistence
 Bei jedem Push und Pull Request auf `main` laufen **vier parallele CI-Jobs** auf Ubuntu mit **PHP 8.3** und **Node 26**:
 
 1. **`quality` (`PHP 8.3 & Vite Quality Gate`):**
-   - Frontend: `npm run chk:biome`, `composer check-css-tokens`, `npm run typecheck`, `npm run test:unit` (`TypeScript Unit Tests (node --test)`), `npm run chk:unused`, `npm run build`
+   - Frontend: `npm run chk:biome` (`biome check --error-on-warnings .`, 0 Warnungen), `composer check-css-tokens`, `npm run typecheck`, `npm run test:unit` (`TypeScript Unit Tests (node --test)`), `npm run chk:unused`, `npm run build`
    - Backend & Tests: `composer validate --strict`, `composer check-deps`, `composer check-htaccess`, `composer lint-yaml`, `composer lint-twig`, `composer twig-cs-check`, `composer lint-container`, `composer cs-check`, `composer rector-check`, `composer analyse`, `composer deptrac`, `composer test`
 2. **`mariadb-parity` (`MariaDB 10.11 Parity (Migrations & Smoke Suite)`):**
    - Startet einen `mariadb:10.11`-Service-Container (`MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "yes"`, Datenbank `dienstplan_zeiterfassung_tests`, Healthcheck via `healthcheck.sh --connect --innodb_initialized`).

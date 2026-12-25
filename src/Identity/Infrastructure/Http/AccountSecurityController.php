@@ -780,26 +780,44 @@ final class AccountSecurityController extends AbstractController
         $user = $this->requireAuthenticatedUser();
         $this->assertValidCsrfToken('identity_security_mail_preferences', $request->request->getString('_token'));
 
+        $existingPreferences = $user->getMailPreferences();
+        $receiveSupportTicketEmails = $user->isSystemAdmin()
+            ? $request->request->getBoolean('receive_support_ticket_emails')
+            : $existingPreferences->receiveSupportTicketEmails;
+
         $preferences = new UserMailPreferences(
             receiveNotificationEmails: $request->request->getBoolean('receive_notification_emails'),
             receiveRequestDecisionEmails: $request->request->getBoolean('receive_request_decision_emails'),
             receiveOwnScheduleChangeEmails: $request->request->getBoolean('receive_own_schedule_change_emails'),
             receiveSchedulePublishEmail: $request->request->getBoolean('receive_schedule_publish_email'),
+            receiveSupportTicketEmails: $receiveSupportTicketEmails,
         );
 
         $user->setMailPreferences($preferences);
+
+        if ($user->isSystemAdmin()) {
+            $user->setReceiveAdminFacilityNotifications(
+                $request->request->getBoolean('receive_admin_facility_notifications'),
+            );
+        }
+
         $this->userRepository->save($user);
         $this->refreshSecuritySession($user, $request);
+
+        $auditMetadata = $preferences->toArray();
+        if ($user->isSystemAdmin()) {
+            $auditMetadata['receive_admin_facility_notifications'] = $user->receivesAdminFacilityNotifications();
+        }
 
         $this->auditLogger->record(
             actor: $user,
             action: SecurityAuditAction::MailPreferencesUpdated,
             targetType: 'user',
             targetId: $user->getIdString(),
-            metadata: $preferences->toArray(),
+            metadata: $auditMetadata,
         );
 
-        $this->addFlash('success', 'Ihre persoenlichen E-Mail-Benachrichtigungen wurden gespeichert.');
+        $this->addFlash('success', 'Ihre persoenlichen Benachrichtigungs-Einstellungen wurden gespeichert.');
 
         return $this->redirectToRoute('identity_security_index');
     }

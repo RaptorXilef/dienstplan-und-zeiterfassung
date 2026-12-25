@@ -12,6 +12,7 @@ use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
@@ -19,6 +20,7 @@ use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\TimeOfDay;
+use App\SharedKernel\Domain\UserId;
 
 final readonly class SubmitTimeCorrectionRequestHandler
 {
@@ -30,6 +32,7 @@ final readonly class SubmitTimeCorrectionRequestHandler
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?NotificationDispatcherInterface $notificationDispatcher = null,
+        private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
     ) {
     }
 
@@ -85,7 +88,7 @@ final readonly class SubmitTimeCorrectionRequestHandler
             $isEmergencyFallback = $assignedApproverIds === [];
             $recipientIds = $isEmergencyFallback
                 ? $this->leadApprovalPolicy->emergencyFallbackAdminUserIds()
-                : $assignedApproverIds;
+                : $this->mergeOptInAdmins($assignedApproverIds);
             $requesterUserId = $command->actor->getActorUserId();
             $dateLabel = $entity->getWorkDate()->format('d.m.Y');
             $fallbackSuffix = $isEmergencyFallback
@@ -116,5 +119,26 @@ final readonly class SubmitTimeCorrectionRequestHandler
         }
 
         return $entity;
+    }
+
+    /**
+     * @param list<UserId> $recipients
+     *
+     * @return list<UserId>
+     */
+    private function mergeOptInAdmins(array $recipients): array
+    {
+        $merged = [];
+        foreach ($recipients as $userId) {
+            $merged[$userId->toString()] = $userId;
+        }
+
+        if ($this->recipientLookup !== null) {
+            foreach ($this->recipientLookup->findOptInAdminUserIds() as $adminUserId) {
+                $merged[$adminUserId->toString()] = $adminUserId;
+            }
+        }
+
+        return array_values($merged);
     }
 }

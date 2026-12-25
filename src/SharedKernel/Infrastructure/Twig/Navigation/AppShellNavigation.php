@@ -22,6 +22,7 @@ final readonly class AppShellNavigation
         public bool $isScheduleRoute = false,
         public bool $isNotificationsActive = false,
         public bool $isSecurityActive = false,
+        public bool $isSupportActive = false,
     ) {
     }
 

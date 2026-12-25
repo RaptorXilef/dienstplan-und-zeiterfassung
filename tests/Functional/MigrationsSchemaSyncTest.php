@@ -171,6 +171,8 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertFalse($userColumns['pending_email_token_hash']->getNotnull());
         self::assertArrayHasKey('pending_email_expires_at', $userColumns);
         self::assertFalse($userColumns['pending_email_expires_at']->getNotnull());
+        self::assertArrayHasKey('receive_admin_facility_notifications', $userColumns);
+        self::assertTrue($userColumns['receive_admin_facility_notifications']->getNotnull());
 
         $userIndexes = $schemaManager->listTableIndexes('app_user');
         self::assertArrayHasKey('idx_app_user_pending_email_token', $userIndexes);
@@ -318,6 +320,57 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         $timeCorrectionColumns = $schemaManager->listTableColumns('time_correction_requests');
         self::assertArrayHasKey('proposed_ends_next_day', $timeCorrectionColumns);
         self::assertTrue($timeCorrectionColumns['proposed_ends_next_day']->getNotnull());
+
+        $notificationColumns = $schemaManager->listTableColumns('user_notifications');
+        self::assertArrayHasKey('reference_type', $notificationColumns);
+        self::assertFalse($notificationColumns['reference_type']->getNotnull());
+        self::assertArrayHasKey('reference_id', $notificationColumns);
+        self::assertFalse($notificationColumns['reference_id']->getNotnull());
+        $notificationIndexes = $schemaManager->listTableIndexes('user_notifications');
+        self::assertArrayHasKey('idx_user_notifications_ref', $notificationIndexes);
+
+        self::assertTrue($schemaManager->tablesExist(['support_tickets', 'support_tags', 'support_ticket_tags']));
+        $supportTicketColumns = $schemaManager->listTableColumns('support_tickets');
+        foreach ([
+            'id',
+            'ticket_number',
+            'category',
+            'urgency',
+            'urgency_rank',
+            'status',
+            'subject',
+            'description',
+            'reporter_user_id',
+            'reporter_name_snapshot',
+            'reporter_role_snapshot',
+            'context_carrier_id',
+            'context_facility_id',
+            'context_facility_name',
+            'context_route',
+            'assigned_admin_user_id',
+            'in_progress_by_user_id',
+            'internal_note',
+            'reporter_reply',
+            'resolved_by_user_id',
+            'resolved_at',
+            'created_at',
+            'updated_at',
+        ] as $colName) {
+            self::assertArrayHasKey($colName, $supportTicketColumns);
+        }
+        $supportTicketIndexes = $schemaManager->listTableIndexes('support_tickets');
+        self::assertArrayHasKey('uniq_support_tickets_number', $supportTicketIndexes);
+        self::assertTrue($supportTicketIndexes['uniq_support_tickets_number']->isUnique());
+        self::assertArrayHasKey('idx_support_tickets_status_urgency_created', $supportTicketIndexes);
+        self::assertArrayHasKey('idx_support_tickets_assigned_status_urgency', $supportTicketIndexes);
+        self::assertArrayHasKey('idx_support_tickets_reporter_created', $supportTicketIndexes);
+
+        $supportTagIndexes = $schemaManager->listTableIndexes('support_tags');
+        self::assertArrayHasKey('uniq_support_tags_slug', $supportTagIndexes);
+        self::assertTrue($supportTagIndexes['uniq_support_tags_slug']->isUnique());
+
+        $supportTicketTagIndexes = $schemaManager->listTableIndexes('support_ticket_tags');
+        self::assertArrayHasKey('idx_support_ticket_tags_tag', $supportTicketTagIndexes);
         $codeIndexes = $schemaManager->listTableIndexes('schedule_code_templates');
         self::assertArrayHasKey('uniq_schedule_code_carrier_norm', $codeIndexes);
         self::assertTrue($codeIndexes['uniq_schedule_code_carrier_norm']->isUnique());

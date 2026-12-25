@@ -376,24 +376,6 @@ p {
   padding-top: 12pt;
 }
 
-.pdf-data-table thead th {
-  background-color: #f1f5f9;
-  color: #0f172a;
-  font-weight: bold;
-  text-align: left;
-}
-
-.pdf-data-table tbody th {
-  font-weight: bold;
-  text-align: left;
-}
-
-.pdf-data-table tfoot th,
-.pdf-data-table tfoot td {
-  background-color: #f1f5f9;
-  font-weight: bold;
-}
-
 .pdf-signature-spacer {
   width: 4%;
 }
@@ -540,76 +522,6 @@ p {
   width: 10%;
 }
 
-.timesheet-density-normal .pdf-table-timesheet {
-  font-size: 7pt;
-  line-height: 1.2;
-  margin-bottom: 4pt;
-}
-
-.timesheet-density-normal .pdf-table-timesheet th,
-.timesheet-density-normal .pdf-table-timesheet td {
-  padding: 2.3pt 2.2pt;
-}
-
-.timesheet-density-normal .pdf-closing-box {
-  margin-top: 4pt;
-  padding: 4pt 5.5pt;
-}
-
-.timesheet-density-normal .pdf-signature-table td {
-  padding-top: 16pt;
-}
-
-.timesheet-density-compact .pdf-table-timesheet {
-  font-size: 6.5pt;
-  line-height: 1.16;
-  margin-bottom: 3.5pt;
-}
-
-.timesheet-density-compact .pdf-table-timesheet th,
-.timesheet-density-compact .pdf-table-timesheet td {
-  padding: 1.6pt 2pt;
-}
-
-.timesheet-density-compact .pdf-closing-box {
-  margin-top: 3.5pt;
-  padding: 3.5pt 5pt;
-}
-
-.timesheet-density-compact .pdf-signature-table td {
-  padding-top: 12pt;
-}
-
-.timesheet-density-compact .pdf-brand-logo {
-  max-height: 28px;
-  max-width: 120px;
-}
-
-.timesheet-density-tight .pdf-table-timesheet {
-  font-size: 5.9pt;
-  line-height: 1.12;
-  margin-bottom: 2.5pt;
-}
-
-.timesheet-density-tight .pdf-table-timesheet th,
-.timesheet-density-tight .pdf-table-timesheet td {
-  padding: 1.1pt 1.6pt;
-}
-
-.timesheet-density-tight .pdf-closing-box {
-  margin-top: 2.5pt;
-  padding: 3pt 4.5pt;
-}
-
-.timesheet-density-tight .pdf-signature-table td {
-  padding-top: 9pt;
-}
-
-.timesheet-density-tight .pdf-brand-logo {
-  max-height: 24px;
-  max-width: 105px;
-}
-
 .pdf-table-weekly {
   font-size: 6.5pt;
   line-height: 1.22;
@@ -662,6 +574,24 @@ p {
 .pdf-table-weekly-simple td {
   border: 0.6pt solid #94a3b8;
   padding: 3pt 4pt;
+}
+
+.pdf-data-table thead th {
+  background-color: #f1f5f9;
+  color: #0f172a;
+  font-weight: bold;
+  text-align: left;
+}
+
+.pdf-data-table tbody th {
+  font-weight: bold;
+  text-align: left;
+}
+
+.pdf-data-table tfoot th,
+.pdf-data-table tfoot td {
+  background-color: #f1f5f9;
+  font-weight: bold;
 }
 
 .pdf-table-weekly-simple thead th {
@@ -749,4 +679,74 @@ p {
 .pdf-function-name-cell {
   font-weight: bold;
   color: #0f172a;
+}
+
+.timesheet-density-normal .pdf-table-timesheet {
+  font-size: 7pt;
+  line-height: 1.2;
+  margin-bottom: 4pt;
+}
+
+.timesheet-density-normal .pdf-table-timesheet th,
+.timesheet-density-normal .pdf-table-timesheet td {
+  padding: 2.3pt 2.2pt;
+}
+
+.timesheet-density-normal .pdf-closing-box {
+  margin-top: 4pt;
+  padding: 4pt 5.5pt;
+}
+
+.timesheet-density-normal .pdf-signature-table td {
+  padding-top: 16pt;
+}
+
+.timesheet-density-compact .pdf-table-timesheet {
+  font-size: 6.5pt;
+  line-height: 1.16;
+  margin-bottom: 3.5pt;
+}
+
+.timesheet-density-compact .pdf-table-timesheet th,
+.timesheet-density-compact .pdf-table-timesheet td {
+  padding: 1.6pt 2pt;
+}
+
+.timesheet-density-compact .pdf-closing-box {
+  margin-top: 3.5pt;
+  padding: 3.5pt 5pt;
+}
+
+.timesheet-density-compact .pdf-signature-table td {
+  padding-top: 12pt;
+}
+
+.timesheet-density-compact .pdf-brand-logo {
+  max-height: 28px;
+  max-width: 120px;
+}
+
+.timesheet-density-tight .pdf-table-timesheet {
+  font-size: 5.9pt;
+  line-height: 1.12;
+  margin-bottom: 2.5pt;
+}
+
+.timesheet-density-tight .pdf-table-timesheet th,
+.timesheet-density-tight .pdf-table-timesheet td {
+  padding: 1.1pt 1.6pt;
+}
+
+.timesheet-density-tight .pdf-closing-box {
+  margin-top: 2.5pt;
+  padding: 3pt 4.5pt;
+}
+
+.timesheet-density-tight .pdf-signature-table td {
+  padding-top: 9pt;
+}
+
+.timesheet-density-tight .pdf-brand-logo {
+  max-height: 24px;
+  max-width: 105px;
 }

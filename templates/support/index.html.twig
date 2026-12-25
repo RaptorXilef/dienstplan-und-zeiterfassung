@@ -1,0 +1,176 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Support / Fehler melden - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+  <section class="page-header">
+    <div>
+      <h1>Support / Fehler melden</h1>
+      <p class="text-muted">
+        Melden Sie Fehler, Probleme bei der Bedienung oder Verbesserungsvorschlaege direkt an die System-Administration.
+      </p>
+    </div>
+    {% if actor.isSystemAdmin %}
+      <div class="card-actions">
+        <a class="btn btn-secondary touch-action" href="{{ path('app_admin_support_index') }}">
+          Zum Admin-Ticketsystem
+        </a>
+      </div>
+    {% endif %}
+  </section>
+
+  <div class="support-workspace">
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Neue Meldung erstellen</h2>
+          <p class="text-muted">
+            Ihre aktive Rolle und Ihr Bereich werden automatisch zur schnelleren Einordnung beigefuegt.
+          </p>
+        </div>
+      </div>
+
+      <div class="banner banner-warning support-privacy-notice" role="note">
+        <div>
+          <strong>Datenschutz-Hinweis:</strong> Bitte geben Sie in Betreff und Beschreibung keine Passwoerter, Sicherheits-Tokens, PINs oder sensiblen personenbezogenen Gesundheitsdaten ein.
+        </div>
+      </div>
+
+      <dl class="meta-list support-context-summary">
+        <div>
+          <dt>Meldende Rolle</dt>
+          <dd>{{ actor.highestRole.label }}</dd>
+        </div>
+        <div>
+          <dt>Aktiver Bereich</dt>
+          <dd>{{ contextScopeLabel }}</dd>
+        </div>
+      </dl>
+
+      <form method="post" action="{{ path('app_support_submit') }}" class="form-stack">
+        <input type="hidden" name="_token" value="{{ csrf_token('support_ticket_submit') }}">
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="support-category">Kategorie</label>
+            <select id="support-category" name="category" required>
+              {% for category in categories %}
+                <option value="{{ category.value }}">{{ category.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="support-urgency">Dringlichkeit</label>
+            <select id="support-urgency" name="urgency" required>
+              {% for urgency in urgencies %}
+                <option value="{{ urgency.value }}" {% if urgency.value == defaultUrgency %}selected{% endif %}>
+                  {{ urgency.label }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="support-subject">Betreff</label>
+          <input
+            id="support-subject"
+            type="text"
+            name="subject"
+            maxlength="180"
+            required
+            placeholder="Kurze Zusammenfassung, z. B. Wochenplan-Export zeigt falsche Pause"
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="support-description">Beschreibung</label>
+          <textarea
+            id="support-description"
+            name="description"
+            rows="6"
+            maxlength="10000"
+            required
+            placeholder="Was wollten Sie tun? Was ist stattdessen passiert? Welche Schritte fuehren zum Fehler?"
+          ></textarea>
+        </div>
+
+        <div class="form-field">
+          <label for="support-context-route">Betroffene Seite (optional, relativer Pfad)</label>
+          <input
+            id="support-context-route"
+            type="text"
+            name="context_route"
+            maxlength="255"
+            value="{{ prefilledContextRoute ?? '' }}"
+            placeholder="/schedule/week"
+          >
+          <p class="form-help">
+            Query-Parameter oder Tokens werden aus Datenschutzgruenden automatisch entfernt.
+          </p>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary touch-action">Meldung absenden</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Meine gemeldeten Anliegen</h2>
+          <p class="text-muted">
+            Hier sehen Sie ausschliesslich Ihre eigenen Meldungen, den aktuellen Bearbeitungsstatus sowie Rueckmeldungen der Administration.
+          </p>
+        </div>
+        <span class="badge badge-muted tabular-nums">{{ myTickets|length }}</span>
+      </div>
+
+      {% if myTickets is empty %}
+        <div class="empty-state">
+          <p class="text-muted">Sie haben bisher noch keine Support-Meldungen eingereicht.</p>
+        </div>
+      {% else %}
+        <div class="support-ticket-list">
+          {% for ticket in myTickets %}
+            <article class="support-ticket-card">
+              <div class="support-ticket-card-header">
+                <div class="support-ticket-badges">
+                  <span class="badge badge-muted tabular-nums">{{ ticket.ticketNumber }}</span>
+                  <span class="badge badge-{{ ticket.status.badgeVariant == 'success' ? 'success-soft' : (ticket.status.badgeVariant == 'warning' ? 'warning' : 'info') }}">
+                    {{ ticket.status.label }}
+                  </span>
+                  <span class="badge badge-{{ ticket.urgency.badgeVariant == 'danger' ? 'danger-soft' : (ticket.urgency.badgeVariant == 'warning' ? 'warning' : (ticket.urgency.badgeVariant == 'muted' ? 'muted' : 'info')) }}">
+                    {{ ticket.urgency.label }}
+                  </span>
+                  <span class="badge badge-muted">{{ ticket.category.label }}</span>
+                </div>
+                <time class="text-muted tabular-nums" datetime="{{ ticket.createdAt|date('c') }}">
+                  {{ ticket.createdAt|date('d.m.Y H:i') }}
+                </time>
+              </div>
+
+              <h3 class="support-ticket-subject">{{ ticket.subject }}</h3>
+              <p class="support-ticket-description">{{ ticket.description }}</p>
+
+              {% if ticket.contextRoute %}
+                <p class="text-muted support-ticket-context">
+                  Betroffene Seite: <code>{{ ticket.contextRoute }}</code>
+                </p>
+              {% endif %}
+
+              {% if ticket.reporterReply %}
+                <div class="support-reporter-reply">
+                  <strong>Rueckmeldung der Administration:</strong>
+                  <p>{{ ticket.reporterReply }}</p>
+                </div>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

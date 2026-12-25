@@ -6,6 +6,7 @@ namespace App\Identity\Application\ToggleUserActive;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\LeadApproverManagerInterface;
+use App\Contracts\Support\SupportTicketUserCleanupInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Domain\AccountLifecyclePolicy;
@@ -24,6 +25,7 @@ final readonly class ToggleUserActiveHandler
         private UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
         private AccountLifecyclePolicy $lifecyclePolicy = new AccountLifecyclePolicy(),
         private ?LeadApproverManagerInterface $leadApproverManager = null,
+        private ?SupportTicketUserCleanupInterface $supportTicketCleanup = null,
     ) {
     }
 
@@ -79,6 +81,7 @@ final readonly class ToggleUserActiveHandler
                 scheduledDeletionAt: $scheduledDeletionAt,
             );
             $deletedLeadApproverAssignments = $this->leadApproverManager?->clearForUser($user->getId()) ?? 0;
+            $this->supportTicketCleanup?->unassignAdmin($user->getId());
         }
 
         $this->userRepository->save($user);

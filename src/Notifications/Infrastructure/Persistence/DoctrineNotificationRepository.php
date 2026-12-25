@@ -109,6 +109,26 @@ final readonly class DoctrineNotificationRepository implements NotificationRepos
         return is_int($affected) ? $affected : 0;
     }
 
+    public function markUnreadReadByReference(string $referenceType, string $referenceId, \DateTimeImmutable $now): int
+    {
+        $affected = $this->entityManager
+            ->createQueryBuilder()
+            ->update(NotificationEntity::class, 'n')
+            ->set('n.isRead', ':isRead')
+            ->set('n.readAt', ':readAt')
+            ->where('n.referenceType = :referenceType')
+            ->andWhere('n.referenceId = :referenceId')
+            ->andWhere('n.isRead = false')
+            ->setParameter('isRead', true)
+            ->setParameter('readAt', $now)
+            ->setParameter('referenceType', $referenceType)
+            ->setParameter('referenceId', $referenceId)
+            ->getQuery()
+            ->execute();
+
+        return is_int($affected) ? $affected : 0;
+    }
+
     public function deleteOneForUser(string $id, UserId $recipientUserId): bool
     {
         $affected = $this->entityManager

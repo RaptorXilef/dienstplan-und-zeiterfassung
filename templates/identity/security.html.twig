@@ -1269,6 +1269,62 @@
                                         </label>
                                     </div>
                                 </div>
+
+                                {% if user.isSystemAdmin %}
+                                    <div class="setting-row">
+                                        <div class="setting-row-meta">
+                                            <div class="setting-row-title label-with-tip">
+                                                <span>Operative Einrichtungs-Benachrichtigungen auch als Admin erhalten (Test-/Kontrollmodus)</span>
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                    id: 'security-admin-facility-notifications-tip',
+                                                    label: 'Operative Einrichtungs-Benachrichtigungen fuer Administratoren',
+                                                    text: 'Standardmaessig ausgeschaltet, damit Administratoren im laufenden Betrieb nicht mit taeglichen Krankmeldungen, Zeitanpassungen oder Antraegen aus Einrichtungen ueberflutet werden. Fuer Tests oder Kontrollen kann der Empfang hier gezielt fuer das eigene Konto eingeschaltet werden.',
+                                                }, with_context: false) }}
+                                            </div>
+                                            <p class="setting-effect">
+                                                <strong>Auswirkung:</strong> Standardmaessig deaktiviert (0 operative In-App- und E-Mail-Meldungen fuer Admins). Kritische System- und Notfall-Hinweise (z. B. Leitungs-Freigabe Notfall-Fallback sowie Support-/Bug-Meldungen) werden unabhaengig davon immer zugestellt.
+                                            </p>
+                                        </div>
+                                        <div class="setting-row-control">
+                                            <label class="checkbox-field">
+                                                <input
+                                                    type="checkbox"
+                                                    name="receive_admin_facility_notifications"
+                                                    value="1"
+                                                    {% if user.receivesAdminFacilityNotifications %}checked{% endif %}
+                                                >
+                                                <span>Operative Einrichtungs-Benachrichtigungen auch als Admin erhalten (Test-/Kontrollmodus)</span>
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div class="setting-row">
+                                        <div class="setting-row-meta">
+                                            <div class="setting-row-title label-with-tip">
+                                                <span>E-Mail bei neuen Support-/Bug-Meldungen &amp; Zuweisungen erhalten</span>
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                    id: 'security-mail-support-tickets-tip',
+                                                    label: 'E-Mail bei Support-/Bug-Meldungen',
+                                                    text: 'Wenn der globale System-E-Mail-Ausgang aktiv ist, werden Sie bei neuen Meldungen unter /support oder direkten Ticket-Zuweisungen zusaetzlich zur Glocke per E-Mail informiert.',
+                                                }, with_context: false) }}
+                                            </div>
+                                            <p class="setting-effect">
+                                                <strong>Auswirkung:</strong> Steuert die zusaetzliche System-E-Mail bei neuen Support-/Bug-Meldungen und direkten Ticket-Zuweisungen. In-App-Hinweise unter Benachrichtigungen bleiben immer aktiv.
+                                            </p>
+                                        </div>
+                                        <div class="setting-row-control">
+                                            <label class="checkbox-field">
+                                                <input
+                                                    type="checkbox"
+                                                    name="receive_support_ticket_emails"
+                                                    value="1"
+                                                    {% if mailPreferences.receiveSupportTicketEmails %}checked{% endif %}
+                                                >
+                                                <span>E-Mail bei neuen Support-/Bug-Meldungen &amp; Zuweisungen erhalten</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                {% endif %}
                             </div>
 
                             <div class="form-actions">

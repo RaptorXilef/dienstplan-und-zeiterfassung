@@ -6,6 +6,7 @@ namespace App\Identity\Application\Retention;
 
 use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Contracts\Security\RegionalLeadScopeManagerInterface;
+use App\Contracts\Support\SupportTicketUserCleanupInterface;
 use App\Contracts\Workspace\DueStaffTransferRelinkProcessorInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\KioskDeviceEnrollmentRepositoryInterface;
@@ -31,6 +32,7 @@ final readonly class ProcessAccountRetentionHandler
         private ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
         private ?LeadApproverManagerInterface $leadApproverManager = null,
         private ?DueStaffTransferRelinkProcessorInterface $dueTransferRelinkProcessor = null,
+        private ?SupportTicketUserCleanupInterface $supportTicketCleanup = null,
     ) {
     }
 
@@ -113,6 +115,7 @@ final readonly class ProcessAccountRetentionHandler
                     );
                     $this->userRepository->save($user);
                     $deletedLeadApproverAssignments = $this->leadApproverManager?->clearForUser($user->getId()) ?? 0;
+                    $this->supportTicketCleanup?->unassignAdmin($user->getId());
 
                     if ($user->isSuperAdmin()) {
                         --$activeSuperAdminCount;
@@ -166,6 +169,8 @@ final readonly class ProcessAccountRetentionHandler
                     $deletedKioskEnrollments = $this->kioskEnrollmentRepository->deleteAllForUser($user->getId());
                     $deletedRegionalFacilities = $this->regionalLeadScopeManager?->clearAssignedFacilities($user->getId()) ?? 0;
                     $deletedLeadApproverAssignments = $this->leadApproverManager?->clearForUser($user->getId()) ?? 0;
+                    $this->supportTicketCleanup?->anonymizeReporter($user->getId());
+                    $this->supportTicketCleanup?->unassignAdmin($user->getId(), clearResolvedBy: true);
 
                     $anonymizedEmail = $this->lifecyclePolicy->anonymizedEmailFor($user->getId());
                     $anonymizedDisplayName = $this->lifecyclePolicy->anonymizedDisplayName();
