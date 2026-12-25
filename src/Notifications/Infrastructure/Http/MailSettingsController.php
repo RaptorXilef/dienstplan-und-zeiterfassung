@@ -20,6 +20,7 @@ use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
+use App\Contracts\Security\StepUpVerificationInterface;
 use App\Contracts\Security\UserRole;
 use App\Notifications\Application\Mail\MailConfigurationService;
 use App\Notifications\Application\Mail\SaveMailConfigurationCommand;
@@ -30,16 +31,22 @@ use App\Notifications\Infrastructure\Persistence\Entity\MailConfigurationEntity;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Csrf\CsrfToken;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[IsGranted('ROLE_USER')]
 final class MailSettingsController extends AbstractController
 {
+    private const string STEP_UP_PASSKEY_CSRF_TOKEN_ID = 'security_step_up_passkey';
+
     public function __construct(
         private readonly CurrentActorProviderInterface $actorProvider,
         private readonly MailConfigurationRepositoryInterface $repository,
@@ -49,6 +56,8 @@ final class MailSettingsController extends AbstractController
         private readonly FacilityDirectoryInterface $facilityDirectory,
         private readonly TenantMailFallbackPolicyUpdaterInterface $tenantFallbackUpdater,
         private readonly SecurityAuditRecorderInterface $auditRecorder,
+        private readonly StepUpVerificationInterface $stepUpVerifier,
+        private readonly CsrfTokenManagerInterface $csrfTokenManager,
         private readonly MailConfigurationResolver $mailConfigResolver = new MailConfigurationResolver(),
     ) {
     }
@@ -304,6 +313,16 @@ final class MailSettingsController extends AbstractController
         return $this->redirectToRoute('app_carrier_mail_settings_index', ['carrierId' => $carrier->id->toString()]);
     }
 
+    #[Route('/carriers/{carrierId}/mail-settings/cron/reveal', name: 'app_carrier_mail_settings_cron_reveal', methods: ['POST'])]
+    public function carrierRevealCustomCronSecret(string $carrierId, Request $request): JsonResponse
+    {
+        [$actor, $carrier] = $this->requireCarrierMailAccess($carrierId);
+        $csrfTokenId = 'mail_settings_cron_reveal_carrier_'.$carrier->id->toString();
+        $config = $this->repository->findByCarrierId($carrier->id);
+
+        return $this->handleRevealCustomCronSecret($request, $actor, $config, $csrfTokenId);
+    }
+
     // -------------------------------------------------------------------------
     // Tier 1: Facility Mail Settings (/facilities/{facilityId}/mail-settings)
     // -------------------------------------------------------------------------
@@ -440,6 +459,16 @@ final class MailSettingsController extends AbstractController
         return $this->redirectToRoute('app_facility_mail_settings_index', ['facilityId' => $facility->id->toString()]);
     }
 
+    #[Route('/facilities/{facilityId}/mail-settings/cron/reveal', name: 'app_facility_mail_settings_cron_reveal', methods: ['POST'])]
+    public function facilityRevealCustomCronSecret(string $facilityId, Request $request): JsonResponse
+    {
+        [$actor, $facility] = $this->requireFacilityMailAccess($facilityId);
+        $csrfTokenId = 'mail_settings_cron_reveal_facility_'.$facility->id->toString();
+        $config = $this->repository->findByFacilityId($facility->id);
+
+        return $this->handleRevealCustomCronSecret($request, $actor, $config, $csrfTokenId);
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
@@ -556,6 +585,22 @@ final class MailSettingsController extends AbstractController
             passwordReset: $request->request->getBoolean('trigger_password_reset', false),
         );
 
+        $rateLimitPerRun = $this->intField(
+            $request,
+            'rate_limit_per_run',
+            MailConfigurationEntity::DEFAULT_RATE_LIMIT_PER_RUN,
+        );
+        $rateLimitPerHour = $this->intField(
+            $request,
+            'rate_limit_per_hour',
+            MailConfigurationEntity::DEFAULT_RATE_LIMIT_PER_HOUR,
+        );
+        $rateLimitPerDay = $this->intField(
+            $request,
+            'rate_limit_per_day',
+            MailConfigurationEntity::DEFAULT_RATE_LIMIT_PER_DAY,
+        );
+
         return new SaveMailConfigurationCommand(
             actor: $actor,
             scopeType: $scopeType,
@@ -575,7 +620,169 @@ final class MailSettingsController extends AbstractController
             clearOauthRefreshToken: $request->request->getBoolean('clear_oauth_refresh_token', false),
             newApiKey: $this->rawSecret($request, 'api_key'),
             clearApiKey: $request->request->getBoolean('clear_api_key', false),
+            rateLimitPerRun: $rateLimitPerRun,
+            rateLimitPerHour: $rateLimitPerHour,
+            rateLimitPerDay: $rateLimitPerDay,
+            customCronEnabled: $scopeType !== MailScopeType::GlobalFallback && $request->request->getBoolean('custom_cron_enabled', false),
+            newCustomCronSecret: $scopeType !== MailScopeType::GlobalFallback ? $this->rawSecret($request, 'custom_cron_secret') : null,
+            clearCustomCronSecret: $scopeType !== MailScopeType::GlobalFallback && $request->request->getBoolean('clear_custom_cron_secret', false),
         );
+    }
+
+    private function intField(Request $request, string $field, int $default): int
+    {
+        $raw = trim((string) $request->request->get($field, ''));
+        if ($raw === '' || preg_match('/^-?\d+$/', $raw) !== 1) {
+            return $default;
+        }
+
+        return (int) $raw;
+    }
+
+    private function handleRevealCustomCronSecret(
+        Request $request,
+        AuthenticatedActorInterface $actor,
+        ?MailConfigurationEntity $config,
+        string $csrfTokenId,
+    ): JsonResponse {
+        $headerToken = (string) $request->headers->get('X-CSRF-Token', '');
+        $formToken = (string) $request->request->get('_token', '');
+        $submittedCsrf = $headerToken !== '' ? $headerToken : $formToken;
+        if ($submittedCsrf === '' || !$this->csrfTokenManager->isTokenValid(new CsrfToken($csrfTokenId, $submittedCsrf))) {
+            return $this->jsonNoStore(['ok' => false, 'error' => 'Ungueltiges CSRF-Token.'], Response::HTTP_FORBIDDEN);
+        }
+
+        if ($config === null || !$config->hasCustomCronSecret()) {
+            return $this->jsonNoStore([
+                'ok' => false,
+                'error' => 'Fuer diese Ebene ist aktuell kein eigenes Cron-Geheimnis gespeichert.',
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $payload = $this->extractStepUpPayload($request);
+        if ($payload === null) {
+            return $this->jsonNoStore(['ok' => false, 'error' => 'Ungueltiger JSON-Request.'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $verification = $this->stepUpVerifier->verify(
+            actor: $actor,
+            actionKey: StepUpVerificationInterface::ACTION_MAIL_CRON_REVEAL,
+            currentPassword: $payload['current_password'],
+            totpCode: $payload['totp_code'],
+            passkeyProofToken: $payload['step_up_passkey_token'],
+        );
+
+        if (!$verification->verified) {
+            return $this->jsonNoStore([
+                'ok' => false,
+                'error' => $verification->errorMessage ?? 'Step-Up-Bestaetigung fehlgeschlagen.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        try {
+            $secret = $this->mailConfigService->revealCustomCronSecret(
+                actor: $actor,
+                entity: $config,
+                stepUpMethod: $verification->method ?? 'password',
+            );
+        } catch (\Throwable) {
+            return $this->jsonNoStore([
+                'ok' => false,
+                'error' => 'Das gespeicherte Cron-Geheimnis konnte nicht entschluesselt werden.',
+            ], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+
+        $cronUrl = $this->buildCronEndpointUrl($config->getId());
+
+        return $this->jsonNoStore([
+            'ok' => true,
+            'cronUrl' => $cronUrl,
+            'secret' => $secret,
+            'headerName' => 'X-Mail-Cron-Token',
+            'headerLine' => 'X-Mail-Cron-Token: '.$secret,
+            'method' => 'POST',
+            'intervalSeconds' => 60,
+            'timeoutSeconds' => 30,
+            'providerPreset' => [
+                'name' => 'cron-job.org',
+                'title' => 'Standardeinstellung fuer cron-job.org',
+                'steps' => [
+                    'Methode (Request method): POST',
+                    'URL: '.$cronUrl,
+                    'Ausfuehrungsplan: Jede Minute (alle 60 Sekunden)',
+                    'Erweitert -> Header: Name "X-Mail-Cron-Token", Wert = Cron-Geheimnis',
+                    'Erweitert -> Timeout: 30 Sekunden',
+                ],
+            ],
+        ], Response::HTTP_OK);
+    }
+
+    /**
+     * @return array{current_password: string, totp_code: string, step_up_passkey_token: string}|null
+     */
+    private function extractStepUpPayload(Request $request): ?array
+    {
+        $contentType = strtolower((string) $request->headers->get('Content-Type', ''));
+        $rawBody = trim($request->getContent());
+
+        if ($rawBody !== '' && str_contains($contentType, 'application/json')) {
+            try {
+                $decoded = json_decode($rawBody, true, 512, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                return null;
+            }
+
+            if (!is_array($decoded)) {
+                return null;
+            }
+
+            $password = $decoded['current_password'] ?? '';
+            $totpCode = $decoded['totp_code'] ?? '';
+            $passkeyToken = $decoded['step_up_passkey_token'] ?? '';
+
+            return [
+                'current_password' => is_string($password) ? $password : '',
+                'totp_code' => is_string($totpCode) ? $totpCode : '',
+                'step_up_passkey_token' => is_string($passkeyToken) ? $passkeyToken : '',
+            ];
+        }
+
+        return [
+            'current_password' => $request->request->getString('current_password'),
+            'totp_code' => $request->request->getString('totp_code'),
+            'step_up_passkey_token' => $request->request->getString('step_up_passkey_token'),
+        ];
+    }
+
+    private function buildCronEndpointUrl(string $configId): string
+    {
+        $relativePath = $this->generateUrl('app_cron_mail_outbox_config', ['configId' => $configId]);
+        $envBaseUrl = $_ENV['APP_BASE_URL'] ?? $_SERVER['APP_BASE_URL'] ?? null;
+        if (is_string($envBaseUrl)) {
+            $trimmed = rtrim(trim($envBaseUrl), '/');
+            if (str_starts_with($trimmed, 'https://') || str_starts_with($trimmed, 'http://')) {
+                return $trimmed.$relativePath;
+            }
+        }
+
+        return $this->generateUrl(
+            'app_cron_mail_outbox_config',
+            ['configId' => $configId],
+            UrlGeneratorInterface::ABSOLUTE_URL,
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function jsonNoStore(array $data, int $status): JsonResponse
+    {
+        $response = new JsonResponse($data, $status);
+        $response->headers->set('Cache-Control', 'no-store, private');
+        $response->headers->set('Referrer-Policy', 'no-referrer');
+        $response->headers->set('Pragma', 'no-cache');
+
+        return $response;
     }
 
     private function nullableTrimmed(Request $request, string $field): ?string
@@ -637,6 +844,20 @@ final class MailSettingsController extends AbstractController
         $triggerSettings = $config?->getTriggerSettings() ?? MailTriggerSettings::allDisabled();
         $secretPresence = $this->mailConfigService->getStoredSecretPresence($config);
         $hasSavedConfig = $config !== null && trim($config->getFromEmail()) !== '';
+        $outboxStatus = $this->mailConfigService->getOutboxStatusForConfig($config);
+        $hasCustomCronSecret = $config !== null && $config->hasCustomCronSecret();
+        $stepUpContext = $this->stepUpVerifier->getActorContext($actor);
+
+        $cronRevealRoute = match ($scopeType) {
+            MailScopeType::Carrier => $carrier !== null
+                ? $this->generateUrl('app_carrier_mail_settings_cron_reveal', ['carrierId' => $carrier->id->toString()])
+                : null,
+            MailScopeType::Facility => $facility !== null
+                ? $this->generateUrl('app_facility_mail_settings_cron_reveal', ['facilityId' => $facility->id->toString()])
+                : null,
+            MailScopeType::GlobalFallback => null,
+        };
+        $cronRevealCsrfTokenId = 'mail_settings_cron_reveal_'.$csrfSuffix;
 
         return $this->render('notifications/mail_settings.html.twig', [
             'pageTitle' => $pageTitle,
@@ -649,6 +870,17 @@ final class MailSettingsController extends AbstractController
             'triggerSettings' => $triggerSettings,
             'secretPresence' => $secretPresence,
             'effectiveStatus' => $effectiveStatus,
+            'outboxStatus' => $outboxStatus,
+            'hasCustomCronSecret' => $hasCustomCronSecret,
+            'cronRevealRoute' => $cronRevealRoute,
+            'cronRevealCsrfToken' => $cronRevealRoute !== null
+                ? $this->csrfTokenManager->getToken($cronRevealCsrfTokenId)->getValue()
+                : null,
+            'cronRevealActionKey' => StepUpVerificationInterface::ACTION_MAIL_CRON_REVEAL,
+            'actorHasTotp' => $stepUpContext->hasTotp,
+            'actorTotpDigits' => $stepUpContext->totpDigits,
+            'actorHasPasskeys' => $stepUpContext->hasPasskeys,
+            'stepUpPasskeyCsrfToken' => $this->csrfTokenManager->getToken(self::STEP_UP_PASSKEY_CSRF_TOKEN_ID)->getValue(),
             'drivers' => MailDriverType::cases(),
             'triggers' => MailTriggerType::cases(),
             'saveRoute' => $saveRoute,

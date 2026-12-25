@@ -4111,6 +4111,76 @@
     font-size: var(--text-sm);
   }
 
+  .mail-outbox-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
+
+  .mail-cron-secret-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .mail-cron-reveal-result {
+    display: grid;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+    padding: var(--space-4);
+    border: 1px solid var(--status-info-border);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
+  }
+
+  .mail-cron-reveal-row {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .mail-cron-reveal-value-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .mail-cron-reveal-code {
+    flex: 1 1 16rem;
+    padding: 0.45rem 0.65rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-card);
+    color: var(--text-primary);
+    word-break: break-all;
+  }
+
+  .mail-cron-preset-box {
+    padding: var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-card);
+
+    & h4 {
+      margin: 0 0 var(--space-2);
+      font-size: var(--text-sm);
+      color: var(--text-primary);
+    }
+
+    & ul {
+      margin: 0;
+      padding-left: 1.25rem;
+      display: grid;
+      gap: 0.25rem;
+      font-size: var(--text-sm);
+      color: var(--text-secondary);
+    }
+  }
+
   .idle-timeout-dialog {
     max-width: min(28rem, calc(100vw - 2rem));
 

@@ -23,6 +23,8 @@ use App\Identity\Domain\Security\RecoveryCodeGenerator;
 use App\Identity\Domain\Security\TotpService;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\Identity\Infrastructure\Security\SessionIdleTimeoutSubscriber;
+use App\Notifications\Application\Mail\MailOutboxProcessor;
+use App\Notifications\Application\Mail\MailOutboxRunSummary;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
@@ -203,5 +205,15 @@ abstract class DatabaseWebTestCase extends WebTestCase
         $session->set('_identity_mfa.setup_required', false);
         $session->remove(SessionIdleTimeoutSubscriber::SESSION_KEY);
         $session->save();
+    }
+
+    protected function drainMailOutbox(?string $configId = null): MailOutboxRunSummary
+    {
+        /** @var MailOutboxProcessor $processor */
+        $processor = static::getContainer()->get(MailOutboxProcessor::class);
+
+        return $configId !== null
+            ? $processor->processConfig($configId)
+            : $processor->processGlobal(purge: false);
     }
 }

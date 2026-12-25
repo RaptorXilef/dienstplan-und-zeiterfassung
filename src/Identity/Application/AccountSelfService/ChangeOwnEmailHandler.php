@@ -7,6 +7,7 @@ namespace App\Identity\Application\AccountSelfService;
 use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Notifications\FictionalEmailCheckerInterface;
+use App\Contracts\Notifications\MailOutboxPriority;
 use App\Contracts\Notifications\OutboundEmailMessage;
 use App\Contracts\Notifications\OutboundMailerPortInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
@@ -91,6 +92,7 @@ final readonly class ChangeOwnEmailHandler
             trigger: null,
             message: $this->buildConfirmationMessage($user, $normalizedEmail, $confirmUrl),
             isSystemLevelMail: $isSystemActor,
+            priority: MailOutboxPriority::High,
         );
 
         if (!$sendResult->success) {
@@ -152,6 +154,7 @@ final readonly class ChangeOwnEmailHandler
             trigger: null,
             message: $this->buildConfirmationMessage($user, $pendingEmail, $confirmUrl),
             isSystemLevelMail: $isSystemActor,
+            priority: MailOutboxPriority::High,
         );
 
         if (!$sendResult->success) {

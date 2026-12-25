@@ -9,6 +9,7 @@ use App\Contracts\Notifications\MailScopeType;
 use App\Contracts\Notifications\MailTriggerSettings;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Notifications\Domain\Mail\MailTransportSettings;
+use App\Notifications\Infrastructure\Persistence\Entity\MailConfigurationEntity;
 
 final readonly class SaveMailConfigurationCommand
 {
@@ -31,6 +32,12 @@ final readonly class SaveMailConfigurationCommand
         public bool $clearOauthRefreshToken = false,
         public ?string $newApiKey = null,
         public bool $clearApiKey = false,
+        public int $rateLimitPerRun = MailConfigurationEntity::DEFAULT_RATE_LIMIT_PER_RUN,
+        public int $rateLimitPerHour = MailConfigurationEntity::DEFAULT_RATE_LIMIT_PER_HOUR,
+        public int $rateLimitPerDay = MailConfigurationEntity::DEFAULT_RATE_LIMIT_PER_DAY,
+        public bool $customCronEnabled = false,
+        public ?string $newCustomCronSecret = null,
+        public bool $clearCustomCronSecret = false,
     ) {
     }
 }

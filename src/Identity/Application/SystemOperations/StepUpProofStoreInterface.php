@@ -21,4 +21,16 @@ interface StepUpProofStoreInterface
         MaintenanceAction $action,
         string $proofToken,
     ): bool;
+
+    public function issueActionProof(
+        UserId $userId,
+        string $actionKey,
+        int $ttlSeconds = self::DEFAULT_TTL_SECONDS,
+    ): string;
+
+    public function consumeValidActionProof(
+        UserId $userId,
+        string $actionKey,
+        string $proofToken,
+    ): bool;
 }

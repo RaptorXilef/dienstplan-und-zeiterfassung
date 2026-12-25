@@ -21,6 +21,8 @@ final readonly class NotificationsFieldEncryptionRotationParticipant implements 
         return $this->rotator->rotateTables(
             tablesAndColumns: [
                 'user_notifications' => ['title', 'body'],
+                'mail_configurations' => ['custom_cron_secret_encrypted'],
+                'mail_outbox' => ['body_text', 'body_html'],
             ],
             encryptor: $encryptor,
             dryRun: $dryRun,

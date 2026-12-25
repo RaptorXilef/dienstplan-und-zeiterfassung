@@ -10,6 +10,8 @@ use App\SharedKernel\Domain\FacilityId;
 
 interface MailConfigurationRepositoryInterface
 {
+    public function findById(string $id): ?MailConfigurationEntity;
+
     public function findGlobalFallback(): ?MailConfigurationEntity;
 
     public function findByCarrierId(CarrierId $carrierId): ?MailConfigurationEntity;
@@ -22,6 +24,11 @@ interface MailConfigurationRepositoryInterface
      * @return list<MailConfigurationEntity>
      */
     public function findAllActive(): array;
+
+    /**
+     * @return list<MailConfigurationEntity>
+     */
+    public function findAllActiveForGlobalCron(): array;
 
     /**
      * @return list<MailConfigurationEntity>

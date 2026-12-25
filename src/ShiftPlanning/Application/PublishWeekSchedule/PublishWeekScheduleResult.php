@@ -30,7 +30,7 @@ final readonly class PublishWeekScheduleResult
 
         if ($this->wasRepublish) {
             return sprintf(
-                'Aenderungen fuer KW %d/%d freigegeben: %d Benachrichtigungen (Glocke), %d E-Mails zugestellt.',
+                'Aenderungen fuer KW %d/%d freigegeben: %d Benachrichtigungen (Glocke), %d E-Mails zum Versand eingereiht.',
                 $this->weekNumber,
                 $this->year,
                 $this->notificationsCreated,
@@ -39,7 +39,7 @@ final readonly class PublishWeekScheduleResult
         }
 
         return sprintf(
-            'Dienstplan KW %d/%d freigegeben: %d Benachrichtigungen (Glocke), %d E-Mails zugestellt.',
+            'Dienstplan KW %d/%d freigegeben: %d Benachrichtigungen (Glocke), %d E-Mails zum Versand eingereiht.',
             $this->weekNumber,
             $this->year,
             $this->notificationsCreated,

@@ -164,6 +164,54 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         $userIndexes = $schemaManager->listTableIndexes('app_user');
         self::assertArrayHasKey('idx_app_user_pending_email_token', $userIndexes);
 
+        $mailConfigColumns = $schemaManager->listTableColumns('mail_configurations');
+        foreach ([
+            'rate_limit_per_run',
+            'rate_limit_per_hour',
+            'rate_limit_per_day',
+            'custom_cron_enabled',
+        ] as $colName) {
+            self::assertArrayHasKey($colName, $mailConfigColumns);
+            self::assertTrue($mailConfigColumns[$colName]->getNotnull());
+        }
+        self::assertArrayHasKey('custom_cron_secret_encrypted', $mailConfigColumns);
+        self::assertFalse($mailConfigColumns['custom_cron_secret_encrypted']->getNotnull());
+        self::assertArrayHasKey('custom_cron_last_run_at', $mailConfigColumns);
+        self::assertFalse($mailConfigColumns['custom_cron_last_run_at']->getNotnull());
+        $mailConfigIndexes = $schemaManager->listTableIndexes('mail_configurations');
+        self::assertArrayHasKey('idx_mail_config_custom_cron', $mailConfigIndexes);
+
+        self::assertTrue($schemaManager->tablesExist(['mail_outbox']));
+        $mailOutboxColumns = $schemaManager->listTableColumns('mail_outbox');
+        foreach ([
+            'id',
+            'mail_config_id',
+            'scope_type',
+            'scope_target_id',
+            'recipient_email',
+            'recipient_name',
+            'reply_to_email',
+            'subject',
+            'body_text',
+            'body_html',
+            'priority',
+            'status',
+            'attempts',
+            'max_attempts',
+            'next_attempt_at',
+            'locked_at',
+            'sent_at',
+            'last_error',
+            'created_at',
+        ] as $colName) {
+            self::assertArrayHasKey($colName, $mailOutboxColumns);
+        }
+        $mailOutboxIndexes = $schemaManager->listTableIndexes('mail_outbox');
+        self::assertArrayHasKey('idx_mail_outbox_poll', $mailOutboxIndexes);
+        self::assertArrayHasKey('idx_mail_outbox_rate_limit', $mailOutboxIndexes);
+        self::assertArrayHasKey('idx_mail_outbox_stale_lock', $mailOutboxIndexes);
+        self::assertArrayHasKey('idx_mail_outbox_cleanup', $mailOutboxIndexes);
+
         $securitySettingsColumns = $schemaManager->listTableColumns('system_security_settings');
         foreach ([
             'idle_timeout_min_seconds',

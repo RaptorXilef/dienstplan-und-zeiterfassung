@@ -323,6 +323,7 @@ final class ScheduleReleaseCalendarAndBulkPublishWorkflowTest extends DatabaseWe
         self::assertCount(1, $bertaNotifications, 'Berta must receive exactly 1 bundled notification, not 2.');
         self::assertStringContainsString('KW 02/2027, KW 03/2027', $annaNotifications[0]->getTitle());
 
+        $this->drainMailOutbox();
         $sentEmails = CapturingMailSender::capturedMessages();
         self::assertCount(2, $sentEmails, 'Expected exactly 1 bundled 1-to-1 email per active opted-in employee (2 total, not 4!).');
 

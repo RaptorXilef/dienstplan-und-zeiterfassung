@@ -242,6 +242,7 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
         self::assertSelectorTextContains('[data-pending-email-banner]', 'new-mail@example.org');
 
         // Old email stays active until confirmation!
+        $this->drainMailOutbox();
         self::assertCount(1, CapturingMailSender::captured());
         $captured = CapturingMailSender::captured()[0];
         self::assertSame('new-mail@example.org', $captured['message']->toEmail);

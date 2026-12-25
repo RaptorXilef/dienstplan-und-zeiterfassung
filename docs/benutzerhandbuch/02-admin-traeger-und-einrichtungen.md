@@ -189,6 +189,29 @@ Alle Zugangsdaten (Passwoerter, Client Secrets, API-Keys) werden verschluesselt 
 - **Test-Mail:** Auf jeder Mail-Einstellungsseite kannst du nach dem Speichern eine Test-E-Mail an eine reale Zieladresse senden und die Verbindung sofort pruefen.
 - **Schutz vor Irrlaeufern:** Der integrierte `FictionalEmailGuard` blockiert zuverlaessig jeden Versandversuch an fiktive Traeger-Login-Adressen (z. B. `1234@jus.de`) sowie an reservierte Endungen (`.local`, `.invalid`, `.test`, `.localhost`).
 
+### Outbox-Status, Versand-Limits & optionaler eigener Mail-Cronjob
+
+Alle ausgehenden E-Mails (ausgenommen synchrone Test-Mails) werden ueber die Datenbank-Warteschlange **`mail_outbox`** priorisiert, gedrosselt und mit automatischem Retry verarbeitet. Auf allen drei Mail-Einstellungsseiten stehen dafuer folgende Bereiche bereit:
+
+- **Outbox-Status in der Uebersichtskarte:** Sobald eine Konfiguration gespeichert ist, zeigen kompakte Badges den aktuellen Stand: **`Outbox wartend`**, **`Heute gesendet (24 h)`**, **`Fehlgeschlagen`** sowie den Versandmodus (**`Versand ueber globalen Mail-Cron`** oder **`Eigener Mail-Cron aktiv`** inkl. **`Letzter eigener Cron-Lauf`** in UTC).
+- **Konfigurierbare Versand-Limits (`Versand-Limits anpassen`):** Im einklappbaren Bereich (`details.settings-advanced`) koennen die Limits je Postfach an den gebuchten Mail-Tarif angepasst werden (schuetzt vor Provider-Sperren und Shared-Hosting-Timeouts):
+  - **Max. E-Mails pro Cron-Lauf** (`rate_limit_per_run`, Standard **`20`**, Bereich `1..500`),
+  - **Max. E-Mails pro Stunde** (`rate_limit_per_hour`, Standard **`60`**, `0` = unbegrenzt),
+  - **Max. E-Mails pro 24 Stunden** (`rate_limit_per_day`, Standard **`300`**, `0` = unbegrenzt; mindestens so gross wie das Stundenlimit, sofern beide `> 0`).
+  - Sicherheitsrelevante E-Mails (Passwort-Reset, Double-Opt-In-Bestaetigung) haben immer **hohe Prioritaet** vor regulaeren Benachrichtigungen und Sammel-Dienstplanmails.
+- **Optionaler eigener Mail-Cronjob (Opt-In, Standard: AUS, nur Traeger & Einrichtung):**
+  - Standardmaessig versendet der **zentrale globale Mail-Cronjob** auch die E-Mails von Traegern und Einrichtungen mit eigenem Mail-Anbieter automatisch mit.
+  - Erst wenn die Checkbox **"Eigenen Mail-Cronjob aktivieren (globaler Cron ueberspringt dann diese Ebene)"** bewusst aktiviert **und** ein **Cron-Geheimnis (mind. 32 Zeichen)** eingegeben oder per Button **"Geheimnis generieren"** erzeugt und gespeichert wird, ueberspringt der globale Cronjob diese Konfiguration. Das Geheimnis wird AES-256-GCM-verschluesselt gespeichert und niemals direkt im Seiten-HTML ausgegeben.
+- **Step-Up-geschuetzte Anzeige & `cron-job.org`-Vorlage (60 Sekunden):**
+  - Nach dem Speichern eines eigenen Cron-Geheimnisses erscheint die Karte **"Cron-URL & Geheimnis anzeigen (Step-Up-geschuetzt)"**.
+  - Ein Klick auf **"URL & Geheimnis anzeigen"** oeffnet einen `<dialog>`-Dialog mit **Step-Up-Bestaetigung** (Passwort + TOTP oder Passkey bei aktivem MFA; ohne MFA das aktuelle Passwort). Erst danach werden einmalig und ohne Browser-Cache (`Cache-Control: no-store, private`) die persoenliche URL (`POST /cron/mail-outbox/{configId}`), das entschluesselte Geheimnis, die fertige Header-Zeile **`X-Mail-Cron-Token: ...`** sowie eine kopierfertige **Standardeinstellung fuer `cron-job.org`** angezeigt:
+    - Methode: **`POST`**
+    - URL: die angezeigte Ziel-URL (ohne URL-Token-Parameter)
+    - Ausfuehrungsplan: **Jede Minute (alle 60 Sekunden)**
+    - Erweitert -> Header: Name **`X-Mail-Cron-Token`**, Wert = Cron-Geheimnis
+    - Erweitert -> Timeout: **`30` Sekunden**
+- **Vollstaendiges Betriebshandbuch & Provider-Spam-Guide:** Alle drei Cronjobs im System, `crontab`-Beispiele fuer VServer, DNS-Grundlagen (SPF, DKIM, DMARC) sowie Praxis-Anleitungen fuer **IONOS**, **Strato**, **Google Mail / Workspace**, **Microsoft 365 / Exchange** und **Brevo / Resend** sind zentral in [Betrieb, Cronjobs & E-Mail-Zustellbarkeit](../betrieb-und-cronjobs.md) dokumentiert.
+
 ---
 
 ## 8. Globale Sicherheit, Systemwartung & Audit-Log (nur Superadmin)

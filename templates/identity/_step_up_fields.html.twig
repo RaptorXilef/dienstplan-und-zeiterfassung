@@ -1,50 +1,54 @@
 <div class="step-up-box" data-step-up-section>
-    <h3>Step-Up-Bestaetigung erforderlich</h3>
-    <p class="text-muted">
-        Geben Sie Ihr aktuelles Passwort ein und bestaetigen Sie zusaetzlich per frischem TOTP-Code oder Passkey.
-    </p>
+  <h3>Step-Up-Bestaetigung erforderlich</h3>
+  <p class="text-muted">
+    {% if (allowPasswordOnlyWhenNoMfa ?? false) and not actorHasTotp and not actorHasPasskeys %}
+      Geben Sie zur erneuten Bestaetigung Ihr aktuelles Passwort ein.
+    {% else %}
+      Geben Sie Ihr aktuelles Passwort ein und bestaetigen Sie zusaetzlich per frischem TOTP-Code oder Passkey.
+    {% endif %}
+  </p>
 
+  <div class="form-field">
+    <label for="{{ idPrefix }}-password">Aktuelles Passwort</label>
+    <input
+      id="{{ idPrefix }}-password"
+      name="current_password"
+      type="password"
+      autocomplete="current-password"
+      required
+    >
+  </div>
+
+  {% if actorHasTotp %}
     <div class="form-field">
-        <label for="{{ idPrefix }}-password">Aktuelles Passwort</label>
-        <input
-            id="{{ idPrefix }}-password"
-            name="current_password"
-            type="password"
-            autocomplete="current-password"
-            required
-        >
+      <label for="{{ idPrefix }}-totp">Frischer Authenticator-Code ({{ actorTotpDigits }}-stellig)</label>
+      <input
+        id="{{ idPrefix }}-totp"
+        name="totp_code"
+        type="text"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        maxlength="{{ actorTotpDigits }}"
+      >
     </div>
+  {% endif %}
 
-    {% if actorHasTotp %}
-        <div class="form-field">
-            <label for="{{ idPrefix }}-totp">Frischer Authenticator-Code ({{ actorTotpDigits }}-stellig)</label>
-            <input
-                id="{{ idPrefix }}-totp"
-                name="totp_code"
-                type="text"
-                inputmode="numeric"
-                autocomplete="one-time-code"
-                maxlength="{{ actorTotpDigits }}"
-            >
-        </div>
-    {% endif %}
+  <input type="hidden" name="step_up_passkey_token" value="" data-step-up-token-input>
 
-    <input type="hidden" name="step_up_passkey_token" value="" data-step-up-token-input>
-
-    {% if actorHasPasskeys %}
-        <div class="passkey-block">
-            <button
-                type="button"
-                class="btn btn-secondary"
-                data-step-up-passkey-btn
-                data-action="{{ actionKey }}"
-                data-options-url="{{ path('app_admin_system_step_up_passkey_options') }}"
-                data-verify-url="{{ path('app_admin_system_step_up_passkey_verify') }}"
-                data-csrf-token="{{ stepUpPasskeyCsrfToken }}"
-            >
-                Mit Passkey bestaetigen
-            </button>
-            <div class="passkey-status" data-step-up-status role="status" aria-live="polite" hidden></div>
-        </div>
-    {% endif %}
+  {% if actorHasPasskeys %}
+    <div class="passkey-block">
+      <button
+        type="button"
+        class="btn btn-secondary"
+        data-step-up-passkey-btn
+        data-action="{{ actionKey }}"
+        data-options-url="{{ optionsUrl ?? path('app_admin_system_step_up_passkey_options') }}"
+        data-verify-url="{{ verifyUrl ?? path('app_admin_system_step_up_passkey_verify') }}"
+        data-csrf-token="{{ stepUpPasskeyCsrfToken }}"
+      >
+        Mit Passkey bestaetigen
+      </button>
+      <div class="passkey-status" data-step-up-status role="status" aria-live="polite" hidden></div>
+    </div>
+  {% endif %}
 </div>

@@ -16,8 +16,12 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Table(name: 'mail_configurations')]
 #[ORM\UniqueConstraint(name: 'uniq_mail_config_scope_key', columns: ['scope_key'])]
 #[ORM\Index(name: 'idx_mail_config_scope_lookup', columns: ['scope_type', 'scope_target_id'])]
+#[ORM\Index(name: 'idx_mail_config_custom_cron', columns: ['custom_cron_enabled', 'is_active'])]
 class MailConfigurationEntity
 {
+    public const int DEFAULT_RATE_LIMIT_PER_RUN = 20;
+    public const int DEFAULT_RATE_LIMIT_PER_HOUR = 60;
+    public const int DEFAULT_RATE_LIMIT_PER_DAY = 300;
     #[ORM\Id]
     #[ORM\Column(type: Types::STRING, length: 36)]
     private string $id;
@@ -73,6 +77,24 @@ class MailConfigurationEntity
     #[ORM\Column(name: 'last_test_error', type: Types::STRING, length: 500, nullable: true)]
     private ?string $lastTestError = null;
 
+    #[ORM\Column(name: 'rate_limit_per_run', type: Types::INTEGER, options: ['default' => self::DEFAULT_RATE_LIMIT_PER_RUN])]
+    private int $rateLimitPerRun = self::DEFAULT_RATE_LIMIT_PER_RUN;
+
+    #[ORM\Column(name: 'rate_limit_per_hour', type: Types::INTEGER, options: ['default' => self::DEFAULT_RATE_LIMIT_PER_HOUR])]
+    private int $rateLimitPerHour = self::DEFAULT_RATE_LIMIT_PER_HOUR;
+
+    #[ORM\Column(name: 'rate_limit_per_day', type: Types::INTEGER, options: ['default' => self::DEFAULT_RATE_LIMIT_PER_DAY])]
+    private int $rateLimitPerDay = self::DEFAULT_RATE_LIMIT_PER_DAY;
+
+    #[ORM\Column(name: 'custom_cron_enabled', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $customCronEnabled = false;
+
+    #[ORM\Column(name: 'custom_cron_secret_encrypted', type: Types::TEXT, nullable: true)]
+    private ?string $customCronSecretEncrypted = null;
+
+    #[ORM\Column(name: 'custom_cron_last_run_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $customCronLastRunAt = null;
+
     #[ORM\Column(name: 'updated_by_display_name', type: Types::STRING, length: 120, nullable: true)]
     private ?string $updatedByDisplayName;
 
@@ -97,6 +119,11 @@ class MailConfigurationEntity
         MailTriggerSettings $triggers,
         ?string $updatedByDisplayName,
         \DateTimeImmutable $now,
+        int $rateLimitPerRun = self::DEFAULT_RATE_LIMIT_PER_RUN,
+        int $rateLimitPerHour = self::DEFAULT_RATE_LIMIT_PER_HOUR,
+        int $rateLimitPerDay = self::DEFAULT_RATE_LIMIT_PER_DAY,
+        bool $customCronEnabled = false,
+        ?string $customCronSecretEncrypted = null,
     ) {
         $this->id = $id;
         $this->scopeType = $scopeType;
@@ -112,11 +139,52 @@ class MailConfigurationEntity
         $this->settingsJson = $settings->toArray();
         $this->encryptedSecretsJson = $encryptedSecretsJson;
         $this->triggersJson = $triggers->toArray();
+        $this->rateLimitPerRun = $rateLimitPerRun;
+        $this->rateLimitPerHour = $rateLimitPerHour;
+        $this->rateLimitPerDay = $rateLimitPerDay;
+        $this->customCronEnabled = $scopeType !== MailScopeType::GlobalFallback && $customCronEnabled;
+        $this->customCronSecretEncrypted = $scopeType !== MailScopeType::GlobalFallback ? $customCronSecretEncrypted : null;
         $this->updatedByDisplayName = $updatedByDisplayName !== null && trim($updatedByDisplayName) !== ''
             ? mb_substr(trim($updatedByDisplayName), 0, 120)
             : null;
         $this->createdAt = $now;
         $this->updatedAt = $now;
+    }
+
+    /**
+     * Never serialize encrypted secrets into session/cache payloads.
+     *
+     * @return array<string, mixed>
+     */
+    public function __serialize(): array
+    {
+        return [
+            'id' => $this->id,
+            'scopeKey' => $this->scopeKey,
+            'scopeType' => $this->scopeType,
+            'scopeTargetId' => $this->scopeTargetId,
+            'isActive' => $this->isActive,
+            'globalFallbackAllowed' => $this->globalFallbackAllowed,
+            'driver' => $this->driver,
+            'fromEmail' => $this->fromEmail,
+            'fromName' => $this->fromName,
+            'replyToEmail' => $this->replyToEmail,
+            'settingsJson' => $this->settingsJson,
+            'encryptedSecretsJson' => null,
+            'triggersJson' => $this->triggersJson,
+            'lastTestAt' => $this->lastTestAt,
+            'lastTestSucceeded' => $this->lastTestSucceeded,
+            'lastTestError' => $this->lastTestError,
+            'rateLimitPerRun' => $this->rateLimitPerRun,
+            'rateLimitPerHour' => $this->rateLimitPerHour,
+            'rateLimitPerDay' => $this->rateLimitPerDay,
+            'customCronEnabled' => $this->customCronEnabled,
+            'customCronSecretEncrypted' => null,
+            'customCronLastRunAt' => $this->customCronLastRunAt,
+            'updatedByDisplayName' => $this->updatedByDisplayName,
+            'createdAt' => $this->createdAt,
+            'updatedAt' => $this->updatedAt,
+        ];
     }
 
     public function getId(): string
@@ -199,6 +267,41 @@ class MailConfigurationEntity
         return $this->lastTestError;
     }
 
+    public function getRateLimitPerRun(): int
+    {
+        return $this->rateLimitPerRun;
+    }
+
+    public function getRateLimitPerHour(): int
+    {
+        return $this->rateLimitPerHour;
+    }
+
+    public function getRateLimitPerDay(): int
+    {
+        return $this->rateLimitPerDay;
+    }
+
+    public function isCustomCronEnabled(): bool
+    {
+        return $this->scopeType !== MailScopeType::GlobalFallback && $this->customCronEnabled;
+    }
+
+    public function getCustomCronSecretEncrypted(): ?string
+    {
+        return $this->customCronSecretEncrypted;
+    }
+
+    public function hasCustomCronSecret(): bool
+    {
+        return $this->customCronSecretEncrypted !== null && $this->customCronSecretEncrypted !== '';
+    }
+
+    public function getCustomCronLastRunAt(): ?\DateTimeImmutable
+    {
+        return $this->customCronLastRunAt;
+    }
+
     public function getUpdatedByDisplayName(): ?string
     {
         return $this->updatedByDisplayName;
@@ -241,6 +344,12 @@ class MailConfigurationEntity
         MailTriggerSettings $triggers,
         ?string $updatedByDisplayName,
         \DateTimeImmutable $now,
+        ?int $rateLimitPerRun = null,
+        ?int $rateLimitPerHour = null,
+        ?int $rateLimitPerDay = null,
+        ?bool $customCronEnabled = null,
+        ?string $customCronSecretEncrypted = null,
+        bool $updateCustomCronSecret = false,
     ): void {
         $this->isActive = $isActive;
         $this->driver = $driver;
@@ -251,9 +360,38 @@ class MailConfigurationEntity
         $this->settingsJson = $settings->toArray();
         $this->encryptedSecretsJson = $encryptedSecretsJson;
         $this->triggersJson = $triggers->toArray();
+
+        if ($rateLimitPerRun !== null) {
+            $this->rateLimitPerRun = $rateLimitPerRun;
+        }
+        if ($rateLimitPerHour !== null) {
+            $this->rateLimitPerHour = $rateLimitPerHour;
+        }
+        if ($rateLimitPerDay !== null) {
+            $this->rateLimitPerDay = $rateLimitPerDay;
+        }
+        if ($this->scopeType === MailScopeType::GlobalFallback) {
+            $this->customCronEnabled = false;
+            $this->customCronSecretEncrypted = null;
+            $this->customCronLastRunAt = null;
+        } else {
+            if ($customCronEnabled !== null) {
+                $this->customCronEnabled = $customCronEnabled;
+            }
+            if ($updateCustomCronSecret) {
+                $this->customCronSecretEncrypted = $customCronSecretEncrypted;
+            }
+        }
+
         $this->updatedByDisplayName = $updatedByDisplayName !== null && trim($updatedByDisplayName) !== ''
             ? mb_substr(trim($updatedByDisplayName), 0, 120)
             : null;
+        $this->updatedAt = $now;
+    }
+
+    public function recordCustomCronRun(\DateTimeImmutable $now): void
+    {
+        $this->customCronLastRunAt = $now;
         $this->updatedAt = $now;
     }
 

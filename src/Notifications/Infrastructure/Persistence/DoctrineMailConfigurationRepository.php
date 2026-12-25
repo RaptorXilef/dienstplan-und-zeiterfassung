@@ -18,6 +18,14 @@ final readonly class DoctrineMailConfigurationRepository implements MailConfigur
     ) {
     }
 
+    public function findById(string $id): ?MailConfigurationEntity
+    {
+        /** @var MailConfigurationEntity|null $entity */
+        $entity = $this->entityManager->find(MailConfigurationEntity::class, $id);
+
+        return $entity;
+    }
+
     public function findGlobalFallback(): ?MailConfigurationEntity
     {
         return $this->findByScopeKey(MailScopeType::buildScopeKey(MailScopeType::GlobalFallback));
@@ -51,6 +59,23 @@ final readonly class DoctrineMailConfigurationRepository implements MailConfigur
             ->from(MailConfigurationEntity::class, 'mc')
             ->where('mc.isActive = :active')
             ->setParameter('active', true)
+            ->orderBy('mc.scopeKey', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $entities;
+    }
+
+    public function findAllActiveForGlobalCron(): array
+    {
+        /** @var list<MailConfigurationEntity> $entities */
+        $entities = $this->entityManager->createQueryBuilder()
+            ->select('mc')
+            ->from(MailConfigurationEntity::class, 'mc')
+            ->where('mc.isActive = :active')
+            ->andWhere('mc.customCronEnabled = :customCron')
+            ->setParameter('active', true)
+            ->setParameter('customCron', false)
             ->orderBy('mc.scopeKey', 'ASC')
             ->getQuery()
             ->getResult();

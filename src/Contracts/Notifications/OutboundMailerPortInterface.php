@@ -15,6 +15,7 @@ interface OutboundMailerPortInterface
         ?MailTriggerType $trigger,
         OutboundEmailMessage $message,
         bool $isSystemLevelMail = false,
+        MailOutboxPriority $priority = MailOutboxPriority::Normal,
     ): MailSendResult;
 
     public function isTriggerEnabledForScope(

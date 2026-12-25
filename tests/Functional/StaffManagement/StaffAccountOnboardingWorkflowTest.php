@@ -458,6 +458,7 @@ final class StaffAccountOnboardingWorkflowTest extends DatabaseWebTestCase
             title: 'Test Fiktiv',
             body: 'Darf nicht per Mail gesendet werden.',
         ));
+        $this->drainMailOutbox();
         self::assertCount(0, CapturingMailSender::captured());
 
         // 2. Edit account via /accounts/{id}/edit -> switch to real email -> mail dispatch now delivers!
@@ -491,6 +492,7 @@ final class StaffAccountOnboardingWorkflowTest extends DatabaseWebTestCase
             title: 'Test Echt',
             body: 'Muss per Mail zugestellt werden.',
         ));
+        $this->drainMailOutbox();
         self::assertCount(1, CapturingMailSender::captured());
         self::assertSame('schalter.ma@kita-real.de', CapturingMailSender::captured()[0]['message']->toEmail);
 
@@ -523,6 +525,7 @@ final class StaffAccountOnboardingWorkflowTest extends DatabaseWebTestCase
             title: 'Test Wieder Fiktiv',
             body: 'Darf erneut nicht per Mail gesendet werden.',
         ));
+        $this->drainMailOutbox();
         self::assertCount(0, CapturingMailSender::captured());
     }
 

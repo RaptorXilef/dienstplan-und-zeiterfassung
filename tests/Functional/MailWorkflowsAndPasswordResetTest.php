@@ -161,6 +161,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         self::assertResponseRedirects();
 
         // Employee B gets Bell notification, ZERO emails attempted for fictional 1234@jus.de!
+        $this->drainMailOutbox();
         $bNotifications = $this->findNotificationsForUser($employeeB->getIdString());
         self::assertCount(1, $bNotifications);
         self::assertSame(NotificationType::ShiftSwapRequested, $bNotifications[0]->getType());
@@ -181,6 +182,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         self::assertCount(1, $aNotifications);
         self::assertSame(NotificationType::ShiftSwapRejected, $aNotifications[0]->getType());
 
+        $this->drainMailOutbox();
         $emailsAfterReject = CapturingMailSender::capturedMessages();
         self::assertCount(1, $emailsAfterReject);
         self::assertSame('anna@example.org', $emailsAfterReject[0]->toEmail);
@@ -221,6 +223,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         ]));
         self::assertResponseRedirects($changesUrl);
 
+        $this->drainMailOutbox();
         $aNotificationsAfterOptOut = $this->findNotificationsForUser($employeeA->getIdString());
         self::assertCount(2, $aNotificationsAfterOptOut);
         self::assertCount(0, CapturingMailSender::capturedMessages());
@@ -301,6 +304,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         self::assertSame('/facilities/'.$facility->getIdString().'/time-tracking', $notifications[0]->getActionUrl());
         self::assertStringContainsString('Stempelung morgens vergessen', $notifications[0]->getBody());
 
+        $this->drainMailOutbox();
         $emails = CapturingMailSender::capturedMessages();
         self::assertCount(1, $emails);
         self::assertSame('clara.stempel@example.org', $emails[0]->toEmail);
@@ -426,6 +430,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
 
         // Saving draft alone MUST send ZERO Bell notifications and ZERO emails!
+        $this->drainMailOutbox();
         self::assertCount(0, $this->findNotificationsForUser($employeeA->getIdString()));
         self::assertCount(0, $this->findNotificationsForUser($employeeB->getIdString()));
         self::assertCount(0, CapturingMailSender::capturedMessages());
@@ -445,6 +450,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         // Employee B received NOTHING
         self::assertCount(0, $this->findNotificationsForUser($employeeB->getIdString()));
 
+        $this->drainMailOutbox();
         $emails = CapturingMailSender::capturedMessages();
         self::assertCount(1, $emails);
         self::assertSame('anna.plan@example.org', $emails[0]->toEmail);
@@ -550,7 +556,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         $afterPublish = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertStringContainsString(
-            'Dienstplan KW 15/2026 freigegeben: 2 Benachrichtigungen (Glocke), 1 E-Mails zugestellt.',
+            'Dienstplan KW 15/2026 freigegeben: 2 Benachrichtigungen (Glocke), 1 E-Mails zum Versand eingereiht.',
             $afterPublish->text(),
         );
 
@@ -563,6 +569,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         self::assertSame(NotificationType::SchedulePublished, $bNotifications[0]->getType());
 
         // ONLY A received an email, containing ONLY A's shifts and ZERO data from B!
+        $this->drainMailOutbox();
         $emails = CapturingMailSender::capturedMessages();
         self::assertCount(1, $emails);
         self::assertSame('anna.optin@example.org', $emails[0]->toEmail);
@@ -658,7 +665,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         $this->client->submit($changesCrawler->selectButton('Tausch zustimmen')->form());
         self::assertResponseRedirects($changesUrl);
 
-        // 2) Schedule publish STILL succeeds with 2 Bell notifications and 0 emails delivered!
+        // 2) Schedule publish STILL succeeds with 2 Bell notifications and queues 1 email; outbox worker catches failure cleanly and schedules retry!
         $this->loginUserWithMfa($leitung);
         $weekCrawler = $this->client->request('GET', $weekUrl);
         $this->client->submit($weekCrawler->selectButton('Jetzt freigeben & benachrichtigen')->form());
@@ -666,9 +673,14 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         $afterPublish = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertStringContainsString(
-            'Dienstplan KW 16/2026 freigegeben: 2 Benachrichtigungen (Glocke), 0 E-Mails zugestellt.',
+            'Dienstplan KW 16/2026 freigegeben: 2 Benachrichtigungen (Glocke), 1 E-Mails zum Versand eingereiht.',
             $afterPublish->text(),
         );
+
+        $outboxSummary = $this->drainMailOutbox();
+        self::assertSame(0, $outboxSummary->sent);
+        self::assertGreaterThanOrEqual(1, $outboxSummary->retried);
+        self::assertCount(0, CapturingMailSender::capturedMessages());
 
         self::assertGreaterThanOrEqual(2, count($this->findNotificationsForUser($employeeA->getIdString())));
         self::assertGreaterThanOrEqual(2, count($this->findNotificationsForUser($employeeB->getIdString())));
@@ -787,6 +799,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
             (string) $this->client->getResponse()->getContent(),
         );
 
+        $this->drainMailOutbox();
         $captured = CapturingMailSender::capturedMessages();
         self::assertCount(1, $captured);
         self::assertSame('reset.user@example.org', $captured[0]->toEmail);
@@ -837,6 +850,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
             'email' => 'reset.user@example.org',
         ]));
         self::assertResponseIsSuccessful();
+        $this->drainMailOutbox();
         $captured2 = CapturingMailSender::capturedMessages();
         self::assertCount(1, $captured2);
         preg_match('#/reset-password/([0-9a-f]{64})#', $captured2[0]->textBody, $matches2);

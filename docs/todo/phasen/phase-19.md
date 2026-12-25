@@ -9,9 +9,9 @@
 
 - [x] **19A - E-Mail-Aenderung mit Double-Opt-In & Fake-zu-Echt-Upgrade**
 - [x] **19B - Strenger System-Fallback (Standard AUS) & garantierte 1-aus-3-Absenderaufloesung**
-- [ ] **19C - Datenbank-Outbox (`mail_outbox`), Rate-Limits, Prioritaeten & globaler Mail-Cron**
-- [ ] **19D - Optionaler eigener Mail-Cronjob pro Organisation/Einrichtung (Step-Up & `cron-job.org`-Vorlage)**
-- [ ] **19E - Zentrale Cronjob-Doku (`docs/betrieb-und-cronjobs.md`) & Provider-Spam-Guide**
+- [x] **19C - Datenbank-Outbox (`mail_outbox`), Rate-Limits, Prioritaeten & globaler Mail-Cron**
+- [x] **19D - Optionaler eigener Mail-Cronjob pro Organisation/Einrichtung (Step-Up & `cron-job.org`-Vorlage)**
+- [x] **19E - Zentrale Cronjob-Doku (`docs/betrieb-und-cronjobs.md`) & Provider-Spam-Guide**
 
 ---
 
@@ -93,3 +93,16 @@ _(Eintraege werden nach Abschluss der Teilphasen hier angehaengt.)_ .
   - `TenantMailFallbackPolicyUpdaterInterface` (`DoctrineTenantMailFallbackPolicyUpdater`), Opt-In-Toggles in `/carriers`, `/carriers/{carrierId}/mail-settings/fallback-toggle` und `/facilities/{facilityId}/mail-settings/fallback-toggle` (nur Admin/SuperAdmin; eigenstaendige Einrichtungen ohne Traeger) inkl. Audit-Event `mail.tenant_fallback_toggled`.
   - Neues Recht `Permission::FacilityManageMailSettings` (`facility.manage_mail_settings`): standardmaessig nur `SuperAdmin`, `Admin`, `Carrier`; fuer `ROLE_LEITUNG` standardmaessig gesperrt (`403`, Navigation/Button ausgeblendet) und ueber `DelegationCeiling` gezielt delegierbar.
 - **Tests & Doku-Sync:** Unit- und Funktionaltests u. a. in `MailDoubleOptInAndFallbackWorkflowTest`, `MailConfigurationResolverTest`, `MailConfigurationWorkflowTest`, `AccountSelfServiceTest`, `MigrationsSchemaSyncTest`, `FacilitySubnavConsistencyTest`, `FacilityAccessVoterTest`, `EffectivePermissionResolverTest`, `AppShellNavigationBuilderTest` sowie Doku-Sync in `docs/benutzerhandbuch/01-...`, `02-...`, `07-...`, `docs/entwickler/03-...`, `docs/url-uebersicht.md` und `docs/todo/phasen/phase-19.md`.
+
+### Phase 19-2 (19C + 19D + 19E) - Abgeschlossen (2026-12-25)
+
+- **19C (Datenbank-Outbox, Rate-Limits & globaler Mail-Cron):**
+  - Multi-Plattform-Migration `migrations/Version20261226100000.php` (MariaDB/MySQL & SQLite) fuer `mail_outbox` (`status`, `priority`, `attempts`, `max_attempts`, `next_attempt_at`, `locked_at`, `sent_at`, `last_error`, `#[EncryptedField]` auf `body_text`/`body_html`, 4 Indizes) sowie `mail_configurations` (`rate_limit_per_run` Default `20`, `rate_limit_per_hour` Default `60`, `rate_limit_per_day` Default `300`, `custom_cron_enabled` Default `0`, `custom_cron_secret_encrypted`, `custom_cron_last_run_at`, Index `idx_mail_config_custom_cron`).
+  - `MailOutboxProcessor`, `MailOutboxBackoffPolicy` (Stale-Lock `300 s`, Retention `30` Tage, exponentielles Backoff `+120 s / +600 s / +1800 s / +7200 s`, sofortiges `failed` bei permanenten SMTP/HTTP-Fehlern, Body-Scrubbing nach Versand bei `priority >= High`), `MailOutboxPriority` (`High = 100` fuer Passwort-Reset/DOI, `Normal = 50`, `Low = 10` fuer `SchedulePublished`), `SecretSanitizer` sowie CLI `app:mail:process-outbox` (`--config-id`, `--limit`, `--dry-run`, `--no-purge`).
+  - Globaler Endpunkt `POST /cron/mail-outbox` (`CronMailOutboxController`, `APP_CRON_TOKEN`, timing-safe `CronTokenHeaderMatcher`, Rate-Limit via `CronFailureRateLimiterAdapter`, `Cache-Control: no-store, private`, `Referrer-Policy: no-referrer`, rein numerisches JSON ohne PII; ueberspringt `custom_cron_enabled = true`).
+- **19D (Optionaler eigener Mail-Cronjob & Step-Up-Reveal):**
+  - Mandanten-Endpunkt `POST /cron/mail-outbox/{configId}` (Opt-In, Standard AUS; `custom_cron_secret_encrypted` via `APP_ENCRYPTION_KEY` und in `NotificationsFieldEncryptionRotationParticipant` registriert; timing-safe `X-Mail-Cron-Token`/`Authorization: Bearer`, Query-Tokens ignoriert, Rate-Limit pro `configId` + IP).
+  - Step-Up-Reveal via `POST /carriers/{carrierId}/mail-settings/cron/reveal` und `POST /facilities/{facilityId}/mail-settings/cron/reveal` (`TenantStepUpVerifier`, `TenantStepUpPasskeyController` unter `/security/step-up/passkey/options|verify`, `ACTION_MAIL_CRON_REVEAL`, `Cache-Control: no-store, private`, Audit-Events `mail.custom_cron_*` & `mail.step_up_failed`) inkl. UI-Outbox-Badges, Limit-Einstellungen, Geheimnis-Generator und kopierfertiger `cron-job.org`-60s-Vorlage in `templates/notifications/mail_settings.html.twig` / `assets/notifications/mail-settings.ts`.
+- **19E (Zentrale Cronjob-Doku, Spam-Schutz-Guide & Doku-Sync):**
+  - Neu erstellt: `docs/betrieb-und-cronjobs.md` (vollstaendige Uebersicht aller 3 Cronjobs, `cron-job.org` & `crontab`/`systemd`-Anleitungen, Prioritaeten/Rate-Limits/Backoff, SPF/DKIM/DMARC sowie Praxis-Guides fuer IONOS, Strato, Google Mail / Workspace, Microsoft 365 / Exchange Online & Server sowie Brevo / Resend).
+  - Aktualisiert: `docs/benutzerhandbuch/02-admin-traeger-und-einrichtungen.md`, `docs/entwickler/03-sicherheit-authentifizierung-und-verschluesselung.md`, `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/url-uebersicht.md` und `docs/todo/phasen/phase-19.md`. Phase 19 ist damit zu 100 % abgeschlossen.

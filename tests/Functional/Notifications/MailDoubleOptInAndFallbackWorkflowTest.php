@@ -104,6 +104,7 @@ final class MailDoubleOptInAndFallbackWorkflowTest extends DatabaseWebTestCase
         self::assertResponseRedirects('/account/security');
         $crawler = $this->client->followRedirect();
         self::assertSelectorTextContains('[data-pending-email-banner]', 'anna.neu@example.org');
+        $this->drainMailOutbox();
         self::assertCount(1, CapturingMailSender::captured());
         $firstToken = $this->extractTokenFromCapturedMail(0);
 
@@ -131,6 +132,7 @@ final class MailDoubleOptInAndFallbackWorkflowTest extends DatabaseWebTestCase
         self::assertResponseRedirects('/account/security');
         $crawler = $this->client->followRedirect();
         self::assertSelectorTextContains('.flash-success', 'neuer Bestaetigungslink');
+        $this->drainMailOutbox();
         self::assertCount(2, CapturingMailSender::captured());
         $secondToken = $this->extractTokenFromCapturedMail(1);
         self::assertNotSame($firstToken, $secondToken);
@@ -146,6 +148,7 @@ final class MailDoubleOptInAndFallbackWorkflowTest extends DatabaseWebTestCase
         $this->client->submit($crawler->selectButton('Bestaetigungslink erneut senden')->form());
         self::assertResponseRedirects('/account/security');
         $crawler = $this->client->followRedirect();
+        $this->drainMailOutbox();
         self::assertCount(3, CapturingMailSender::captured());
         $thirdToken = $this->extractTokenFromCapturedMail(2);
 
@@ -175,6 +178,7 @@ final class MailDoubleOptInAndFallbackWorkflowTest extends DatabaseWebTestCase
         ]));
         self::assertResponseRedirects('/account/security');
         $this->client->followRedirect();
+        $this->drainMailOutbox();
         $fourthToken = $this->extractTokenFromCapturedMail(3);
 
         // Expire after 24h + 1s
@@ -257,6 +261,7 @@ final class MailDoubleOptInAndFallbackWorkflowTest extends DatabaseWebTestCase
         $this->client->followRedirect();
 
         // Verification mail MUST be delivered to the new real pending_email despite old is_fictional_email=true!
+        $this->drainMailOutbox();
         self::assertCount(1, CapturingMailSender::captured());
         self::assertSame('maria.echt@example.org', CapturingMailSender::captured()[0]['message']->toEmail);
         $token = $this->extractTokenFromCapturedMail(0);
@@ -286,6 +291,7 @@ final class MailDoubleOptInAndFallbackWorkflowTest extends DatabaseWebTestCase
             title: 'Test nach Upgrade',
             body: 'Kommt jetzt per E-Mail an.',
         ));
+        $this->drainMailOutbox();
         self::assertCount(1, CapturingMailSender::captured());
         self::assertSame('maria.echt@example.org', CapturingMailSender::captured()[0]['message']->toEmail);
     }
@@ -376,6 +382,8 @@ final class MailDoubleOptInAndFallbackWorkflowTest extends DatabaseWebTestCase
         // 2. System-level mail STILL sends via global system mail even while globalFallbackAllowed = false!
         $resSystem = $mailer->sendForScope(null, null, MailTriggerType::Notifications, $msg, isSystemLevelMail: true);
         self::assertTrue($resSystem->success);
+        self::assertTrue($resSystem->queued);
+        $this->drainMailOutbox();
         self::assertCount(1, CapturingMailSender::captured());
         self::assertSame('system-global@example.org', CapturingMailSender::captured()[0]['config']->fromEmail);
         CapturingMailSender::clearCaptured();
@@ -418,6 +426,8 @@ final class MailDoubleOptInAndFallbackWorkflowTest extends DatabaseWebTestCase
         $this->entityManager->clear();
         $resFallbackSent = $mailer->sendForScope($facility->getId(), $carrier->getId(), MailTriggerType::Notifications, $msg);
         self::assertTrue($resFallbackSent->success);
+        self::assertTrue($resFallbackSent->queued);
+        $this->drainMailOutbox();
         self::assertCount(1, CapturingMailSender::captured());
         self::assertSame('system-global@example.org', CapturingMailSender::captured()[0]['config']->fromEmail);
         CapturingMailSender::clearCaptured();
@@ -440,6 +450,8 @@ final class MailDoubleOptInAndFallbackWorkflowTest extends DatabaseWebTestCase
         $this->entityManager->clear();
         $resStandaloneOn = $mailer->sendForScope($standaloneFacility->getId(), null, MailTriggerType::Notifications, $msg);
         self::assertTrue($resStandaloneOn->success);
+        self::assertTrue($resStandaloneOn->queued);
+        $this->drainMailOutbox();
         self::assertCount(1, CapturingMailSender::captured());
         self::assertSame('system-global@example.org', CapturingMailSender::captured()[0]['config']->fromEmail);
         CapturingMailSender::clearCaptured();
@@ -461,7 +473,9 @@ final class MailDoubleOptInAndFallbackWorkflowTest extends DatabaseWebTestCase
         $this->entityManager->clear();
         $resOneOfThree = $mailer->sendForScope($facility->getId(), $carrier->getId(), MailTriggerType::Notifications, $msg);
         self::assertTrue($resOneOfThree->success);
+        self::assertTrue($resOneOfThree->queued);
         self::assertSame(MailScopeType::Facility, $resOneOfThree->resolvedScope);
+        $this->drainMailOutbox();
         self::assertCount(1, CapturingMailSender::captured(), 'Must send strictly 1 email (never 2 when both Facility and Carrier configs are active).');
         self::assertSame('facility-only@example.org', CapturingMailSender::captured()[0]['config']->fromEmail);
     }

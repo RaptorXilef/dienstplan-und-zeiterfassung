@@ -23,7 +23,7 @@ regex:composer db-migrate(\s+.*)?
 regex:composer (analyse|audit|check-[a-z0-9-]+|db-migrate-[a-z0-9-]+|deptrac|fix-[a-z0-9-]+|lint-[a-z0-9-]+|[a-z0-9-]+-(check|fix)|show|test|test-[a-z0-9-]+|validate|update --lock --no-interaction)(\s+.*)?
 regex:(php\s+)?bin[/\\](phpunit|paratest)(\s+.*)?
 regex:(php\s+)?vendor[/\\]bin[/\\](phpunit|paratest)(\s+.*)?
-regex:(php\s+)?bin[/\\]console (about|debug.[a-z0-9.-]+|lint.[a-z0-9.-]+)(\s+.*)?
+regex:(php\s+)?bin[/\\]console (about|cache.clear|debug.[a-z0-9.-]+|lint.[a-z0-9.-]+)(\s+.*)?
 regex:(php\s+)?(vendor[/\\])?bin[/\\]composer-dependency-analyser(\s+.*)?
 regex:php scripts[/\\]check-[a-z0-9-]+\.php(\s+.*)?
 regex:php -(m|v|i)

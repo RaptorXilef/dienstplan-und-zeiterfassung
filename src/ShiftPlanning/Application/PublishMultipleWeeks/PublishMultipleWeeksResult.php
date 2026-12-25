@@ -39,7 +39,7 @@ final readonly class PublishMultipleWeeksResult
         $formattedWeeks = implode(', ', $weekLabels);
 
         $message = sprintf(
-            '%d Woche(n) freigegeben (%s): %d gebuendelte Benachrichtigung(en) (Glocke), %d gebuendelte E-Mail(s) zugestellt.',
+            '%d Woche(n) freigegeben (%s): %d gebuendelte Benachrichtigung(en) (Glocke), %d gebuendelte E-Mail(s) zum Versand eingereiht.',
             count($this->publishedWeeks),
             $formattedWeeks,
             $this->notificationsCreated,

@@ -11,6 +11,8 @@ final readonly class MailSendResult
         public ?MailDriverType $driverUsed,
         public ?MailScopeType $resolvedScope,
         public ?string $errorMessage = null,
+        public bool $queued = false,
+        public ?string $outboxId = null,
     ) {
     }
 
@@ -21,6 +23,23 @@ final readonly class MailSendResult
             driverUsed: $driverUsed,
             resolvedScope: $resolvedScope,
             errorMessage: null,
+            queued: false,
+            outboxId: null,
+        );
+    }
+
+    public static function queued(
+        MailDriverType $driverUsed,
+        MailScopeType $resolvedScope,
+        string $outboxId,
+    ): self {
+        return new self(
+            success: true,
+            driverUsed: $driverUsed,
+            resolvedScope: $resolvedScope,
+            errorMessage: null,
+            queued: true,
+            outboxId: $outboxId,
         );
     }
 

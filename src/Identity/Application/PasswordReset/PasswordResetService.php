@@ -7,6 +7,7 @@ namespace App\Identity\Application\PasswordReset;
 use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Notifications\FictionalEmailCheckerInterface;
+use App\Contracts\Notifications\MailOutboxPriority;
 use App\Contracts\Notifications\MailTriggerType;
 use App\Contracts\Notifications\OutboundEmailMessage;
 use App\Contracts\Notifications\OutboundMailerPortInterface;
@@ -106,6 +107,7 @@ final readonly class PasswordResetService
                 textBody: $textBody,
                 htmlBody: $htmlBody,
             ),
+            priority: MailOutboxPriority::High,
         );
 
         $this->auditLogger->record(

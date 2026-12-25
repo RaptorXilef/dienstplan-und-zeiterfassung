@@ -5,9 +5,15 @@ declare(strict_types=1);
 namespace App\Notifications\Domain\Mail;
 
 use App\Contracts\Notifications\MailDriverType;
+use App\Contracts\Notifications\MailScopeType;
+use App\SharedKernel\Domain\Security\CronTokenHeaderMatcher;
 
 final readonly class MailConfigurationValidator
 {
+    public const int MIN_RATE_LIMIT_PER_RUN = 1;
+    public const int MAX_RATE_LIMIT_PER_RUN = 500;
+    public const int MAX_RATE_LIMIT_PER_HOUR = 100000;
+    public const int MAX_RATE_LIMIT_PER_DAY = 500000;
     private const array ALLOWED_ENCRYPTIONS = [
         MailTransportSettings::ENCRYPTION_TLS,
         MailTransportSettings::ENCRYPTION_SSL,
@@ -50,6 +56,72 @@ final readonly class MailConfigurationValidator
         };
 
         return new MailConfigurationValidationResult($errors);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function validateRateLimitsAndCustomCron(
+        MailScopeType $scopeType,
+        int $rateLimitPerRun,
+        int $rateLimitPerHour,
+        int $rateLimitPerDay,
+        bool $customCronEnabled,
+        ?string $newCustomCronSecret,
+        bool $hasEffectiveCustomCronSecret,
+    ): array {
+        $errors = [];
+
+        if ($rateLimitPerRun < self::MIN_RATE_LIMIT_PER_RUN || $rateLimitPerRun > self::MAX_RATE_LIMIT_PER_RUN) {
+            $errors[] = sprintf(
+                'Das Versand-Limit pro Cron-Lauf muss zwischen %d und %d liegen.',
+                self::MIN_RATE_LIMIT_PER_RUN,
+                self::MAX_RATE_LIMIT_PER_RUN,
+            );
+        }
+
+        if ($rateLimitPerHour < 0 || $rateLimitPerHour > self::MAX_RATE_LIMIT_PER_HOUR) {
+            $errors[] = sprintf(
+                'Das Stundenlimit muss zwischen 0 (unbegrenzt) und %d liegen.',
+                self::MAX_RATE_LIMIT_PER_HOUR,
+            );
+        }
+
+        if ($rateLimitPerDay < 0 || $rateLimitPerDay > self::MAX_RATE_LIMIT_PER_DAY) {
+            $errors[] = sprintf(
+                'Das Tageslimit muss zwischen 0 (unbegrenzt) und %d liegen.',
+                self::MAX_RATE_LIMIT_PER_DAY,
+            );
+        }
+
+        if ($rateLimitPerHour > 0 && $rateLimitPerDay > 0 && $rateLimitPerDay < $rateLimitPerHour) {
+            $errors[] = 'Das Tageslimit darf nicht kleiner als das Stundenlimit sein.';
+        }
+
+        if ($scopeType !== MailScopeType::GlobalFallback) {
+            if ($newCustomCronSecret !== null && trim($newCustomCronSecret) !== '') {
+                $trimmedSecret = trim($newCustomCronSecret);
+                if (
+                    strlen($trimmedSecret) < CronTokenHeaderMatcher::MIN_TOKEN_LENGTH
+                    || $this->containsControlChars($trimmedSecret)
+                    || preg_match('/\s/', $trimmedSecret) === 1
+                ) {
+                    $errors[] = sprintf(
+                        'Das Cron-Geheimnis muss mindestens %d Zeichen lang sein und darf keine Leer- oder Steuerzeichen enthalten.',
+                        CronTokenHeaderMatcher::MIN_TOKEN_LENGTH,
+                    );
+                }
+            }
+
+            if ($customCronEnabled && !$hasEffectiveCustomCronSecret) {
+                $errors[] = sprintf(
+                    'Fuer einen eigenen Mail-Cronjob muss ein Cron-Geheimnis mit mindestens %d Zeichen hinterlegt werden.',
+                    CronTokenHeaderMatcher::MIN_TOKEN_LENGTH,
+                );
+            }
+        }
+
+        return $errors;
     }
 
     public function isSafeHttpsEndpointUrl(string $url): bool

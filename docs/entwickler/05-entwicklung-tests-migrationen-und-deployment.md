@@ -74,6 +74,17 @@ Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NP
 | `npm run chk:frontend` | Fuehrt alle Frontend-Checks (Biome, CSS Token Guardrails, TypeScript, TypeScript Unit Tests, Knip, Vite-Build) gebuendelt aus.                                                                                                                        |
 | `npm run release`      | Erstellt Releases inkl. Changelog ueber `release-it` und Conventional Commits.                                                                                                                                                                        |
 
+### Betriebs- & Wartungs-CLI-Befehle (`bin/console`)
+
+| Befehl                                                                                                | Funktion                                                                                                                                                                                                                                                                  |
+| :---------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `php bin/console app:mail:process-outbox [--config-id=<UUID>] [--limit=<N>] [--dry-run] [--no-purge]` | Verarbeitet die Datenbank-Mail-Outbox (`mail_outbox`) mit Prioritaeten, Rate-Limits, exponentiellem Retry/Backoff, Lock-Wiederherstellung (`300 s`) und 30-Tage-Bereinigung. Ohne `--config-id` werden nur Konfigurationen mit `custom_cron_enabled = false` verarbeitet. |
+| `php bin/console app:identity:process-retention [--dry-run]`                                          | Finalisiert abgelaufene Austrittsdaten (`access_end_date`) und anonymisiert faellige Nicht-Superadmin-Konten nach Ablauf der Aufbewahrungsfrist.                                                                                                                          |
+| `php bin/console app:security:encrypt-legacy-fields [--dry-run]`                                      | Nachverschluesselung bestehender Klartext-Altdaten in das `v2:` AES-256-GCM-Format.                                                                                                                                                                                       |
+| `php bin/console app:security:rotate-encryption-key [--dry-run]`                                      | Rotiert alle gespeicherten Secrets (TOTP, Mail, Export-ZIP, Cron-Secrets) und selektiv verschluesselten Datenbankfelder (inkl. `mail_outbox`) auf den aktuellen `APP_ENCRYPTION_KEY`.                                                                                     |
+
+Fuer produktive `crontab`-/`systemd`-Beispiele, Shared-Hosting-Einrichtung (`cron-job.org`), HTTP-Cron-Endpunkte, Versand-Limits sowie Provider- und Spam-Schutz-Anleitungen siehe das zentrale Handbuch [Betrieb, Cronjobs & E-Mail-Zustellbarkeit](../betrieb-und-cronjobs.md).
+
 ### Verpflichtende Qualitaetssicherung vor jedem Commit
 
 Fuer die taegliche Arbeit (und limit-optimiert fuer Antigravity) genuegt standardmaessig **ein einziger Sammelaufruf**:

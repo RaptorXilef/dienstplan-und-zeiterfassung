@@ -181,6 +181,7 @@ final class SchedulePublishEmailScopeWorkflowTest extends DatabaseWebTestCase
         self::assertCount(1, $this->findNotificationsForUser($userA2->getIdString()));
         self::assertCount(1, $this->findNotificationsForUser($userB1->getIdString()));
 
+        $this->drainMailOutbox();
         $ownOnlyEmails = $this->indexMessagesByRecipient(CapturingMailSender::capturedMessages());
         self::assertCount(3, $ownOnlyEmails);
         self::assertArrayHasKey('anna.scope@example.org', $ownOnlyEmails);
@@ -231,6 +232,7 @@ final class SchedulePublishEmailScopeWorkflowTest extends DatabaseWebTestCase
         $this->client->submit($publishForm2);
         self::assertResponseRedirects();
 
+        $this->drainMailOutbox();
         $ownAreaEmails = $this->indexMessagesByRecipient(CapturingMailSender::capturedMessages());
         self::assertCount(3, $ownAreaEmails);
         self::assertArrayNotHasKey('charlie.scope@example.org', $ownAreaEmails);
@@ -280,6 +282,7 @@ final class SchedulePublishEmailScopeWorkflowTest extends DatabaseWebTestCase
         $this->client->submit($publishForm3);
         self::assertResponseRedirects();
 
+        $this->drainMailOutbox();
         $entireFacilityEmails = $this->indexMessagesByRecipient(CapturingMailSender::capturedMessages());
         self::assertCount(3, $entireFacilityEmails);
         $this->assertStrictOneToOnePrivacy($entireFacilityEmails, $allEmployeeEmails);
@@ -357,6 +360,7 @@ final class SchedulePublishEmailScopeWorkflowTest extends DatabaseWebTestCase
         $this->client->submit($publishForm4);
         self::assertResponseRedirects();
 
+        $this->drainMailOutbox();
         $lockedEmails = $this->indexMessagesByRecipient(CapturingMailSender::capturedMessages());
         self::assertCount(3, $lockedEmails);
         $this->assertStrictOneToOnePrivacy($lockedEmails, $allEmployeeEmails);

@@ -26,6 +26,22 @@ final readonly class SessionStepUpProofStore implements StepUpProofStoreInterfac
         MaintenanceAction $action,
         int $ttlSeconds = self::DEFAULT_TTL_SECONDS,
     ): string {
+        return $this->issueActionProof($userId, $action->value, $ttlSeconds);
+    }
+
+    public function consumeValidProof(
+        UserId $userId,
+        MaintenanceAction $action,
+        string $proofToken,
+    ): bool {
+        return $this->consumeValidActionProof($userId, $action->value, $proofToken);
+    }
+
+    public function issueActionProof(
+        UserId $userId,
+        string $actionKey,
+        int $ttlSeconds = self::DEFAULT_TTL_SECONDS,
+    ): string {
         $session = $this->session();
         if ($session === null) {
             throw new \RuntimeException('Keine aktive Sitzung fuer Step-Up-Bestaetigung verfuegbar.');
@@ -37,16 +53,16 @@ final readonly class SessionStepUpProofStore implements StepUpProofStoreInterfac
         $session->set(self::SESSION_KEY, [
             'token_hash' => hash('sha256', $token),
             'user_id' => $userId->toString(),
-            'action' => $action->value,
+            'action' => $actionKey,
             'expires_at' => $expiresAt,
         ]);
 
         return $token;
     }
 
-    public function consumeValidProof(
+    public function consumeValidActionProof(
         UserId $userId,
-        MaintenanceAction $action,
+        string $actionKey,
         string $proofToken,
     ): bool {
         $trimmed = trim($proofToken);
@@ -86,7 +102,7 @@ final readonly class SessionStepUpProofStore implements StepUpProofStoreInterfac
             return false;
         }
 
-        if ($storedAction !== $action->value) {
+        if ($storedAction !== $actionKey) {
             return false;
         }
 

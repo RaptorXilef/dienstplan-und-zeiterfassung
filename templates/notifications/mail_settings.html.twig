@@ -106,6 +106,38 @@
                         {% endif %}
                     </p>
                 {% endif %}
+
+                {% if hasSavedConfig %}
+                    <div class="mail-outbox-metrics" data-mail-outbox-status>
+                        <span class="badge badge-info">Outbox wartend: {{ outboxStatus.pending }}</span>
+                        <span class="badge badge-success-soft">Heute gesendet (24 h): {{ outboxStatus.sentLast24Hours }}</span>
+                        <span class="badge {{ outboxStatus.failed > 0 ? 'badge-danger-soft' : 'badge-muted' }}">
+                            Fehlgeschlagen: {{ outboxStatus.failed }}
+                        </span>
+                        {% if scopeType.value != 'global_fallback' and config is not null and config.customCronEnabled %}
+                            <span class="badge badge-info">Eigener Mail-Cron aktiv</span>
+                            {% if config.customCronLastRunAt is not null %}
+                                <span class="badge badge-muted">
+                                    Letzter eigener Cron-Lauf: {{ config.customCronLastRunAt|date('d.m.Y H:i') }} UTC
+                                </span>
+                            {% endif %}
+                        {% else %}
+                            <span class="badge badge-muted">Versand ueber globalen Mail-Cron</span>
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+                <p class="setting-effect label-with-tip">
+                    <span>
+                        <strong>Auswirkung (Zustellbarkeit &amp; Spam-Schutz):</strong>
+                        Ausgehende E-Mails werden geordnet ueber die Warteschlange (<code>mail_outbox</code>) mit Prioritaeten und Drosselung zugestellt.
+                    </span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: 'mail-spam-protection-tip',
+                        label: 'Spam-Schutz und Provider-Hinweise',
+                        text: 'Fuer hohe Zustellbarkeit: SPF-, DKIM- und DMARC-Eintraege fuer Ihre Absender-Domain pruefen und eine echte Absender-Adresse (From) passend zum Postfach nutzen (Antworten optional per Reply-To umleiten). Anbieter-Hinweise: IONOS & Strato (SMTP Port 587 STARTTLS, moderate Stundenlimits 60-120/h), Google / Google Workspace (OAuth2 oder App-Passwort, strenges Tageslimit), Microsoft 365 / Exchange (Microsoft Graph API empfohlen statt SMTP AUTH), Brevo & Resend (HTTPS-API mit eigener verifizierter Domain fuer Massenversand wie Dienstplan-Freigaben).',
+                    }, with_context: false) }}
+                </p>
             </div>
         </section>
 
@@ -784,11 +816,291 @@
                     </div>
                 </fieldset>
 
+                <fieldset class="automation-fieldset">
+                    <legend class="label-with-tip">
+                        <span>Versand-Limits (Drosselung)</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: 'mail-rate-limits-overview-tip',
+                            label: 'Versand-Limits und Drosselung',
+                            text: 'Begrenzt, wie viele E-Mails pro Cron-Lauf, pro Stunde und pro Tag ueber dieses Postfach versendet werden. Wichtige Sicherheits-Mails (Passwort-Reset, E-Mail-Bestaetigung) werden dabei immer vor Dienstplan-Freigaben bevorzugt. Bei erreichtem Limit bleiben uebrige E-Mails sicher in der Warteschlange fuer den naechsten Lauf.',
+                        }, with_context: false) }}
+                    </legend>
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Schuetzt Ihr Postfach vor Provider-Sperren bei groesseren Versandwellen (z. B. gleichzeitige Dienstplan-Freigabe fuer viele Mitarbeitende).
+                    </p>
+                    {% set rateLimitPerRun = config is not null ? config.rateLimitPerRun : 20 %}
+                    {% set rateLimitPerHour = config is not null ? config.rateLimitPerHour : 60 %}
+                    {% set rateLimitPerDay = config is not null ? config.rateLimitPerDay : 300 %}
+                    <details
+                        class="settings-advanced"
+                        {% if rateLimitPerRun != 20 or rateLimitPerHour != 60 or rateLimitPerDay != 300 %} open{% endif %}
+                    >
+                        <summary>Versand-Limits anpassen (Standard: 20/Lauf, 60/Stunde, 300/Tag)</summary>
+                        <div class="settings-advanced-body">
+                            <div class="settings-list">
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="mail-rate-limit-per-run" class="label-with-tip">
+                                                <span>Max. E-Mails pro Cron-Lauf</span>
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                    id: 'mail-rate-limit-per-run-tip',
+                                                    label: 'Limit pro Cron-Lauf',
+                                                    text: 'Begrenzt die Laufzeit jedes einzelnen Cron-Aufrufs (1 bis 500), damit Shared-Hosting-Timeouts sicher vermieden werden.',
+                                                }, with_context: false) }}
+                                            </label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Versendet hoechstens diese Anzahl E-Mails innerhalb eines einzelnen Cron-Durchlaufs.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="mail-rate-limit-per-run"
+                                            name="rate_limit_per_run"
+                                            type="number"
+                                            min="1"
+                                            max="500"
+                                            required
+                                            value="{{ rateLimitPerRun }}"
+                                        >
+                                    </div>
+                                </div>
+
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="mail-rate-limit-per-hour" class="label-with-tip">
+                                                <span>Max. E-Mails pro Stunde (0 = unbegrenzt)</span>
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                    id: 'mail-rate-limit-per-hour-tip',
+                                                    label: 'Stundenlimit',
+                                                    text: 'Rollierendes 60-Minuten-Fenster fuer dieses Postfach. Fuer klassische Hosting-Postfaecher (IONOS/Strato) sind 60-100/h ein sicherer Richtwert.',
+                                                }, with_context: false) }}
+                                            </label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Verhindert kurzfristige Spitzen ueber dem Stundenkontingent Ihres Mail-Anbieters.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="mail-rate-limit-per-hour"
+                                            name="rate_limit_per_hour"
+                                            type="number"
+                                            min="0"
+                                            max="100000"
+                                            required
+                                            value="{{ rateLimitPerHour }}"
+                                        >
+                                    </div>
+                                </div>
+
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="mail-rate-limit-per-day" class="label-with-tip">
+                                                <span>Max. E-Mails pro 24 Stunden (0 = unbegrenzt)</span>
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                    id: 'mail-rate-limit-per-day-tip',
+                                                    label: 'Tageslimit',
+                                                    text: 'Rollierendes 24-Stunden-Fenster fuer dieses Postfach. Muss mindestens so gross wie das Stundenlimit sein (sofern beide groesser 0).',
+                                                }, with_context: false) }}
+                                            </label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Haelt das taegliche Versandvolumen sicher innerhalb der Grenzen Ihres Mail-Tarifs.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="mail-rate-limit-per-day"
+                                            name="rate_limit_per_day"
+                                            type="number"
+                                            min="0"
+                                            max="500000"
+                                            required
+                                            value="{{ rateLimitPerDay }}"
+                                        >
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                </fieldset>
+
+                {% if scopeType.value != 'global_fallback' %}
+                    <fieldset class="automation-fieldset">
+                        <legend class="label-with-tip">
+                            <span>Eigener Mail-Cronjob (Opt-In, Standard AUS)</span>
+                            {{ include('_partials/_info_tip.html.twig', {
+                                id: 'mail-custom-cron-overview-tip',
+                                label: 'Eigener Mail-Cronjob',
+                                text: 'Standardmaessig versendet der zentrale globale Mail-Cronjob auch Ihre E-Mails. Nur wenn Sie diese Option gezielt aktivieren, ueberspringt der globale Cronjob diese Konfiguration und erwartet Aufrufe Ihres eigenen HTTPS-Cron-Dienstes mit Ihrem persoenlichen Geheimnis.',
+                            }, with_context: false) }}
+                        </legend>
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <span>Eigenen Mail-Cronjob fuer diese Ebene aktivieren</span>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Solange deaktiviert (Standard), versendet der globale Mail-Cronjob automatisch. Wenn aktiviert, wird der Versand ausschliesslich ueber den eigenen Cron-Endpunkt mit dem unten gespeicherten Geheimnis ausgeloest.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <label class="checkbox-field">
+                                        <input
+                                            id="mail-custom-cron-enabled"
+                                            name="custom_cron_enabled"
+                                            type="checkbox"
+                                            value="1"
+                                            {% if config is not null and config.customCronEnabled %}checked{% endif %}
+                                        >
+                                        <span>Eigenen Mail-Cronjob aktivieren (globaler Cron ueberspringt dann diese Ebene)</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="mail-custom-cron-secret" class="label-with-tip">
+                                            <span>Cron-Geheimnis (mind. 32 Zeichen)</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'mail-custom-cron-secret-tip',
+                                                label: 'Cron-Geheimnis',
+                                                text: 'Wird AES-256-GCM verschluesselt gespeichert und niemals direkt im HTML ausgegeben. Nach dem Speichern koennen Sie Cron-URL und Geheimnis unten jederzeit per Step-Up-Bestaetigung anzeigen lassen.',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Authentifiziert Ihren externen HTTPS-Cron-Dienst ueber den HTTP-Header <code>X-Mail-Cron-Token</code> (niemals per URL-Parameter).
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    {% if hasCustomCronSecret %}
+                                        <span class="badge badge-success-soft">Gespeichert (leer lassen zum Beibehalten)</span>
+                                    {% endif %}
+                                    <input
+                                        id="mail-custom-cron-secret"
+                                        name="custom_cron_secret"
+                                        type="password"
+                                        autocomplete="new-password"
+                                        minlength="32"
+                                        maxlength="255"
+                                        data-mail-cron-secret-input
+                                        placeholder="{{ hasCustomCronSecret ? 'Leer lassen zum Beibehalten oder neues Geheimnis eingeben' : 'Mind. 32 Zeichen eingeben oder generieren' }}"
+                                    >
+                                    <div class="mail-cron-secret-actions">
+                                        <button
+                                            type="button"
+                                            class="btn btn-secondary"
+                                            data-mail-generate-cron-secret
+                                        >
+                                            Geheimnis generieren
+                                        </button>
+                                    </div>
+                                    <div
+                                        class="passkey-status"
+                                        data-mail-generate-cron-secret-status
+                                        role="status"
+                                        aria-live="polite"
+                                        hidden
+                                    ></div>
+                                    {% if hasCustomCronSecret %}
+                                        <label class="checkbox-field">
+                                            <input type="checkbox" name="clear_custom_cron_secret" value="1">
+                                            <span>Gespeichertes Cron-Geheimnis entfernen</span>
+                                        </label>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </fieldset>
+                {% endif %}
+
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">E-Mail-Konfiguration speichern</button>
                 </div>
             </form>
         </section>
+
+        {% if scopeType.value != 'global_fallback' and hasCustomCronSecret and cronRevealRoute is not null %}
+            <section class="card">
+                <div class="card-header">
+                    <div>
+                        <h2 class="label-with-tip">
+                            <span>Cron-URL &amp; Geheimnis anzeigen (Step-Up-geschuetzt)</span>
+                            {{ include('_partials/_info_tip.html.twig', {
+                                id: 'mail-cron-reveal-tip',
+                                label: 'Step-Up-geschuetzte Anzeige',
+                                text: 'Aus Sicherheitsgruenden werden die persoenliche Cron-URL und das entschluesselte Geheimnis niemals beim normalen Seitenaufruf geladen. Erst nach erneuter Passwort- bzw. MFA-Bestaetigung erfolgt eine einmalige Anzeige mit fertiger Einrichtungsvorlage fuer Ihren externen HTTPS-Cron-Dienst.',
+                            }, with_context: false) }}
+                        </h2>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Entschluesselt Ihr Cron-Geheimnis einmalig nach Step-Up-Bestaetigung (ohne Browser-Cache) und protokolliert den Zugriff im Sicherheits-Audit-Log.
+                        </p>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button
+                        type="button"
+                        class="btn btn-secondary"
+                        data-dialog-open="mail-cron-reveal-dialog"
+                    >
+                        URL &amp; Geheimnis anzeigen
+                    </button>
+                </div>
+
+                <dialog
+                    id="mail-cron-reveal-dialog"
+                    class="app-dialog"
+                    aria-labelledby="mail-cron-reveal-title"
+                    data-mail-cron-reveal-dialog
+                >
+                    <h3 id="mail-cron-reveal-title">Cron-URL &amp; Geheimnis anzeigen</h3>
+                    <form
+                        class="form-stack"
+                        data-mail-cron-reveal-form
+                        data-reveal-url="{{ cronRevealRoute }}"
+                        data-csrf-token="{{ cronRevealCsrfToken }}"
+                    >
+                        {{ include('identity/_step_up_fields.html.twig', {
+                            idPrefix: 'mail-cron-reveal',
+                            actionKey: cronRevealActionKey,
+                            actorHasTotp: actorHasTotp,
+                            actorTotpDigits: actorTotpDigits,
+                            actorHasPasskeys: actorHasPasskeys,
+                            stepUpPasskeyCsrfToken: stepUpPasskeyCsrfToken,
+                            optionsUrl: path('app_security_step_up_passkey_options'),
+                            verifyUrl: path('app_security_step_up_passkey_verify'),
+                            allowPasswordOnlyWhenNoMfa: true,
+                        }, with_context: false) }}
+
+                        <div
+                            class="passkey-status"
+                            data-mail-cron-reveal-status
+                            role="status"
+                            aria-live="polite"
+                            hidden
+                        ></div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">Bestaetigen &amp; anzeigen</button>
+                            <button type="button" class="btn btn-secondary" data-dialog-close>Schliessen</button>
+                        </div>
+                    </form>
+
+                    <div
+                        class="mail-cron-reveal-result"
+                        data-mail-cron-reveal-result
+                        hidden
+                    ></div>
+                </dialog>
+            </section>
+        {% endif %}
 
         <section class="card">
             <div class="card-header">

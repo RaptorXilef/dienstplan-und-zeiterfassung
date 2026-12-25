@@ -10,8 +10,10 @@ use App\Contracts\Notifications\MailSendResult;
 use App\Contracts\Notifications\MailTriggerSettings;
 use App\Contracts\Notifications\OutboundEmailMessage;
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\SecretEncryptorInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Notifications\Application\Port\MailConfigurationRepositoryInterface;
+use App\Notifications\Application\Port\MailOutboxRepositoryInterface;
 use App\Notifications\Domain\Mail\MailConfigurationValidationResult;
 use App\Notifications\Domain\Mail\MailConfigurationValidator;
 use App\Notifications\Domain\Mail\MailSecretCredentials;
@@ -26,8 +28,10 @@ final readonly class MailConfigurationService
 {
     public function __construct(
         private MailConfigurationRepositoryInterface $repository,
+        private MailOutboxRepositoryInterface $outboxRepository,
         private MailConfigurationValidator $validator,
         private MailCredentialsCodec $credentialsCodec,
+        private SecretEncryptorInterface $secretEncryptor,
         private OutboundMailerService $outboundMailer,
         private IdGeneratorInterface $idGenerator,
         private ClockInterface $clock,
@@ -64,12 +68,46 @@ final readonly class MailConfigurationService
             secrets: $mergedSecrets,
         );
 
-        if (!$validation->isValid()) {
-            return $validation;
+        $isGlobalScope = $command->scopeType === MailScopeType::GlobalFallback;
+        $trimmedNewCronSecret = $command->newCustomCronSecret !== null ? trim($command->newCustomCronSecret) : '';
+        $hasExistingCronSecret = !$isGlobalScope && $existing !== null && $existing->hasCustomCronSecret();
+        $willHaveCustomCronSecret = !$isGlobalScope && (
+            $trimmedNewCronSecret !== ''
+            || ($hasExistingCronSecret && !$command->clearCustomCronSecret)
+        );
+        $effectiveCustomCronEnabled = !$isGlobalScope && $command->customCronEnabled && $willHaveCustomCronSecret;
+
+        $cronAndLimitErrors = $this->validator->validateRateLimitsAndCustomCron(
+            scopeType: $command->scopeType,
+            rateLimitPerRun: $command->rateLimitPerRun,
+            rateLimitPerHour: $command->rateLimitPerHour,
+            rateLimitPerDay: $command->rateLimitPerDay,
+            customCronEnabled: !$isGlobalScope && $command->customCronEnabled,
+            newCustomCronSecret: $trimmedNewCronSecret !== '' ? $trimmedNewCronSecret : null,
+            hasEffectiveCustomCronSecret: $willHaveCustomCronSecret,
+        );
+
+        $allErrors = [...$validation->errors, ...$cronAndLimitErrors];
+        if ($allErrors !== []) {
+            return new MailConfigurationValidationResult($allErrors);
         }
 
         $encryptedSecretsJson = $this->credentialsCodec->encrypt($mergedSecrets);
         $now = $this->clock->now();
+
+        $previousCustomCronEnabled = $existing?->isCustomCronEnabled() ?? false;
+        $customCronSecretChanged = false;
+        $customCronSecretEncrypted = $existing?->getCustomCronSecretEncrypted();
+
+        if ($isGlobalScope) {
+            $customCronSecretEncrypted = null;
+        } elseif ($trimmedNewCronSecret !== '') {
+            $customCronSecretEncrypted = $this->secretEncryptor->encrypt($trimmedNewCronSecret);
+            $customCronSecretChanged = true;
+        } elseif ($command->clearCustomCronSecret && $hasExistingCronSecret) {
+            $customCronSecretEncrypted = null;
+            $customCronSecretChanged = true;
+        }
 
         if ($existing === null) {
             $entity = new MailConfigurationEntity(
@@ -87,6 +125,11 @@ final readonly class MailConfigurationService
                 triggers: $command->triggers,
                 updatedByDisplayName: $command->actor->getDisplayName(),
                 now: $now,
+                rateLimitPerRun: $command->rateLimitPerRun,
+                rateLimitPerHour: $command->rateLimitPerHour,
+                rateLimitPerDay: $command->rateLimitPerDay,
+                customCronEnabled: $effectiveCustomCronEnabled,
+                customCronSecretEncrypted: $customCronSecretEncrypted,
             );
         } else {
             $entity = $existing;
@@ -101,6 +144,12 @@ final readonly class MailConfigurationService
                 triggers: $command->triggers,
                 updatedByDisplayName: $command->actor->getDisplayName(),
                 now: $now,
+                rateLimitPerRun: $command->rateLimitPerRun,
+                rateLimitPerHour: $command->rateLimitPerHour,
+                rateLimitPerDay: $command->rateLimitPerDay,
+                customCronEnabled: $effectiveCustomCronEnabled,
+                customCronSecretEncrypted: $customCronSecretEncrypted,
+                updateCustomCronSecret: $customCronSecretChanged || $isGlobalScope,
             );
         }
 
@@ -117,8 +166,38 @@ final readonly class MailConfigurationService
                 'is_active' => $command->isActive,
                 'from_email' => trim($command->fromEmail),
                 'triggers' => $command->triggers->toArray(),
+                'rate_limit_per_run' => $entity->getRateLimitPerRun(),
+                'rate_limit_per_hour' => $entity->getRateLimitPerHour(),
+                'rate_limit_per_day' => $entity->getRateLimitPerDay(),
+                'custom_cron_enabled' => $entity->isCustomCronEnabled(),
             ],
         );
+
+        if (!$isGlobalScope && $previousCustomCronEnabled !== $entity->isCustomCronEnabled()) {
+            $this->auditRecorder->recordAuditEvent(
+                actor: $command->actor,
+                action: 'mail.custom_cron_toggled',
+                targetType: 'mail_configuration',
+                targetId: $scopeKey,
+                metadata: [
+                    'scope_type' => $command->scopeType->value,
+                    'custom_cron_enabled' => $entity->isCustomCronEnabled(),
+                ],
+            );
+        }
+
+        if ($customCronSecretChanged) {
+            $this->auditRecorder->recordAuditEvent(
+                actor: $command->actor,
+                action: 'mail.custom_cron_secret_rotated',
+                targetType: 'mail_configuration',
+                targetId: $scopeKey,
+                metadata: [
+                    'scope_type' => $command->scopeType->value,
+                    'action' => $customCronSecretEncrypted !== null ? 'set' : 'cleared',
+                ],
+            );
+        }
 
         return new MailConfigurationValidationResult([]);
     }
@@ -176,6 +255,11 @@ final readonly class MailConfigurationService
             return false;
         }
 
+        $this->outboxRepository->failPendingForConfig(
+            $existing->getId(),
+            'E-Mail-Konfiguration wurde zurueckgesetzt.',
+        );
+
         if ($scopeType === MailScopeType::GlobalFallback && $existing->isGlobalFallbackAllowed()) {
             // Preserve the SuperAdmin's explicit "globalFallbackAllowed = true" policy while wiping credentials
             $existing->updateConfiguration(
@@ -189,6 +273,12 @@ final readonly class MailConfigurationService
                 triggers: MailTriggerSettings::allDisabled(),
                 updatedByDisplayName: $actor->getDisplayName(),
                 now: $this->clock->now(),
+                rateLimitPerRun: MailConfigurationEntity::DEFAULT_RATE_LIMIT_PER_RUN,
+                rateLimitPerHour: MailConfigurationEntity::DEFAULT_RATE_LIMIT_PER_HOUR,
+                rateLimitPerDay: MailConfigurationEntity::DEFAULT_RATE_LIMIT_PER_DAY,
+                customCronEnabled: false,
+                customCronSecretEncrypted: null,
+                updateCustomCronSecret: true,
             );
             $this->repository->save($existing);
         } else {
@@ -288,5 +378,49 @@ final readonly class MailConfigurationService
         } catch (\Throwable) {
             return MailSecretCredentials::empty()->presenceFlags();
         }
+    }
+
+    public function revealCustomCronSecret(
+        AuthenticatedActorInterface $actor,
+        MailConfigurationEntity $entity,
+        string $stepUpMethod,
+    ): string {
+        $encrypted = $entity->getCustomCronSecretEncrypted();
+        if ($entity->getScopeType() === MailScopeType::GlobalFallback || $encrypted === null || $encrypted === '') {
+            throw new \RuntimeException('Fuer diese Ebene ist kein eigenes Cron-Geheimnis gespeichert.');
+        }
+
+        $plaintext = $this->secretEncryptor->decrypt($encrypted);
+
+        $this->auditRecorder->recordAuditEvent(
+            actor: $actor,
+            action: 'mail.custom_cron_secret_revealed',
+            targetType: 'mail_configuration',
+            targetId: $entity->getScopeKey(),
+            metadata: [
+                'scope_type' => $entity->getScopeType()->value,
+                'step_up_method' => $stepUpMethod,
+            ],
+        );
+
+        return $plaintext;
+    }
+
+    /**
+     * @return array{pending: int, sentLast24Hours: int, failed: int}
+     */
+    public function getOutboxStatusForConfig(?MailConfigurationEntity $entity): array
+    {
+        if ($entity === null) {
+            return [
+                'pending' => 0,
+                'sentLast24Hours' => 0,
+                'failed' => 0,
+            ];
+        }
+
+        $since24Hours = $this->clock->now()->modify('-24 hours');
+
+        return $this->outboxRepository->getStatusCountsForConfig($entity->getId(), $since24Hours);
     }
 }

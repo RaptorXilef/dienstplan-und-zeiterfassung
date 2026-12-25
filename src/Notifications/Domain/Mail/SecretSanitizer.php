@@ -32,11 +32,12 @@ final readonly class SecretSanitizer
             }
         }
 
-        // Scrub common credential patterns in HTTP/SMTP diagnostic messages
+        // Scrub common credential and sensitive token URL patterns in HTTP/SMTP diagnostic messages
         $patterns = [
             '/Bearer\s+[A-Za-z0-9._~+\/=-]+/i' => 'Bearer [REDACTED]',
-            '/(api[-_]?key|client_secret|refresh_token|access_token|password)\s*[:=]\s*[^\s&;,]+/i' => '$1=[REDACTED]',
+            '/(api[-_]?key|client_secret|refresh_token|access_token|password|x-mail-cron-token|x-cron-token|token)\s*[:=]\s*[^\s&;,\'"]+/i' => '$1=[REDACTED]',
             '/\/\/[^:@\/\s]+:[^@\/\s]+@/i' => '//[REDACTED]:[REDACTED]@',
+            '/(\/(?:reset-password|account\/email-change\/confirm)\/)[A-Za-z0-9._~+\/=-]+/i' => '$1[REDACTED]',
         ];
 
         foreach ($patterns as $pattern => $replacement) {

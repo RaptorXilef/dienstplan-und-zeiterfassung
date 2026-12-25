@@ -54,6 +54,11 @@ enum SecurityAuditAction: string
     case MailConfigTestSent = 'mail.config_test_sent';
     case MailGlobalFallbackToggled = 'mail.global_fallback_toggled';
     case MailTenantFallbackToggled = 'mail.tenant_fallback_toggled';
+    case MailCustomCronToggled = 'mail.custom_cron_toggled';
+    case MailCustomCronSecretRotated = 'mail.custom_cron_secret_rotated';
+    case MailCustomCronSecretRevealed = 'mail.custom_cron_secret_revealed';
+    case MailCustomCronTokenRejected = 'mail.custom_cron_token_rejected';
+    case MailStepUpFailed = 'mail.step_up_failed';
     case PasswordResetRequested = 'account.password_reset_requested';
     case PasswordResetCompleted = 'account.password_reset_completed';
     case MailPreferencesUpdated = 'account.mail_preferences_updated';
@@ -123,6 +128,11 @@ enum SecurityAuditAction: string
             self::MailConfigTestSent => 'E-Mail-Verbindungstest ausgefuehrt',
             self::MailGlobalFallbackToggled => 'Globalen E-Mail-Fallback umgeschaltet',
             self::MailTenantFallbackToggled => 'System-E-Mail-Fallback fuer Traeger/Einrichtung umgeschaltet',
+            self::MailCustomCronToggled => 'Eigenen Mail-Cronjob umgeschaltet',
+            self::MailCustomCronSecretRotated => 'Geheimnis fuer eigenen Mail-Cronjob aktualisiert',
+            self::MailCustomCronSecretRevealed => 'Cron-URL und Geheimnis per Step-Up angezeigt',
+            self::MailCustomCronTokenRejected => 'Ungueltiges Token fuer eigenen Mail-Cronjob abgelehnt',
+            self::MailStepUpFailed => 'Step-Up-Bestaetigung fuer Mail-Cron-Anzeige fehlgeschlagen',
             self::PasswordResetRequested => 'Passwort-Reset per E-Mail angefordert',
             self::PasswordResetCompleted => 'Passwort ueber Reset-Link neu gesetzt',
             self::MailPreferencesUpdated => 'Persoenliche E-Mail-Benachrichtigungen aktualisiert',

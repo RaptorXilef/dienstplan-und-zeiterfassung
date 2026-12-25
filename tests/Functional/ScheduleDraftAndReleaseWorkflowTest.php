@@ -175,6 +175,7 @@ final class ScheduleDraftAndReleaseWorkflowTest extends DatabaseWebTestCase
         self::assertCount(0, $plannerDraftCrawler->filter(sprintf('td.cell-unpublished-draft[data-staff-id="%s"][data-day="3"]', $staffAId->toString())));
 
         // ZERO Bell notifications and ZERO emails sent on save!
+        $this->drainMailOutbox();
         self::assertCount(0, $this->findNotificationsForUser($employeeA->getIdString()));
         self::assertCount(0, $this->findNotificationsForUser($employeeB->getIdString()));
         self::assertCount(0, CapturingMailSender::capturedMessages());
@@ -239,6 +240,7 @@ final class ScheduleDraftAndReleaseWorkflowTest extends DatabaseWebTestCase
         self::assertSame(NotificationType::SchedulePublished, $aNotifs1[0]->getType());
         self::assertStringContainsString('Dienstplan KW 20/2026 freigegeben', $aNotifs1[0]->getTitle());
 
+        $this->drainMailOutbox();
         $emailsAfterPublish1 = CapturingMailSender::capturedMessages();
         self::assertCount(2, $emailsAfterPublish1);
 
@@ -277,6 +279,7 @@ final class ScheduleDraftAndReleaseWorkflowTest extends DatabaseWebTestCase
         $afterNoOpCrawler = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('bereits freigegeben', $afterNoOpCrawler->text());
+        $this->drainMailOutbox();
         self::assertCount(1, $this->findNotificationsForUser($employeeA->getIdString()));
         self::assertCount(1, $this->findNotificationsForUser($employeeB->getIdString()));
         self::assertCount(0, CapturingMailSender::capturedMessages());
@@ -322,6 +325,7 @@ final class ScheduleDraftAndReleaseWorkflowTest extends DatabaseWebTestCase
         self::assertCount(0, $plannerModCrawler->filter(sprintf('td.cell-unpublished-change[data-staff-id="%s"][data-day="1"]', $staffBId->toString())));
 
         // Still ZERO new notifications or emails on save!
+        $this->drainMailOutbox();
         self::assertCount(1, $this->findNotificationsForUser($employeeA->getIdString()));
         self::assertCount(1, $this->findNotificationsForUser($employeeB->getIdString()));
         self::assertCount(0, CapturingMailSender::capturedMessages());
@@ -359,6 +363,7 @@ final class ScheduleDraftAndReleaseWorkflowTest extends DatabaseWebTestCase
         self::assertSame(NotificationType::OwnScheduleChanged, $aNotifs2[1]->getType());
         self::assertStringContainsString('Di: 08:00-15:00 -> 10:00-17:00', $aNotifs2[1]->getBody());
 
+        $this->drainMailOutbox();
         $republishEmails = CapturingMailSender::capturedMessages();
         self::assertCount(1, $republishEmails);
         self::assertSame('anna.draft@example.org', $republishEmails[0]->toEmail);

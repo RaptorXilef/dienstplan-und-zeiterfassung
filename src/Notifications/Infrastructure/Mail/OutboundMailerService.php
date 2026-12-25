@@ -8,24 +8,30 @@ use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Notifications\EffectiveMailConfigStatus;
 use App\Contracts\Notifications\FictionalEmailAccountLookupInterface;
+use App\Contracts\Notifications\MailOutboxPriority;
 use App\Contracts\Notifications\MailScopeType;
 use App\Contracts\Notifications\MailSendResult;
 use App\Contracts\Notifications\MailTriggerType;
 use App\Contracts\Notifications\OutboundEmailMessage;
 use App\Contracts\Notifications\OutboundMailerPortInterface;
 use App\Notifications\Application\Port\MailConfigurationRepositoryInterface;
+use App\Notifications\Application\Port\MailOutboxRepositoryInterface;
 use App\Notifications\Domain\Mail\FictionalEmailGuard;
 use App\Notifications\Domain\Mail\MailConfigurationResolver;
 use App\Notifications\Domain\Mail\SecretSanitizer;
 use App\Notifications\Infrastructure\Persistence\Entity\MailConfigurationEntity;
+use App\Notifications\Infrastructure\Persistence\Entity\MailOutboxEntity;
 use App\SharedKernel\Domain\CarrierId;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\IdGeneratorInterface;
 use Psr\Log\LoggerInterface;
 
 final readonly class OutboundMailerService implements OutboundMailerPortInterface
 {
     public function __construct(
         private MailConfigurationRepositoryInterface $repository,
+        private MailOutboxRepositoryInterface $outboxRepository,
         private MailConfigurationResolver $resolver,
         private MailCredentialsCodec $credentialsCodec,
         private MailTransportFactory $transportFactory,
@@ -33,6 +39,8 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
         private SecretSanitizer $sanitizer,
         private FacilityDirectoryInterface $facilityDirectory,
         private CarrierDirectoryInterface $carrierDirectory,
+        private IdGeneratorInterface $idGenerator,
+        private ClockInterface $clock,
         private LoggerInterface $logger,
         private ?FictionalEmailAccountLookupInterface $fictionalEmailAccountLookup = null,
     ) {
@@ -44,6 +52,7 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
         ?MailTriggerType $trigger,
         OutboundEmailMessage $message,
         bool $isSystemLevelMail = false,
+        MailOutboxPriority $priority = MailOutboxPriority::Normal,
     ): MailSendResult {
         $effectiveCarrierId = $this->resolveCarrierId($facilityId, $carrierId);
 
@@ -72,7 +81,31 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
             return MailSendResult::disabled(sprintf('Der E-Mail-Ausloeser "%s" ist in der aktiven Konfiguration deaktiviert.', $trigger->value));
         }
 
-        return $this->sendWithEntity($resolvedEntity, $message);
+        $now = $this->clock->now();
+        $outboxId = $this->idGenerator->generateUuidV7();
+
+        $outboxEntry = new MailOutboxEntity(
+            id: $outboxId,
+            mailConfigId: $resolvedEntity->getId(),
+            scopeType: $resolvedEntity->getScopeType(),
+            scopeTargetId: $resolvedEntity->getScopeTargetId(),
+            recipientEmail: $message->toEmail,
+            recipientName: $message->toName,
+            replyToEmail: $message->replyTo ?? $resolvedEntity->getReplyToEmail(),
+            subject: $message->subject,
+            bodyText: $message->textBody,
+            bodyHtml: $message->htmlBody,
+            priority: $priority,
+            now: $now,
+        );
+
+        $this->outboxRepository->save($outboxEntry);
+
+        return MailSendResult::queued(
+            driverUsed: $resolvedEntity->getDriver(),
+            resolvedScope: $resolvedEntity->getScopeType(),
+            outboxId: $outboxId,
+        );
     }
 
     public function isTriggerEnabledForScope(

@@ -6,8 +6,10 @@ namespace App\Notifications\Infrastructure\Mail;
 
 use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Notifications\MailOutboxPriority;
 use App\Contracts\Notifications\MailRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
+use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Notifications\OutboundEmailMessage;
 use App\Contracts\Notifications\OutboundMailerPortInterface;
 use App\Notifications\Domain\Mail\NotificationMailPolicy;
@@ -70,6 +72,10 @@ final readonly class NotificationEmailBridge
             $textBody = $this->buildTextBody($recipient->displayName, $item, $resolvedActionUrl);
             $htmlBody = $this->buildHtmlBody($recipient->displayName, $item, $resolvedActionUrl);
 
+            $priority = $item->type === NotificationType::SchedulePublished
+                ? MailOutboxPriority::Low
+                : MailOutboxPriority::Normal;
+
             $result = $this->outboundMailer->sendForScope(
                 facilityId: $facilityId,
                 carrierId: $carrierId,
@@ -81,6 +87,7 @@ final readonly class NotificationEmailBridge
                     textBody: $textBody,
                     htmlBody: $htmlBody,
                 ),
+                priority: $priority,
             );
 
             return $result->success;

@@ -13,7 +13,7 @@ import { initAccountForm, initLifecycleRetentionGroup } from './identity/account
 import { initAuthIdleAutoRefresh } from './identity/auth-idle-refresh.ts';
 import { initKioskLoginUi } from './identity/kiosk-login.ts';
 import { initPermissionGroupForm } from './identity/permission-group-form.ts';
-import { initMailSettingsForm } from './notifications/mail-settings.ts';
+import { initMailCronRevealDialog, initMailSettingsForm } from './notifications/mail-settings.ts';
 import { initNotificationsUi } from './notifications/notifications-ui.ts';
 import { initCalendarUi } from './reporting/calendar-ui.ts';
 import { initReportingControls } from './reporting/print-controls.ts';
@@ -137,6 +137,10 @@ function initWorkspace(): void {
 
   for (const mailSettingsForm of document.querySelectorAll<HTMLFormElement>('[data-mail-settings-form]')) {
     initMailSettingsForm(mailSettingsForm);
+  }
+
+  for (const cronRevealDialog of document.querySelectorAll<HTMLDialogElement>('[data-mail-cron-reveal-dialog]')) {
+    initMailCronRevealDialog(cronRevealDialog);
   }
 
   for (const exportForm of document.querySelectorAll<HTMLFormElement>('[data-facility-export-form]')) {
