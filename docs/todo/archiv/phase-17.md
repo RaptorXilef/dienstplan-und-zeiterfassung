@@ -35,7 +35,7 @@
 - **Doku-Sync:**
   - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `02-admin-traeger-und-einrichtungen.md`, `05-stempeluhr-kiosk-und-antraege.md`
   - `docs/entwickler/03-sicherheit-authentifizierung-und-verschluesselung.md`, `04-frontend-styling-und-csp.md`
-  - `docs/url-uebersicht.md`, `docs/todo/phasen/phase-17.md`
+  - `docs/url-uebersicht.md`, `docs/todo/archiv/phase-17.md`
 
 ### Phase 17B: Ehrliche, intuitive Sidebar-Menuefuehrung (2-stufige Untermenues)
 
@@ -63,7 +63,7 @@
 - **Doku-Sync:**
   - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `07-rollen-dienstplaner-und-kontenlebenszyklus.md`
   - `docs/entwickler/04-frontend-styling-und-csp.md`
-  - `docs/todo/phasen/phase-17.md`
+  - `docs/todo/archiv/phase-17.md`
 
 ### Phase 17B-QA (Welle 1): CSS-Token-Guardrails, Dependency-Analyser, MariaDB-Paritaet & CI-Security-Audits
 
@@ -85,7 +85,7 @@
   - Neuer CI-Job `mariadb-parity` (`mariadb:10.11`-Service-Container mit `composer test-mariadb`).
   - Neuer CI-Job `security-audit` (`composer audit`, `npm audit --audit-level=high`, Gitleaks `v8.24.2` mit SHA-256-Pruefung).
 - **Doku-Sync & Roadmap-Anker:**
-  - `GEMINI.md`, `docs/antigravity-terminal-rules.md`, `docs/entwickler/04-frontend-styling-und-csp.md`, `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/todo/04-roadmap-und-workflow.md`, `docs/todo/phasen/phase-17.md` sowie neu `docs/todo/phasen/phase-18.md` (Welle 2A, 2B & 3 nach Phase 17E).
+  - `GEMINI.md`, `docs/antigravity-terminal-rules.md`, `docs/entwickler/04-frontend-styling-und-csp.md`, `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/todo/04-roadmap-und-workflow.md`, `docs/todo/archiv/phase-17.md` sowie neu `docs/todo/phasen/phase-18.md` (Welle 2A, 2B & 3 nach Phase 17E).
 
 ### Phase 17C-1: Gefuehrter Mitarbeiter-Wizard, Edit-Tabs & harmonisierte Einstellungen (Teil 1 von 17C)
 
@@ -106,7 +106,7 @@
 - **Doku-Sync:**
   - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `02-admin-traeger-und-einrichtungen.md`, `03-stammdaten-und-arbeitszeitmodelle.md`, `04-dienstplanung-und-automatisierung.md`
   - `docs/entwickler/04-frontend-styling-und-csp.md`
-  - `docs/todo/phasen/phase-17.md`
+  - `docs/todo/archiv/phase-17.md`
 
 ### Phase 17C-2: Harmonisierte Einstellungs-UX fuer Admin-, Traeger-, Konten-, Mail- & Code-Seiten (Teil 2 von 17C - Abschluss)
 
@@ -132,7 +132,7 @@
 - **Doku-Sync:**
   - `docs/benutzerhandbuch/02-admin-traeger-und-einrichtungen.md`, `07-rollen-dienstplaner-und-kontenlebenszyklus.md`
   - `docs/entwickler/04-frontend-styling-und-csp.md`
-  - `docs/todo/phasen/phase-17.md`
+  - `docs/todo/archiv/phase-17.md`
 
 ### Phase 17C-3: Direktes Login-Konto-Onboarding im Mitarbeiter-Wizard & expliziter Fiktiv-E-Mail-Schalter
 
@@ -158,7 +158,7 @@
 - **Doku-Sync:**
   - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `03-stammdaten-und-arbeitszeitmodelle.md`, `07-rollen-dienstplaner-und-kontenlebenszyklus.md`
   - `docs/entwickler/03-sicherheit-authentifizierung-und-verschluesselung.md`, `04-frontend-styling-und-csp.md`
-  - `docs/todo/phasen/phase-17.md`
+  - `docs/todo/archiv/phase-17.md`
 
 ### Phase 17D: Modernes Redesign fuer "Wochenplan" & "Mein Dienstplan"
 
@@ -179,7 +179,7 @@
 - **Doku-Sync:**
   - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `04-dienstplanung-und-automatisierung.md`
   - `docs/entwickler/04-frontend-styling-und-csp.md`
-  - `docs/todo/phasen/phase-17.md`
+  - `docs/todo/archiv/phase-17.md`
 
 ### Phase 17D-2: Ansicht "Schlicht (Aushang)", Dompdf-Wochenplan-PDF & Export-Buttons in der Freigabe-Uebersicht
 
@@ -206,7 +206,7 @@
   - `docs/benutzerhandbuch/04-dienstplanung-und-automatisierung.md`
   - `docs/entwickler/04-frontend-styling-und-csp.md`
   - `docs/url-uebersicht.md`
-  - `docs/todo/phasen/phase-17.md`
+  - `docs/todo/archiv/phase-17.md`
 
 ### Phase 17E: Dark Mode (3-Wege-Umschalter, DB-Persistenz, Cookie Zero-FOUC & Garantierter Hell-Druck)
 
@@ -240,4 +240,4 @@
   - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`
   - `docs/entwickler/04-frontend-styling-und-csp.md`
   - `docs/url-uebersicht.md`
-  - `docs/todo/phasen/phase-17.md`
+  - `docs/todo/archiv/phase-17.md`

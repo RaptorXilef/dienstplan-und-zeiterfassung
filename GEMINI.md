@@ -64,6 +64,6 @@
   3. **Teil 3 (Doku-Sync):** Aktualisiert alle betroffenen Handbuecher in `docs/` (`benutzerhandbuch/`, `entwickler/`, `url-uebersicht.md`) und haengt die abgeschlossene Phase in `docs/todo/phasen/` an (anhand von `git status` / `git diff`).
 - **Regeln fuer `docs/todo/`:**
   - `docs/todo/archiv/` enthaelt abgeschlossene historische Phasen und darf niemals veraendert oder geloescht werden.
-  - Laufende Phasen werden ausschliesslich in der aktuellen Phasen-Datei unter `docs/todo/phasen/` (z. B. `phase-17.md`) ergaenzt; bestehende Inhalte duerfen niemals ohne ausdrueckliche Erlaubnis veraendert oder geloescht werden.
+  - Laufende Phasen werden ausschliesslich in der aktuellen Phasen-Datei unter `docs/todo/phasen/` (z. B. `phase-18.md`) ergaenzt; bestehende Inhalte duerfen niemals ohne ausdrueckliche Erlaubnis veraendert oder geloescht werden.
 - Halte bei Aenderungen die lebende Dokumentation in `docs/benutzerhandbuch/`, `docs/entwickler/` und `docs/url-uebersicht.md` detailliert auf dem Laufenden - Kuerzungen sind unerwuenscht.
 - `.cache/` und `.serena/` bleiben strikt in `.gitignore` und werden niemals committet oder deployed.
