@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.10.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.9.0...v0.10.0) (2026-12-25)
+
+### 🚀 Features
+
+* **approvals:** add configurable lead approval chain with targeted notifications ([20e8864](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/20e88640de52edbebcf119a36c05735be03ecfd7))
+* **identity:** add optional ROLE_REGIONAL_LEAD, enforce account hierarchy, and ... ([1ee20e8](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/1ee20e839332487d212de46277526cc44671a32f))
+* **mobility:** add intra-organization transfers, secondments, and seamless role promotions ([2c5fece](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/2c5fece8dcedb8657b0c31ae4c79a03955371542))
+* **terminology:** add global 3-level terminology catalog and per-organization custom labels ([bada4be](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/bada4befe8fb2b6cdfabc8d7c97068287ae50fda))
+
+### 📚 Dokumentation
+
+* **roadmap:** add section 21C for admin notification silence and internal support ticket system ([e98078e](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/e98078e46773ecd89c3ff0afaef0a07cb9519a82))
+* **roadmap:** archive completed phase 20 ([0ea292d](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/0ea292dff72703e79610ebb1ad4b3fb10460d59d))
+
 ## [0.9.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.8.0...v0.9.0) (2026-12-25)
 
 ### 🚀 Features
