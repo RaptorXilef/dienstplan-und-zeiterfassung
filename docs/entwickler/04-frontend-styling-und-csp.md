@@ -269,6 +269,17 @@ Um branchenneutrale Organisationsbezeichnungen (Ebene 1: Organisation, Ebene 2: 
 - **Rollout-Flaechen (Web & Dompdf):** `AppShellNavigationBuilder` (dynamische Labels in Sidebar und Topbar), `templates/_partials/_app_sidebar.html.twig`, `templates/_partials/_app_topbar.html.twig`, `templates/facility/{index,create,settings,carrier_export_password,schedule_codes_carrier,schedule_codes_facility}.html.twig`, `templates/identity/users.html.twig`, `templates/notifications/mail_settings.html.twig`, `templates/schedule/week.html.twig` sowie alle 5 Dompdf-Templates (`templates/reporting/pdf/{_timesheet_sheet,annual_summary,area_schedule,weekly_schedule_normal,weekly_schedule_simple}.html.twig`, unveraendert reines CSS 2.1).
 - **Absicherung durch Tests:** `tests/Unit/Facility/OrganizationTerminologyTest.php`, `tests/Frontend/terminology-controls.test.ts`, `tests/Functional/Facility/FlexibleTerminologyWorkflowTest.php`, `tests/Unit/SharedKernel/AppShellNavigationBuilderTest.php`, `tests/Functional/Admin/AdminAndManagementSettingsUxTest.php` sowie `tests/Functional/MigrationsSchemaSyncTest.php`.
 
+### Support-Ticketsystem 2.0: Chatverlauf & Filter-Tabs (`assets/styles/support.css`, Phase 22-1 / 22A)
+
+Die Erweiterungen fuer den Zwei-Wege-Nachrichtenverlauf und die Filter-Tabs auf `/support` sowie `/admin/support/{id}` nutzen ausschliesslich natives CSS in `@layer components` und benoetigen **null zusaetzliches JavaScript** (der Self-Resolve-Dialog nutzt die bestehenden generischen Trigger `data-dialog-open` / `data-dialog-close` aus `assets/app.ts` mit `<dialog class="app-dialog">`):
+
+- **Filter-Tabs (`.support-filter-tabs`, `.support-filter-tab`):** Flexibles Pill-Layout mit `min-height: 2.75rem` Touch-Zielgroesse (`>= 44px`), klarem `:focus-visible`-Ring (`2px solid var(--accent-primary)`) sowie hervorgehobenem aktivem Zustand via `[aria-current="page"]` (`--accent-primary`, `--accent-primary-soft`).
+- **Zwei-Wege-Chatverlauf (`.support-chat-card`, `.support-chat-section`, `.support-chat-thread`, `.support-chat-message`):** Einheitliche Karten mit `min-width: 0`, `overflow-wrap: anywhere` und `white-space: pre-wrap` (keine horizontalen Overflows auf `360px`-Screens). Klare visuelle Seitentrennung ohne hartcodierte Farben:
+  - `.support-chat-message--admin`: `border-color: var(--status-info-border)`, `border-left-color: var(--status-info)` und `background-color: color-mix(in srgb, var(--status-info-bg) 70%, var(--surface-card))`.
+  - `.support-chat-message--reporter`: `border-color: var(--border-subtle)`, `border-left-color: var(--accent-primary)` und `background-color: var(--surface-elevated)`.
+- **Interaktion & Abschlusszustand:** `.support-ticket-card--resolved` (`--surface-card`), `.support-ticket-interaction`, `.support-chat-reply-form`, `.support-ticket-actions`, `.support-chat-meta`, `.support-chat-body`, `.support-chat-empty` und `.support-closed-notice`.
+- **Qualitaet & Barrierefreiheit:** 0 hartcodierte Hex-Farben, 0 `!important`, ausschliesslich Variante-A-Tokens (vollstaendig Light-/Dark-Mode-faehig fuer WCAG 2.1 AA) und **0 Biome-Warnungen**.
+
 ---
 
 ## 5. Frontend-Qualitaetssicherung

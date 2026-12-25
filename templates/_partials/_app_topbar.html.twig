@@ -184,7 +184,16 @@
                         <span class="app-sidebar-badge">{{ unreadNotifications }}</span>
                     {% endif %}
                 </a>
-                <a class="app-popover-item" href="{{ path('app_support_index', app.request and app.request.pathInfo != '/support' ? {from: app.request.pathInfo} : {}) }}">
+                {% set supportFromPath = app.request ? app.request.pathInfo : '' %}
+                {% set passSupportFrom = supportFromPath != ''
+                  and supportFromPath != '/support'
+                  and not (supportFromPath starts with '/support/')
+                  and not (supportFromPath starts with '/admin/support')
+                  and supportFromPath != '/login'
+                  and not (supportFromPath starts with '/login/')
+                  and not (supportFromPath starts with '/kiosk')
+                %}
+                <a class="app-popover-item" href="{{ path('app_support_index', passSupportFrom ? {from: supportFromPath} : {}) }}">
                     <span class="app-popover-action-inner">
                         {{ include('_partials/_nav_icon.html.twig', {icon: 'life-buoy'}, with_context: false) }}
                         <span>Support / Fehler melden</span>

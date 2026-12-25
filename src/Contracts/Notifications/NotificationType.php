@@ -35,6 +35,8 @@ enum NotificationType: string
     case SupportTicketCreated = 'support_ticket_created';
     case SupportTicketAssigned = 'support_ticket_assigned';
     case SupportTicketResolved = 'support_ticket_resolved';
+    case SupportTicketAdminReplied = 'support_ticket_admin_replied';
+    case SupportTicketReporterReplied = 'support_ticket_reporter_replied';
 
     public function label(): string
     {
@@ -68,6 +70,8 @@ enum NotificationType: string
             self::SupportTicketCreated => 'Neue Support-Meldung',
             self::SupportTicketAssigned => 'Support-Meldung zugewiesen',
             self::SupportTicketResolved => 'Support-Meldung erledigt',
+            self::SupportTicketAdminReplied => 'Rueckfrage / Antwort vom Support',
+            self::SupportTicketReporterReplied => 'Neue Antwort vom Melder',
         };
     }
 
@@ -84,8 +88,10 @@ enum NotificationType: string
             self::AbsenceCancellationRequested,
             self::AbsenceRequestSubmitted,
             self::TimeCorrectionRequested,
-            self::SupportTicketAssigned => 'info',
-            self::SupportTicketCreated => 'warning',
+            self::SupportTicketAssigned,
+            self::SupportTicketAdminReplied => 'info',
+            self::SupportTicketCreated,
+            self::SupportTicketReporterReplied => 'warning',
             self::ShiftSwapApproved,
             self::ShiftAdjustmentApproved,
             self::AbsenceRequestApproved,

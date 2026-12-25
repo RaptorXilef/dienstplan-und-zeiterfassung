@@ -22,16 +22,19 @@ use App\Support\Application\Port\SupportTicketRepositoryInterface;
 use App\Support\Domain\SupportContextRouteSanitizer;
 use App\Support\Domain\SupportTagNormalizer;
 use App\Support\Domain\SupportTicketCategory;
+use App\Support\Domain\SupportTicketMessageAuthorSide;
 use App\Support\Domain\SupportTicketStatus;
 use App\Support\Domain\SupportTicketUrgency;
 use App\Support\Infrastructure\Persistence\Entity\SupportTagEntity;
 use App\Support\Infrastructure\Persistence\Entity\SupportTicketEntity;
+use App\Support\Infrastructure\Persistence\Entity\SupportTicketMessageEntity;
 
 final readonly class SupportTicketService
 {
     public const string NOTIFICATION_REFERENCE_TYPE = 'support_ticket';
     public const string DELETED_REPORTER_LABEL = 'Geloeschtes Konto';
     public const string FORMER_ADMIN_LABEL = 'ehem. Admin';
+    public const int MESSAGE_MAX_LENGTH = 4000;
 
     public function __construct(
         private SupportTicketRepositoryInterface $ticketRepository,
@@ -278,12 +281,224 @@ final readonly class SupportTicketService
         );
     }
 
+    public function postReporterMessage(
+        AuthenticatedActorInterface $actor,
+        string $ticketId,
+        string $rawBody,
+    ): SupportTicketMessageEntity {
+        $ticket = $this->ticketRepository->findById($ticketId);
+        if ($ticket === null) {
+            throw new SupportTicketNotFoundException('Support-Ticket wurde nicht gefunden.');
+        }
+
+        if ($ticket->getReporterUserId() === null || !$ticket->getReporterUserId()->equals($actor->getActorUserId())) {
+            throw new SupportTicketAccessDeniedException('Sie duerfen nur auf Ihre eigenen Support-Meldungen antworten.');
+        }
+
+        if ($ticket->getStatus() === SupportTicketStatus::Resolved) {
+            throw new SupportTicketValidationException('Zu erledigten Meldungen koennen keine weiteren Nachrichten gesendet werden.');
+        }
+
+        $body = trim($rawBody);
+        if ($body === '' || mb_strlen($body) > self::MESSAGE_MAX_LENGTH) {
+            throw new SupportTicketValidationException('Bitte geben Sie eine Nachricht (1 bis 4.000 Zeichen) ein.');
+        }
+
+        $now = $this->clock->now();
+        $message = new SupportTicketMessageEntity(
+            id: $this->idGenerator->generateUuidV7(),
+            ticketId: $ticket->getId(),
+            authorUserId: $actor->getActorUserId(),
+            authorNameSnapshot: $actor->getDisplayName(),
+            authorSide: SupportTicketMessageAuthorSide::Reporter,
+            body: $body,
+            createdAt: $now,
+        );
+
+        $ticket->touch($now);
+        $this->ticketRepository->saveMessage($message);
+        $this->ticketRepository->save($ticket);
+
+        $this->auditRecorder->recordAuditEvent(
+            actor: $actor,
+            action: 'support.ticket_message_posted',
+            targetType: 'support_ticket',
+            targetId: $ticket->getId(),
+            metadata: [
+                'ticket_number' => $ticket->getTicketNumber(),
+                'author_side' => SupportTicketMessageAuthorSide::Reporter->value,
+                'message_id' => $message->getId(),
+            ],
+        );
+
+        $this->notifyAdminsOfReporterMessage($ticket, $actor, $body);
+
+        return $message;
+    }
+
+    public function postAdminMessage(
+        AuthenticatedActorInterface $adminActor,
+        string $ticketId,
+        string $rawBody,
+    ): SupportTicketMessageEntity {
+        $ticket = $this->ticketRepository->findById($ticketId);
+        if ($ticket === null) {
+            throw new SupportTicketNotFoundException('Support-Ticket wurde nicht gefunden.');
+        }
+
+        if ($ticket->getStatus() === SupportTicketStatus::Resolved) {
+            throw new SupportTicketValidationException('Zu erledigten Meldungen koennen keine weiteren Nachrichten gesendet werden.');
+        }
+
+        $body = trim($rawBody);
+        if ($body === '' || mb_strlen($body) > self::MESSAGE_MAX_LENGTH) {
+            throw new SupportTicketValidationException('Bitte geben Sie eine Nachricht (1 bis 4.000 Zeichen) ein.');
+        }
+
+        $now = $this->clock->now();
+        $message = new SupportTicketMessageEntity(
+            id: $this->idGenerator->generateUuidV7(),
+            ticketId: $ticket->getId(),
+            authorUserId: $adminActor->getActorUserId(),
+            authorNameSnapshot: $adminActor->getDisplayName(),
+            authorSide: SupportTicketMessageAuthorSide::Admin,
+            body: $body,
+            createdAt: $now,
+        );
+
+        $ticket->touch($now);
+        $this->ticketRepository->saveMessage($message);
+        $this->ticketRepository->save($ticket);
+
+        $this->auditRecorder->recordAuditEvent(
+            actor: $adminActor,
+            action: 'support.ticket_message_posted',
+            targetType: 'support_ticket',
+            targetId: $ticket->getId(),
+            metadata: [
+                'ticket_number' => $ticket->getTicketNumber(),
+                'author_side' => SupportTicketMessageAuthorSide::Admin->value,
+                'message_id' => $message->getId(),
+            ],
+        );
+
+        $this->notifyReporterOfAdminMessage($ticket, $adminActor, $body);
+
+        return $message;
+    }
+
+    /**
+     * @return array{ticket: SupportTicketEntity, alreadyResolved: bool}
+     */
+    public function resolveByReporter(
+        AuthenticatedActorInterface $actor,
+        string $ticketId,
+        ?string $rawClosingNote = null,
+    ): array {
+        $ticket = $this->ticketRepository->findById($ticketId);
+        if ($ticket === null) {
+            throw new SupportTicketNotFoundException('Support-Ticket wurde nicht gefunden.');
+        }
+
+        if ($ticket->getReporterUserId() === null || !$ticket->getReporterUserId()->equals($actor->getActorUserId())) {
+            throw new SupportTicketAccessDeniedException('Sie duerfen nur Ihre eigenen Support-Meldungen als erledigt markieren.');
+        }
+
+        if ($ticket->getStatus() === SupportTicketStatus::Resolved) {
+            return [
+                'ticket' => $ticket,
+                'alreadyResolved' => true,
+            ];
+        }
+
+        $closingNote = $rawClosingNote !== null ? trim($rawClosingNote) : '';
+        if ($closingNote !== '' && mb_strlen($closingNote) > self::MESSAGE_MAX_LENGTH) {
+            throw new SupportTicketValidationException('Die Abschlussnotiz darf maximal 4.000 Zeichen enthalten.');
+        }
+
+        $now = $this->clock->now();
+        if ($closingNote !== '') {
+            $closingMessage = new SupportTicketMessageEntity(
+                id: $this->idGenerator->generateUuidV7(),
+                ticketId: $ticket->getId(),
+                authorUserId: $actor->getActorUserId(),
+                authorNameSnapshot: $actor->getDisplayName(),
+                authorSide: SupportTicketMessageAuthorSide::Reporter,
+                body: $closingNote,
+                createdAt: $now,
+            );
+            $this->ticketRepository->saveMessage($closingMessage);
+        }
+
+        $ticket->markResolvedByReporter($actor->getActorUserId(), $now);
+        $this->ticketRepository->save($ticket);
+
+        // Immediately clear ALL unread Admin In-App notifications for this ticket across all admins
+        $this->markReferencedNotificationsRead->markUnreadReadByReference(
+            self::NOTIFICATION_REFERENCE_TYPE,
+            $ticket->getId(),
+        );
+
+        $this->auditRecorder->recordAuditEvent(
+            actor: $actor,
+            action: 'support.ticket_self_resolved',
+            targetType: 'support_ticket',
+            targetId: $ticket->getId(),
+            metadata: [
+                'ticket_number' => $ticket->getTicketNumber(),
+                'has_closing_note' => $closingNote !== '',
+            ],
+        );
+
+        return [
+            'ticket' => $ticket,
+            'alreadyResolved' => false,
+        ];
+    }
+
     /**
      * @return list<SupportTicketEntity>
      */
-    public function listForReporter(AuthenticatedActorInterface $actor): array
+    public function listForReporter(AuthenticatedActorInterface $actor, string $filter = 'all'): array
     {
-        return $this->ticketRepository->findForReporter($actor->getActorUserId());
+        return $this->ticketRepository->findForReporter($actor->getActorUserId(), $filter);
+    }
+
+    /**
+     * @return array{
+     *     tickets: list<SupportTicketEntity>,
+     *     counts: array{active: int, resolved: int, all: int},
+     *     messagesByTicketId: array<string, list<SupportTicketMessageEntity>>,
+     *     messageSummariesByTicketId: array<string, array{count: int, lastAuthorSide: ?SupportTicketMessageAuthorSide}>,
+     * }
+     */
+    public function buildReporterOverviewData(AuthenticatedActorInterface $actor, string $filter = 'active'): array
+    {
+        $normalizedFilter = in_array($filter, ['active', 'resolved', 'all'], true) ? $filter : 'active';
+        $tickets = $this->ticketRepository->findForReporter($actor->getActorUserId(), $normalizedFilter);
+        $counts = $this->ticketRepository->countForReporterByFilter($actor->getActorUserId());
+
+        $ticketIds = [];
+        foreach ($tickets as $ticket) {
+            $ticketIds[] = $ticket->getId();
+        }
+
+        $messagesByTicketId = $this->ticketRepository->findMessagesByTicketIds($ticketIds);
+        $messageSummariesByTicketId = [];
+        foreach ($messagesByTicketId as $ticketId => $messages) {
+            $lastMessage = $messages[array_key_last($messages)];
+            $messageSummariesByTicketId[$ticketId] = [
+                'count' => count($messages),
+                'lastAuthorSide' => $lastMessage->getAuthorSide(),
+            ];
+        }
+
+        return [
+            'tickets' => $tickets,
+            'counts' => $counts,
+            'messagesByTicketId' => $messagesByTicketId,
+            'messageSummariesByTicketId' => $messageSummariesByTicketId,
+        ];
     }
 
     /**
@@ -295,6 +510,7 @@ final readonly class SupportTicketService
      *     tagCounts: array<string, int>,
      *     activeAdmins: list<AdminAccountSummary>,
      *     adminNames: array<string, string>,
+     *     messageSummariesByTicketId: array<string, array{count: int, lastAuthorSide: ?SupportTicketMessageAuthorSide}>,
      * }
      */
     public function buildAdminIndexData(SupportTicketFilter $filter): array
@@ -338,6 +554,7 @@ final readonly class SupportTicketService
         }
 
         $adminNames = $this->adminDirectoryLookup->findDisplayNamesByIds($userIdsToResolve);
+        $messageSummariesByTicketId = $this->ticketRepository->summarizeMessagesByTicketIds($ticketIds);
 
         return [
             'tickets' => $tickets,
@@ -347,6 +564,7 @@ final readonly class SupportTicketService
             'tagCounts' => $tagCounts,
             'activeAdmins' => $activeAdmins,
             'adminNames' => $adminNames,
+            'messageSummariesByTicketId' => $messageSummariesByTicketId,
         ];
     }
 
@@ -358,6 +576,7 @@ final readonly class SupportTicketService
      *     allTags: list<SupportTagEntity>,
      *     activeAdmins: list<AdminAccountSummary>,
      *     adminNames: array<string, string>,
+     *     messages: list<SupportTicketMessageEntity>,
      * }
      */
     public function buildAdminDetailData(string $ticketId): array
@@ -393,6 +612,8 @@ final readonly class SupportTicketService
             $userIdsToResolve[] = $ticket->getResolvedByUserIdString();
         }
 
+        $messagesMap = $this->ticketRepository->findMessagesByTicketIds([$ticket->getId()]);
+
         return [
             'ticket' => $ticket,
             'selectedTagIds' => $selectedTagIds,
@@ -400,6 +621,7 @@ final readonly class SupportTicketService
             'allTags' => $allTags,
             'activeAdmins' => $this->adminDirectoryLookup->findActiveAdmins(),
             'adminNames' => $this->adminDirectoryLookup->findDisplayNamesByIds($userIdsToResolve),
+            'messages' => $messagesMap[$ticket->getId()] ?? [],
         ];
     }
 
@@ -585,10 +807,104 @@ final readonly class SupportTicketService
                 $ticket->getTicketNumber(),
                 $replyExcerpt,
             ),
-            actionUrl: '/support',
+            actionUrl: '/support?filter=resolved#ticket-'.$ticket->getId(),
             referenceType: self::NOTIFICATION_REFERENCE_TYPE,
             referenceId: $ticket->getId(),
             isSystemLevelMail: true,
         ));
+    }
+
+    private function notifyReporterOfAdminMessage(
+        SupportTicketEntity $ticket,
+        AuthenticatedActorInterface $adminActor,
+        string $messageBody,
+    ): void {
+        $reporterUserId = $ticket->getReporterUserId();
+        if ($reporterUserId === null || $reporterUserId->equals($adminActor->getActorUserId())) {
+            return;
+        }
+
+        if (!$this->adminDirectoryLookup->isEffectivelyActiveUser($reporterUserId)) {
+            return;
+        }
+
+        $excerpt = mb_substr($messageBody, 0, 260);
+        if (mb_strlen($messageBody) > 260) {
+            $excerpt .= '...';
+        }
+
+        $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
+            recipientUserId: $reporterUserId,
+            facilityId: $ticket->getContextFacilityId(),
+            type: NotificationType::SupportTicketAdminReplied,
+            title: sprintf('Rueckfrage / Antwort zu %s: %s', $ticket->getTicketNumber(), $ticket->getSubject()),
+            body: sprintf(
+                'Der Support hat zu Ihrer Meldung "%s" (%s) geantwortet: %s',
+                $ticket->getSubject(),
+                $ticket->getTicketNumber(),
+                $excerpt,
+            ),
+            actionUrl: '/support?filter=active#ticket-'.$ticket->getId(),
+            referenceType: self::NOTIFICATION_REFERENCE_TYPE,
+            referenceId: $ticket->getId(),
+            isSystemLevelMail: true,
+        ));
+    }
+
+    private function notifyAdminsOfReporterMessage(
+        SupportTicketEntity $ticket,
+        AuthenticatedActorInterface $reporterActor,
+        string $messageBody,
+    ): void {
+        $activeAdmins = $this->adminDirectoryLookup->findActiveAdmins();
+        $activeAdminMap = [];
+        foreach ($activeAdmins as $admin) {
+            $activeAdminMap[$admin->userId->toString()] = $admin;
+        }
+
+        $assignedAdminId = $ticket->getAssignedAdminUserIdString();
+        if ($assignedAdminId !== null && isset($activeAdminMap[$assignedAdminId])) {
+            $recipients = [$activeAdminMap[$assignedAdminId]];
+        } else {
+            $recipients = $activeAdmins;
+        }
+
+        $excerpt = mb_substr($messageBody, 0, 260);
+        if (mb_strlen($messageBody) > 260) {
+            $excerpt .= '...';
+        }
+
+        $actionUrl = '/admin/support/'.$ticket->getId().'#messages';
+        $title = sprintf('Neue Antwort zu %s: %s', $ticket->getTicketNumber(), $ticket->getSubject());
+        $body = sprintf(
+            '%s hat auf Support-Meldung %s ("%s") geantwortet: %s',
+            $reporterActor->getDisplayName(),
+            $ticket->getTicketNumber(),
+            $ticket->getSubject(),
+            $excerpt,
+        );
+
+        $items = [];
+        foreach ($recipients as $admin) {
+            if ($admin->userId->equals($reporterActor->getActorUserId())) {
+                continue;
+            }
+
+            $items[] = new NotificationDispatchItem(
+                recipientUserId: $admin->userId,
+                facilityId: null,
+                type: NotificationType::SupportTicketReporterReplied,
+                title: $title,
+                body: $body,
+                actionUrl: $actionUrl,
+                referenceType: self::NOTIFICATION_REFERENCE_TYPE,
+                referenceId: $ticket->getId(),
+                isSystemLevelMail: true,
+            );
+        }
+
+        if ($items !== []) {
+            $this->notificationDispatcher->dispatch(...$items);
+        }
     }
 }

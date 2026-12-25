@@ -125,6 +125,7 @@
     <div class="support-ticket-list">
       {% for ticket in tickets %}
         {% set ticketTags = tagsByTicketId[ticket.id] ?? [] %}
+        {% set ticketMessageSummary = messageSummariesByTicketId[ticket.id] ?? null %}
         {% set assigneeName = ticket.assignedAdminUserIdString ? (adminNames[ticket.assignedAdminUserIdString] ?? formerAdminLabel) : null %}
         {% set inProgressName = ticket.inProgressByUserIdString ? (adminNames[ticket.inProgressByUserIdString] ?? formerAdminLabel) : formerAdminLabel %}
         <article class="card support-admin-ticket-card support-priority-urgency-{{ ticket.urgency.value }}">
@@ -141,7 +142,22 @@
                   {{ ticket.status.label }}
                 {% endif %}
               </span>
+              {% if ticket.status.value == 'resolved' and ticket.isResolvedByReporter %}
+                <span class="badge badge-muted">Vom Melder erledigt</span>
+              {% endif %}
               <span class="badge badge-muted">{{ ticket.category.label }}</span>
+              {% if ticketMessageSummary and ticketMessageSummary.count > 0 %}
+                <span class="badge badge-muted tabular-nums">
+                  {{ ticketMessageSummary.count }} {{ ticketMessageSummary.count == 1 ? 'Nachricht' : 'Nachrichten' }}
+                </span>
+                {% if ticket.status.value != 'resolved' and ticketMessageSummary.lastAuthorSide %}
+                  {% if ticketMessageSummary.lastAuthorSide.value == 'reporter' %}
+                    <span class="badge badge-warning">Neue Antwort vom Melder</span>
+                  {% else %}
+                    <span class="badge badge-info">Rueckfrage gesendet</span>
+                  {% endif %}
+                {% endif %}
+              {% endif %}
             </div>
             <time class="text-muted tabular-nums" datetime="{{ ticket.createdAt|date('c') }}">
               {{ ticket.createdAt|date('d.m.Y H:i') }}

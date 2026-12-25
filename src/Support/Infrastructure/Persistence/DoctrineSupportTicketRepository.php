@@ -12,8 +12,10 @@ use App\SharedKernel\Domain\UserId;
 use App\Support\Application\Port\SupportTagRepositoryInterface;
 use App\Support\Application\Port\SupportTicketFilter;
 use App\Support\Application\Port\SupportTicketRepositoryInterface;
+use App\Support\Domain\SupportTicketMessageAuthorSide;
 use App\Support\Domain\SupportTicketStatus;
 use App\Support\Infrastructure\Persistence\Entity\SupportTicketEntity;
+use App\Support\Infrastructure\Persistence\Entity\SupportTicketMessageEntity;
 use App\Support\Infrastructure\Persistence\Entity\SupportTicketTagEntity;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -80,21 +82,142 @@ final readonly class DoctrineSupportTicketRepository implements SupportTicketRep
         return (int) $count > 0;
     }
 
-    public function findForReporter(UserId $reporterUserId, int $limit = 100): array
+    public function findForReporter(UserId $reporterUserId, string $filter = 'all', int $limit = 100): array
     {
-        /** @var list<SupportTicketEntity> $tickets */
-        $tickets = $this->entityManager
+        $qb = $this->entityManager
             ->createQueryBuilder()
             ->select('t')
             ->from(SupportTicketEntity::class, 't')
             ->where('t.reporterUserId = :reporterUserId')
-            ->setParameter('reporterUserId', $reporterUserId->toString())
+            ->setParameter('reporterUserId', $reporterUserId->toString());
+
+        if ($filter === 'active') {
+            $qb->andWhere('t.status IN (:activeStatuses)')
+                ->setParameter('activeStatuses', [
+                    SupportTicketStatus::Open->value,
+                    SupportTicketStatus::InProgress->value,
+                ]);
+        } elseif ($filter === 'resolved') {
+            $qb->andWhere('t.status = :resolvedStatus')
+                ->setParameter('resolvedStatus', SupportTicketStatus::Resolved->value);
+        }
+
+        /** @var list<SupportTicketEntity> $tickets */
+        $tickets = $qb
             ->orderBy('t.createdAt', 'DESC')
             ->setMaxResults(max(1, min(200, $limit)))
             ->getQuery()
             ->getResult();
 
         return $tickets;
+    }
+
+    public function countForReporterByFilter(UserId $reporterUserId): array
+    {
+        /** @var list<array{status: SupportTicketStatus|string, ticketCount: int|string}> $rows */
+        $rows = $this->entityManager
+            ->createQueryBuilder()
+            ->select('t.status AS status, COUNT(t.id) AS ticketCount')
+            ->from(SupportTicketEntity::class, 't')
+            ->where('t.reporterUserId = :reporterUserId')
+            ->setParameter('reporterUserId', $reporterUserId->toString())
+            ->groupBy('t.status')
+            ->getQuery()
+            ->getArrayResult();
+
+        $active = 0;
+        $resolved = 0;
+
+        foreach ($rows as $row) {
+            $statusKey = $row['status'] instanceof SupportTicketStatus
+                ? $row['status']->value
+                : (string) $row['status'];
+            $count = (int) $row['ticketCount'];
+
+            if ($statusKey === SupportTicketStatus::Resolved->value) {
+                $resolved += $count;
+            } elseif (
+                $statusKey === SupportTicketStatus::Open->value
+                || $statusKey === SupportTicketStatus::InProgress->value
+            ) {
+                $active += $count;
+            }
+        }
+
+        return [
+            'active' => $active,
+            'resolved' => $resolved,
+            'all' => $active + $resolved,
+        ];
+    }
+
+    public function saveMessage(SupportTicketMessageEntity $message): void
+    {
+        $this->entityManager->persist($message);
+        $this->entityManager->flush();
+    }
+
+    public function findMessagesByTicketIds(array $ticketIds): array
+    {
+        if ($ticketIds === []) {
+            return [];
+        }
+
+        /** @var list<SupportTicketMessageEntity> $messages */
+        $messages = $this->entityManager
+            ->createQueryBuilder()
+            ->select('m')
+            ->from(SupportTicketMessageEntity::class, 'm')
+            ->where('m.ticketId IN (:ticketIds)')
+            ->setParameter('ticketIds', array_values(array_unique($ticketIds)))
+            ->orderBy('m.createdAt', 'ASC')
+            ->addOrderBy('m.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        $map = [];
+        foreach ($messages as $message) {
+            $map[$message->getTicketId()][] = $message;
+        }
+
+        return $map;
+    }
+
+    public function summarizeMessagesByTicketIds(array $ticketIds): array
+    {
+        if ($ticketIds === []) {
+            return [];
+        }
+
+        /** @var list<array{ticketId: string, authorSide: SupportTicketMessageAuthorSide|string}> $rows */
+        $rows = $this->entityManager
+            ->createQueryBuilder()
+            ->select('m.ticketId AS ticketId, m.authorSide AS authorSide')
+            ->from(SupportTicketMessageEntity::class, 'm')
+            ->where('m.ticketId IN (:ticketIds)')
+            ->setParameter('ticketIds', array_values(array_unique($ticketIds)))
+            ->orderBy('m.createdAt', 'ASC')
+            ->addOrderBy('m.id', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+
+        $summaries = [];
+        foreach ($rows as $row) {
+            $ticketId = $row['ticketId'];
+            $side = $row['authorSide'] instanceof SupportTicketMessageAuthorSide
+                ? $row['authorSide']
+                : SupportTicketMessageAuthorSide::tryFrom((string) $row['authorSide']);
+
+            $summaries[$ticketId] ??= [
+                'count' => 0,
+                'lastAuthorSide' => null,
+            ];
+
+            ++$summaries[$ticketId]['count'];
+            $summaries[$ticketId]['lastAuthorSide'] = $side;
+        }
+
+        return $summaries;
     }
 
     public function findForAdmin(SupportTicketFilter $filter, int $limit = 200): array
@@ -370,18 +493,38 @@ final readonly class DoctrineSupportTicketRepository implements SupportTicketRep
 
     public function anonymizeReporter(UserId $userId): int
     {
-        $affected = $this->entityManager
+        $userIdString = $userId->toString();
+        $total = 0;
+
+        $ticketAffected = $this->entityManager
             ->createQueryBuilder()
             ->update(SupportTicketEntity::class, 't')
             ->set('t.reporterUserId', ':nullValue')
             ->set('t.reporterNameSnapshot', ':nullValue')
             ->where('t.reporterUserId = :userId')
             ->setParameter('nullValue', null)
-            ->setParameter('userId', $userId->toString())
+            ->setParameter('userId', $userIdString)
             ->getQuery()
             ->execute();
+        if (is_int($ticketAffected)) {
+            $total += $ticketAffected;
+        }
 
-        return is_int($affected) ? $affected : 0;
+        $messageAffected = $this->entityManager
+            ->createQueryBuilder()
+            ->update(SupportTicketMessageEntity::class, 'm')
+            ->set('m.authorUserId', ':nullValue')
+            ->set('m.authorNameSnapshot', ':nullValue')
+            ->where('m.authorUserId = :userId')
+            ->setParameter('nullValue', null)
+            ->setParameter('userId', $userIdString)
+            ->getQuery()
+            ->execute();
+        if (is_int($messageAffected)) {
+            $total += $messageAffected;
+        }
+
+        return $total;
     }
 
     public function unassignAdmin(UserId $userId, bool $clearResolvedBy = false): int

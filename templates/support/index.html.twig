@@ -49,13 +49,17 @@
 
       <form method="post" action="{{ path('app_support_submit') }}" class="form-stack">
         <input type="hidden" name="_token" value="{{ csrf_token('support_ticket_submit') }}">
+        <input type="hidden" name="from" value="{{ prefilledContextRoute ?? '' }}">
+        <input type="hidden" name="filter" value="{{ activeFilter }}">
 
         <div class="form-row">
           <div class="form-field">
             <label for="support-category">Kategorie</label>
             <select id="support-category" name="category" required>
               {% for category in categories %}
-                <option value="{{ category.value }}">{{ category.label }}</option>
+                <option value="{{ category.value }}" {% if formValues.category == category.value %}selected{% endif %}>
+                  {{ category.label }}
+                </option>
               {% endfor %}
             </select>
           </div>
@@ -64,7 +68,7 @@
             <label for="support-urgency">Dringlichkeit</label>
             <select id="support-urgency" name="urgency" required>
               {% for urgency in urgencies %}
-                <option value="{{ urgency.value }}" {% if urgency.value == defaultUrgency %}selected{% endif %}>
+                <option value="{{ urgency.value }}" {% if formValues.urgency == urgency.value %}selected{% endif %}>
                   {{ urgency.label }}
                 </option>
               {% endfor %}
@@ -79,6 +83,7 @@
             type="text"
             name="subject"
             maxlength="180"
+            value="{{ formValues.subject }}"
             required
             placeholder="Kurze Zusammenfassung, z. B. Wochenplan-Export zeigt falsche Pause"
           >
@@ -93,7 +98,7 @@
             maxlength="10000"
             required
             placeholder="Was wollten Sie tun? Was ist stattdessen passiert? Welche Schritte fuehren zum Fehler?"
-          ></textarea>
+          >{{ formValues.description }}</textarea>
         </div>
 
         <div class="form-field">
@@ -103,7 +108,7 @@
             type="text"
             name="context_route"
             maxlength="255"
-            value="{{ prefilledContextRoute ?? '' }}"
+            value="{{ formValues.context_route }}"
             placeholder="/schedule/week"
           >
           <p class="form-help">
@@ -122,26 +127,73 @@
         <div>
           <h2>Meine gemeldeten Anliegen</h2>
           <p class="text-muted">
-            Hier sehen Sie ausschliesslich Ihre eigenen Meldungen, den aktuellen Bearbeitungsstatus sowie Rueckmeldungen der Administration.
+            Hier sehen Sie ausschliesslich Ihre eigenen Meldungen, Rueckfragen vom Support sowie den aktuellen Bearbeitungsstatus.
           </p>
         </div>
-        <span class="badge badge-muted tabular-nums">{{ myTickets|length }}</span>
+        <span class="badge badge-muted tabular-nums">{{ ticketCounts.all }}</span>
       </div>
+
+      {% set activeTabParams = prefilledContextRoute ? {filter: 'active', from: prefilledContextRoute} : {filter: 'active'} %}
+      {% set resolvedTabParams = prefilledContextRoute ? {filter: 'resolved', from: prefilledContextRoute} : {filter: 'resolved'} %}
+      {% set allTabParams = prefilledContextRoute ? {filter: 'all', from: prefilledContextRoute} : {filter: 'all'} %}
+
+      <nav class="facility-subnav support-filter-tabs" aria-label="Filter fuer eigene Meldungen">
+        <a
+          class="support-filter-tab"
+          href="{{ path('app_support_index', activeTabParams) }}"
+          {% if activeFilter == 'active' %}aria-current="page"{% endif %}
+        >
+          <span>Offen &amp; In Arbeit</span>
+          <span class="badge badge-muted tabular-nums">{{ ticketCounts.active }}</span>
+        </a>
+        <a
+          class="support-filter-tab"
+          href="{{ path('app_support_index', resolvedTabParams) }}"
+          {% if activeFilter == 'resolved' %}aria-current="page"{% endif %}
+        >
+          <span>Erledigt</span>
+          <span class="badge badge-muted tabular-nums">{{ ticketCounts.resolved }}</span>
+        </a>
+        <a
+          class="support-filter-tab"
+          href="{{ path('app_support_index', allTabParams) }}"
+          {% if activeFilter == 'all' %}aria-current="page"{% endif %}
+        >
+          <span>Alle</span>
+          <span class="badge badge-muted tabular-nums">{{ ticketCounts.all }}</span>
+        </a>
+      </nav>
 
       {% if myTickets is empty %}
         <div class="empty-state">
-          <p class="text-muted">Sie haben bisher noch keine Support-Meldungen eingereicht.</p>
+          {% if activeFilter == 'active' %}
+            <p class="text-muted">Aktuell liegen keine offenen oder in Bearbeitung befindlichen Meldungen vor.</p>
+          {% elseif activeFilter == 'resolved' %}
+            <p class="text-muted">Sie haben bisher noch keine erledigten Support-Meldungen.</p>
+          {% else %}
+            <p class="text-muted">Sie haben bisher noch keine Support-Meldungen eingereicht.</p>
+          {% endif %}
         </div>
       {% else %}
         <div class="support-ticket-list">
           {% for ticket in myTickets %}
-            <article class="support-ticket-card">
+            {% set ticketMessages = messagesByTicketId[ticket.id] ?? [] %}
+            {% set ticketSummary = messageSummariesByTicketId[ticket.id] ?? null %}
+            {% set isResolved = ticket.status.value == 'resolved' %}
+            <article id="ticket-{{ ticket.id }}" class="support-ticket-card{% if isResolved %} support-ticket-card--resolved{% endif %}">
               <div class="support-ticket-card-header">
                 <div class="support-ticket-badges">
                   <span class="badge badge-muted tabular-nums">{{ ticket.ticketNumber }}</span>
                   <span class="badge badge-{{ ticket.status.badgeVariant == 'success' ? 'success-soft' : (ticket.status.badgeVariant == 'warning' ? 'warning' : 'info') }}">
                     {{ ticket.status.label }}
                   </span>
+                  {% if isResolved %}
+                    <span class="badge badge-{{ ticket.isResolvedByReporter ? 'muted' : 'success-soft' }}">
+                      {{ ticket.isResolvedByReporter ? 'Vom Melder erledigt' : 'Vom Support erledigt' }}
+                    </span>
+                  {% elseif ticketSummary and ticketSummary.lastAuthorSide and ticketSummary.lastAuthorSide.value == 'admin' %}
+                    <span class="badge badge-warning">Rueckfrage vom Support</span>
+                  {% endif %}
                   <span class="badge badge-{{ ticket.urgency.badgeVariant == 'danger' ? 'danger-soft' : (ticket.urgency.badgeVariant == 'warning' ? 'warning' : (ticket.urgency.badgeVariant == 'muted' ? 'muted' : 'info')) }}">
                     {{ ticket.urgency.label }}
                   </span>
@@ -166,6 +218,96 @@
                   <strong>Rueckmeldung der Administration:</strong>
                   <p>{{ ticket.reporterReply }}</p>
                 </div>
+              {% endif %}
+
+              {% if ticketMessages is not empty %}
+                <div class="support-chat-section" aria-label="Nachrichtenverlauf zu {{ ticket.ticketNumber }}">
+                  <div class="support-chat-thread">
+                    {% for message in ticketMessages %}
+                      {% set isSupportSide = message.authorSide.value == 'admin' %}
+                      <div class="support-chat-message support-chat-message--{{ message.authorSide.value }}">
+                        <div class="support-chat-meta">
+                          <strong>
+                            {% if isSupportSide %}
+                              Support ({{ message.authorNameSnapshot ?? deletedAuthorLabel }})
+                            {% else %}
+                              Sie ({{ message.authorNameSnapshot ?? deletedAuthorLabel }})
+                            {% endif %}
+                          </strong>
+                          <time class="text-muted tabular-nums" datetime="{{ message.createdAt|date('c') }}">
+                            {{ message.createdAt|date('d.m.Y H:i') }}
+                          </time>
+                        </div>
+                        <p class="support-chat-body">{{ message.body }}</p>
+                      </div>
+                    {% endfor %}
+                  </div>
+                </div>
+              {% endif %}
+
+              {% if not isResolved %}
+                <div class="support-ticket-interaction">
+                  <form method="post" action="{{ path('app_support_message_create', {id: ticket.id}) }}" class="form-stack support-chat-reply-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('support_ticket_message_' ~ ticket.id) }}">
+                    <input type="hidden" name="filter" value="{{ activeFilter }}">
+                    <input type="hidden" name="from" value="{{ prefilledContextRoute ?? '' }}">
+                    <div class="form-field">
+                      <label for="support-reply-{{ ticket.id }}">Antwort oder Ergaenzung an den Support</label>
+                      <textarea
+                        id="support-reply-{{ ticket.id }}"
+                        name="body"
+                        rows="3"
+                        maxlength="4000"
+                        required
+                        placeholder="Weitere Informationen oder Antwort auf eine Rueckfrage eingeben..."
+                      ></textarea>
+                    </div>
+                    <div class="support-ticket-actions">
+                      <button type="submit" class="btn btn-primary touch-action">Antwort senden</button>
+                      <button
+                        type="button"
+                        class="btn btn-secondary touch-action"
+                        data-dialog-open="support-resolve-dialog-{{ ticket.id }}"
+                      >
+                        Als erledigt markieren
+                      </button>
+                    </div>
+                  </form>
+
+                  <dialog
+                    id="support-resolve-dialog-{{ ticket.id }}"
+                    class="app-dialog"
+                    aria-labelledby="support-resolve-title-{{ ticket.id }}"
+                  >
+                    <h3 id="support-resolve-title-{{ ticket.id }}">Meldung {{ ticket.ticketNumber }} als erledigt markieren?</h3>
+                    <p class="text-muted">
+                      Wenn sich Ihr Anliegen bereits geklaert hat, koennen Sie diese Meldung direkt abschliessen. Offene Admin-Benachrichtigungen dazu werden automatisch entfernt.
+                    </p>
+                    <form method="post" action="{{ path('app_support_resolve', {id: ticket.id}) }}" class="form-stack">
+                      <input type="hidden" name="_token" value="{{ csrf_token('support_ticket_resolve_' ~ ticket.id) }}">
+                      <input type="hidden" name="filter" value="{{ activeFilter }}">
+                      <input type="hidden" name="from" value="{{ prefilledContextRoute ?? '' }}">
+                      <div class="form-field">
+                        <label for="support-close-note-{{ ticket.id }}">Abschlussnotiz (optional)</label>
+                        <textarea
+                          id="support-close-note-{{ ticket.id }}"
+                          name="closing_note"
+                          rows="3"
+                          maxlength="4000"
+                          placeholder="z. B. Hat sich nach erneutem Laden von selbst erledigt."
+                        ></textarea>
+                      </div>
+                      <div class="form-actions">
+                        <button type="submit" class="btn btn-primary touch-action">Meldung jetzt abschliessen</button>
+                        <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
+                      </div>
+                    </form>
+                  </dialog>
+                </div>
+              {% else %}
+                <p class="support-closed-notice text-muted">
+                  Diese Meldung ist erledigt. Der Verlauf bleibt zur Nachvollziehbarkeit lesbar.
+                </p>
               {% endif %}
             </article>
           {% endfor %}

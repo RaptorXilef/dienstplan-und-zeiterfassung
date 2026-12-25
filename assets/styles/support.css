@@ -240,4 +240,142 @@
     align-items: center;
     gap: 0.5rem;
   }
+
+  .support-detail-main {
+    display: grid;
+    gap: 1.25rem;
+    min-width: 0;
+  }
+
+  .support-filter-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+
+  .support-filter-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.85rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-full);
+    background-color: var(--surface-card);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    text-decoration: none;
+
+    &:hover {
+      border-color: var(--accent-primary);
+      background-color: var(--accent-primary-soft);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 2px;
+    }
+
+    &[aria-current="page"] {
+      border-color: var(--accent-primary);
+      background-color: var(--accent-primary-soft);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+  }
+
+  .support-ticket-card--resolved {
+    background-color: var(--surface-card);
+  }
+
+  .support-chat-card {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  .support-chat-section {
+    display: grid;
+    gap: 0.65rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--border-subtle);
+    min-width: 0;
+  }
+
+  .support-chat-thread {
+    display: grid;
+    gap: 0.65rem;
+    min-width: 0;
+  }
+
+  .support-chat-message {
+    min-width: 0;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--border-subtle);
+    border-left: 3px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-card);
+    color: var(--text-primary);
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .support-chat-message--admin {
+    border-color: var(--status-info-border);
+    border-left-color: var(--status-info);
+    background-color: color-mix(in srgb, var(--status-info-bg) 70%, var(--surface-card));
+  }
+
+  .support-chat-message--reporter {
+    border-color: var(--border-subtle);
+    border-left-color: var(--accent-primary);
+    background-color: var(--surface-elevated);
+  }
+
+  .support-chat-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+    font-size: var(--text-xs);
+  }
+
+  .support-chat-body {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: var(--text-sm);
+  }
+
+  .support-chat-empty {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+
+  .support-ticket-interaction {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border-subtle);
+    min-width: 0;
+  }
+
+  .support-chat-reply-form {
+    min-width: 0;
+  }
+
+  .support-ticket-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .support-closed-notice {
+    margin: 0;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border-subtle);
+    font-size: var(--text-sm);
+  }
 }

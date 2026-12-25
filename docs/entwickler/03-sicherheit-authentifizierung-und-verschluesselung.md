@@ -475,34 +475,49 @@ Die idempotente Migration (`hasTable`/`hasColumn`/`hasIndex`-Guards, inklusive v
 - **Neue Tabelle `support_tags`:** `id VARCHAR(36) PRIMARY KEY`, `name VARCHAR(50) NOT NULL`, `slug VARCHAR(60) NOT NULL` (`UNIQUE INDEX uniq_support_tags_slug`), `created_at DATETIME NOT NULL`.
 - **Neue Pivot-Tabelle `support_ticket_tags`:** `ticket_id VARCHAR(36) NOT NULL`, `tag_id VARCHAR(36) NOT NULL`, `PRIMARY KEY(ticket_id, tag_id)`, `INDEX idx_support_ticket_tags_tag (tag_id)`.
 
+### Multi-Plattform-Migration Phase 22-1 (`migrations/Version20270101100000.php`)
+
+Die idempotente Ergaenzungsmigration (`hasTable`/`hasColumn`-Guards, inkl. `down()`) erweitert das Support-Schema fuer **MariaDB/MySQL** (`InnoDB`, `utf8mb4_unicode_ci`) und **SQLite**:
+
+- **`support_tickets.resolved_by_reporter`:** `TINYINT(1) DEFAULT 0 NOT NULL` (MariaDB/MySQL) bzw. `BOOLEAN DEFAULT 0 NOT NULL` (SQLite). Kennzeichnet Self-Resolve durch die meldende Person; wird beim erneuten Oeffnen (`open` / `in_progress`) oder beim Abschluss durch einen Admin in `SupportTicketEntity::changeStatus()` explizit auf `false` zurueckgesetzt.
+- **Neue Tabelle `support_ticket_messages`:**
+  - `id VARCHAR(36) PRIMARY KEY`, `ticket_id VARCHAR(36) NOT NULL`, `author_user_id VARCHAR(36) NULL`, `author_name_snapshot VARCHAR(160) NULL`, `author_side VARCHAR(16) NOT NULL` (Enum `SupportTicketMessageAuthorSide`: `'reporter'` | `'admin'`), `body LONGTEXT/CLOB NOT NULL`, `created_at DATETIME NOT NULL` (UTC).
+  - Indizes: `idx_support_ticket_messages_ticket_created (ticket_id, created_at)`, `idx_support_ticket_messages_author (author_user_id)`.
+
 ### Deptrac-Architektur, RBAC & Kiosk-Hard-Firewall
 
 - **Vertical Slice `src/Support/` & `deptrac.yaml`:** Neue Layer `SupportDomain` (`src/Support/Domain/.*`) und `Support` (`src/Support/.*` ohne `Domain`). Cross-Slice-Kommunikation laeuft ausschliesslich ueber `src/Contracts/` (`AssignedSupportTicketLookupInterface`, `AssignedSupportTicketSummary`, `SupportTicketUserCleanupInterface`, `AdminDirectoryLookupInterface`, `AdminAccountSummary`, `MarkReferencedNotificationsReadInterface`).
-- **RBAC-Durchsetzung:**
-  - `SupportController` (`GET|POST /support`): `#[IsGranted('ROLE_USER')]`, CSRF `support_ticket_submit`; `listForReporter()` liefert strikt ausschliesslich eigene Tickets des angemeldeten `UserId`.
-  - `AdminSupportController` (`GET /admin/support`, `GET|POST /admin/support/{id}`, `POST /admin/support/tags/{id}/rename`, `POST /admin/support/tags/{id}/delete`): zusaetzlicher Server-Guard `requireSystemAdmin()` -> `HTTP 403 Forbidden` fuer alle Rollen ausser `ROLE_ADMIN` und `ROLE_SUPER_ADMIN`; alle POST-Aktionen mit ticket- bzw. tag-spezifischem CSRF-Token (`admin_support_update_{id}`, `admin_support_tag_rename_{id}`, `admin_support_tag_delete_{id}`).
-- **Kiosk-Hard-Firewall:** Weder `/support` noch `/admin/support*` sind in der Allowlist von `KioskSessionRestrictionSubscriber` enthalten (direkte Aufrufe im Kiosk-PIN-Modus liefern `HTTP 403 Forbidden`). Da saemtliche Kiosk-Templates `{% block app_chrome %}{% endblock %}` ueberschreiben, enthaelt `/kiosk/{facilityId}/punch` keinerlei Support-Links.
+- **RBAC-Durchsetzung & Ownership-/Closed-Ticket-Guards:**
+  - `SupportController` (`GET|POST /support`, `POST /support/{id}/messages`, `POST /support/{id}/resolve`): `#[IsGranted('ROLE_USER')]`, eigene CSRF-Tokens (`support_ticket_submit`, `support_ticket_message_{id}`, `support_ticket_resolve_{id}`); `buildReporterOverviewData()` / `listForReporter()` liefern strikt ausschliesslich eigene Tickets des angemeldeten `UserId` (`filter=active|resolved|all`, Standard `active`).
+  - **Strikter Ownership-Guard (`HTTP 403`):** Sowohl `SupportTicketService::postReporterMessage()` als auch `resolveByReporter()` pruefen `$ticket->getReporterUserId()?->equals($actor->getActorUserId())`. Fremde Nutzer sowie Admins/Superadmins, die die Reporter-Routen fuer ein fremdes Ticket aufrufen, erhalten `SupportTicketAccessDeniedException` -> `HTTP 403 Forbidden`.
+  - **Closed-Ticket-Guard (kein `409`, Flash + `302`):** Nachrichten an ein bereits erledigtes Ticket (`SupportTicketStatus::Resolved`) werden in `postReporterMessage()` und `postAdminMessage()` serverseitig mit `SupportTicketValidationException` abgewiesen; beide Controller setzen einen Fehler-Flash und leiten per `302` zurueck (die Nachricht wird nicht gespeichert; es wird bewusst kein `HTTP 409` zurueckgegeben). `resolveByReporter()` ist bei bereits erledigten Tickets idempotent (`alreadyResolved: true`, Info-Flash und `302`). Nachrichten und optionale `closing_note` sind auf `MESSAGE_MAX_LENGTH = 4000` Zeichen begrenzt.
+  - `AdminSupportController` (`GET /admin/support`, `GET|POST /admin/support/{id}`, `POST /admin/support/{id}/messages`, `POST /admin/support/tags/{id}/rename`, `POST /admin/support/tags/{id}/delete`): zusaetzlicher Server-Guard `requireSystemAdmin()` -> `HTTP 403 Forbidden` fuer alle Rollen ausser `ROLE_ADMIN` und `ROLE_SUPER_ADMIN`; alle POST-Aktionen mit ticket- bzw. tag-spezifischem CSRF-Token (`admin_support_update_{id}`, `admin_support_message_{id}`, `admin_support_tag_rename_{id}`, `admin_support_tag_delete_{id}`).
+- **Kiosk-Hard-Firewall:** Weder `/support`, `/support/{id}/messages`, `/support/{id}/resolve` noch `/admin/support*` sind in der Allowlist von `KioskSessionRestrictionSubscriber` enthalten (direkte Aufrufe im Kiosk-PIN-Modus liefern `HTTP 403 Forbidden`). Da saemtliche Kiosk-Templates `{% block app_chrome %}{% endblock %}` ueberschreiben, enthaelt `/kiosk/{facilityId}/punch` keinerlei Support-Links.
 
-### Strikte Trennung von `internal_note` vs. `reporter_reply` & Route-Sanitizing
+### Strikte Trennung von `internal_note` vs. `reporter_reply` / Chat & Route-Sanitizing
 
-- **`internal_note` vs. `reporter_reply`:** Beide Felder sind im Datenmodell, in `SupportTicketEntity` und in den Templates hart getrennt. `templates/support/index.html.twig` rendert ausschliesslich `ticket.reporterReply` und greift niemals auf `ticket.internalNote` zu. `NotificationType::SupportTicketResolved` uebernimmt ebenfalls ausschliesslich einen gekuerzten Auszug aus `reporterReply` (max. `260` Zeichen).
-- **Sanitized `context_route` (`SupportContextRouteSanitizer::sanitize()`):** Entfernt zwingend Query-Strings (`?...`) und Fragments (`#...`), sodass keine Reset-/Einmal-Tokens, Filter-IDs oder sensiblen Parameter persistiert werden. Erzwingt einen strikt relativen internen Pfad (fuehrendes `/`, kein `//`, kein `\`, kein `..`, keine Steuerzeichen/Whitespace, erlaubtes Pfad-Zeichenset, max. `255` Zeichen). In `SupportController::index()` wird `/support` selbst als Vorbelegung unterdrueckt.
+- **`internal_note` vs. `reporter_reply` & `support_ticket_messages`:** Alle drei Bereiche sind im Datenmodell, in `SupportTicketEntity` / `SupportTicketMessageEntity` und in den Templates hart getrennt. `templates/support/index.html.twig` rendert ausschliesslich `ticket.reporterReply` sowie `messagesByTicketId[ticket.id]` und greift niemals auf `ticket.internalNote` zu. `NotificationType::SupportTicketResolved` uebernimmt ebenfalls ausschliesslich einen gekuerzten Auszug aus `reporterReply` (max. `260` Zeichen).
+- **Sanitized `context_route` & Same-Origin-`Referer`-Fallback (`SupportContextRouteSanitizer::sanitize()`, `SupportController::resolveInitialContextRoute()`):**
+  - Entfernt zwingend Query-Strings (`?...`) und Fragments (`#...`), sodass keine Reset-/Einmal-Tokens, Filter-IDs oder sensiblen Parameter persistiert werden. Erzwingt einen strikt relativen internen Pfad (fuehrendes `/`, kein `//`, kein `\`, kein `..`, keine Steuerzeichen/Whitespace, erlaubtes Pfad-Zeichenset, max. `255` Zeichen).
+  - **Ausschlussliste (`isExcludedRoute()`):** `/support`, `/support/*`, `/admin/support`, `/admin/support/*`, `/login`, `/login/*`, `/kiosk` und `/kiosk/*` werden vollstaendig abgelehnt (auch als `?from=` in `_app_sidebar.html.twig` und `_app_topbar.html.twig` bereits ausgeblendet).
+  - **Strikter Same-Origin-`Referer`-Fallback:** Fehlt `?from=`, wertet `resolveInitialContextRoute()` den `Referer`-Header nur dann aus, wenn er keine `user`/`pass`-Komponente enthaelt und `scheme`, `host` und effektiver `port` exakt mit dem aktuellen Request uebereinstimmen; erst danach wird `$parsed['path']` durch `SupportContextRouteSanitizer::sanitize()` gefiltert. Externe Referer werden still verworfen. Beim Tab-Wechsel (`?filter=active|resolved|all`) und nach `422`-Validierungsfehlern bleibt der sanierte `from`-Wert erhalten.
 - **Tag-Normalisierung (`SupportTagNormalizer`):** Reduziert Mehrfach-Whitespace, begrenzt Namen auf `50` und Slugs auf `60` Zeichen, transliteriert deutsche Umlaute (`ae`, `oe`, `ue`, `ss`) und dedupliziert kommagetrennte Inline-Tags anhand des eindeutigen Slugs.
 
 ### Benachrichtigungen, System-Mail-Routing & Single-Source-of-Truth-Bereinigung
 
 - **Admin-Benachrichtigungs-Ruhe:** `AbsenceRequests` (`SubmitAbsenceRequestHandler`, `RequestAbsenceCancellationHandler`, `SubmitRemoteWorkRequestHandler`, `SubmitTimeCorrectionRequestHandler`) sowie `ShiftPlanning` (`ShiftChangeProposalService`) adressieren ueber `findPlannerAndLeitungUserIds()` nur noch aktive Admins, die `receive_admin_facility_notifications = true` explizit aktiviert haben. `LeadApprovalEmergencyFallback` bleibt davon unberuehrt immer aktiv.
-- **Support-Benachrichtigungen (`NotificationType` & `UserMailPreferences`):**
-  - Neue Notification-Typen: `SupportTicketCreated` (`'support_ticket_created'`, Badge `warning`), `SupportTicketAssigned` (`'support_ticket_assigned'`, Badge `info`) und `SupportTicketResolved` (`'support_ticket_resolved'`, Badge `success`). Alle drei setzen `NotificationDispatchItem::$isSystemLevelMail = true`.
-  - `UserMailPreferences::$receiveSupportTicketEmails` (Default `true`, nur fuer Admins unter `/account/security` speicherbar) steuert in `NotificationMailPolicy::shouldSendEmail()` den zusaetzlichen System-E-Mail-Versand fuer `SupportTicketCreated` und `SupportTicketAssigned`; `SupportTicketResolved` nutzt `MailTriggerType::RequestDecisions`.
-  - Beim Statuswechsel auf `Resolved` ruft `SupportTicketService::updateTicketByAdmin()` **zuerst** `MarkReferencedNotificationsReadInterface::markUnreadReadByReference('support_ticket', $ticket->getId())` auf (bereinigt ungelesene Admin-Benachrichtigungen ueber alle Admin-Konten hinweg) und versendet **erst danach** die Erledigt-Benachrichtigung an die meldende Person.
+- **Support-Benachrichtigungen (`NotificationType`, `NotificationMailPolicy` & `UserMailPreferences`):**
+  - Neue Notification-Typen: `SupportTicketCreated` (`'support_ticket_created'`, Badge `warning`), `SupportTicketAssigned` (`'support_ticket_assigned'`, Badge `info`), `SupportTicketResolved` (`'support_ticket_resolved'`, Badge `success`), `SupportTicketAdminReplied` (`'support_ticket_admin_replied'`, Badge `info`, Action-URL `/support?filter=active#ticket-{id}`) und `SupportTicketReporterReplied` (`'support_ticket_reporter_replied'`, Badge `warning`, Action-URL `/admin/support/{id}#messages`). Alle fuenf setzen `NotificationDispatchItem::$isSystemLevelMail = true`.
+  - **Gezieltes Routing bei Melder-Antworten:** Ist `assigned_admin_user_id` gesetzt und gehoert zu einem aktiven Admin, erhaelt ausschliesslich dieser Admin `SupportTicketReporterReplied`; andernfalls werden alle aktiven Admins benachrichtigt (unter Ausschluss des meldenden Akteurs selbst).
+  - **E-Mail-Gating (`NotificationMailPolicy`):** `SupportTicketCreated`, `SupportTicketAssigned` und `SupportTicketReporterReplied` laufen ueber `MailTriggerType::Notifications`, werden jedoch gezielt durch `UserMailPreferences::$receiveSupportTicketEmails` (Default `true`, nur fuer Admins unter `/account/security` speicherbar) gesteuert. `SupportTicketResolved` und `SupportTicketAdminReplied` nutzen `MailTriggerType::RequestDecisions` und pruefen `allowsTrigger()`. Alle fuenf unterliegen strikt `isActive`, `isFictionalEmail` und `FictionalEmailGuard`.
+  - **Globale Admin-Benachrichtigungs-Bereinigung:** Beim Statuswechsel auf `Resolved` durch einen Admin (`updateTicketByAdmin()`) wie auch beim Self-Resolve durch den Melder (`resolveByReporter()`) ruft `SupportTicketService` `MarkReferencedNotificationsReadInterface::markUnreadReadByReference('support_ticket', $ticket->getId())` auf (bereinigt ungelesene Admin-Benachrichtigungen ueber alle Admin-Konten hinweg; beim Admin-Resolve noch vor dem Versand der Erledigt-Benachrichtigung an die meldende Person).
 
 ### DSGVO-Anonymisierungs-Hooks (`SupportTicketUserCleanupInterface`)
 
-Um die Fehlerhistorie ohne Personenbezug zu erhalten, bereinigt `DoctrineSupportTicketRepository` Ticket-Referenzen bei Konten-Ereignissen:
+Um die Fehlerhistorie ohne Personenbezug zu erhalten, bereinigt `DoctrineSupportTicketRepository` Ticket- und Nachrichten-Referenzen bei Konten-Ereignissen:
 
-- **`DeleteUserHandler`:** `anonymizeReporter($userId)` (`reporter_user_id = NULL`, `reporter_name_snapshot = NULL`, Anzeige `"Geloeschtes Konto"`) **und** `unassignAdmin($userId, clearResolvedBy: true)` (setzt `assigned_admin_user_id`, `in_progress_by_user_id` und `resolved_by_user_id` auf `NULL`, Anzeige `"ehem. Admin"`).
-- **`ProcessAccountRetentionHandler`:** Bei Finalisierung abgelaufener Austrittsdaten (`lock_expired`): `unassignAdmin($userId)`. Bei DSGVO-Anonymisierung (`anonymize`): `anonymizeReporter($userId)` und `unassignAdmin($userId, clearResolvedBy: true)`.
+- **`DeleteUserHandler`:** `anonymizeReporter($userId)` (setzt in `support_tickets` `reporter_user_id = NULL`, `reporter_name_snapshot = NULL` **sowie** in `support_ticket_messages` `author_user_id = NULL`, `author_name_snapshot = NULL` -> Anzeige `"Geloeschtes Konto"`) **und** `unassignAdmin($userId, clearResolvedBy: true)` (setzt `assigned_admin_user_id`, `in_progress_by_user_id` und `resolved_by_user_id` auf `NULL`, Anzeige `"ehem. Admin"`).
+- **`ProcessAccountRetentionHandler`:** Bei Finalisierung abgelaufener Austrittsdaten (`lock_expired`): `unassignAdmin($userId)`. Bei DSGVO-Anonymisierung (`anonymize`): `anonymizeReporter($userId)` (inkl. `support_ticket_messages`) und `unassignAdmin($userId, clearResolvedBy: true)`.
 - **`ToggleUserActiveHandler`:** Bei Deaktivierung: `unassignAdmin($userId)`.
 - **`UpdateUserHandler`:** Sobald `!$user->isSystemAdmin()`: `unassignAdmin($userId)`.
 
@@ -511,13 +526,15 @@ Um die Fehlerhistorie ohne Personenbezug zu erhalten, bereinigt `DoctrineSupport
 - `SupportTicketCreated` (`'support.ticket_created'`): Metadata `ticket_number`, `category`, `urgency`, `context_route`.
 - `SupportTicketUpdated` (`'support.ticket_updated'`): Metadata `ticket_number`, `status`, `urgency`, `assigned_admin_user_id`, `tag_count`.
 - `SupportTicketResolved` (`'support.ticket_resolved'`): identische Metadata beim Wechsel auf `Erledigt`.
+- `SupportTicketMessagePosted` (`'support.ticket_message_posted'`): Metadata `ticket_number`, `author_side` (`'reporter'` | `'admin'`), `message_id`.
+- `SupportTicketSelfResolved` (`'support.ticket_self_resolved'`): Metadata `ticket_number`, `has_closing_note`.
 - `SupportTagDeleted` (`'support.tag_deleted'`): Metadata `tag_name`.
 - Zusaetzlich protokolliert `AccountSecurityController::updateMailPreferences()` fuer System-Admins `receive_admin_facility_notifications` (und `receive_support_ticket_emails`) im bestehenden Event `account.mail_preferences_updated`.
 
 ### Tests
 
-- `tests/Unit/Support/SupportDomainTest.php`
-- `tests/Functional/Support/SupportTicketsAndAdminSilenceWorkflowTest.php`
+- `tests/Unit/Support/SupportDomainTest.php` (inkl. Route-Sanitizer-Ausschlussliste & Message-Author-Side)
+- `tests/Functional/Support/SupportTicketsAndAdminSilenceWorkflowTest.php` (inkl. Herkunftsseiten-Prefill/Same-Origin-Referer, Zwei-Wege-Chat, zielgerichtetem Admin-Routing, Ownership-`403`, Kiosk-`403`, Self-Resolve, Filter-Tabs, Closed-Ticket-Guard und DSGVO-Anonymisierung von `support_ticket_messages`)
 - Erweiterungen in `tests/Functional/MigrationsSchemaSyncTest.php`, `tests/Unit/Notifications/Domain/Mail/NotificationMailPolicyTest.php` und `tests/Unit/SharedKernel/AppShellNavigationBuilderTest.php`.
 
 ---

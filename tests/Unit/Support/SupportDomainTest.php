@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Support;
 
 use App\Support\Domain\SupportContextRouteSanitizer;
 use App\Support\Domain\SupportTagNormalizer;
+use App\Support\Domain\SupportTicketMessageAuthorSide;
 use App\Support\Domain\SupportTicketStatus;
 use App\Support\Domain\SupportTicketUrgency;
 use PHPUnit\Framework\TestCase;
@@ -33,6 +34,23 @@ final class SupportDomainTest extends TestCase
         self::assertNull(SupportContextRouteSanitizer::sanitize('/path/../secret'));
         self::assertNull(SupportContextRouteSanitizer::sanitize("/schedule\r\nSet-Cookie: x=1"));
         self::assertNull(SupportContextRouteSanitizer::sanitize('/path with spaces'));
+        self::assertNull(SupportContextRouteSanitizer::sanitize('/support'));
+        self::assertNull(SupportContextRouteSanitizer::sanitize('/support/019b/messages'));
+        self::assertNull(SupportContextRouteSanitizer::sanitize('/SUPPORT'));
+        self::assertNull(SupportContextRouteSanitizer::sanitize('/admin/support'));
+        self::assertNull(SupportContextRouteSanitizer::sanitize('/admin/support/019b'));
+        self::assertNull(SupportContextRouteSanitizer::sanitize('/ADMIN/SUPPORT/019b'));
+        self::assertNull(SupportContextRouteSanitizer::sanitize('/login'));
+        self::assertNull(SupportContextRouteSanitizer::sanitize('/login/mfa'));
+        self::assertNull(SupportContextRouteSanitizer::sanitize('/kiosk'));
+        self::assertNull(SupportContextRouteSanitizer::sanitize('/kiosk/019b/punch'));
+        self::assertSame('/facilities/019b/schedule/2026/52', SupportContextRouteSanitizer::sanitize('/facilities/019b/schedule/2026/52?token=secret'));
+    }
+
+    public function testMessageAuthorSideLabels(): void
+    {
+        self::assertSame('Melder', SupportTicketMessageAuthorSide::Reporter->label());
+        self::assertSame('Support', SupportTicketMessageAuthorSide::Admin->label());
     }
 
     public function testTagNormalizerDeduplicatesAndTransliteratesUmlauts(): void

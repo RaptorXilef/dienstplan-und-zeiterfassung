@@ -86,6 +86,9 @@ class SupportTicketEntity
     #[ORM\Column(name: 'resolved_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $resolvedAt = null;
 
+    #[ORM\Column(name: 'resolved_by_reporter', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $resolvedByReporter = false;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -268,6 +271,11 @@ class SupportTicketEntity
         return $this->resolvedAt;
     }
 
+    public function isResolvedByReporter(): bool
+    {
+        return $this->resolvedByReporter;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -302,6 +310,7 @@ class SupportTicketEntity
             $this->inProgressByUserId = null;
             $this->resolvedByUserId = null;
             $this->resolvedAt = null;
+            $this->resolvedByReporter = false;
 
             return;
         }
@@ -313,6 +322,7 @@ class SupportTicketEntity
             $this->assignedAdminUserId ??= $actingAdminUserId->toString();
             $this->resolvedByUserId = null;
             $this->resolvedAt = null;
+            $this->resolvedByReporter = false;
 
             return;
         }
@@ -320,7 +330,23 @@ class SupportTicketEntity
         if ($previousStatus !== SupportTicketStatus::Resolved || $this->resolvedAt === null) {
             $this->resolvedByUserId = $actingAdminUserId->toString();
             $this->resolvedAt = $nowUtc;
+            $this->resolvedByReporter = false;
         }
+    }
+
+    public function markResolvedByReporter(UserId $reporterUserId, \DateTimeImmutable $now): void
+    {
+        $nowUtc = $now->setTimezone(new \DateTimeZone('UTC'));
+        $this->status = SupportTicketStatus::Resolved;
+        $this->resolvedByUserId = $reporterUserId->toString();
+        $this->resolvedAt = $nowUtc;
+        $this->resolvedByReporter = true;
+        $this->updatedAt = $nowUtc;
+    }
+
+    public function touch(\DateTimeImmutable $now): void
+    {
+        $this->updatedAt = $now->setTimezone(new \DateTimeZone('UTC'));
     }
 
     public function updateNotes(?string $internalNote, ?string $reporterReply, \DateTimeImmutable $now): void

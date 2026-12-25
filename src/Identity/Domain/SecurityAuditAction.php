@@ -99,6 +99,8 @@ enum SecurityAuditAction: string
     case SupportTicketCreated = 'support.ticket_created';
     case SupportTicketUpdated = 'support.ticket_updated';
     case SupportTicketResolved = 'support.ticket_resolved';
+    case SupportTicketMessagePosted = 'support.ticket_message_posted';
+    case SupportTicketSelfResolved = 'support.ticket_self_resolved';
     case SupportTagDeleted = 'support.tag_deleted';
 
     public function label(): string
@@ -197,6 +199,8 @@ enum SecurityAuditAction: string
             self::SupportTicketCreated => 'Support-Meldung erstellt',
             self::SupportTicketUpdated => 'Support-Meldung aktualisiert',
             self::SupportTicketResolved => 'Support-Meldung als erledigt markiert',
+            self::SupportTicketMessagePosted => 'Support-Meldung kommentiert / Rueckfrage gesendet',
+            self::SupportTicketSelfResolved => 'Support-Meldung durch Melder erledigt',
             self::SupportTagDeleted => 'Support-Tag geloescht',
         };
     }

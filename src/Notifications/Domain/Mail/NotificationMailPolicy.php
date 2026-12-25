@@ -30,7 +30,8 @@ final readonly class NotificationMailPolicy
             NotificationType::TimeCorrectionRequested,
             NotificationType::LeadApprovalEmergencyFallback,
             NotificationType::SupportTicketCreated,
-            NotificationType::SupportTicketAssigned => MailTriggerType::Notifications,
+            NotificationType::SupportTicketAssigned,
+            NotificationType::SupportTicketReporterReplied => MailTriggerType::Notifications,
             NotificationType::ShiftSwapApproved,
             NotificationType::ShiftSwapRejected,
             NotificationType::ShiftAdjustmentApproved,
@@ -44,7 +45,8 @@ final readonly class NotificationMailPolicy
             NotificationType::SickCertificateRequested,
             NotificationType::AbsenceCancellationApproved,
             NotificationType::AbsenceCancellationRejected,
-            NotificationType::SupportTicketResolved => MailTriggerType::RequestDecisions,
+            NotificationType::SupportTicketResolved,
+            NotificationType::SupportTicketAdminReplied => MailTriggerType::RequestDecisions,
             NotificationType::OwnScheduleChanged => MailTriggerType::OwnScheduleChanges,
             NotificationType::SchedulePublished => MailTriggerType::SchedulePublish,
         };
@@ -66,7 +68,15 @@ final readonly class NotificationMailPolicy
             return false;
         }
 
-        if (in_array($notificationType, [NotificationType::SupportTicketCreated, NotificationType::SupportTicketAssigned], true)) {
+        if (in_array(
+            $notificationType,
+            [
+                NotificationType::SupportTicketCreated,
+                NotificationType::SupportTicketAssigned,
+                NotificationType::SupportTicketReporterReplied,
+            ],
+            true,
+        )) {
             if (!$recipient->preferences->receiveSupportTicketEmails) {
                 return false;
             }

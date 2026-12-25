@@ -58,9 +58,27 @@ final readonly class SupportContextRouteSanitizer
         }
 
         if (strlen($trimmed) > self::MAX_LENGTH) {
-            return substr($trimmed, 0, self::MAX_LENGTH);
+            $trimmed = substr($trimmed, 0, self::MAX_LENGTH);
+        }
+
+        if (self::isExcludedRoute($trimmed)) {
+            return null;
         }
 
         return $trimmed;
+    }
+
+    public static function isExcludedRoute(string $path): bool
+    {
+        $normalized = strtolower($path);
+
+        return $normalized === '/support'
+            || str_starts_with($normalized, '/support/')
+            || $normalized === '/admin/support'
+            || str_starts_with($normalized, '/admin/support/')
+            || $normalized === '/login'
+            || str_starts_with($normalized, '/login/')
+            || $normalized === '/kiosk'
+            || str_starts_with($normalized, '/kiosk/');
     }
 }

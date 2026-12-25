@@ -21,6 +21,9 @@
             {{ ticket.status.label }}
           {% endif %}
         </span>
+        {% if ticket.status.value == 'resolved' and ticket.isResolvedByReporter %}
+          <span class="badge badge-muted">Vom Melder erledigt</span>
+        {% endif %}
         <span class="badge badge-muted">{{ ticket.category.label }}</span>
       </div>
       <h1>{{ ticket.subject }}</h1>
@@ -33,69 +36,138 @@
   </section>
 
   <div class="support-detail-layout">
-    <section class="card">
-      <div class="card-header">
-        <h2>Meldungsdetails</h2>
-      </div>
+    <div class="support-detail-main">
+      <section class="card">
+        <div class="card-header">
+          <h2>Meldungsdetails</h2>
+        </div>
 
-      <dl class="meta-list support-context-summary">
-        <div>
-          <dt>Gemeldet von</dt>
-          <dd>{{ ticket.reporterNameSnapshot ?? deletedReporterLabel }}</dd>
-        </div>
-        <div>
-          <dt>Rolle zum Meldezeitpunkt</dt>
-          <dd>{{ ticket.reporterRoleSnapshot }}</dd>
-        </div>
-        <div>
-          <dt>Bereich / Einrichtung</dt>
-          <dd>{{ ticket.contextFacilityName ?? 'Global / System' }}</dd>
-        </div>
-        <div>
-          <dt>Betroffene Seite</dt>
-          <dd>
-            {% if ticket.contextRoute %}
-              <code>{{ ticket.contextRoute }}</code>
-            {% else %}
-              Keine Angabe
-            {% endif %}
-          </dd>
-        </div>
-        <div>
-          <dt>Erstellt am</dt>
-          <dd class="tabular-nums">{{ ticket.createdAt|date('d.m.Y H:i') }} UTC</dd>
-        </div>
-        <div>
-          <dt>Zuletzt aktualisiert</dt>
-          <dd class="tabular-nums">{{ ticket.updatedAt|date('d.m.Y H:i') }} UTC</dd>
-        </div>
-        <div>
-          <dt>Zugewiesen an</dt>
-          <dd>{{ assigneeName ?? 'Nicht zugewiesen' }}</dd>
-        </div>
-        {% if ticket.resolvedAt %}
+        <dl class="meta-list support-context-summary">
           <div>
-            <dt>Erledigt am</dt>
-            <dd class="tabular-nums">
-              {{ ticket.resolvedAt|date('d.m.Y H:i') }} UTC{% if resolvedByName %} ({{ resolvedByName }}){% endif %}
+            <dt>Gemeldet von</dt>
+            <dd>{{ ticket.reporterNameSnapshot ?? deletedReporterLabel }}</dd>
+          </div>
+          <div>
+            <dt>Rolle zum Meldezeitpunkt</dt>
+            <dd>{{ ticket.reporterRoleSnapshot }}</dd>
+          </div>
+          <div>
+            <dt>Bereich / Einrichtung</dt>
+            <dd>{{ ticket.contextFacilityName ?? 'Global / System' }}</dd>
+          </div>
+          <div>
+            <dt>Betroffene Seite</dt>
+            <dd>
+              {% if ticket.contextRoute %}
+                <code>{{ ticket.contextRoute }}</code>
+              {% else %}
+                Keine Angabe
+              {% endif %}
             </dd>
           </div>
-        {% endif %}
-      </dl>
+          <div>
+            <dt>Erstellt am</dt>
+            <dd class="tabular-nums">{{ ticket.createdAt|date('d.m.Y H:i') }} UTC</dd>
+          </div>
+          <div>
+            <dt>Zuletzt aktualisiert</dt>
+            <dd class="tabular-nums">{{ ticket.updatedAt|date('d.m.Y H:i') }} UTC</dd>
+          </div>
+          <div>
+            <dt>Zugewiesen an</dt>
+            <dd>{{ assigneeName ?? 'Nicht zugewiesen' }}</dd>
+          </div>
+          {% if ticket.resolvedAt %}
+            <div>
+              <dt>Erledigt am</dt>
+              <dd class="tabular-nums">
+                {{ ticket.resolvedAt|date('d.m.Y H:i') }} UTC
+                {% if ticket.isResolvedByReporter %}
+                  (Vom Melder erledigt)
+                {% elseif resolvedByName %}
+                  ({{ resolvedByName }})
+                {% endif %}
+              </dd>
+            </div>
+          {% endif %}
+        </dl>
 
-      <div class="support-description-box">
-        <h3>Beschreibung</h3>
-        <p class="support-ticket-description">{{ ticket.description }}</p>
-      </div>
-
-      {% if ticketTags is not empty %}
-        <div class="support-ticket-tags-row">
-          {% for tag in ticketTags %}
-            <span class="support-tag-chip">{{ tag.name }}</span>
-          {% endfor %}
+        <div class="support-description-box">
+          <h3>Beschreibung</h3>
+          <p class="support-ticket-description">{{ ticket.description }}</p>
         </div>
-      {% endif %}
-    </section>
+
+        {% if ticketTags is not empty %}
+          <div class="support-ticket-tags-row">
+            {% for tag in ticketTags %}
+              <span class="support-tag-chip">{{ tag.name }}</span>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </section>
+
+      <section id="messages" class="card support-chat-card">
+        <div class="card-header">
+          <div>
+            <h2>Rueckfragen &amp; Verlauf mit meldender Person</h2>
+            <p class="text-muted">
+              Alle Nachrichten hier sind fuer die meldende Person unter /support sichtbar. Interne Notizen gehoeren ausschliesslich in das Feld "Interne Admin-Notiz".
+            </p>
+          </div>
+          <span class="badge badge-muted tabular-nums">{{ messages|length }}</span>
+        </div>
+
+        {% if messages is empty %}
+          <p class="text-muted support-chat-empty">
+            Noch keine Rueckfragen oder Antworten im Verlauf.
+          </p>
+        {% else %}
+          <div class="support-chat-thread" aria-label="Nachrichtenverlauf zu {{ ticket.ticketNumber }}">
+            {% for message in messages %}
+              {% set isAdminMessage = message.authorSide.value == 'admin' %}
+              <div class="support-chat-message support-chat-message--{{ message.authorSide.value }}">
+                <div class="support-chat-meta">
+                  <strong>
+                    {{ isAdminMessage ? 'Support' : 'Melder' }} - {{ message.authorNameSnapshot ?? deletedReporterLabel }}
+                  </strong>
+                  <time class="text-muted tabular-nums" datetime="{{ message.createdAt|date('c') }}">
+                    {{ message.createdAt|date('d.m.Y H:i') }} UTC
+                  </time>
+                </div>
+                <p class="support-chat-body">{{ message.body }}</p>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        {% if ticket.status.value != 'resolved' %}
+          <form method="post" action="{{ path('app_admin_support_message_create', {id: ticket.id}) }}" class="form-stack support-chat-reply-form">
+            <input type="hidden" name="_token" value="{{ csrf_token('admin_support_message_' ~ ticket.id) }}">
+            <div class="form-field">
+              <label for="admin-support-message-body">Rueckfrage / Antwort an Melder senden</label>
+              <textarea
+                id="admin-support-message-body"
+                name="body"
+                rows="4"
+                maxlength="4000"
+                required
+                placeholder="Rueckfrage stellen oder konkrete Rueckmeldung an die meldende Person schreiben..."
+              ></textarea>
+              <p class="form-help">
+                Die meldende Person erhaelt eine In-App-Benachrichtigung sowie (sofern aktiviert und keine fiktive Adresse) eine E-Mail.
+              </p>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary touch-action">Nachricht an Melder senden</button>
+            </div>
+          </form>
+        {% else %}
+          <p class="support-closed-notice text-muted">
+            Dieses Ticket ist erledigt. Fuer weitere Rueckfragen setzen Sie den Status im Bearbeitungsformular zuerst wieder auf "Offen" oder "In Arbeit".
+          </p>
+        {% endif %}
+      </section>
+    </div>
 
     <section class="card">
       <div class="card-header">

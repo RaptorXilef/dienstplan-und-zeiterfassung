@@ -78,6 +78,7 @@ final class AdminSupportController extends AbstractController
             'tagCounts' => $data['tagCounts'],
             'activeAdmins' => $data['activeAdmins'],
             'adminNames' => $data['adminNames'],
+            'messageSummariesByTicketId' => $data['messageSummariesByTicketId'],
             'urgencies' => SupportTicketUrgency::orderedCases(),
             'filterStatus' => $statusFilter,
             'filterUrgency' => $urgencyFilter->value ?? 'all',
@@ -108,6 +109,7 @@ final class AdminSupportController extends AbstractController
             'allTags' => $data['allTags'],
             'activeAdmins' => $data['activeAdmins'],
             'adminNames' => $data['adminNames'],
+            'messages' => $data['messages'],
             'statuses' => SupportTicketStatus::orderedCases(),
             'urgencies' => SupportTicketUrgency::orderedCases(),
             'deletedReporterLabel' => SupportTicketService::DELETED_REPORTER_LABEL,
@@ -162,6 +164,33 @@ final class AdminSupportController extends AbstractController
         }
 
         return $this->redirectToRoute('app_admin_support_show', ['id' => $id]);
+    }
+
+    #[Route('/{id}/messages', name: 'app_admin_support_message_create', methods: ['POST'])]
+    public function createMessage(string $id, Request $request): Response
+    {
+        $actor = $this->requireSystemAdmin();
+
+        if (!$this->isCsrfTokenValid('admin_support_message_'.$id, $request->request->getString('_token'))) {
+            $this->addFlash('error', 'Ungueltiges Sicherheitstoken. Bitte versuchen Sie es erneut.');
+
+            return $this->redirectToRoute('app_admin_support_show', ['id' => $id, '_fragment' => 'messages']);
+        }
+
+        try {
+            $this->ticketService->postAdminMessage(
+                adminActor: $actor,
+                ticketId: $id,
+                rawBody: $request->request->getString('body', ''),
+            );
+            $this->addFlash('success', 'Rueckfrage / Antwort wurde an die meldende Person gesendet.');
+        } catch (SupportTicketNotFoundException) {
+            throw new NotFoundHttpException('Support-Ticket wurde nicht gefunden.');
+        } catch (SupportTicketValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_admin_support_show', ['id' => $id, '_fragment' => 'messages']);
     }
 
     #[Route('/tags/{id}/rename', name: 'app_admin_support_tag_rename', methods: ['POST'])]

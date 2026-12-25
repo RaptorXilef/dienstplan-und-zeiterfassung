@@ -9,7 +9,9 @@ use App\SharedKernel\Domain\UserId;
 interface SupportTicketUserCleanupInterface
 {
     /**
-     * Preserves ticket history while stripping reporter PII (reporter_user_id = NULL, reporter_name_snapshot = NULL).
+     * Preserves ticket and message history while stripping author/reporter PII
+     * (support_tickets.reporter_user_id / reporter_name_snapshot and
+     * support_ticket_messages.author_user_id / author_name_snapshot set to NULL).
      */
     public function anonymizeReporter(UserId $userId): int;
 

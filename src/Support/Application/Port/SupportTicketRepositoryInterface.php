@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Support\Application\Port;
 
 use App\SharedKernel\Domain\UserId;
+use App\Support\Domain\SupportTicketMessageAuthorSide;
 use App\Support\Infrastructure\Persistence\Entity\SupportTicketEntity;
+use App\Support\Infrastructure\Persistence\Entity\SupportTicketMessageEntity;
 
 interface SupportTicketRepositoryInterface
 {
@@ -20,7 +22,28 @@ interface SupportTicketRepositoryInterface
     /**
      * @return list<SupportTicketEntity>
      */
-    public function findForReporter(UserId $reporterUserId, int $limit = 100): array;
+    public function findForReporter(UserId $reporterUserId, string $filter = 'all', int $limit = 100): array;
+
+    /**
+     * @return array{active: int, resolved: int, all: int}
+     */
+    public function countForReporterByFilter(UserId $reporterUserId): array;
+
+    public function saveMessage(SupportTicketMessageEntity $message): void;
+
+    /**
+     * @param list<string> $ticketIds
+     *
+     * @return array<string, list<SupportTicketMessageEntity>>
+     */
+    public function findMessagesByTicketIds(array $ticketIds): array;
+
+    /**
+     * @param list<string> $ticketIds
+     *
+     * @return array<string, array{count: int, lastAuthorSide: ?SupportTicketMessageAuthorSide}>
+     */
+    public function summarizeMessagesByTicketIds(array $ticketIds): array;
 
     /**
      * @return list<SupportTicketEntity>

@@ -154,9 +154,18 @@
       {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
       <span class="app-sidebar-link-label">Konto &amp; Sicherheit</span>
     </a>
+    {% set supportFromPath = app.request ? app.request.pathInfo : '' %}
+    {% set passSupportFrom = supportFromPath != ''
+      and supportFromPath != '/support'
+      and not (supportFromPath starts with '/support/')
+      and not (supportFromPath starts with '/admin/support')
+      and supportFromPath != '/login'
+      and not (supportFromPath starts with '/login/')
+      and not (supportFromPath starts with '/kiosk')
+    %}
     <a
       class="app-sidebar-footer-link"
-      href="{{ path('app_support_index', app.request and app.request.pathInfo != '/support' ? {from: app.request.pathInfo} : {}) }}"
+      href="{{ path('app_support_index', passSupportFrom ? {from: supportFromPath} : {}) }}"
       title="Support / Fehler melden"
       {% if shellNav.isSupportActive %}aria-current="page"{% endif %}
     >
