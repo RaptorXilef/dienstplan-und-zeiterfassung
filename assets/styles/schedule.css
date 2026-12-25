@@ -1,6 +1,8 @@
 @layer components {
   .schedule-page {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: 0.85rem;
   }
 
@@ -98,6 +100,8 @@
 
   .schedule-toolbar {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: var(--space-3);
     padding: 0.75rem 1rem;
     background-color: var(--surface-card);
@@ -117,6 +121,7 @@
     align-items: end;
     justify-content: space-between;
     gap: var(--space-3) var(--space-4);
+    min-width: 0;
   }
 
   .schedule-toolbar-group {
@@ -124,6 +129,8 @@
     flex-wrap: wrap;
     align-items: end;
     gap: 0.5rem;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .schedule-toolbar-secondary {
@@ -599,6 +606,9 @@
 
   .schedule-filter-field {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    max-width: 100%;
     gap: 0.2rem;
 
     & label {
@@ -608,6 +618,8 @@
     }
 
     & select {
+      min-width: 0;
+      max-width: 100%;
       padding: 0.38rem 0.6rem;
       border: 1px solid var(--border-strong);
       border-radius: var(--radius-md);
@@ -711,6 +723,7 @@
   }
 
   .schedule-matrix-scroll {
+    position: relative;
     overflow: auto;
     max-width: 100%;
     max-height: min(74dvh, 52rem);

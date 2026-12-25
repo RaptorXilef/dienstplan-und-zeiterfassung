@@ -60,18 +60,19 @@ Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NP
 
 ### NPM-Skripte (`package.json`)
 
-| Befehl                 | Funktion                                                                                                                                                                     |
-| :--------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`          | Startet den Vite 8 Dev-Server mit HMR.                                                                                                                                       |
-| `npm run build`        | Baut Production-Assets nach `public/build/`.                                                                                                                                 |
-| `npm run preview`      | Lokale Vorschau des Vite-Builds.                                                                                                                                             |
-| `npm run fix:biome`    | Formatiert und korrigiert Frontend-Dateien mit Biome.                                                                                                                        |
-| `npm run chk:biome`    | Prueft Formatierung und Linter-Regeln (`biome.json`).                                                                                                                        |
-| `npm run typecheck`    | Fuehrt strikte TypeScript-Pruefung fuer `assets/` (`tsc --noEmit --pretty false`) und `tests/Frontend/` (`tsc -p tests/Frontend/tsconfig.json --noEmit --pretty false`) aus. |
-| `npm run test:unit`    | Fuehrt alle nativen Node-26-TypeScript-Unit-Tests unter `tests/Frontend/**/*.test.ts` via `node --test` aus (0 extra npm-Testframeworks).                                    |
-| `npm run chk:unused`   | Sucht ungenutzten Frontend-Code und ungenutzte Abhaengigkeiten (`knip`, inkl. `tests/Frontend/` als Entrypoints).                                                            |
-| `npm run chk:frontend` | Fuehrt alle Frontend-Checks (Biome, CSS Token Guardrails, TypeScript, TypeScript Unit Tests, Knip, Vite-Build) gebuendelt aus.                                               |
-| `npm run release`      | Erstellt Releases inkl. Changelog ueber `release-it` und Conventional Commits.                                                                                               |
+| Befehl                 | Funktion                                                                                                                                                                                                                                              |
+| :--------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`          | Startet den Vite 8 Dev-Server mit HMR.                                                                                                                                                                                                                |
+| `npm run build`        | Baut Production-Assets nach `public/build/`.                                                                                                                                                                                                          |
+| `npm run preview`      | Lokale Vorschau des Vite-Builds.                                                                                                                                                                                                                      |
+| `npm run fix:biome`    | Formatiert und korrigiert Frontend-Dateien mit Biome.                                                                                                                                                                                                 |
+| `npm run chk:biome`    | Prueft Formatierung und Linter-Regeln (`biome.json`).                                                                                                                                                                                                 |
+| `npm run typecheck`    | Fuehrt strikte TypeScript-Pruefung fuer `assets/` (`tsc --noEmit --pretty false`), `tests/Frontend/` (`tsc -p tests/Frontend/tsconfig.json --noEmit --pretty false`) und `tests/E2E/` (`tsc -p tests/E2E/tsconfig.json --noEmit --pretty false`) aus. |
+| `npm run test:unit`    | Fuehrt alle nativen Node-26-TypeScript-Unit-Tests unter `tests/Frontend/**/*.test.ts` via `node --test` aus (0 extra npm-Testframeworks).                                                                                                             |
+| `npm run test:e2e`     | Startet den isolierten E2E-Testserver (`scripts/e2e-start.php`) und fuehrt die Playwright-Chromium- & `@axe-core/playwright`-Suite unter `tests/E2E/` aus (bewusst ausserhalb von `composer check-all`, eigener CI-Job `e2e-playwright`).             |
+| `npm run chk:unused`   | Sucht ungenutzten Frontend-Code und ungenutzte Abhaengigkeiten (`knip`, inkl. `tests/Frontend/` als Entrypoints sowie `tests/Frontend/**/*.ts` und `tests/E2E/**/*.ts` im `project`-Scope).                                                           |
+| `npm run chk:frontend` | Fuehrt alle Frontend-Checks (Biome, CSS Token Guardrails, TypeScript, TypeScript Unit Tests, Knip, Vite-Build) gebuendelt aus.                                                                                                                        |
+| `npm run release`      | Erstellt Releases inkl. Changelog ueber `release-it` und Conventional Commits.                                                                                                                                                                        |
 
 ### Verpflichtende Qualitaetssicherung vor jedem Commit
 
@@ -116,6 +117,14 @@ Die Testsuite basiert auf **PHPUnit 12** und trennt konsequent zwischen schnelle
 
 - **`tests/Frontend/` (TypeScript Unit Tests via Node 26 `node --test`):**
   - 6 eigenstaendige Test-Suiten (`avatar-cropper.test.ts`, `clock-ui.test.ts`, `email-mode-helper.test.ts`, `idle-timeout.test.ts`, `requests-ui.test.ts`, `theme-switcher.test.ts`) testen alle reinen, DOM-freien Hilfsfunktionen der zugehoerigen `assets/`-Module direkt per `npm run test:unit` ohne zusaetzliche npm-Testframeworks (Details in [04 - Frontend, Styling & CSP](04-frontend-styling-und-csp.md#native-typescript-unit-tests-testsfrontend-node-26-node---test)).
+- **`tests/E2E/` (Playwright Chromium E2E & `@axe-core/playwright`, Phase 18B):**
+  - **10 Tests in 8 Spec-Dateien** (`auth-and-theme.spec.ts`, `schedule.spec.ts`, `staff-wizard.spec.ts`, `employee-and-settings.spec.ts`, `kiosk.spec.ts`, `idle-timeout.spec.ts`, `mobile-overflow.spec.ts`, `accessibility-axe.spec.ts`) plus `helpers.ts` und `tsconfig.json` (Details in [04 - Frontend, Styling & CSP](04-frontend-styling-und-csp.md#playwright-e2e--barrierefreiheits-suite-testse2e-phase-18b)).
+  - **Konfiguration (`playwright.config.ts`):** Ausschliesslich `chromium`, `baseURL: 'http://127.0.0.1:8089'`, `workers: 1`, `fullyParallel: false`, `forbidOnly: isCi`, `retries: isCi ? 1 : 0`, `timeout: 30_000`, `expect.timeout: 10_000`, `locale: 'de-DE'`, `timezoneId: 'Europe/Berlin'`, `trace: 'retain-on-failure'`, `screenshot: 'only-on-failure'`, Reporter `list` + `html` (`open: 'never'`).
+  - **Isolierter Bootstrap & Server (`scripts/e2e-*`):** Playwright startet automatisch `php scripts/e2e-start.php` (`reuseExistingServer: false`, `timeout: 60_000`), ohne lokale Entwicklungsdatenbanken (SQLite/MariaDB) zu beruehren:
+    - `scripts/e2e-start.php`: Loest unter Windows-XAMPP ggf. fehlende CLI-Extensions (`pdo_sqlite`, `sqlite3`, `intl`, `mbstring`, `openssl`, `gd`, `zip`, `fileinfo`) via `-d extension=...` auf, ruft `scripts/e2e-bootstrap.php` auf und startet den PHP-Built-in-Server mit `-d variables_order=EGPCS` auf `127.0.0.1:8089` samt Router `scripts/e2e-router.php`.
+    - `scripts/e2e-bootstrap.php`: Prueft `public/build/.vite/manifest.json` sowie `entrypoints.json` und `vendor/autoload.php`, entfernt alte Dateien unter `var/e2e/`, leert `var/cache/test/sessions` und `var/cache/test/twig`, fuehrt echte Doctrine-Migrationen (`doctrine:migrations:migrate --no-interaction --env=test`) auf der isolierten Datei `var/e2e/e2e.sqlite` aus und legt deterministische Test-Fixtures an (`E2E Traeger`, `Kita Sonnenschein E2E`, Kiosk-Code `e2e-kita`, Bereiche `Krippe` & `Elementar`, veroeffentlichte aktuelle KW mit `Lena Leitung` und `Mila Mitarbeiter`, Passwort-Konten & Kiosk-PIN `2468`, gespeichert in `var/e2e/fixture.json`).
+    - `scripts/e2e-router.php`: Erzwingt `APP_ENV=test`, `APP_DEBUG=0`, `DATABASE_URL=sqlite:///.../var/e2e/e2e.sqlite` und `DOCTRINE_TEST_DBNAME_SUFFIX=''` selbst bei `variables_order=GPCS`, liefert statische Dateien aus `public/` mit korrektem `Content-Type` und `X-Content-Type-Options: nosniff` aus und routet alle uebrigen Anfragen an `public/index.php`.
+  - **Ausfuehrung & Fehlerberichte:** Vorab einmalig `npm run build`, dann `npm run test:e2e`. Bei Fehlern landen HTML-Bericht, Traces und Screenshots in `playwright-report/` bzw. `test-results/` (beide in `.gitignore` und `biome.json` ausgeschlossen; Setup-Anleitung in [Playwright & Chromium Setup](playwright-chromium-setup.md)).
 - **`tests/Unit/`:**
   - Testet alle reinen Domain-Klassen (`BreakCalculatorTest`, `AbsenceCodeCatalogTest`, `DailyWorkTimeCalculatorTest`, `WeeklyBalanceCalculatorTest`, `AutoScheduleSolverTest`, `CoverageIntervalSplitterTest`, `BillingTimeChoiceEvaluatorTest`, `ManagementAlertEvaluatorTest`, `PunchStateMachineTest`, `AbsenceQuotaEvaluatorTest`, `SecurityHeadersPolicyTest`, `TotpServiceTest`, `FictionalEmailGuardTest`, `MailConfigurationResolverTest`, `ExportPasswordPolicyTest`, `EncryptedZipArchiveBuilderTest` u. v. m.) vollstaendig isoliert ohne Datenbank.
 - **`tests/Functional/`:**
@@ -208,7 +217,7 @@ Bei jeder Aenderung an Doctrine-Entities unter `src/*/Infrastructure/Persistence
 
 ### Continuous Integration (`.github/workflows/ci.yml`)
 
-Bei jedem Push und Pull Request auf `main` laufen **drei parallele CI-Jobs** auf Ubuntu mit **PHP 8.3** und **Node 26**:
+Bei jedem Push und Pull Request auf `main` laufen **vier parallele CI-Jobs** auf Ubuntu mit **PHP 8.3** und **Node 26**:
 
 1. **`quality` (`PHP 8.3 & Vite Quality Gate`):**
    - Frontend: `npm run chk:biome`, `composer check-css-tokens`, `npm run typecheck`, `npm run test:unit` (`TypeScript Unit Tests (node --test)`), `npm run chk:unused`, `npm run build`
@@ -220,6 +229,10 @@ Bei jedem Push und Pull Request auf `main` laufen **drei parallele CI-Jobs** auf
    - Checkt die volle Git-Historie aus (`fetch-depth: 0`).
    - Fuehrt `composer audit --no-interaction` und `npm audit --audit-level=high` aus.
    - Laedt die Open-Source-CLI **Gitleaks `v8.24.2`** herunter, verifiziert das Archiv gegen `checksums.txt` per `sha256sum -c` und scannt das Repository mit `gitleaks detect --source . --no-banner --redact`.
+4. **`e2e-playwright` (`Playwright E2E & WCAG 2.1 AA (Chromium)`):**
+   - Installiert Composer- (mit Cache) und npm-Abhaengigkeiten (`npm ci`), baut die produktiven Vite-Assets (`npm run build`) und installiert ausschliesslich Chromium samt Systembibliotheken (`npx playwright install --with-deps chromium`).
+   - Fuehrt `npm run test:e2e` gegen die isolierte `var/e2e/e2e.sqlite` aus.
+   - Laedt bei Fehlschlag (`if: failure()`) per `actions/upload-artifact@v4` das Artefakt `playwright-report` (`playwright-report/` und `test-results/`, `retention-days: 7`) hoch.
 
 ### Release & FTPS-Deployment (`.github/workflows/release.yml`)
 
@@ -228,7 +241,7 @@ Ausgeloest manuell per `workflow_dispatch` (`release`-Trigger ist derzeit auskom
 1. Fuehrt alle Frontend- und PHP-Qualitaetspruefungen erneut aus (inkl. `composer check-css-tokens`, `npm run test:unit` / `node --test`, `composer check-deps`, `deptrac`, `lint-twig`, `twig-cs-check`, `lint-yaml`, `lint-container`, `check-htaccess`).
 2. Baut die produktiven Vite-Assets (`npm run build` -> `public/build/`).
 3. Installiert Production-Vendor fuer PHP 8.3 ohne Dev-Abhaengigkeiten (`composer install --no-dev --optimize-autoloader --classmap-authoritative --no-interaction --no-scripts`) und `php bin/console assets:install public --env=prod`.
-4. Uebertraegt die Anwendung per **FTPS** (`SamKirkland/FTP-Deploy-Action`, `dangerous-clean-slate: false`) auf den Zielserver. Bestehende `.env.prod.local`, `var/`, `data/` sowie Dev-/Test-/Skript-Dateien (`scripts/`, `docs/`, `.cache/`, `.env.test.local*`, `composer-dependency-analyser.php`, `GEMINI.md`, `deptrac.yaml`, `rector.php` usw.) bleiben konsequent ausgeschlossen und unberuehrt.
+4. Uebertraegt die Anwendung per **FTPS** (`SamKirkland/FTP-Deploy-Action`, `dangerous-clean-slate: false`) auf den Zielserver. Bestehende `.env.prod.local`, `var/`, `data/` sowie Dev-/Test-/Skript-Dateien (`scripts/`, `docs/`, `.cache/`, `.env.test.local*`, `composer-dependency-analyser.php`, `GEMINI.md`, `deptrac.yaml`, `rector.php`, `playwright.config.ts`, `playwright-report/**`, `test-results/**` usw.) bleiben konsequent ausgeschlossen und unberuehrt.
 5. **Post-Deploy-Migration:** Sind die GitHub Secrets `DEPLOY_MIGRATE_URL` und `DEPLOY_TOKEN` gesetzt, ruft der Workflow automatisch `POST /deploy/migrate` mit dem Header `X-Deploy-Token` auf, fuehrt alle ausstehenden Migrationen aus und leert den App-Cache. Als manueller Notfall-Fallback steht zusaetzlich `/deploy` im Browser zur Verfuegung.
 
 ### Commit- & Stilkonventionen

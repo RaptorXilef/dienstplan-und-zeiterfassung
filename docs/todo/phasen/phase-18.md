@@ -5,7 +5,7 @@ Diese Phase baut auf den in **Phase 17B-QA (Welle 1)** eingefuehrten statischen 
 ## Geplante Meilensteine
 
 - [x] **Phase 18A (Welle 2A - TS Unit Tests):** Native `node --test`-Unit-Tests fuer reine TypeScript-Logik ohne zusaetzliche npm-Testframeworks
-- [ ] **Phase 18B (Welle 2B - Playwright & Accessibility):** Schlanke Chromium-E2E-Smoke-Suite inkl. `@axe-core/playwright` WCAG-AA-Checks (Light Mode & Dark Mode) und echter Browser-CSP-Verifikation
+- [x] **Phase 18B (Welle 2B - Playwright & Accessibility):** Schlanke Chromium-E2E-Smoke-Suite inkl. `@axe-core/playwright` WCAG-AA-Checks (Light Mode & Dark Mode) und echter Browser-CSP-Verifikation
 - [ ] **Phase 18C (Welle 3 - Backend Hardening & Pre-1.0 Polish):** PHPStan-Deprecation- & Dead-Code-Regeln, schrittweises Level-Upgrade `6 -> 7 -> 8` (0 Baseline), Doctrine-N+1-Assertions, Domain-Coverage `>= 90 %` und On-Demand-Mutation-Testing
 
 ---
@@ -77,3 +77,26 @@ Diese Phase baut auf den in **Phase 17B-QA (Welle 1)** eingefuehrten statischen 
   - `.github/workflows/ci.yml` und `.github/workflows/release.yml`: `npm run test:unit` fest eingebunden (`**/tests/**` bleibt beim FTPS-Deploy ausgeschlossen).
   - `docs/antigravity-terminal-rules.md`: `test.unit` in `regex:npm run (...)` ergaenzt (neben `node --test`).
   - Doku-Sync abgeschlossen in `GEMINI.md`, `docs/antigravity-terminal-rules.md`, `docs/entwickler/04-frontend-styling-und-csp.md`, `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/todo/04-roadmap-und-workflow.md` und dieser Phasen-Datei (`docs/todo/archiv/` unberuehrt).
+
+### Phase 18B - Welle 2B: Playwright Chromium E2E & Accessibility (`@axe-core/playwright`) (abgeschlossen)
+
+- **Isolierte E2E-Testumgebung (`playwright.config.ts`, `scripts/e2e-*`):**
+  - `playwright.config.ts`: Chromium-only (`workers: 1`, `fullyParallel: false`, `baseURL: http://127.0.0.1:8089`, `locale: 'de-DE'`, `timezoneId: 'Europe/Berlin'`, `retries: isCi ? 1 : 0`, `trace: 'retain-on-failure'`, `screenshot: 'only-on-failure'`).
+  - `scripts/e2e-start.php`, `scripts/e2e-bootstrap.php` und `scripts/e2e-router.php`: Pruefen `public/build/.vite/manifest.json`/`entrypoints.json`, fuehren echte Doctrine-Migrationen auf einer isolierten `var/e2e/e2e.sqlite` aus, seeden deterministische Fixtures (`var/e2e/fixture.json`, ohne Einfluss auf lokale Dev-DBs) und erzwingen `APP_ENV=test` / `DATABASE_URL` auch bei `variables_order=GPCS`.
+- **Browser-E2E- & Barrierefreiheits-Suite (`tests/E2E/`, 10 Tests in 8 Spec-Dateien, `tests/E2E/tsconfig.json`, `helpers.ts`):**
+  - `auth-and-theme.spec.ts` (2): CSP-Response-Header & Zero-Error-Guard auf `/login`, 3-Wege-Theme Zero-FOUC-Reloads, Sidebar-Collapse, Navigationsgruppen-Toggle und Logout.
+  - `schedule.spec.ts` (1): Wochenplan-Matrix, `"Weitere Aktionen"`-Popover + `Escape`, natives `<dialog>.showModal()` (`#schedule-publish-dialog`) und `?view=simple` (`Schlicht (Aushang)`).
+  - `staff-wizard.spec.ts` (1): Gefuehrter 4-Schritte-Mitarbeiter-Wizard, Ja/Nein-Toggles, Expertenmodus-Werterhalt und Live-Zusammenfassung.
+  - `employee-and-settings.spec.ts` (1): 7-Tage-Karten (`Mein Dienstplan`) mit `Heute`-Marker, `(i)`-Info-Popover + `Escape` und `<details class="settings-advanced">` unter `/account/security`.
+  - `kiosk.spec.ts` (1): Geraeteregistrierung, PIN-Login, Kiosk-Hard-Firewall (0 Topbar/Sidebar, 0 `main a[href]`), lokaler Theme-Switcher und Live-Uhr.
+  - `idle-timeout.spec.ts` (1): `page.clock.fastForward()`, nicht per `Escape` abweisbares `#idle-timeout-warning-dialog` (`:modal`), `POST /session/keepalive` (`200`) und Multi-Tab-Logout-Sync via `BroadcastChannel`.
+  - `mobile-overflow.spec.ts` (1): `360px` Zero-Horizontal-Overflow auf 6 Kernseiten + mobiler Sidebar-Drawer (`Escape`-Schliessen).
+  - `accessibility-axe.spec.ts` (2): `@axe-core/playwright` WCAG-2.1-AA-Audit (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, 0 Verstoesse) im Light Mode **und** Dark Mode auf je 7 Kernansichten.
+  - Jeder Test nutzt `attachZeroErrorGuards()` (0 `securitypolicyviolation`, 0 `pageerror`, 0 `console.error`).
+- **Echte CSS- & ARIA-Fixes:**
+  - `assets/styles/app.css`, `assets/styles/shell.css`, `assets/styles/schedule.css`: `minmax(0, 1fr)`/`min-width: 0`/`max-width: 100%` gegen `360px`-Overflow, `position: relative` auf `.schedule-matrix-scroll` sowie Visually-Hidden-Pattern fuer `.app-profile-name`/`.app-profile-role` mobil.
+  - `templates/_partials/_app_topbar.html.twig`, `templates/schedule/week.html.twig`, `templates/schedule/_schedule_simple_view.html.twig`: `<span class="sr-only">Benutzermenue: </span>` am Profiltrigger sowie `"Heute - zur aktuellen Kalenderwoche ..."` als `aria-label` gegen `label-content-name-mismatch`.
+- **Toolchain, CI/Release & Dokumentation:**
+  - `package.json`: `"test:e2e": "playwright test"` und erweitertes `"typecheck"` (`tests/E2E/tsconfig.json`); `knip.json` bindet `tests/E2E/**/*.ts` ein; `biome.json` und `.gitignore` ignorieren `playwright-report/` und `test-results/`.
+  - `.github/workflows/ci.yml`: neuer paralleler Job `e2e-playwright` (inkl. `actions/upload-artifact@v4` bei Fehler, `retention-days: 7`); `.github/workflows/release.yml`: FTPS-Excludes fuer `playwright.config.ts`, `playwright-report/**` und `test-results/**`.
+  - Doku-Sync abgeschlossen in `GEMINI.md`, `docs/antigravity-terminal-rules.md`, `docs/entwickler/04-frontend-styling-und-csp.md`, `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/entwickler/playwright-chromium-setup.md` und dieser Phasen-Datei (**18C** bleibt offen `[ ]` fuer Pre-1.0-Hardening nach Phasen 19-22; `docs/todo/archiv/` unberuehrt).

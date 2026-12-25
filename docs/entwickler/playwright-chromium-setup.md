@@ -134,3 +134,18 @@ rm -rf ~/.cache/ms-playwright
 - **Meldung `Executable doesn't exist at ...`:** Die Version in `package-lock.json` wurde aktualisiert, aber `npx playwright install chromium` wurde lokal noch nicht neu ausgefuehrt -> einfach `npx playwright install chromium` starten.
 - **Eigener Speicherort gewuenscht:** Ueber die Umgebungsvariable `PLAYWRIGHT_BROWSERS_PATH` kann bei Bedarf ein anderer Pfad gesetzt werden (Standard-Cache ist jedoch fuer Windows und CI empfohlen).
 - **Keine Beeinflussung von `composer check-all`:** Playwright-E2E-Tests laufen bewusst separat (z. B. `npm run test:e2e` und eigener CI-Job), damit das lokale 19-Schritte-Quality-Gate schnell bleibt.
+
+---
+
+## 5. Tests lokal ausfuehren
+
+Die E2E- und Barrierefreiheits-Suite (`tests/E2E/`, 10 Tests in 8 Spec-Dateien) benoetigt einen aktuellen Vite-Production-Build (`public/build/.vite/manifest.json` und `entrypoints.json`) und startet ihren eigenen isolierten PHP-Built-in-Server automatisch:
+
+```powershell
+npm run build
+npm run test:e2e
+```
+
+- **Vollstaendige Daten-Isolation (`var/e2e/e2e.sqlite`):** `scripts/e2e-start.php` und `scripts/e2e-bootstrap.php` legen bei jedem Lauf eine frische SQLite-Datenbank unter `var/e2e/e2e.sqlite` samt deterministischen Test-Fixtures (`var/e2e/fixture.json`) an und starten den Testserver unter `http://127.0.0.1:8089` (`scripts/e2e-router.php`). Lokale Entwicklungsdatenbanken (SQLite oder MariaDB) bleiben davon vollstaendig unberuehrt.
+- **Berichte, Traces & Screenshots bei Fehlern:** Playwright speichert den HTML-Bericht unter `playwright-report/` sowie Traces und Screenshots fehlgeschlagener Tests unter `test-results/` (beide Verzeichnisse stehen in `.gitignore`, `biome.json` und den FTPS-Excludes). Der Bericht laesst sich lokal per `npx playwright show-report` oeffnen.
+- **Trennung vom schnellen Quality Gate:** `npm run test:e2e` laeuft bewusst ausserhalb von `composer check-all` (`19/19 OK`) und zusaetzlich als eigener CI-Job `e2e-playwright` in `.github/workflows/ci.yml` (inkl. Artefakt-Upload von `playwright-report/` und `test-results/` bei Fehlschlag).

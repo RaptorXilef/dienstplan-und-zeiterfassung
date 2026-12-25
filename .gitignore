@@ -21,6 +21,10 @@
 /dist/
 npm-debug.log*
 
+# Playwright E2E
+/playwright-report/
+/test-results/
+
 # Cache und Temp Data
 .cache/
 

@@ -132,9 +132,9 @@
                 aria-expanded="false"
                 aria-haspopup="true"
                 aria-controls="profile-menu-popover"
-                aria-label="Benutzermenue: {{ app.user.displayName }}"
                 data-shell-popover-trigger="profile-menu"
             >
+                <span class="sr-only">Benutzermenue: </span>
                 {% if app.user.hasAvatar %}
                     <img
                         class="app-avatar-img"

@@ -115,6 +115,9 @@ jobs:
             **/package.json
             **/package-lock.json
             **/vite.config.ts
+            **/playwright.config.ts
+            **/playwright-report/**
+            **/test-results/**
             **/_*
             **/GEMINI.md
             **/SECURITY.md

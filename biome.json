@@ -23,6 +23,8 @@
       "!!node_modules",
       "!!public/build",
       "!!public/bundles",
+      "!!playwright-report",
+      "!!test-results",
       "!!var",
       "!!vendor"
     ]

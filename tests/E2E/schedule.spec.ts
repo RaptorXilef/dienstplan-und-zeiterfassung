@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test';
+import { attachZeroErrorGuards, loadFixture, loginAs } from './helpers.ts';
+
+test.describe('Weekly schedule, actions popover, native dialog and simple view', () => {
+  test('renders seeded shifts, toggles Weitere Aktionen, opens showModal dialog, and switches to Schlicht (Aushang)', async ({
+    page,
+  }) => {
+    const fixture = loadFixture();
+    const guard = await attachZeroErrorGuards(page);
+
+    await loginAs(page, fixture.leitungEmail, fixture.leitungPassword);
+    await page.goto(`/facilities/${fixture.facilityId}/schedule/${fixture.year}/${fixture.week}`);
+
+    await expect(page.locator('[data-schedule-matrix]')).toBeVisible();
+    await expect(page.locator('[data-schedule-matrix]')).toContainText(fixture.employeeDisplayName);
+
+    // Open and close "Weitere Aktionen" with Escape
+    const actionsMenu = page.locator('[data-schedule-actions-menu]');
+    const actionsTrigger = page.locator('[data-schedule-actions-trigger]');
+    await actionsTrigger.click();
+    await expect(actionsMenu).toHaveAttribute('open', '');
+
+    await page.keyboard.press('Escape');
+    await expect(actionsMenu).not.toHaveAttribute('open', '');
+
+    // Open native <dialog>.showModal() for "Freigeben & Benachrichtigen"
+    const publishDialog = page.locator('#schedule-publish-dialog');
+    await page.locator('[data-schedule-publish-open]').click();
+    await expect(publishDialog).toBeVisible();
+
+    const isModal = await publishDialog.evaluate((el) => el instanceof HTMLDialogElement && el.matches(':modal'));
+    expect(isModal).toBe(true);
+
+    await publishDialog.locator('[data-dialog-close]').click();
+    await expect(publishDialog).not.toBeVisible();
+
+    // Switch to Schlicht (Aushang) via ?view=simple
+    await Promise.all([
+      page.waitForURL((url) => url.searchParams.get('view') === 'simple'),
+      page.locator('[data-schedule-view-simple-link]').click(),
+    ]);
+
+    await expect(page.locator('[data-simple-schedule-view]')).toBeVisible();
+    await expect(page.locator('[data-simple-schedule-sheet]')).toBeVisible();
+    const employeeRows = page.locator('[data-simple-employee-row]');
+    expect(await employeeRows.count()).toBeGreaterThanOrEqual(2);
+    await expect(page.locator('[data-simple-schedule-sheet]')).toContainText(fixture.employeeDisplayName);
+
+    await guard.assertZeroErrors();
+  });
+});

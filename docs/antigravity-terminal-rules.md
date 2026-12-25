@@ -6,7 +6,7 @@ Diese Datei dokumentiert die konfigurierten Terminal-Berechtigungen in Antigravi
 
 - **Modus:** `Request Review` (oder `Default`) verwenden - niemals `Auto / Turbo`.
 - **Doppelpunkt-Workaround:** Antigravity nutzt `regex:` selbst als Trennzeichen. Zusaetzliche Doppelpunkte innerhalb einer `regex:`-Regel werden durch einen Punkt `.` ersetzt (z. B. `fix.biome` statt `fix:biome` oder `test.unit` statt `test:unit` fuer `npm run test:unit`), damit der Parser zuverlaessig matcht.
-- **Direkte Test-Ausfuehrung:** Sowohl `npm run test:unit` (ueber `test.unit` in der `regex:npm`-Regel) als auch direkte `node --test`-Aufrufe sind explizit freigegeben.
+- **Direkte Test-Ausfuehrung:** Sowohl `npm run test:unit` (ueber `test.unit`), `npm run test:e2e` (ueber `test.e2e`) in der `regex:npm`-Regel als auch direkte `node --test`-Aufrufe sind explizit freigegeben.
 - Nach Aenderungen an den Allow-/Deny-Regeln in den Antigravity-Settings einmal `Strg + Shift + P` -> **Developer: Reload Window** ausfuehren, damit die aktualisierte Allowlist sofort aktiv wird.
 
 ---
@@ -27,7 +27,7 @@ regex:(php\s+)?bin[/\\]console (about|debug.[a-z0-9.-]+|lint.[a-z0-9.-]+)(\s+.*)
 regex:(php\s+)?(vendor[/\\])?bin[/\\]composer-dependency-analyser(\s+.*)?
 regex:php scripts[/\\]check-[a-z0-9-]+\.php(\s+.*)?
 regex:php -(m|v|i)
-regex:npm (test|run (build|build.[a-z0-9-]+|chk.[a-z0-9-]+|fix|fix.[a-z0-9-]+|test|test.[a-z0-9-]+|typecheck|typecheck.[a-z0-9-]+))(\s+.*)?
+regex:npm (test|run (build|build.[a-z0-9-]+|chk.[a-z0-9-]+|fix|fix.[a-z0-9-]+|test|test.unit|test.e2e|test.[a-z0-9-]+|typecheck|typecheck.[a-z0-9-]+))(\s+.*)?
 
 regex:node(\s+--throw-deprecation)?\s+--test(\s+.*)?
 regex:npx tsc(\s+--ignoreConfig)?(\s+--noEmit|\s+-p\s+tsconfig\.(strict|renderer)\.json)(\s+.*)?

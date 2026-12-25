@@ -216,10 +216,11 @@ Nach jeder Aenderung im Frontend werden folgende Pruefungen einzeln nacheinander
 1. `npm run fix:biome` - Automatische Formatierung und sichere Lint-Fixes (Regeln in `biome.json`).
 2. `npm run chk:biome` - Verifizierung von Code-Stil und Linter-Regeln (`useConst`, `noVar`, `noConsole` etc.).
 3. `composer check-css-tokens` - Statische CSS-Token-Guardrails fuer `assets/styles/*.css` (`php scripts/check-css-tokens.php`).
-4. `npm run typecheck` - Vollstaendige TypeScript-Typpruefung fuer `assets/` (`tsc --noEmit --pretty false`) und `tests/Frontend/` (`tsc -p tests/Frontend/tsconfig.json --noEmit --pretty false`).
+4. `npm run typecheck` - Vollstaendige TypeScript-Typpruefung fuer `assets/` (`tsc --noEmit --pretty false`), `tests/Frontend/` (`tsc -p tests/Frontend/tsconfig.json --noEmit --pretty false`) und `tests/E2E/` (`tsc -p tests/E2E/tsconfig.json --noEmit --pretty false`).
 5. `npm run test:unit` - Native Node-26-Unit-Tests (`node --test "tests/Frontend/**/*.test.ts"`) fuer alle reinen, DOM-freien Hilfsmodule ohne zusaetzliches Testframework.
-6. `npm run chk:unused` - Pruefung auf ungenutzte Dateien, Exports und Abhaengigkeiten via **Knip** (`knip.json`).
+6. `npm run chk:unused` - Pruefung auf ungenutzte Dateien, Exports und Abhaengigkeiten via **Knip** (`knip.json`, inkl. `tests/Frontend/**/*.ts` und `tests/E2E/**/*.ts`).
 7. `npm run build` - Verifizierung des produktiven Vite-Builds in `public/build/`.
+8. Optional/CI: `npm run test:e2e` - Playwright Chromium E2E- & `@axe-core/playwright`-Suite (`tests/E2E/`, bewusst ausserhalb von `composer check-all`).
 
 ### Native TypeScript Unit Tests (`tests/Frontend/`, Node 26 `node --test`)
 
@@ -242,6 +243,36 @@ Seit **Phase 18A** wird reine, deterministische Frontend-Logik ohne zusaetzliche
   - **Biome (`biome.json`):** Prueft und formatiert auch `tests/Frontend/**/*.ts` im selben `npm run chk:biome`- bzw. `npm run fix:biome`-Lauf.
   - **Knip (`knip.json`):** Deklariert `"entry": ["tests/Frontend/**/*.test.ts"]` und `"project": ["assets/**/*.ts", "tests/Frontend/**/*.ts"]`. Dadurch werden alle ausschliesslich fuer Unit-Tests exportierten reinen Hilfsfunktionen und Typen als genutzte Exports erkannt und nicht faelschlich als ungenutzt gemeldet.
   - **Vite (`vite.config.ts`):** Bundelt weiterhin ausschliesslich `./assets/app.ts` nach `public/build/`. Testdateien unter `tests/Frontend/` gelangen niemals in den Production-Build oder in das FTPS-Deployment (`**/tests/**` ist in `.github/workflows/release.yml` ausgeschlossen).
+
+### Playwright E2E- & Barrierefreiheits-Suite (`tests/E2E/`, Phase 18B)
+
+Seit **Phase 18B** verifiziert eine kompakte **Chromium-E2E-Suite** (10 Tests in 8 Spec-Dateien, konfiguriert in `playwright.config.ts`, strikt typisiert via `tests/E2E/tsconfig.json`) echte Browser-Sicherheit, Barrierefreiheit und Responsive-Stabilitaet gegen einen isolierten PHP-Testserver (`http://127.0.0.1:8089`, `var/e2e/e2e.sqlite`, `locale: 'de-DE'`, `timezoneId: 'Europe/Berlin'`, `workers: 1`). Die Suite laeuft bewusst ausserhalb des schnellen `composer check-all` (`19/19 OK`) ueber `npm run test:e2e` sowie als eigener CI-Job `e2e-playwright` in `.github/workflows/ci.yml`.
+
+- **Gemeinsamer CSP-/Fehler-Guard (`tests/E2E/helpers.ts` -> `attachZeroErrorGuards()`):**
+  - Registriert vor jeder Navigation einen `securitypolicyviolation`-Listener via `page.addInitScript()` sowie `pageerror`- und `console`-Listener (`message.type() === 'error'`).
+  - Jeder Test endet mit `guard.assertZeroErrors()` und erzwingt damit **0 CSP-Verstoesse**, **0 ungefangene Laufzeitfehler** und **0 Konsolenfehler** im echten Browser.
+  - `auth-and-theme.spec.ts` prueft zusaetzlich die ausgelieferten `Content-Security-Policy`-Response-Header auf `/login` (`default-src 'self'`, `script-src 'self'`, `style-src 'self'`, `img-src 'self'`, `object-src 'none'`, kein `unsafe-inline`, kein `unsafe-eval`).
+
+| Spec-Datei (`tests/E2E/`)       | Tests | Gepruefte Browser-, Sicherheits- & UX-Eigenschaften                                                                                                                                                                                                                                                                             |
+| :------------------------------ | :---- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `auth-and-theme.spec.ts`        | 2     | Strikte CSP-Header & Zero-Error-Guard auf `/login`; 3-Wege-Theme-Switcher (`dark` -> `light` -> `system`) mit `dp_theme`-Cookie und serverseitig gerendertem Zero-FOUC-HTML (`<html lang="de" data-theme="...">`); Desktop-Sidebar-Collapse, aufklappbare Navigationsgruppe (`aria-expanded`) und sauberer Logout.              |
+| `schedule.spec.ts`              | 1     | Gerenderte Schichten in `[data-schedule-matrix]`; `"Weitere Aktionen"`-Popover (`[data-schedule-actions-menu]`) inkl. `Escape`-Schliessen; natives `<dialog>.showModal()` (`#schedule-publish-dialog`, `:modal`-Pruefung); Wechsel zur Aushang-Ansicht `?view=simple` (`[data-simple-schedule-view]`).                          |
+| `staff-wizard.spec.ts`          | 1     | Gefuehrter 4-Schritte-Onboarding-Wizard (`/facilities/{id}/staff/new`), Ja/Nein-Radio-Toggles (Nicht-Einrichtungstag, Homeoffice), Umschalten in den Expertenmodus (`data-wizard-mode="expert"`) bei vollstaendigem Werterhalt sowie Live-Zusammenfassung in Schritt 4 (`[data-wizard-summary]`).                               |
+| `employee-and-settings.spec.ts` | 1     | Mitarbeiter-Ansicht `Mein Dienstplan` (7 Tageskarten `[data-my-week-day]` mit `Heute`-Markierung); `/account/security` mit `(i)`-Info-Popover (`[data-info-tip-trigger]`, `aria-expanded`, `Escape`) sowie aufklappbarem Expertenbereich `<details class="settings-advanced">`.                                                 |
+| `kiosk.spec.ts`                 | 1     | Kiosk-Geraeteregistrierung & PIN-Anmeldung; **Kiosk-Hard-Firewall** (0 `header.app-topbar`, 0 `aside.app-sidebar`, 0 `main a[href]`, saemtliche Dokument-Links strikt auf `#main-content`, `/impressum`, `/datenschutz` begrenzt); geraetelokaler Theme-Switcher; Live-Uhr (`HH:MM:SS`) und Stempel-Action-Button.              |
+| `idle-timeout.spec.ts`          | 1     | Zeitsteuerung via `page.clock.fastForward()` in das Warnfenster; echtes modales `#idle-timeout-warning-dialog` (`:modal`); `Escape` darf den Dialog **nicht** schliessen; `"Eingeloggt bleiben"` sendet echtes `POST /session/keepalive` (`200 OK`); Multi-Tab-Logout-Synchronisation ueber `BroadcastChannel` auf zweiten Tab. |
+| `mobile-overflow.spec.ts`       | 1     | Viewport `360 x 800 px`: `assertNoHorizontalOverflow()` (`document.documentElement.scrollWidth <= window.innerWidth`) auf `/login`, Wochenplan, `/staff/new`, `/account/security`, `Mein Dienstplan` und `/kiosk/{id}/punch` sowie Oeffnen und `Escape`-Schliessen des mobilen Sidebar-Drawers.                                 |
+| `accessibility-axe.spec.ts`     | 2     | Vollstaendiger **`@axe-core/playwright`-Audit** (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, 0 Verstoesse) separat im **Light Mode** und **Dark Mode** auf 7 Kernansichten: `/login`, Wochenplan, `/staff/new`, `/settings`, `/account/security`, `Mein Dienstplan` und `/kiosk/{id}/punch`.                                    |
+
+- **Reale CSS- & ARIA-Korrekturen aus Phase 18B:**
+  - `assets/styles/app.css`: `grid-template-columns: minmax(0, 1fr);` im zentralen Grid-Container verhindert das seitliche Aufweiten ueber `360px` durch breite Kind-Elemente.
+  - `assets/styles/shell.css`: `min-width: 0;` auf `.app-main` (Desktop-Grid-Overflow-Schutz); `.app-profile-name` und `.app-profile-role` auf mobilen Viewports von `display: none` auf visuell verstecktes Clip-Path-Pattern (`position: absolute; width: 1px; height: 1px; ... clip-path: inset(50%);`) umgestellt, damit der Profilmenue-Button seinen zugaenglichen Namen behaelt.
+  - `assets/styles/schedule.css`: `grid-template-columns: minmax(0, 1fr);`, `min-width: 0;` und `max-width: 100%;` in `.schedule-page`, `.schedule-toolbar`, Toolbar-Gruppen und `.schedule-filter-field` (inkl. `select`) fuer stabilen `360px`-Umbruch; `position: relative;` auf `.schedule-matrix-scroll`.
+  - `templates/_partials/_app_topbar.html.twig`: `aria-label="Benutzermenue: {{ app.user.displayName }}"` am Profilmenue-Trigger durch `<span class="sr-only">Benutzermenue: </span>` ersetzt, sodass der zugaengliche Name konsistent zum sichtbaren Text bleibt (`label-content-name-mismatch`).
+  - `templates/schedule/week.html.twig` und `templates/schedule/_schedule_simple_view.html.twig`: `aria-label` des `"Heute"`-Links auf `"Heute - zur aktuellen Kalenderwoche (KW {{ todayWeek }}/{{ todayYear }}) wechseln"` erweitert, damit der sichtbare Button-Text `"Heute"` im zugaenglichen Namen enthalten ist (WCAG 2.1 `label-content-name-mismatch`).
+- **Toolchain-Integration (`biome.json`, `knip.json`, `package.json`, `.gitignore`):**
+  - `npm run typecheck` prueft zusaetzlich `tests/E2E/tsconfig.json`; `knip.json` bindet `tests/E2E/**/*.ts` in `project` ein.
+  - `biome.json` und `.gitignore` schliessen die generierten Report-Ordner `playwright-report/` und `test-results/` explizit aus.
 
 ### Statischer CSS-Token-Guardrail (`scripts/check-css-tokens.php`)
 
