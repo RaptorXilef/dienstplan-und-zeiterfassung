@@ -9,6 +9,7 @@
 
 - [ ] **21A - Organisations- & Einrichtungs-Logo (sicherer Upload mit Transparenz, Web, Druck & PDF)**
 - [ ] **21B - Neue Seite "Funktionsuebersicht" (Einrichtung, Region, Organisation) inkl. Filter, Profilbild-Schalter, Druck & PDF**
+- [ ] **21C - Admin-Benachrichtigungs-Ruhe & Internes Support-/Bug-Ticketsystem**
 
 ---
 
@@ -39,6 +40,25 @@
 - **Drucken & PDF-Export:**
   - Direkter **Drucken**-Button (`@media print`, garantiert im hellen Druckstil ohne Sidebar/Filter-Chrome).
   - Direkter **"Als PDF speichern"**-Button (Dompdf, reines CSS 2.1, uebernimmt aktive Funktionsauswahl, Profilbild-Option sowie Organisations-/Einrichtungs-Logo).
+
+### 21C: Admin-Benachrichtigungs-Ruhe & Internes Support-/Bug-Ticketsystem
+
+- **Admin-/SuperAdmin-Benachrichtigungs-Ruhe (Standard AUS):**
+  - `ROLE_ADMIN` und `ROLE_SUPER_ADMIN` erhalten im Standard **keine** regulaeren operativen Einrichtungs-Benachrichtigungen mehr (z. B. Urlaubs-/Abwesenheitsantraege, Schichttausch, Zeitkorrekturen).
+  - Unter `/account/security` (Tab _Benachrichtigungen_) erhalten Admin/SuperAdmin einen expliziten Opt-In-Schalter (**Standard: AUS**): _"Operative Einrichtungs-Benachrichtigungen auch als Admin erhalten (Test-/Kontrollmodus)"_.
+  - Kritische System-/Notfallmeldungen (z. B. `LeadApprovalEmergencyFallback` bei 0 aktiven Freigebern) sowie neue Support-/Bug-Meldungen erreichen Admins/SuperAdmins davon unabhaengig zuverlaessig.
+- **Support- & Bug-Meldeseite fuer alle eingeloggten Rollen (`/support`):**
+  - Erreichbar fuer alle angemeldeten Benutzer (`Mitarbeiter` bis `SuperAdmin`) ueber die Navigation; am **Kiosk (`/kiosk/*`)** bleibt der Zugriff aufgrund der Kiosk-Hard-Firewall strikt gesperrt.
+  - Meldeformular: Kategorie (_Fehler / Bug_, _Problem bei der Bedienung_, _Verbesserungsvorschlag_), **4-Stufen-Dringlichkeit** (_Hat Zeit_, _Normal_ [Standard], _Zeitnah loesen_, _Kritisch (Sofort loesen)_), Betreff, Beschreibung sowie automatisch erfasster, datensparsamer Kontext (Rolle, aktuelle Organisation/Einrichtung, optional betroffene Seite - niemals Passwoerter, Tokens oder Gesundheitsdaten).
+  - Eigene Uebersicht fuer Meldende mit aktuellem Status und eventueller Admin-Rueckmeldung.
+- **Zentrales Admin-Ticketsystem (`/admin/support` - Single Source of Truth):**
+  - Nur fuer `ROLE_ADMIN` und `ROLE_SUPER_ADMIN` zugaenglich; eine Meldung existiert genau einmal zentral fuer alle Admins:
+    - **Status `Offen` / `In Arbeit` / `Erledigt`:** Setzt ein Admin ein Ticket auf `In Arbeit`, sehen alle anderen Admins sofort **`In Arbeit - [Name]`**. Setzt ein Admin es auf `Erledigt`, ist es sofort fuer **alle** Admins/SuperAdmins erledigt (inkl. Bereinigung offener Admin-Glocken-Hinweise).
+    - **Direkte Zuweisung:** Tickets koennen einem konkreten Admin/SuperAdmin zugewiesen werden (mit optionaler In-App-/E-Mail-Info an den Zugewiesenen).
+    - **Prioritaets-Bereich unter Benachrichtigungen:** Auf der Benachrichtigungsseite erscheint fuer Admins/SuperAdmins ganz oben ein eigener Abschnitt **"Mir zugeordnete Support-Meldungen"** (sortiert nach Dringlichkeit) fuer bevorzugte Abarbeitung.
+    - **Mehrfach-Schlagworte (Tags):** Admins koennen mehrere Schlagworte aus vorhandenen Tags zuordnen und direkt neue Schlagworte anlegen (z. B. `Wochenplan`, `Stempeluhr`, `Dark Mode`, `Mail`, `Berechtigung`), sowie Dringlichkeit bei Bedarf korrigieren.
+    - **Notizen & Filter:** Klare Trennung zwischen interner Admin-Notiz (nur fuer Admins) und Rueckmeldung an den Melder; Filter nach Status, Dringlichkeit, Zuweisung, Schlagwort(en) und Suchbegriff.
+  - **Benachrichtigung & DSGVO:** Neue Tickets loesen fuer Admins/SuperAdmins eine In-App-Benachrichtigung sowie optional eine E-Mail ueber `mail_outbox` (System-Mail, sofern im eigenen `/account/security` aktiviert) aus. Bei DSGVO-Anonymisierung/Loeschung eines Melder-Kontos bleibt das Ticket zur Fehlerhistorie erhalten, der Personenbezug wird jedoch sauber anonymisiert.
 
 ---
 
