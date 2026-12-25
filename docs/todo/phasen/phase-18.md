@@ -6,7 +6,7 @@ Diese Phase baut auf den in **Phase 17B-QA (Welle 1)** eingefuehrten statischen 
 
 - [x] **Phase 18A (Welle 2A - TS Unit Tests):** Native `node --test`-Unit-Tests fuer reine TypeScript-Logik ohne zusaetzliche npm-Testframeworks
 - [x] **Phase 18B (Welle 2B - Playwright & Accessibility):** Schlanke Chromium-E2E-Smoke-Suite inkl. `@axe-core/playwright` WCAG-AA-Checks (Light Mode & Dark Mode) und echter Browser-CSP-Verifikation
-- [ ] **Phase 18C (Welle 3 - Backend Hardening & Pre-1.0 Polish):** PHPStan-Deprecation- & Dead-Code-Regeln, schrittweises Level-Upgrade `6 -> 7 -> 8` (0 Baseline), Doctrine-N+1-Assertions, Domain-Coverage `>= 90 %` und On-Demand-Mutation-Testing
+- [x] **Phase 18C (Welle 3 - Backend Hardening & Pre-1.0 Polish):** PHPStan-Deprecation- & Dead-Code-Regeln, schrittweises Level-Upgrade `6 -> 7 -> 8` (0 Baseline), Doctrine-N+1-Assertions, Domain-Coverage `>= 90 %` und On-Demand-Mutation-Testing
 
 ---
 
@@ -42,17 +42,17 @@ Diese Phase baut auf den in **Phase 17B-QA (Welle 1)** eingefuehrten statischen 
 ### Phase 18C: Welle 3 - Backend Hardening & Pre-1.0 Polish
 
 - **Statische Analyse & Code-Qualitaet:**
-  - [ ] `phpstan/phpstan-deprecation-rules` einbinden, um veraltete Symfony-/Doctrine-/PHP-APIs fruehzeitig vor Minor-/Major-Upgrades abzufangen.
+  - [x] `phpstan/phpstan-deprecation-rules` einbinden, um veraltete Symfony-/Doctrine-/PHP-APIs fruehzeitig vor Minor-/Major-Upgrades abzufangen.
   - [x] `shipmonk/dead-code-detector` pruefen und gezielt fuer verwaiste Klassen/Methoden einsetzen.
   - [x] Schrittweises PHPStan-Upgrade von **Level 6 -> Level 7 -> Level 8** bei weiterhin strikt leerer `phpstan-baseline.neon` (0 Baseline).
 - **Performance & Datenbank-Guardrails:**
-  - [ ] Doctrine-Query-Count-Assertions (Schutz gegen N+1-Abfragen) auf den drei kritischsten Lese-Workflows:
+  - [x] Doctrine-Query-Count-Assertions (Schutz gegen N+1-Abfragen) auf den drei kritischsten Lese-Workflows:
     - Wochenplan-Matrix (`week schedule`)
     - Sammel-Zeiterfassung (`bulk timesheet`)
     - Jahreszusammenfassung (`annual summary`)
 - **Testtiefe & Mutations-Tests:**
-  - [ ] Testabdeckungsziel fuer alle `Domain/`-Schichten: **`>= 90 %`** (gemessen ueber `composer test-coverage`).
-  - [ ] On-Demand Mutation-Testing mit `infection/infection` (nicht Teil des schnellen `check-all`) auf den rechenkritischen Domaenen `src/ShiftPlanning/Domain/` und `src/TimeTracking/Domain/`.
+  - [x] Testabdeckungsziel fuer alle `Domain/`-Schichten: **`>= 90 %`** (gemessen ueber `composer test-coverage`).
+  - [x] On-Demand Mutation-Testing mit `infection/infection` (nicht Teil des schnellen `check-all`) auf den rechenkritischen Domaenen `src/ShiftPlanning/Domain/` und `src/TimeTracking/Domain/`.
 
 ---
 
@@ -109,3 +109,12 @@ Diese Phase baut auf den in **Phase 17B-QA (Welle 1)** eingefuehrten statischen 
 - **Bereinigter Alt-/Dead-Code:** 3 verwaiste Legacy-Timeline-Dateien unter `src/TimeTracking/Domain/` entfernt (`DayWorkTimelineView.php`, `TimelineBar.php`, `TimelineTick.php`) und ihre Ausnahmen in `config/services.yaml` bereinigt; ungenutzte Konstanten-/Parameter-Reste entfernt (u. a. `DayWorkTimelineBuilder.php`, `ScheduleController.php`).
 - **Offen fuer Phase 18C-2:** `phpstan/phpstan-deprecation-rules`, Doctrine-N+1-Query-Guards, Domain-Coverage `>= 90 %` und On-Demand-Mutation-Testing mit `infection/infection` bleiben bewusst unchecked (`[ ]`).
 - **Doku-Sync abgeschlossen in:** `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/todo/04-roadmap-und-workflow.md` und dieser Phasen-Datei (`GEMINI.md` enthielt keinen `Level 6`-Verweis und blieb unveraendert; `docs/todo/archiv/` unberuehrt).
+
+### Phase 18C-2 (Deprecation-Rules, N+1-Query-Guards, Domain-Coverage >= 90 % & Mutation-Tests)
+
+- **`phpstan/phpstan-deprecation-rules` (`^2.0`, installiert: `2.0.7`):** In `composer.json` (`require-dev`) ergaenzt und via `vendor/phpstan/phpstan-deprecation-rules/rules.neon` in `phpstan.dist.neon` aktiviert. Laeuft automatisch in `composer analyse`, `composer check-all`, `composer check-backend`, `.github/workflows/ci.yml` und `.github/workflows/release.yml` (PHPStan Level 8, 0 Baseline, 0 Fehler).
+- **N+1-Query-Guards (`tests/Functional/Performance/NPlusOneQueryGuardTest.php`):** Test-only DBAL-Middleware (`tests/Support/Doctrine/SqlQueryCounter.php` & `SqlQueryCounterMiddleware.php`, unter `when@test` in `config/services.yaml` registriert) prueft in **7 Testmethoden / 8 Routen-Assertions** konstantes **O(1)-Scaling** (`qSmall === qLarge` bei `2` vs. `8` Datensaetzen): Wochenplan (`/facilities/{id}/schedule/2026/24`, `<= 82`), Sammel-Zeiterfassung inkl. EES (`/facilities/{id}/reports/timesheet/bulk/2026/6`, `<= 65`), Funktionsuebersicht mit Fotos (`/facilities/{id}/functions?show_photos=1` & `/carriers/{id}/functions?show_photos=1`, jeweils `<= 52`), Admin-Support-Inbox (`/admin/support`, `<= 25`), Benachrichtigungen + Support-Tickets (`/notifications`, `<= 25`), Mitarbeiterliste mit Abordnungen (`/facilities/{id}/staff`, `<= 72`) und Einrichtungsliste (`/facilities`, `<= 25`). Zugehoerige O(1)-Fixes in `DoctrineFacilityDirectory`, `DoctrineFacilityRepository`, `DoctrineScheduleCodeTemplateRepository`, `DoctrineLeadApprovalPolicy`, `DoctrineFacilityLeadApproverRepository`, `FacilityController`, `WeekScheduleCalculatorService`, `SaveWeekScheduleHandler` und `StaffController`.
+- **Domain-Layer Line Coverage (`composer test-coverage-domain`, `scripts/check-domain-coverage.php --min=90`):** `phpunit.dist.xml` in Test-Suites `Unit` und `Functional` getrennt; `bin/phpunit` reicht PCOV-Optionen weiter. Gemessener Stand (`1289` Unit-Tests, `7067` Assertions, PHP `8.5.14`, PCOV `1.0.12`): **TOTAL DOMAIN `9220 / 10119 = 91.12%`** (Ziel `>= 90.00%`; `AbsenceRequests` `90.48%`, `Automation` `90.71%`, `Identity` `92.07%`, `Notifications` `97.93%`, `Reporting` `100.00%`, `SharedKernel` `90.57%`, `ShiftPlanning` `92.14%`, `Support` `93.80%`, `TimeTracking` `88.94%`).
+- **Mutation-Testing (`infection/infection` `0.35.16`, `infection.json5`, `composer test-mutation`):** On-Demand-Konfiguration (ausserhalb `composer check-all`, in `.github/workflows/release.yml` vom FTPS-Deploy ausgeschlossen) mit `--testsuite=Unit`, PCOV, `--threads=8 --min-msi=80 --min-covered-msi=85` auf 8 Verzeichnissen und 25 kritischen ArbZG-/JArbSchG-, EES- und Sicherheits-/RBAC-Kernen. Gemessene Mutanten (`var/log/infection-summary.log`): `1547` gesamt (`1318` killed, `6` timed out, `223` escaped, `0` errored, `0` not covered) -> **`1324 / 1547 = 85.59%` MSI & Covered Code MSI** (exakt `85.585%`).
+- **Abschluss-Qualitaetsgate:** `composer check-all` **19/19 OK** (`352.3s`, ParaTest 8 Prozesse: `1544 tests, 17144 assertions`, Deptrac `0` Verstoesse / `0` Uncovered, PHP-CS-Fixer `0` Fehler).
+- **Doku-Sync abgeschlossen in:** `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/todo/02-architektur-und-techstack.md`, `docs/todo/04-roadmap-und-workflow.md` und dieser Phasen-Datei (`docs/todo/archiv/` unberuehrt; Verschieben von `phase-18.md` nach `docs/todo/archiv/` erfolgt durch den Nutzer nach dem Commit).

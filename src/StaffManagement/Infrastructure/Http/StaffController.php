@@ -126,6 +126,9 @@ final class StaffController extends AbstractController
                 $staffNamesById[$m->id->toString()] = $m->displayName;
             }
 
+            /** @var array<string, ?WorkspaceSnapshot> $sourceSnapshotsByFacilityId */
+            $sourceSnapshotsByFacilityId = [];
+
             foreach ($this->secondmentLookup->listForFacility($facility->id) as $sec) {
                 if (!$sec->isActive() || $sec->endDate < $todayIso) {
                     continue;
@@ -142,7 +145,13 @@ final class StaffController extends AbstractController
 
                 $staffName = $staffNamesById[$sec->staffId] ?? 'Aushilfe';
                 if (!$isOutgoing && $staffName === 'Aushilfe') {
-                    $sourceSnap = $this->workspaceRepository->load(FacilityId::fromString($sec->sourceFacilityId), $facility->planningYear);
+                    if (!array_key_exists($sec->sourceFacilityId, $sourceSnapshotsByFacilityId)) {
+                        $sourceSnapshotsByFacilityId[$sec->sourceFacilityId] = $this->workspaceRepository->load(
+                            FacilityId::fromString($sec->sourceFacilityId),
+                            $facility->planningYear,
+                        );
+                    }
+                    $sourceSnap = $sourceSnapshotsByFacilityId[$sec->sourceFacilityId];
                     if ($sourceSnap !== null) {
                         foreach ($sourceSnap->staffMembers as $sourceMember) {
                             if ($sourceMember->id->toString() === $sec->staffId) {

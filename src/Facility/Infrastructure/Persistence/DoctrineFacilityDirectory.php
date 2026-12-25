@@ -12,6 +12,7 @@ use App\Contracts\Facility\FacilityTypeDirectoryInterface;
 use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\Facility\Application\Port\ScheduleCodeTemplateRepositoryInterface;
+use App\Facility\Infrastructure\Persistence\Entity\CarrierEntity;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityAreaEntity;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 use App\Facility\Infrastructure\Persistence\Entity\ScheduleCodeTemplateEntity;
@@ -53,18 +54,12 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
 
     public function findAllSummaries(): array
     {
-        return array_map(
-            $this->toSummary(...),
-            $this->facilityRepository->findAllOrdered(),
-        );
+        return $this->toSummaries($this->facilityRepository->findAllOrdered());
     }
 
     public function findSummariesByCarrierId(CarrierId $carrierId): array
     {
-        return array_map(
-            $this->toSummary(...),
-            $this->facilityRepository->findByCarrierId($carrierId),
-        );
+        return $this->toSummaries($this->facilityRepository->findByCarrierId($carrierId));
     }
 
     public function findAreasByFacilityId(FacilityId $facilityId): array
@@ -85,12 +80,99 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
         );
     }
 
-    private function toSummary(FacilityEntity $facility): FacilitySummary
+    /**
+     * Batch-hydrates FacilitySummary DTOs in O(1) queries (prevents N+1 across navigation & list views).
+     *
+     * @param list<FacilityEntity> $facilities
+     *
+     * @return list<FacilitySummary>
+     */
+    private function toSummaries(array $facilities): array
     {
+        if ($facilities === []) {
+            return [];
+        }
+
+        /** @var array<string, CarrierEntity> $carriersById */
+        $carriersById = [];
+        if ($this->carrierRepository !== null) {
+            foreach ($this->carrierRepository->findAllOrdered() as $carrier) {
+                $carriersById[$carrier->getIdString()] = $carrier;
+            }
+        }
+
+        /** @var array<string, string> $typeLabelsByCode */
+        $typeLabelsByCode = [];
+        foreach ($this->facilityTypeDirectory->listAll() as $facilityType) {
+            $typeLabelsByCode[strtolower($facilityType->code)] = $facilityType->name;
+        }
+
+        /** @var array<string, CarrierId> $distinctCarrierIds */
+        $distinctCarrierIds = [];
+        /** @var list<FacilityId> $facilityIds */
+        $facilityIds = [];
+        foreach ($facilities as $facility) {
+            $facilityIds[] = $facility->getId();
+            $cid = $facility->getCarrierId();
+            if ($cid !== null) {
+                $distinctCarrierIds[$cid->toString()] = $cid;
+            }
+        }
+
+        /** @var array<string, list<ScheduleCodeDefinition>> $carrierCodesById */
+        $carrierCodesById = [];
+        /** @var array<string, list<ScheduleCodeDefinition>> $facilityCodesById */
+        $facilityCodesById = [];
+        if ($this->scheduleCodeRepository !== null) {
+            foreach ($this->scheduleCodeRepository->findByCarrierIds(array_values($distinctCarrierIds)) as $cidStr => $entities) {
+                $carrierCodesById[$cidStr] = array_map(
+                    static fn (ScheduleCodeTemplateEntity $entity): ScheduleCodeDefinition => $entity->toDefinition(),
+                    $entities,
+                );
+            }
+            foreach ($this->scheduleCodeRepository->findByFacilityIds($facilityIds) as $fidStr => $entities) {
+                $facilityCodesById[$fidStr] = array_map(
+                    static fn (ScheduleCodeTemplateEntity $entity): ScheduleCodeDefinition => $entity->toDefinition(),
+                    $entities,
+                );
+            }
+        }
+
+        return array_map(
+            fn (FacilityEntity $facility): FacilitySummary => $this->toSummary(
+                facility: $facility,
+                preloadedCarriersById: $carriersById,
+                preloadedTypeLabelsByCode: $typeLabelsByCode,
+                preloadedCarrierCodesById: $carrierCodesById,
+                preloadedFacilityCodesById: $facilityCodesById,
+            ),
+            $facilities,
+        );
+    }
+
+    /**
+     * @param array<string, CarrierEntity>|null                $preloadedCarriersById
+     * @param array<string, string>|null                       $preloadedTypeLabelsByCode
+     * @param array<string, list<ScheduleCodeDefinition>>|null $preloadedCarrierCodesById
+     * @param array<string, list<ScheduleCodeDefinition>>|null $preloadedFacilityCodesById
+     */
+    private function toSummary(
+        FacilityEntity $facility,
+        ?array $preloadedCarriersById = null,
+        ?array $preloadedTypeLabelsByCode = null,
+        ?array $preloadedCarrierCodesById = null,
+        ?array $preloadedFacilityCodesById = null,
+    ): FacilitySummary {
         $carrierId = $facility->getCarrierId();
-        $carrier = ($carrierId !== null && $this->carrierRepository !== null)
-            ? $this->carrierRepository->findById($carrierId)
-            : null;
+        if ($carrierId === null) {
+            $carrier = null;
+        } elseif ($preloadedCarriersById !== null) {
+            $carrier = $preloadedCarriersById[$carrierId->toString()] ?? null;
+        } elseif ($this->carrierRepository !== null) {
+            $carrier = $this->carrierRepository->findById($carrierId);
+        } else {
+            $carrier = null;
+        }
         $carrierCutoff = $carrier?->getAnnualSummaryCutoffDate();
         $facilityCutoffOverride = $facility->getAnnualSummaryCutoffOverride();
         $effectiveCutoff = $facilityCutoffOverride ?? $carrierCutoff ?? AnnualCutoffDate::calendarYear();
@@ -109,19 +191,34 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             facilityOverride: $facilityEmailScopeOverride,
         );
 
-        $carrierScheduleCodes = ($carrierId !== null && $this->scheduleCodeRepository !== null)
-            ? array_map(
+        if ($carrierId === null) {
+            $carrierScheduleCodes = [];
+        } elseif ($preloadedCarrierCodesById !== null) {
+            $carrierScheduleCodes = $preloadedCarrierCodesById[$carrierId->toString()] ?? [];
+        } elseif ($this->scheduleCodeRepository !== null) {
+            $carrierScheduleCodes = array_map(
                 static fn (ScheduleCodeTemplateEntity $entity): ScheduleCodeDefinition => $entity->toDefinition(),
                 $this->scheduleCodeRepository->findByCarrierId($carrierId),
-            )
-            : [];
+            );
+        } else {
+            $carrierScheduleCodes = [];
+        }
 
-        $facilityScheduleCodes = $this->scheduleCodeRepository !== null
-            ? array_map(
+        if ($preloadedFacilityCodesById !== null) {
+            $facilityScheduleCodes = $preloadedFacilityCodesById[$facility->getIdString()] ?? [];
+        } elseif ($this->scheduleCodeRepository !== null) {
+            $facilityScheduleCodes = array_map(
                 static fn (ScheduleCodeTemplateEntity $entity): ScheduleCodeDefinition => $entity->toDefinition(),
                 $this->scheduleCodeRepository->findByFacilityId($facility->getId()),
-            )
-            : [];
+            );
+        } else {
+            $facilityScheduleCodes = [];
+        }
+
+        $normalizedType = strtolower($facility->getType());
+        $typeLabel = ($preloadedTypeLabelsByCode !== null && isset($preloadedTypeLabelsByCode[$normalizedType]))
+            ? $preloadedTypeLabelsByCode[$normalizedType]
+            : $this->facilityTypeDirectory->resolveLabel($facility->getType());
 
         $carrierMaxKarenz = $carrier?->getDefaultMaxKarenzDaysPerYear();
         $facilityMaxKarenzOverride = $facility->getMaxKarenzDaysPerYearOverride();
@@ -155,7 +252,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             alertWindowDays: $facility->getAlertWindowDays(),
             breakWarningAlertThresholdCount: $facility->getBreakWarningAlertThresholdCount(),
             spontaneousOvertimeAlertThresholdMinutes: $facility->getSpontaneousOvertimeAlertThresholdMinutes(),
-            typeLabel: $this->facilityTypeDirectory->resolveLabel($facility->getType()),
+            typeLabel: $typeLabel,
             customQualifications: $facility->getCustomQualifications(),
             customKitaRoles: $facility->getCustomKitaRoles(),
             employeesCanViewTeamSchedule: $facility->employeesCanViewTeamSchedule(),

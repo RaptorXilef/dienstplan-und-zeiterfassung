@@ -1,0 +1,35 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    "source": {
+        "directories": [
+            "src/Reporting/Application/Signature",
+            "src/Reporting/Application/Security",
+            "src/SharedKernel/Domain/Security",
+            "src/Contracts/Security",
+            "src/Identity/Domain",
+            "src/Support/Domain",
+            "src/ShiftPlanning/Domain",
+            "src/TimeTracking/Domain"
+        ],
+        "excludes": [
+            // Targeted mutation scope: 25 critical ArbZG/JArbSchG calculation, EES, and security/RBAC kernels.
+            "/^(?!.*(?:TimesheetSnapshotHasher|TimesheetSignatureVisibilityPolicy|CronTokenHeaderMatcher|ExportPasswordPolicy|DelegationCeiling|RoleDefaultPermissions|IdleTimeoutPolicy|AccountLifecyclePolicy|EffectivePermissionResolver|EmailChangeTokenPolicy|PasswordResetTokenPolicy|RoleAllowedPermissionsPolicy|UserManagementPolicy|KioskPinPolicy|MfaEnforcementPolicy|RecoveryCodeGenerator|TotpService|CronTokenPolicy|DeployTokenPolicy|SupportContextRouteSanitizer|SupportTagNormalizer|BreakCalculator|TrackedWorkTimeCalculator|RestPeriodEvaluator|OvernightShiftPolicy)\\.php$).+$/"
+        ]
+    },
+    "timeout": 10,
+    "tmpDir": ".cache/infection",
+    "logs": {
+        "text": "var/log/infection.log",
+        "summary": "var/log/infection-summary.log"
+    },
+    "mutators": {
+        "@default": true
+    },
+    "phpUnit": {
+        "configDir": ".",
+        "customPath": "bin/phpunit"
+    },
+    "testFramework": "phpunit",
+    "testFrameworkOptions": "--testsuite=Unit",
+    "initialTestsPhpOptions": "-d pcov.enabled=1 -d pcov.directory=src -d xdebug.mode=off"
+}

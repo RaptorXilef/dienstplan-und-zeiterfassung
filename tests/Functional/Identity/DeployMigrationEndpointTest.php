@@ -124,7 +124,7 @@ final class DeployMigrationEndpointTest extends WebTestCase
 
         /** @var Connection $connection */
         $connection = static::getContainer()->get(Connection::class);
-        self::assertSame([], $connection->createSchemaManager()->listTableNames());
+        self::assertSame([], $connection->createSchemaManager()->introspectTableNames());
     }
 
     public function testApiMigratesEmptyDatabaseClearsCacheAuditsAndIsIdempotent(): void

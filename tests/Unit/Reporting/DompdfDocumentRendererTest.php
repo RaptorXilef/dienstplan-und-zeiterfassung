@@ -97,7 +97,6 @@ final class DompdfDocumentRendererTest extends TestCase
         self::assertFalse($options->isRemoteEnabled());
         self::assertFalse($options->isPhpEnabled());
         self::assertFalse($options->isJavascriptEnabled());
-        self::assertTrue($options->isHtml5ParserEnabled());
         self::assertSame('DejaVu Sans', $options->getDefaultFont());
         self::assertSame($this->tempDir, $options->getTempDir());
         self::assertSame($this->tempDir, $options->getFontCache());

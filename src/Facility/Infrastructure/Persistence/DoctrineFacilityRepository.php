@@ -47,9 +47,11 @@ final readonly class DoctrineFacilityRepository implements FacilityRepositoryInt
         /** @var list<FacilityEntity> $facilities */
         $facilities = $this->entityManager
             ->createQueryBuilder()
-            ->select('f')
+            ->select('f', 'a')
             ->from(FacilityEntity::class, 'f')
+            ->leftJoin('f.areas', 'a')
             ->orderBy('f.name', 'ASC')
+            ->addOrderBy('a.sortOrder', 'ASC')
             ->getQuery()
             ->getResult();
 
@@ -61,11 +63,13 @@ final readonly class DoctrineFacilityRepository implements FacilityRepositoryInt
         /** @var list<FacilityEntity> $facilities */
         $facilities = $this->entityManager
             ->createQueryBuilder()
-            ->select('f')
+            ->select('f', 'a')
             ->from(FacilityEntity::class, 'f')
+            ->leftJoin('f.areas', 'a')
             ->where('f.carrierId = :carrierId')
             ->setParameter('carrierId', $carrierId->toString())
             ->orderBy('f.name', 'ASC')
+            ->addOrderBy('a.sortOrder', 'ASC')
             ->getQuery()
             ->getResult();
 
@@ -86,11 +90,13 @@ final readonly class DoctrineFacilityRepository implements FacilityRepositoryInt
         /** @var list<FacilityEntity> $facilities */
         $facilities = $this->entityManager
             ->createQueryBuilder()
-            ->select('f')
+            ->select('f', 'a')
             ->from(FacilityEntity::class, 'f')
+            ->leftJoin('f.areas', 'a')
             ->where('f.id IN (:ids)')
             ->setParameter('ids', $idStrings)
             ->orderBy('f.name', 'ASC')
+            ->addOrderBy('a.sortOrder', 'ASC')
             ->getQuery()
             ->getResult();
 

@@ -138,4 +138,74 @@ final readonly class DoctrineLeadApprovalPolicy implements LeadApprovalPolicyInt
         return $actor->highestRole() === UserRole::Carrier
             && $actor->carrierId()?->equals($facility->carrierId) === true;
     }
+
+    public function evaluatePermissionsForFacilities(AuthenticatedActorInterface $actor, array $facilityIds): array
+    {
+        if ($facilityIds === []) {
+            return [];
+        }
+
+        /** @var array<string, array{canApprove: bool, canConfigure: bool}> $result */
+        $result = [];
+        foreach ($facilityIds as $facilityId) {
+            $result[$facilityId->toString()] = ['canApprove' => false, 'canConfigure' => false];
+        }
+
+        if (!$actor->isActive()) {
+            return $result;
+        }
+
+        $summariesById = [];
+        foreach ($this->facilityDirectory->findAllSummaries() as $summary) {
+            $summariesById[$summary->id->toString()] = $summary;
+        }
+
+        $role = $actor->highestRole();
+        $isSystemAdmin = $actor->isSystemAdmin();
+        $actorCarrierId = $actor->carrierId();
+
+        /** @var list<FacilityId> $candidateApproveFacilityIds */
+        $candidateApproveFacilityIds = [];
+        foreach ($facilityIds as $facilityId) {
+            $fid = $facilityId->toString();
+            $summary = $summariesById[$fid] ?? null;
+            if ($summary === null || $summary->carrierId === null) {
+                continue;
+            }
+
+            $canConfigure = $isSystemAdmin
+                || ($role === UserRole::Carrier && $actorCarrierId?->equals($summary->carrierId) === true);
+
+            $canApprove = false;
+            if ($summary->leadApprovalRequired) {
+                if ($isSystemAdmin) {
+                    $canApprove = true;
+                } elseif (
+                    ($role === UserRole::Carrier || $role === UserRole::RegionalLead)
+                    && $actorCarrierId?->equals($summary->carrierId) === true
+                ) {
+                    $candidateApproveFacilityIds[] = $facilityId;
+                }
+            }
+
+            $result[$fid] = [
+                'canApprove' => $canApprove,
+                'canConfigure' => $canConfigure,
+            ];
+        }
+
+        if ($candidateApproveFacilityIds !== []) {
+            $approvedFacilityIds = $this->leadApproverManager->findActiveApproverFacilityIdsForUser(
+                $actor->getActorUserId(),
+                $candidateApproveFacilityIds,
+            );
+            foreach ($approvedFacilityIds as $approvedFacilityId) {
+                if (isset($result[$approvedFacilityId])) {
+                    $result[$approvedFacilityId]['canApprove'] = true;
+                }
+            }
+        }
+
+        return $result;
+    }
 }

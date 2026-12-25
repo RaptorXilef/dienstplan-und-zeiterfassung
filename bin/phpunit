@@ -38,6 +38,20 @@ if (is_string($extensionDir) && $extensionDir !== '') {
     }
 }
 
+if (extension_loaded('pcov') && filter_var(ini_get('pcov.enabled'), FILTER_VALIDATE_BOOLEAN)) {
+    $command[] = '-d';
+    $command[] = 'pcov.enabled=1';
+    $pcovDir = ini_get('pcov.directory');
+    if (is_string($pcovDir) && $pcovDir !== '') {
+        $command[] = '-d';
+        $command[] = 'pcov.directory='.$pcovDir;
+    }
+    if (extension_loaded('xdebug')) {
+        $command[] = '-d';
+        $command[] = 'xdebug.mode=off';
+    }
+}
+
 $command[] = $phpunitBinary;
 
 /** @var list<string> $cliArgs */

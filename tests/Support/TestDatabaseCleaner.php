@@ -50,7 +50,7 @@ final class TestDatabaseCleaner
     public static function dropAllTables(Connection $connection): void
     {
         $schemaManager = $connection->createSchemaManager();
-        $tables = $schemaManager->listTableNames();
+        $tables = $schemaManager->introspectTableNames();
 
         if ($tables === []) {
             return;
@@ -58,7 +58,7 @@ final class TestDatabaseCleaner
 
         self::withForeignKeysDisabled($connection, static function () use ($schemaManager, $tables): void {
             foreach ($tables as $tableName) {
-                $schemaManager->dropTable($tableName);
+                $schemaManager->dropTable($tableName->getUnqualifiedName()->getValue());
             }
         });
     }

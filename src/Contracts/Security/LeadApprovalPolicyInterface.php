@@ -54,4 +54,13 @@ interface LeadApprovalPolicyInterface
      * STRICTLY false for ROLE_LEITUNG, ROLE_REGIONAL_LEAD, ROLE_PLANER, ROLE_MITARBEITER.
      */
     public function canConfigureFacilityLeadApproval(AuthenticatedActorInterface $actor, FacilityId $facilityId): bool;
+
+    /**
+     * Batch-evaluates lead-approval permissions for a list of facilities in O(1) queries.
+     *
+     * @param list<FacilityId> $facilityIds
+     *
+     * @return array<string, array{canApprove: bool, canConfigure: bool}> Keyed by FacilityId::toString()
+     */
+    public function evaluatePermissionsForFacilities(AuthenticatedActorInterface $actor, array $facilityIds): array;
 }

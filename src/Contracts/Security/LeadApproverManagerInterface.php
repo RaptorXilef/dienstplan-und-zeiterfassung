@@ -29,6 +29,16 @@ interface LeadApproverManagerInterface
     public function findActiveApproverSummaries(FacilityId $facilityId): array;
 
     /**
+     * Batch lookup returning facility ID strings among $facilityIds where $userId is an active,
+     * eligible persisted approver (eliminates N+1 lookups on facility list views).
+     *
+     * @param list<FacilityId> $facilityIds
+     *
+     * @return list<string>
+     */
+    public function findActiveApproverFacilityIdsForUser(UserId $userId, array $facilityIds): array;
+
+    /**
      * @param list<UserId> $userIds
      */
     public function replaceApprovers(FacilityId $facilityId, array $userIds): void;

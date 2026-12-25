@@ -296,6 +296,22 @@ final class DoctrineLeadApprovalPolicyTest extends TestCase
                 return $this->active[$facilityId->toString()] ?? [];
             }
 
+            public function findActiveApproverFacilityIdsForUser(UserId $userId, array $facilityIds): array
+            {
+                $matched = [];
+                foreach ($facilityIds as $facilityId) {
+                    $fid = $facilityId->toString();
+                    foreach ($this->active[$fid] ?? [] as $summary) {
+                        if ($summary['id'] === $userId->toString()) {
+                            $matched[] = $fid;
+                            break;
+                        }
+                    }
+                }
+
+                return $matched;
+            }
+
             public function replaceApprovers(FacilityId $facilityId, array $userIds): void
             {
             }

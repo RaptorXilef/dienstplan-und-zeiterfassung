@@ -152,3 +152,8 @@ when@test:
             public: true
             tags:
                 - { name: 'app.mail_driver_sender', priority: 100 }
+        App\Tests\Support\Doctrine\SqlQueryCounter:
+            public: true
+        App\Tests\Support\Doctrine\SqlQueryCounterMiddleware:
+            tags:
+                - { name: 'doctrine.middleware' }

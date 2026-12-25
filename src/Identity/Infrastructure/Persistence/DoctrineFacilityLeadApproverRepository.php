@@ -127,6 +127,65 @@ final readonly class DoctrineFacilityLeadApproverRepository implements LeadAppro
         return $summaries;
     }
 
+    public function findActiveApproverFacilityIdsForUser(UserId $userId, array $facilityIds): array
+    {
+        if ($facilityIds === []) {
+            return [];
+        }
+
+        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $user = $this->userRepository->findById($userId);
+        if ($user === null || !$user->isEffectivelyActive($now)) {
+            return [];
+        }
+
+        $role = $user->highestRole();
+        if ($role !== UserRole::Carrier && $role !== UserRole::RegionalLead) {
+            return [];
+        }
+
+        $facilityIdStrings = array_values(array_unique(array_map(
+            static fn (FacilityId $id): string => $id->toString(),
+            $facilityIds,
+        )));
+
+        /** @var list<FacilityLeadApproverEntity> $rows */
+        $rows = $this->entityManager
+            ->createQueryBuilder()
+            ->select('a')
+            ->from(FacilityLeadApproverEntity::class, 'a')
+            ->where('a.userId = :userId')
+            ->andWhere('a.facilityId IN (:facilityIds)')
+            ->setParameter('userId', $userId->toString())
+            ->setParameter('facilityIds', $facilityIdStrings)
+            ->getQuery()
+            ->getResult();
+
+        if ($rows === []) {
+            return [];
+        }
+
+        /** @var array<string, true>|null $regionalAssignedMap */
+        $regionalAssignedMap = null;
+        if ($role === UserRole::RegionalLead) {
+            $regionalAssignedMap = [];
+            foreach ($this->regionalLeadScopeLookup->findAssignedFacilityIds($userId) as $assignedFacilityId) {
+                $regionalAssignedMap[$assignedFacilityId->toString()] = true;
+            }
+        }
+
+        $eligibleFacilityIds = [];
+        foreach ($rows as $row) {
+            $fid = $row->getFacilityIdString();
+            if ($regionalAssignedMap !== null && !isset($regionalAssignedMap[$fid])) {
+                continue;
+            }
+            $eligibleFacilityIds[] = $fid;
+        }
+
+        return array_values(array_unique($eligibleFacilityIds));
+    }
+
     public function replaceApprovers(FacilityId $facilityId, array $userIds): void
     {
         /** @var array<string, UserId> $desired */

@@ -105,6 +105,7 @@ jobs:
             **/phpstan.dist.neon
             **/phpstan-baseline.neon
             **/phpunit.dist.xml
+            **/infection.json5
             **/deptrac.yaml
             **/rector.php
             **/tsconfig.json

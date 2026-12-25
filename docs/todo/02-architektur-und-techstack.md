@@ -18,9 +18,9 @@
 
 ### Qualitaetssicherung & CI/CD
 
-- **PHP:** PHP-CS-Fixer (`@Symfony`, `declare_strict_types`, `yoda_style: false`), PHPStan Level 6 (`phpstan-symfony`, `phpstan-doctrine`, `phpstan-phpunit`, `phpstan-disallowed-calls`), PHPUnit 12 (mit `bin/phpunit`-Wrapper fuer SQLite/ZIP), Rector 2.9 (Ziel: PHP 8.3)
+- **PHP:** PHP-CS-Fixer (`@Symfony`, `declare_strict_types`, `yoda_style: false`), **PHPStan Level 8 (0 Baseline, inkl. `shipmonk/dead-code-detector` & `phpstan/phpstan-deprecation-rules`)** (`phpstan-symfony`, `phpstan-doctrine`, `phpstan-phpunit`, `phpstan-disallowed-calls`), PHPUnit 12 & ParaTest (mit `bin/phpunit`-/`bin/paratest`-Wrapper fuer SQLite/ZIP/PCOV, `NPlusOneQueryGuardTest` via `SqlQueryCounterMiddleware`, `composer test-coverage-domain` >= 90 % / aktuell `91.12%` Domain-Line-Coverage sowie On-Demand-Mutation-Testing mit `infection/infection` `0.35.16` via `composer test-mutation`), Rector 2.9 (Ziel: PHP 8.3)
 - **Architektur-Guard:** Deptrac (`deptrac.yaml`, fest in `composer deptrac` und CI integriert, 0 Verstoesse, 0 Uncovered)
-- **Frontend:** Biome 2.6, `tsc --noEmit`, Knip 6.48 (Unused Code)
+- **Frontend:** Biome 2.6, `tsc --noEmit`, native `node --test` TypeScript-Unit-Tests (`npm run test:unit`), Playwright Chromium E2E & `@axe-core/playwright` (`npm run test:e2e`), Knip 6.48 (Unused Code)
 - **Git & Release:** Husky (`pre-commit`, `commit-msg`), Commitlint (Conventional Commits), Release-it, GitHub Actions CI (`ci.yml`) + FTPS-Deployment auf den Zielserver inkl. optionalem automatischem Post-Deploy-Migrationsaufruf (`release.yml`)
 
 ## 2. Architekturprinzipien (KISS + VSA + gezieltes DDD)

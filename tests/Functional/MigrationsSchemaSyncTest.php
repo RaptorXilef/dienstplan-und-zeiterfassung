@@ -13,6 +13,10 @@ use App\Identity\Application\SystemOperations\MigrationRunnerInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\Tests\Support\TestDatabaseCleaner;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Schema\Column;
+use Doctrine\DBAL\Schema\Index;
+use Doctrine\DBAL\Schema\Index\IndexType;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Doctrine\ORM\Tools\SchemaValidator;
@@ -73,7 +77,7 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         );
 
         // 3. Explicitly verify critical Milestone 10A tables, columns, and seeded facility types
-        $staffColumns = $schemaManager->listTableColumns('staff_members');
+        $staffColumns = self::columnsByName($connection, 'staff_members');
         self::assertArrayHasKey('staff_id', $staffColumns);
         self::assertTrue($staffColumns['staff_id']->getNotnull());
         self::assertArrayHasKey('birth_date', $staffColumns);
@@ -81,11 +85,11 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertArrayHasKey('extended_profile_json', $staffColumns);
         self::assertFalse($staffColumns['extended_profile_json']->getNotnull());
 
-        $staffIndexes = $schemaManager->listTableIndexes('staff_members');
+        $staffIndexes = self::indexesByName($connection, 'staff_members');
         self::assertArrayHasKey('uniq_staff_members_facility_year_staff', $staffIndexes);
-        self::assertTrue($staffIndexes['uniq_staff_members_facility_year_staff']->isUnique());
+        self::assertSame(IndexType::UNIQUE, $staffIndexes['uniq_staff_members_facility_year_staff']->getType());
 
-        $carrierColumns = $schemaManager->listTableColumns('carriers');
+        $carrierColumns = self::columnsByName($connection, 'carriers');
         self::assertArrayHasKey('short_code', $carrierColumns);
         self::assertArrayHasKey('login_domain_suffix', $carrierColumns);
         self::assertArrayHasKey('annual_summary_cutoff_month', $carrierColumns);
@@ -116,7 +120,7 @@ final class MigrationsSchemaSyncTest extends WebTestCase
             self::assertFalse($carrierColumns[$colName]->getNotnull());
         }
 
-        $facilityColumns = $schemaManager->listTableColumns('facility');
+        $facilityColumns = self::columnsByName($connection, 'facility');
         self::assertArrayNotHasKey('storage_mode', $facilityColumns);
         self::assertArrayHasKey('kiosk_idle_timeout_seconds_override', $facilityColumns);
         self::assertFalse($facilityColumns['kiosk_idle_timeout_seconds_override']->getNotnull());
@@ -136,7 +140,7 @@ final class MigrationsSchemaSyncTest extends WebTestCase
             self::assertFalse($facilityColumns[$colName]->getNotnull());
         }
 
-        $weekColumns = $schemaManager->listTableColumns('week_schedules');
+        $weekColumns = self::columnsByName($connection, 'week_schedules');
         self::assertArrayHasKey('published_at', $weekColumns);
         self::assertArrayHasKey('published_by_user_id', $weekColumns);
         self::assertArrayHasKey('published_snapshot_json', $weekColumns);
@@ -144,7 +148,7 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertFalse($weekColumns['published_by_user_id']->getNotnull());
         self::assertFalse($weekColumns['published_snapshot_json']->getNotnull());
 
-        $userColumns = $schemaManager->listTableColumns('app_user');
+        $userColumns = self::columnsByName($connection, 'app_user');
         self::assertArrayHasKey('access_end_date', $userColumns);
         self::assertArrayHasKey('deactivated_at', $userColumns);
         self::assertArrayHasKey('deactivation_reason', $userColumns);
@@ -174,10 +178,10 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertArrayHasKey('receive_admin_facility_notifications', $userColumns);
         self::assertTrue($userColumns['receive_admin_facility_notifications']->getNotnull());
 
-        $userIndexes = $schemaManager->listTableIndexes('app_user');
+        $userIndexes = self::indexesByName($connection, 'app_user');
         self::assertArrayHasKey('idx_app_user_pending_email_token', $userIndexes);
 
-        $mailConfigColumns = $schemaManager->listTableColumns('mail_configurations');
+        $mailConfigColumns = self::columnsByName($connection, 'mail_configurations');
         foreach ([
             'rate_limit_per_run',
             'rate_limit_per_hour',
@@ -191,11 +195,11 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertFalse($mailConfigColumns['custom_cron_secret_encrypted']->getNotnull());
         self::assertArrayHasKey('custom_cron_last_run_at', $mailConfigColumns);
         self::assertFalse($mailConfigColumns['custom_cron_last_run_at']->getNotnull());
-        $mailConfigIndexes = $schemaManager->listTableIndexes('mail_configurations');
+        $mailConfigIndexes = self::indexesByName($connection, 'mail_configurations');
         self::assertArrayHasKey('idx_mail_config_custom_cron', $mailConfigIndexes);
 
         self::assertTrue($schemaManager->tablesExist(['mail_outbox']));
-        $mailOutboxColumns = $schemaManager->listTableColumns('mail_outbox');
+        $mailOutboxColumns = self::columnsByName($connection, 'mail_outbox');
         foreach ([
             'id',
             'mail_config_id',
@@ -219,13 +223,13 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         ] as $colName) {
             self::assertArrayHasKey($colName, $mailOutboxColumns);
         }
-        $mailOutboxIndexes = $schemaManager->listTableIndexes('mail_outbox');
+        $mailOutboxIndexes = self::indexesByName($connection, 'mail_outbox');
         self::assertArrayHasKey('idx_mail_outbox_poll', $mailOutboxIndexes);
         self::assertArrayHasKey('idx_mail_outbox_rate_limit', $mailOutboxIndexes);
         self::assertArrayHasKey('idx_mail_outbox_stale_lock', $mailOutboxIndexes);
         self::assertArrayHasKey('idx_mail_outbox_cleanup', $mailOutboxIndexes);
 
-        $securitySettingsColumns = $schemaManager->listTableColumns('system_security_settings');
+        $securitySettingsColumns = self::columnsByName($connection, 'system_security_settings');
         foreach ([
             'idle_timeout_min_seconds',
             'idle_timeout_max_seconds',
@@ -238,7 +242,7 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         }
 
         self::assertTrue($schemaManager->tablesExist(['remote_work_requests']));
-        $remoteWorkColumns = $schemaManager->listTableColumns('remote_work_requests');
+        $remoteWorkColumns = self::columnsByName($connection, 'remote_work_requests');
         foreach ([
             'id',
             'facility_id',
@@ -254,12 +258,12 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         ] as $colName) {
             self::assertArrayHasKey($colName, $remoteWorkColumns);
         }
-        $remoteWorkIndexes = $schemaManager->listTableIndexes('remote_work_requests');
+        $remoteWorkIndexes = self::indexesByName($connection, 'remote_work_requests');
         self::assertArrayHasKey('idx_remote_work_req_facility_status', $remoteWorkIndexes);
         self::assertArrayHasKey('idx_remote_work_req_facility_staff', $remoteWorkIndexes);
 
         self::assertTrue($schemaManager->tablesExist(['overtime_credits']));
-        $creditColumns = $schemaManager->listTableColumns('overtime_credits');
+        $creditColumns = self::columnsByName($connection, 'overtime_credits');
         foreach ([
             'id',
             'facility_id',
@@ -278,12 +282,12 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         ] as $colName) {
             self::assertArrayHasKey($colName, $creditColumns);
         }
-        $creditIndexes = $schemaManager->listTableIndexes('overtime_credits');
+        $creditIndexes = self::indexesByName($connection, 'overtime_credits');
         self::assertArrayHasKey('idx_overtime_credits_facility_date', $creditIndexes);
         self::assertArrayHasKey('idx_overtime_credits_facility_staff_date', $creditIndexes);
 
         self::assertTrue($schemaManager->tablesExist(['schedule_code_templates']));
-        $codeColumns = $schemaManager->listTableColumns('schedule_code_templates');
+        $codeColumns = self::columnsByName($connection, 'schedule_code_templates');
         foreach ([
             'id',
             'carrier_id',
@@ -311,26 +315,26 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertTrue($codeColumns['requestable_on_absence_hub']->getNotnull());
         self::assertTrue($codeColumns['show_in_annual_summary']->getNotnull());
 
-        $absenceRequestColumns = $schemaManager->listTableColumns('absence_requests');
+        $absenceRequestColumns = self::columnsByName($connection, 'absence_requests');
         self::assertArrayHasKey('custom_code', $absenceRequestColumns);
         self::assertFalse($absenceRequestColumns['custom_code']->getNotnull());
         self::assertArrayHasKey('custom_code_label', $absenceRequestColumns);
         self::assertFalse($absenceRequestColumns['custom_code_label']->getNotnull());
 
-        $timeCorrectionColumns = $schemaManager->listTableColumns('time_correction_requests');
+        $timeCorrectionColumns = self::columnsByName($connection, 'time_correction_requests');
         self::assertArrayHasKey('proposed_ends_next_day', $timeCorrectionColumns);
         self::assertTrue($timeCorrectionColumns['proposed_ends_next_day']->getNotnull());
 
-        $notificationColumns = $schemaManager->listTableColumns('user_notifications');
+        $notificationColumns = self::columnsByName($connection, 'user_notifications');
         self::assertArrayHasKey('reference_type', $notificationColumns);
         self::assertFalse($notificationColumns['reference_type']->getNotnull());
         self::assertArrayHasKey('reference_id', $notificationColumns);
         self::assertFalse($notificationColumns['reference_id']->getNotnull());
-        $notificationIndexes = $schemaManager->listTableIndexes('user_notifications');
+        $notificationIndexes = self::indexesByName($connection, 'user_notifications');
         self::assertArrayHasKey('idx_user_notifications_ref', $notificationIndexes);
 
         self::assertTrue($schemaManager->tablesExist(['support_tickets', 'support_tags', 'support_ticket_tags']));
-        $supportTicketColumns = $schemaManager->listTableColumns('support_tickets');
+        $supportTicketColumns = self::columnsByName($connection, 'support_tickets');
         foreach ([
             'id',
             'ticket_number',
@@ -358,24 +362,24 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         ] as $colName) {
             self::assertArrayHasKey($colName, $supportTicketColumns);
         }
-        $supportTicketIndexes = $schemaManager->listTableIndexes('support_tickets');
+        $supportTicketIndexes = self::indexesByName($connection, 'support_tickets');
         self::assertArrayHasKey('uniq_support_tickets_number', $supportTicketIndexes);
-        self::assertTrue($supportTicketIndexes['uniq_support_tickets_number']->isUnique());
+        self::assertSame(IndexType::UNIQUE, $supportTicketIndexes['uniq_support_tickets_number']->getType());
         self::assertArrayHasKey('idx_support_tickets_status_urgency_created', $supportTicketIndexes);
         self::assertArrayHasKey('idx_support_tickets_assigned_status_urgency', $supportTicketIndexes);
         self::assertArrayHasKey('idx_support_tickets_reporter_created', $supportTicketIndexes);
 
-        $supportTagIndexes = $schemaManager->listTableIndexes('support_tags');
+        $supportTagIndexes = self::indexesByName($connection, 'support_tags');
         self::assertArrayHasKey('uniq_support_tags_slug', $supportTagIndexes);
-        self::assertTrue($supportTagIndexes['uniq_support_tags_slug']->isUnique());
+        self::assertSame(IndexType::UNIQUE, $supportTagIndexes['uniq_support_tags_slug']->getType());
 
-        $supportTicketTagIndexes = $schemaManager->listTableIndexes('support_ticket_tags');
+        $supportTicketTagIndexes = self::indexesByName($connection, 'support_ticket_tags');
         self::assertArrayHasKey('idx_support_ticket_tags_tag', $supportTicketTagIndexes);
-        $codeIndexes = $schemaManager->listTableIndexes('schedule_code_templates');
+        $codeIndexes = self::indexesByName($connection, 'schedule_code_templates');
         self::assertArrayHasKey('uniq_schedule_code_carrier_norm', $codeIndexes);
-        self::assertTrue($codeIndexes['uniq_schedule_code_carrier_norm']->isUnique());
+        self::assertSame(IndexType::UNIQUE, $codeIndexes['uniq_schedule_code_carrier_norm']->getType());
         self::assertArrayHasKey('uniq_schedule_code_facility_norm', $codeIndexes);
-        self::assertTrue($codeIndexes['uniq_schedule_code_facility_norm']->isUnique());
+        self::assertSame(IndexType::UNIQUE, $codeIndexes['uniq_schedule_code_facility_norm']->getType());
 
         self::assertTrue($schemaManager->tablesExist(['facility_types']));
         /** @var list<array{code: string, name: string, is_default: int|string}> $seededTypes */
@@ -388,9 +392,9 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertSame('schule', $seededTypes[2]['code']);
 
         self::assertTrue($schemaManager->tablesExist(['terminology_presets', 'terminology_terms']));
-        $presetIndexes = $schemaManager->listTableIndexes('terminology_presets');
+        $presetIndexes = self::indexesByName($connection, 'terminology_presets');
         self::assertArrayHasKey('uniq_terminology_presets_code', $presetIndexes);
-        self::assertTrue($presetIndexes['uniq_terminology_presets_code']->isUnique());
+        self::assertSame(IndexType::UNIQUE, $presetIndexes['uniq_terminology_presets_code']->getType());
         self::assertArrayHasKey('idx_terminology_presets_sort', $presetIndexes);
 
         /** @var list<array{code: string, label: string, is_system_default: int|string}> $seededPresets */
@@ -401,9 +405,9 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertSame('unternehmen', $seededPresets[1]['code']);
         self::assertSame('handel_handwerk', $seededPresets[2]['code']);
 
-        $termIndexes = $schemaManager->listTableIndexes('terminology_terms');
+        $termIndexes = self::indexesByName($connection, 'terminology_terms');
         self::assertArrayHasKey('uniq_terminology_terms_level_singular', $termIndexes);
-        self::assertTrue($termIndexes['uniq_terminology_terms_level_singular']->isUnique());
+        self::assertSame(IndexType::UNIQUE, $termIndexes['uniq_terminology_terms_level_singular']->getType());
         self::assertArrayHasKey('idx_terminology_terms_level_sort', $termIndexes);
 
         /** @var list<array{level: int|string, singular: string, is_protected: int|string}> $seededTerms */
@@ -461,5 +465,35 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertCount(1, $reloaded->staffMembers);
         self::assertSame($staffId->toString(), $reloaded->staffMembers[0]->id->toString());
         self::assertSame('Testkraft Migration', $reloaded->staffMembers[0]->displayName);
+    }
+
+    /**
+     * @param non-empty-string $tableName
+     *
+     * @return array<string, Column>
+     */
+    private static function columnsByName(Connection $connection, string $tableName): array
+    {
+        $columns = [];
+        foreach ($connection->createSchemaManager()->introspectTableColumnsByUnquotedName($tableName) as $column) {
+            $columns[strtolower($column->getObjectName()->getIdentifier()->getValue())] = $column;
+        }
+
+        return $columns;
+    }
+
+    /**
+     * @param non-empty-string $tableName
+     *
+     * @return array<string, Index>
+     */
+    private static function indexesByName(Connection $connection, string $tableName): array
+    {
+        $indexes = [];
+        foreach ($connection->createSchemaManager()->introspectTableIndexesByUnquotedName($tableName) as $index) {
+            $indexes[strtolower($index->getObjectName()->getIdentifier()->getValue())] = $index;
+        }
+
+        return $indexes;
     }
 }

@@ -50,6 +50,7 @@ use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsCommand;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsHandler;
+use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
@@ -118,10 +119,18 @@ final class FacilityController extends AbstractController
             $carrierCutoffsById[$carrier->getIdString()] = $carrier->getAnnualSummaryCutoffDate();
         }
 
+        $facilityIds = array_map(
+            static fn (FacilityEntity $facility): FacilityId => $facility->getId(),
+            $facilities,
+        );
+        $leadApprovalByFacility = $this->leadApprovalPolicy?->evaluatePermissionsForFacilities($actor, $facilityIds) ?? [];
+
         $permissionsByFacility = [];
         foreach ($facilities as $facility) {
+            $facilityIdString = $facility->getIdString();
+            $leadApproval = $leadApprovalByFacility[$facilityIdString] ?? ['canApprove' => false, 'canConfigure' => false];
             $subject = FacilityAccessSubject::forFacility($facility->getId(), $facility->getCarrierId());
-            $permissionsByFacility[$facility->getIdString()] = [
+            $permissionsByFacility[$facilityIdString] = [
                 'viewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
                 'viewAutomation' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
                     || $actor->hasEffectivePermission(Permission::ScheduleEdit),
@@ -137,8 +146,8 @@ final class FacilityController extends AbstractController
                 'viewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
                     || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
                     || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject)
-                    || ($this->leadApprovalPolicy?->canActorApproveFacilityLeadRequest($actor, $facility->getId()) ?? false),
-                'configureLeadApproval' => $this->leadApprovalPolicy?->canConfigureFacilityLeadApproval($actor, $facility->getId()) ?? false,
+                    || $leadApproval['canApprove'],
+                'configureLeadApproval' => $leadApproval['canConfigure'],
             ];
         }
 

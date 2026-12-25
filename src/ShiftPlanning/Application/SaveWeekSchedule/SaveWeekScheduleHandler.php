@@ -21,6 +21,7 @@ use App\Contracts\Workspace\StaffSecondmentLookupInterface;
 use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
@@ -104,12 +105,14 @@ final readonly class SaveWeekScheduleHandler
                 $outgoingSecondmentsByStaff[$sec->staffId][] = $sec;
             }
 
+            /** @var array<string, ?WorkspaceSnapshot> $sourceSnapshotsByFacilityId */
+            $sourceSnapshotsByFacilityId = [];
             foreach ($this->secondmentLookup->findActiveForTargetFacilityInRange($facility->id, $weekFromIso, $weekToIso) as $sec) {
                 if (isset($staffById[$sec->staffId])) {
                     continue;
                 }
                 $incomingSecondmentsByStaff[$sec->staffId][] = $sec;
-                $secondedInStaffById[$sec->staffId] ??= $this->resolveSecondedInStaffProxy($sec, $command->year);
+                $secondedInStaffById[$sec->staffId] ??= $this->resolveSecondedInStaffProxy($sec, $command->year, $sourceSnapshotsByFacilityId);
             }
         }
 
@@ -754,19 +757,30 @@ final readonly class SaveWeekScheduleHandler
         return false;
     }
 
-    private function resolveSecondedInStaffProxy(StaffSecondmentRecord $secondment, int $planningYear): StaffMemberRecord
-    {
+    /**
+     * @param array<string, ?WorkspaceSnapshot> $sourceSnapshotsByFacilityId
+     */
+    private function resolveSecondedInStaffProxy(
+        StaffSecondmentRecord $secondment,
+        int $planningYear,
+        array &$sourceSnapshotsByFacilityId,
+    ): StaffMemberRecord {
         $sourceFacilityId = FacilityId::fromString($secondment->sourceFacilityId);
         $sourceStaffId = StaffId::fromString($secondment->staffId);
         $targetAreaId = $secondment->targetAreaId !== null ? AreaId::fromString($secondment->targetAreaId) : null;
 
-        $sourceSnapshot = $this->workspaceRepository->load($sourceFacilityId, $planningYear);
-        if ($sourceSnapshot === null) {
-            $sourceFacility = $this->facilityDirectory->findSummaryById($sourceFacilityId);
-            if ($sourceFacility !== null) {
-                $sourceSnapshot = $this->workspaceRepository->load($sourceFacilityId, $sourceFacility->planningYear);
+        if (!array_key_exists($secondment->sourceFacilityId, $sourceSnapshotsByFacilityId)) {
+            $loadedSnapshot = $this->workspaceRepository->load($sourceFacilityId, $planningYear);
+            if ($loadedSnapshot === null) {
+                $sourceFacility = $this->facilityDirectory->findSummaryById($sourceFacilityId);
+                if ($sourceFacility !== null) {
+                    $loadedSnapshot = $this->workspaceRepository->load($sourceFacilityId, $sourceFacility->planningYear);
+                }
             }
+            $sourceSnapshotsByFacilityId[$secondment->sourceFacilityId] = $loadedSnapshot;
         }
+
+        $sourceSnapshot = $sourceSnapshotsByFacilityId[$secondment->sourceFacilityId];
 
         if ($sourceSnapshot !== null) {
             foreach ($sourceSnapshot->staffMembers as $member) {

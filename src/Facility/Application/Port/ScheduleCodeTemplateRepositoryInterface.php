@@ -22,6 +22,20 @@ interface ScheduleCodeTemplateRepositoryInterface
      */
     public function findByFacilityId(FacilityId $facilityId): array;
 
+    /**
+     * @param list<CarrierId> $carrierIds
+     *
+     * @return array<string, list<ScheduleCodeTemplateEntity>> Keyed by CarrierId::toString()
+     */
+    public function findByCarrierIds(array $carrierIds): array;
+
+    /**
+     * @param list<FacilityId> $facilityIds
+     *
+     * @return array<string, list<ScheduleCodeTemplateEntity>> Keyed by FacilityId::toString()
+     */
+    public function findByFacilityIds(array $facilityIds): array;
+
     public function save(ScheduleCodeTemplateEntity $template): void;
 
     public function remove(ScheduleCodeTemplateEntity $template): void;

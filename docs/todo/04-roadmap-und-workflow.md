@@ -14,12 +14,12 @@ Abgeschlossene Phasen sind unveraendert im Archiv abgelegt (ueber `.antigravityi
 - **Phase 21** (`docs/todo/archiv/phase-21.md`): Organisations- & Einrichtungs-Logos (inkl. Transparenz in Web, Druck & PDF) sowie "Funktionsuebersicht" (Einrichtung, Region, Organisation) mit Filter, optionalem Profilbild, Drucken und PDF-Export.
 - **Phase 22** (`docs/todo/archiv/phase-22.md`): Feinschliff & Betriebserweiterungen
 - **Phase 23** (`docs/todo/archiv/phase-23.md`): Kostenfreie Digitale Unterschrift (EES + SHA-256-Hash) fuer Zeiterfassungen mit konfigurierbarer Sichtbarkeit je Ebene.
-- **Phase 18C** (`docs/todo/phasen/phase-18.md`): QA Welle 3 (Pre-1.0-Haertung nach Feature-Freeze) - PHPStan Level 6 -> 8, `dead-code-detector`, N+1-Query-Guards, Domain-Coverage >= 90 %, `infection` Mutation-Tests.
+- **Phase 18C** (`docs/todo/phasen/phase-18.md`, **abgeschlossen**): QA Welle 3 (Pre-1.0-Haertung nach Feature-Freeze) - PHPStan Level 6 -> 8 (0 Baseline), `dead-code-detector`, `deprecation-rules`, N+1-Query-Guards, Domain-Coverage >= 90 %, `infection` Mutation-Tests. _(Hinweis: Verschieben von `docs/todo/phasen/phase-18.md` nach `docs/todo/archiv/` erfolgt direkt nach dem Commit manuell.)_
 - **Optionale Ideen / Merkblatt:** [09-optionale-ideen.md](09-optionale-ideen.md)
 
 ### Spaetere optionale Ausbaustufen (Backlog)
 
-- [x] PHPStan-Upgrade von Level 6 auf Level 8 (siehe Phase 18C-1 in `phasen/phase-18.md`, 0 Baseline, inkl. `shipmonk/dead-code-detector`)
+- [x] PHPStan-Upgrade von Level 6 auf Level 8 (siehe Phase 18C-1 & 18C-2 in `phasen/phase-18.md`, 0 Baseline, inkl. `shipmonk/dead-code-detector` & `phpstan/phpstan-deprecation-rules`)
 - [ ] Stempelquelle (`Kiosk` vs. `Browser/Mobil`) & optionaler Kiosk-Zwang fuer Vor-Ort-Dienste (siehe `09-optionale-ideen.md`)
 
 ---

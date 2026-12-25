@@ -83,7 +83,6 @@ final readonly class DompdfDocumentRenderer implements PdfDocumentRendererInterf
         $options->setIsRemoteEnabled(false);
         $options->setIsPhpEnabled(false);
         $options->setIsJavascriptEnabled(false);
-        $options->setIsHtml5ParserEnabled(true);
         $options->setDefaultFont(self::DEFAULT_FONT);
         $options->setChroot($chrootDirectories);
         $options->setTempDir($this->tempDir);
