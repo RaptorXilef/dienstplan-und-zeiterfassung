@@ -42,6 +42,7 @@ jobs:
           npm run chk:biome
           composer check-css-tokens
           npm run typecheck
+          npm run test:unit
           npm run chk:unused
           npm run build
 

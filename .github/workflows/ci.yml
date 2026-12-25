@@ -55,6 +55,9 @@ jobs:
       - name: TypeScript pruefen
         run: npm run typecheck
 
+      - name: TypeScript Unit Tests (node --test)
+        run: npm run test:unit
+
       - name: Knip (Unused Code) pruefen
         run: npm run chk:unused
 

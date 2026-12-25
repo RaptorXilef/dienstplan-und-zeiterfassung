@@ -1,5 +1,6 @@
 {
   "$schema": "./node_modules/knip/schema.json",
-  "project": ["assets/**/*.ts"],
+  "entry": ["tests/Frontend/**/*.test.ts"],
+  "project": ["assets/**/*.ts", "tests/Frontend/**/*.ts"],
   "ignoreBinaries": ["php"]
 }

@@ -1,4 +1,4 @@
-type ThemePreference = 'system' | 'light' | 'dark';
+export type ThemePreference = 'system' | 'light' | 'dark';
 
 const THEME_COOKIE_NAME = 'dp_theme';
 const THEME_COOKIE_MAX_AGE_SECONDS = 31_536_000;
@@ -9,14 +9,18 @@ const THEME_SETTINGS_LABELS: Record<ThemePreference, string> = {
   dark: 'Dunkel',
 };
 
-function isThemePreference(value: string | undefined): value is ThemePreference {
+export function isThemePreference(value: string | undefined): value is ThemePreference {
   return value === 'system' || value === 'light' || value === 'dark';
 }
 
+export function buildThemeCookieValue(theme: ThemePreference, isSecureProtocol: boolean): string {
+  const secureFlag = isSecureProtocol ? '; Secure' : '';
+  return `${THEME_COOKIE_NAME}=${theme}; Path=/; Max-Age=${THEME_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax${secureFlag}`;
+}
+
 function writeThemeCookie(theme: ThemePreference): void {
-  const secureFlag = window.location.protocol === 'https:' ? '; Secure' : '';
   // biome-ignore lint/suspicious/noDocumentCookie: synchronous dp_theme cookie sync for immediate zero-FOUC server reloads across all browsers
-  document.cookie = `${THEME_COOKIE_NAME}=${theme}; Path=/; Max-Age=${THEME_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax${secureFlag}`;
+  document.cookie = buildThemeCookieValue(theme, window.location.protocol === 'https:');
 }
 
 function syncThemeUi(theme: ThemePreference): void {

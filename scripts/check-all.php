@@ -55,7 +55,11 @@ if ($runFrontend) {
     }
     $steps[] = [
         'name' => 'TypeScript (tsc --noEmit)',
-        'cmd' => 'npx tsc --noEmit --pretty false',
+        'cmd' => 'npm run typecheck',
+    ];
+    $steps[] = [
+        'name' => 'TypeScript Unit Tests (node --test)',
+        'cmd' => 'npm run test:unit',
     ];
     if (is_file($root.'/node_modules/.bin/stylelint') || is_file($root.'/node_modules/.bin/stylelint.cmd')) {
         $steps[] = [

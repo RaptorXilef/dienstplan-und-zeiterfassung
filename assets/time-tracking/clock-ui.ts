@@ -1,12 +1,12 @@
-function padTwo(value: number): string {
+export function padTwo(value: number): string {
   return String(Math.max(0, Math.floor(value))).padStart(2, '0');
 }
 
-function formatClockTime(date: Date): string {
+export function formatClockTime(date: Date): string {
   return `${padTwo(date.getHours())}:${padTwo(date.getMinutes())}:${padTwo(date.getSeconds())}`;
 }
 
-function formatDurationSeconds(totalSeconds: number): string {
+export function formatDurationSeconds(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
   const hours = Math.floor(safe / 3600);
   const minutes = Math.floor((safe % 3600) / 60);
@@ -15,7 +15,7 @@ function formatDurationSeconds(totalSeconds: number): string {
   return `${padTwo(hours)}:${padTwo(minutes)}:${padTwo(seconds)}`;
 }
 
-function formatMinutesHHMM(totalMinutes: number): string {
+export function formatMinutesHHMM(totalMinutes: number): string {
   const safe = Math.max(0, Math.floor(totalMinutes));
   const hours = Math.floor(safe / 60);
   const minutes = safe % 60;
@@ -23,7 +23,7 @@ function formatMinutesHHMM(totalMinutes: number): string {
   return `${padTwo(hours)}:${padTwo(minutes)}`;
 }
 
-function formatSignedMinutesHHMM(deltaMinutes: number): string {
+export function formatSignedMinutesHHMM(deltaMinutes: number): string {
   if (deltaMinutes === 0) {
     return '+00:00';
   }
@@ -35,7 +35,7 @@ function formatSignedMinutesHHMM(deltaMinutes: number): string {
   return `${sign}${padTwo(hours)}:${padTwo(minutes)}`;
 }
 
-function calculateRequiredStatutoryBreakMinutes(grossMinutes: number, isMinor: boolean): number {
+export function calculateRequiredStatutoryBreakMinutes(grossMinutes: number, isMinor: boolean): number {
   if (grossMinutes <= 0) {
     return 0;
   }
@@ -53,6 +53,74 @@ function calculateRequiredStatutoryBreakMinutes(grossMinutes: number, isMinor: b
   return grossMinutes <= 540 ? 30 : 45;
 }
 
+export type LiveWorkStatus = 'working' | 'on_break';
+
+export interface LiveSummaryProjectionInput {
+  status: LiveWorkStatus;
+  elapsedSecondsSinceLoad: number;
+  baseGrossMinutes: number;
+  baseStampedBreakMinutes: number;
+  grossSubminuteSeconds: number;
+  breakSubminuteSeconds: number;
+  plannedTargetNetMinutes: number;
+  isMinor: boolean;
+  breakGraceMinutes: number;
+  spontaneousNoBreak: boolean;
+}
+
+export interface LiveSummaryProjection {
+  currentGrossMinutes: number;
+  currentStampedBreak: number;
+  requiredStatutoryBreak: number;
+  appliedGrace: number;
+  effectiveBreak: number;
+  creditedNet: number;
+  overtimeDelta: number;
+  overtimeState: 'positive' | 'negative' | 'neutral';
+  showDeficitHint: boolean;
+}
+
+export function computeLiveSummaryProjection(input: LiveSummaryProjectionInput): LiveSummaryProjection {
+  const safeDeltaSeconds = Math.max(0, Math.floor(input.elapsedSecondsSinceLoad));
+  const breakGrace = Math.max(0, input.breakGraceMinutes);
+
+  const addedGrossMinutes = Math.floor((input.grossSubminuteSeconds + safeDeltaSeconds) / 60);
+  const addedBreakMinutes =
+    input.status === 'on_break' ? Math.floor((input.breakSubminuteSeconds + safeDeltaSeconds) / 60) : 0;
+
+  const currentGrossMinutes = input.baseGrossMinutes + addedGrossMinutes;
+  const currentStampedBreak = input.baseStampedBreakMinutes + addedBreakMinutes;
+
+  const requiredStatutoryBreak = calculateRequiredStatutoryBreakMinutes(currentGrossMinutes, input.isMinor);
+  let appliedGrace = 0;
+  let billedBreak = currentStampedBreak;
+
+  if (!(input.spontaneousNoBreak && currentStampedBreak === 0 && requiredStatutoryBreak > 0)) {
+    if (requiredStatutoryBreak > 0 && currentStampedBreak > requiredStatutoryBreak && breakGrace > 0) {
+      appliedGrace = Math.min(currentStampedBreak - requiredStatutoryBreak, breakGrace);
+      billedBreak = currentStampedBreak - appliedGrace;
+    }
+  }
+
+  const effectiveBreak = billedBreak;
+  const creditedNet = Math.max(0, currentGrossMinutes - effectiveBreak);
+  const overtimeDelta = creditedNet - input.plannedTargetNetMinutes;
+  const overtimeState: 'positive' | 'negative' | 'neutral' =
+    overtimeDelta > 0 ? 'positive' : overtimeDelta < 0 ? 'negative' : 'neutral';
+
+  return {
+    currentGrossMinutes,
+    currentStampedBreak,
+    requiredStatutoryBreak,
+    appliedGrace,
+    effectiveBreak,
+    creditedNet,
+    overtimeDelta,
+    overtimeState,
+    showDeficitHint: overtimeDelta < 0,
+  };
+}
+
 function updateLiveSummaryCounters(clockRoot: HTMLElement, elapsedSecondsSinceLoad: number): void {
   const grid = clockRoot.querySelector<HTMLElement>('[data-live-summary-grid]');
   if (grid?.dataset.liveProjection !== '1') {
@@ -64,36 +132,21 @@ function updateLiveSummaryCounters(clockRoot: HTMLElement, elapsedSecondsSinceLo
     return;
   }
 
-  const safeDeltaSeconds = Math.max(0, Math.floor(elapsedSecondsSinceLoad));
-  const baseGrossMinutes = Number.parseInt(grid.dataset.liveBaseGrossMinutes ?? '0', 10) || 0;
-  const baseStampedBreakMinutes = Number.parseInt(grid.dataset.liveBaseStampedBreakMinutes ?? '0', 10) || 0;
-  const grossSubminute = Number.parseInt(grid.dataset.liveGrossSubminuteSeconds ?? '0', 10) || 0;
-  const breakSubminute = Number.parseInt(grid.dataset.liveBreakSubminuteSeconds ?? '0', 10) || 0;
-  const plannedTargetNet = Number.parseInt(grid.dataset.livePlannedNetMinutes ?? '0', 10) || 0;
-  const isMinor = grid.dataset.liveIsMinor === '1';
-  const breakGrace = Math.max(0, Number.parseInt(grid.dataset.liveBreakGraceMinutes ?? '0', 10) || 0);
-  const spontaneousNoBreak = grid.dataset.liveSpontaneousNoBreak === '1';
+  const projection = computeLiveSummaryProjection({
+    status,
+    elapsedSecondsSinceLoad,
+    baseGrossMinutes: Number.parseInt(grid.dataset.liveBaseGrossMinutes ?? '0', 10) || 0,
+    baseStampedBreakMinutes: Number.parseInt(grid.dataset.liveBaseStampedBreakMinutes ?? '0', 10) || 0,
+    grossSubminuteSeconds: Number.parseInt(grid.dataset.liveGrossSubminuteSeconds ?? '0', 10) || 0,
+    breakSubminuteSeconds: Number.parseInt(grid.dataset.liveBreakSubminuteSeconds ?? '0', 10) || 0,
+    plannedTargetNetMinutes: Number.parseInt(grid.dataset.livePlannedNetMinutes ?? '0', 10) || 0,
+    isMinor: grid.dataset.liveIsMinor === '1',
+    breakGraceMinutes: Math.max(0, Number.parseInt(grid.dataset.liveBreakGraceMinutes ?? '0', 10) || 0),
+    spontaneousNoBreak: grid.dataset.liveSpontaneousNoBreak === '1',
+  });
 
-  const addedGrossMinutes = Math.floor((grossSubminute + safeDeltaSeconds) / 60);
-  const addedBreakMinutes = status === 'on_break' ? Math.floor((breakSubminute + safeDeltaSeconds) / 60) : 0;
-
-  const currentGrossMinutes = baseGrossMinutes + addedGrossMinutes;
-  const currentStampedBreak = baseStampedBreakMinutes + addedBreakMinutes;
-
-  const requiredStatutoryBreak = calculateRequiredStatutoryBreakMinutes(currentGrossMinutes, isMinor);
-  let appliedGrace = 0;
-  let billedBreak = currentStampedBreak;
-
-  if (!(spontaneousNoBreak && currentStampedBreak === 0 && requiredStatutoryBreak > 0)) {
-    if (requiredStatutoryBreak > 0 && currentStampedBreak > requiredStatutoryBreak && breakGrace > 0) {
-      appliedGrace = Math.min(currentStampedBreak - requiredStatutoryBreak, breakGrace);
-      billedBreak = currentStampedBreak - appliedGrace;
-    }
-  }
-
-  const effectiveBreak = billedBreak;
-  const creditedNet = Math.max(0, currentGrossMinutes - effectiveBreak);
-  const overtimeDelta = creditedNet - plannedTargetNet;
+  const { currentGrossMinutes, currentStampedBreak, appliedGrace, effectiveBreak, creditedNet, overtimeDelta } =
+    projection;
 
   const grossEl = grid.querySelector<HTMLElement>('[data-live-gross]');
   const stampedBreakEl = grid.querySelector<HTMLElement>('[data-live-stamped-break]');
@@ -130,18 +183,18 @@ function updateLiveSummaryCounters(clockRoot: HTMLElement, elapsedSecondsSinceLo
   }
   if (overtimeCard) {
     overtimeCard.classList.remove('tt-kpi-positive', 'tt-kpi-negative', 'tt-kpi-neutral');
-    if (overtimeDelta > 0) {
+    if (projection.overtimeState === 'positive') {
       overtimeCard.classList.add('tt-kpi-positive');
-    } else if (overtimeDelta < 0) {
+    } else if (projection.overtimeState === 'negative') {
       overtimeCard.classList.add('tt-kpi-negative');
     } else {
       overtimeCard.classList.add('tt-kpi-neutral');
     }
   }
   if (overtimeNoteEl) {
-    if (overtimeDelta > 0) {
+    if (projection.overtimeState === 'positive') {
       overtimeNoteEl.textContent = '+Mehrzeit bei Feierabend jetzt';
-    } else if (overtimeDelta < 0) {
+    } else if (projection.overtimeState === 'negative') {
       overtimeNoteEl.textContent = 'Noch offen bis Tagessoll';
     } else {
       overtimeNoteEl.textContent = 'Tagessoll exakt erreicht';
@@ -150,7 +203,7 @@ function updateLiveSummaryCounters(clockRoot: HTMLElement, elapsedSecondsSinceLo
 
   const deficitHint = clockRoot.querySelector<HTMLElement>('[data-early-arrival-deficit-hint]');
   if (deficitHint) {
-    deficitHint.hidden = overtimeDelta >= 0;
+    deficitHint.hidden = !projection.showDeficitHint;
   }
 }
 
@@ -219,14 +272,14 @@ function initDisputeDialog(): void {
   }
 }
 
-interface RetroAdditionalBlockInput {
+export interface RetroAdditionalBlockInput {
   start: string;
   end: string;
   location: string;
   endsNextDay: boolean;
 }
 
-function parseAdditionalBlocksJson(raw: string | undefined): RetroAdditionalBlockInput[] {
+export function parseAdditionalBlocksJson(raw: string | undefined): RetroAdditionalBlockInput[] {
   if (!raw || raw.trim() === '') {
     return [];
   }

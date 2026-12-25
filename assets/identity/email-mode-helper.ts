@@ -67,14 +67,14 @@ function randomInt(maxExclusive: number): number {
   let value = 0;
 
   do {
-    window.crypto.getRandomValues(buffer);
+    globalThis.crypto.getRandomValues(buffer);
     value = buffer[0] ?? 0;
   } while (value >= limit);
 
   return value % maxExclusive;
 }
 
-function generateSecurePassword(length = 16): string {
+export function generateSecurePassword(length = 16): string {
   const targetLength = Math.max(12, Math.min(32, length));
   const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   const lower = 'abcdefghijkmnopqrstuvwxyz';

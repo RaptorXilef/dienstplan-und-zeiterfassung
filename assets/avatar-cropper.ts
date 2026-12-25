@@ -1,10 +1,10 @@
-const STAGE_CSS_SIZE = 320;
+export const STAGE_CSS_SIZE = 320;
 const EXPORT_DIMENSION_STEPS = [512, 384, 256] as const;
 const WEBP_QUALITY_STEPS = [0.86, 0.76, 0.66, 0.56] as const;
 const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
-const MAX_RAW_INPUT_BYTES = 20 * 1024 * 1024;
-const MIN_ZOOM_PERCENT = 100;
-const MAX_ZOOM_PERCENT = 400;
+export const MAX_RAW_INPUT_BYTES = 20 * 1024 * 1024;
+export const MIN_ZOOM_PERCENT = 100;
+export const MAX_ZOOM_PERCENT = 400;
 
 interface WidgetElements {
   widget: HTMLElement;
@@ -41,11 +41,29 @@ interface SvgStyleState {
   opacity: number;
 }
 
-function clamp(value: number, min: number, max: number): number {
+export interface IcoDirectoryEntry {
+  offset: number;
+  length: number;
+  width: number;
+  height: number;
+  bitCount: number;
+}
+
+export interface IcoDibHeader {
+  headerSize: number;
+  width: number;
+  height: number;
+  topDown: boolean;
+  bitCount: 24 | 32;
+  xorRowStride: number;
+  pixelOffset: number;
+}
+
+export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function formatByteSize(bytes: number): string {
+export function formatByteSize(bytes: number): string {
   if (bytes < 1024) {
     return `${bytes} B`;
   }
@@ -56,13 +74,13 @@ function formatByteSize(bytes: number): string {
   return `${(kb / 1024).toFixed(2).replace('.', ',')} MB`;
 }
 
-function readUint16Le(bytes: Uint8Array, offset: number): number {
+export function readUint16Le(bytes: Uint8Array, offset: number): number {
   const b0 = bytes[offset] ?? 0;
   const b1 = bytes[offset + 1] ?? 0;
   return b0 | (b1 << 8);
 }
 
-function readUint32Le(bytes: Uint8Array, offset: number): number {
+export function readUint32Le(bytes: Uint8Array, offset: number): number {
   const b0 = bytes[offset] ?? 0;
   const b1 = bytes[offset + 1] ?? 0;
   const b2 = bytes[offset + 2] ?? 0;
@@ -70,12 +88,12 @@ function readUint32Le(bytes: Uint8Array, offset: number): number {
   return (b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)) >>> 0;
 }
 
-function readInt32Le(bytes: Uint8Array, offset: number): number {
+export function readInt32Le(bytes: Uint8Array, offset: number): number {
   const unsigned = readUint32Le(bytes, offset);
   return unsigned >= 0x80000000 ? unsigned - 0x100000000 : unsigned;
 }
 
-function isPngSignature(bytes: Uint8Array, offset: number): boolean {
+export function isPngSignature(bytes: Uint8Array, offset: number): boolean {
   return (
     bytes.length >= offset + 8 &&
     bytes[offset] === 0x89 &&
@@ -89,14 +107,14 @@ function isPngSignature(bytes: Uint8Array, offset: number): boolean {
   );
 }
 
-function isIcoMagic(bytes: Uint8Array): boolean {
+export function isIcoMagic(bytes: Uint8Array): boolean {
   return bytes.length >= 6 && bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1 && bytes[3] === 0;
 }
 
-function looksLikeSvg(file: File, headerBytes: Uint8Array): boolean {
-  const mime = file.type.toLowerCase();
-  const name = file.name.toLowerCase();
-  if (mime === 'image/svg+xml' || name.endsWith('.svg')) {
+export function looksLikeSvgHeader(mime: string, fileName: string, headerBytes: Uint8Array): boolean {
+  const normalizedMime = mime.toLowerCase();
+  const normalizedName = fileName.toLowerCase();
+  if (normalizedMime === 'image/svg+xml' || normalizedName.endsWith('.svg')) {
     return true;
   }
 
@@ -104,9 +122,11 @@ function looksLikeSvg(file: File, headerBytes: Uint8Array): boolean {
   return text.startsWith('<svg') || (text.startsWith('<?xml') && text.includes('<svg'));
 }
 
-async function decodeIcoToBitmap(file: File): Promise<ImageBitmap> {
-  const buffer = await file.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
+function looksLikeSvg(file: File, headerBytes: Uint8Array): boolean {
+  return looksLikeSvgHeader(file.type, file.name, headerBytes);
+}
+
+export function selectBestIcoEntry(bytes: Uint8Array): IcoDirectoryEntry {
   if (!isIcoMagic(bytes) || bytes.length < 22) {
     throw new Error('Die ICO-Datei ist beschaedigt oder unvollstaendig.');
   }
@@ -121,8 +141,7 @@ async function decodeIcoToBitmap(file: File): Promise<ImageBitmap> {
     throw new Error('Die ICO-Datei ist beschaedigt.');
   }
 
-  let bestOffset = -1;
-  let bestLength = 0;
+  let bestEntry: IcoDirectoryEntry | null = null;
   let bestScore = -1;
 
   for (let i = 0; i < count; i += 1) {
@@ -142,16 +161,29 @@ async function decodeIcoToBitmap(file: File): Promise<ImageBitmap> {
     const score = width * height * 64 + bitCount;
     if (score > bestScore) {
       bestScore = score;
-      bestOffset = imageOffset;
-      bestLength = bytesInRes;
+      bestEntry = {
+        offset: imageOffset,
+        length: bytesInRes,
+        width,
+        height,
+        bitCount,
+      };
     }
   }
 
-  if (bestOffset < 0) {
+  if (bestEntry === null) {
     throw new Error('Die ICO-Datei enthaelt kein lesbares Bild.');
   }
 
-  const frame = bytes.subarray(bestOffset, bestOffset + bestLength);
+  return bestEntry;
+}
+
+async function decodeIcoToBitmap(file: File): Promise<ImageBitmap> {
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const best = selectBestIcoEntry(bytes);
+
+  const frame = bytes.subarray(best.offset, best.offset + best.length);
   if (isPngSignature(frame, 0)) {
     const pngCopy = new Uint8Array(frame.byteLength);
     pngCopy.set(frame);
@@ -161,7 +193,7 @@ async function decodeIcoToBitmap(file: File): Promise<ImageBitmap> {
   return decodeIcoDibToBitmap(frame);
 }
 
-async function decodeIcoDibToBitmap(frame: Uint8Array): Promise<ImageBitmap> {
+export function parseIcoDibHeader(frame: Uint8Array): IcoDibHeader {
   if (frame.length < 40) {
     throw new Error('Das ICO-Bitmap-Segment ist beschaedigt.');
   }
@@ -190,7 +222,6 @@ async function decodeIcoDibToBitmap(frame: Uint8Array): Promise<ImageBitmap> {
     throw new Error('Dieses ICO-Unterformat wird im Browser nicht unterstuetzt.');
   }
 
-  const bytesPerPixel = bitCount / 8;
   const xorRowStride = Math.floor((width * bitCount + 31) / 32) * 4;
   const xorSize = xorRowStride * height;
   const pixelOffset = headerSize;
@@ -198,6 +229,22 @@ async function decodeIcoDibToBitmap(frame: Uint8Array): Promise<ImageBitmap> {
   if (pixelOffset + xorSize > frame.length) {
     throw new Error('Die ICO-Pixeldaten sind unvollstaendig.');
   }
+
+  return {
+    headerSize,
+    width,
+    height,
+    topDown,
+    bitCount,
+    xorRowStride,
+    pixelOffset,
+  };
+}
+
+async function decodeIcoDibToBitmap(frame: Uint8Array): Promise<ImageBitmap> {
+  const { width, height, topDown, bitCount, xorRowStride, pixelOffset } = parseIcoDibHeader(frame);
+  const bytesPerPixel = bitCount / 8;
+  const xorSize = xorRowStride * height;
 
   const andOffset = pixelOffset + xorSize;
   const andRowStride = Math.floor((width + 31) / 32) * 4;
@@ -248,7 +295,7 @@ async function decodeIcoDibToBitmap(frame: Uint8Array): Promise<ImageBitmap> {
   return createImageBitmap(new ImageData(rgba, width, height));
 }
 
-function parseSvgNumber(value: string | null, fallback: number): number {
+export function parseSvgNumber(value: string | null, fallback: number): number {
   if (!value) {
     return fallback;
   }
@@ -256,7 +303,7 @@ function parseSvgNumber(value: string | null, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function parseSvgPoints(raw: string | null): Array<[number, number]> {
+export function parseSvgPoints(raw: string | null): Array<[number, number]> {
   if (!raw) {
     return [];
   }
@@ -315,7 +362,7 @@ function applySvgTransform(ctx: CanvasRenderingContext2D, transformAttr: string 
   }
 }
 
-function isSafeSvgColor(value: string): boolean {
+export function isSafeSvgColor(value: string): boolean {
   const trimmed = value.trim().toLowerCase();
   if (trimmed === '' || trimmed === 'none' || trimmed === 'transparent' || trimmed.startsWith('url(')) {
     return false;
@@ -606,15 +653,85 @@ async function exportCroppedFile(state: CropState): Promise<{ file: File; previe
   throw new Error('Das zugeschnittene Profilbild konnte nicht erzeugt werden.');
 }
 
-function clampStateOffsets(state: CropState): void {
-  const zoomFactor = state.zoomPercent / 100;
-  const drawW = state.bitmap.width * state.baseScale * zoomFactor;
-  const drawH = state.bitmap.height * state.baseScale * zoomFactor;
-  const maxOffsetX = Math.max(0, (drawW - STAGE_CSS_SIZE) / 2);
-  const maxOffsetY = Math.max(0, (drawH - STAGE_CSS_SIZE) / 2);
+export function computeBaseCoverScale(bitmapWidth: number, bitmapHeight: number, stageSize = STAGE_CSS_SIZE): number {
+  return Math.max(stageSize / bitmapWidth, stageSize / bitmapHeight);
+}
 
-  state.offsetX = clamp(state.offsetX, -maxOffsetX, maxOffsetX);
-  state.offsetY = clamp(state.offsetY, -maxOffsetY, maxOffsetY);
+export function clampCropOffsets(
+  offsetX: number,
+  offsetY: number,
+  bitmapWidth: number,
+  bitmapHeight: number,
+  baseScale: number,
+  zoomPercent: number,
+  stageSize = STAGE_CSS_SIZE
+): { offsetX: number; offsetY: number } {
+  const zoomFactor = zoomPercent / 100;
+  const drawW = bitmapWidth * baseScale * zoomFactor;
+  const drawH = bitmapHeight * baseScale * zoomFactor;
+  const maxOffsetX = Math.max(0, (drawW - stageSize) / 2);
+  const maxOffsetY = Math.max(0, (drawH - stageSize) / 2);
+
+  const clampedX = clamp(offsetX, -maxOffsetX, maxOffsetX);
+  const clampedY = clamp(offsetY, -maxOffsetY, maxOffsetY);
+
+  return {
+    offsetX: clampedX === 0 ? 0 : clampedX,
+    offsetY: clampedY === 0 ? 0 : clampedY,
+  };
+}
+
+export function computeZoomUpdate(
+  offsetX: number,
+  offsetY: number,
+  currentZoomPercent: number,
+  nextZoomPercent: number,
+  bitmapWidth: number,
+  bitmapHeight: number,
+  baseScale: number,
+  stageSize = STAGE_CSS_SIZE
+): { zoomPercent: number; offsetX: number; offsetY: number } {
+  const clamped = clamp(Math.round(nextZoomPercent), MIN_ZOOM_PERCENT, MAX_ZOOM_PERCENT);
+  const oldZoom = currentZoomPercent / 100;
+  const newZoom = clamped / 100;
+  let scaledOffsetX = offsetX;
+  let scaledOffsetY = offsetY;
+
+  if (oldZoom > 0) {
+    const ratio = newZoom / oldZoom;
+    scaledOffsetX *= ratio;
+    scaledOffsetY *= ratio;
+  }
+
+  const clampedOffsets = clampCropOffsets(
+    scaledOffsetX,
+    scaledOffsetY,
+    bitmapWidth,
+    bitmapHeight,
+    baseScale,
+    clamped,
+    stageSize
+  );
+
+  return {
+    zoomPercent: clamped,
+    offsetX: clampedOffsets.offsetX,
+    offsetY: clampedOffsets.offsetY,
+  };
+}
+
+function clampStateOffsets(state: CropState): void {
+  const clamped = clampCropOffsets(
+    state.offsetX,
+    state.offsetY,
+    state.bitmap.width,
+    state.bitmap.height,
+    state.baseScale,
+    state.zoomPercent,
+    STAGE_CSS_SIZE
+  );
+  state.offsetX = clamped.offsetX;
+  state.offsetY = clamped.offsetY;
 }
 
 function drawStage(canvas: HTMLCanvasElement, state: CropState): void {
@@ -763,17 +880,20 @@ export function initAvatarCropper(): void {
     if (!activeState) {
       return;
     }
-    const clamped = clamp(Math.round(nextPercent), MIN_ZOOM_PERCENT, MAX_ZOOM_PERCENT);
-    const oldZoom = activeState.zoomPercent / 100;
-    const newZoom = clamped / 100;
-    if (oldZoom > 0) {
-      const ratio = newZoom / oldZoom;
-      activeState.offsetX *= ratio;
-      activeState.offsetY *= ratio;
-    }
-    activeState.zoomPercent = clamped;
-    clampStateOffsets(activeState);
-    syncZoomControls(clamped);
+    const updated = computeZoomUpdate(
+      activeState.offsetX,
+      activeState.offsetY,
+      activeState.zoomPercent,
+      nextPercent,
+      activeState.bitmap.width,
+      activeState.bitmap.height,
+      activeState.baseScale,
+      STAGE_CSS_SIZE
+    );
+    activeState.zoomPercent = updated.zoomPercent;
+    activeState.offsetX = updated.offsetX;
+    activeState.offsetY = updated.offsetY;
+    syncZoomControls(updated.zoomPercent);
     scheduleDraw();
   };
 
@@ -797,7 +917,7 @@ export function initAvatarCropper(): void {
 
     try {
       const bitmap = await decodeFileToBitmap(file);
-      const baseScale = Math.max(STAGE_CSS_SIZE / bitmap.width, STAGE_CSS_SIZE / bitmap.height);
+      const baseScale = computeBaseCoverScale(bitmap.width, bitmap.height, STAGE_CSS_SIZE);
 
       if (activeState) {
         activeState.bitmap.close();

@@ -4,7 +4,7 @@ Diese Phase baut auf den in **Phase 17B-QA (Welle 1)** eingefuehrten statischen 
 
 ## Geplante Meilensteine
 
-- [ ] **Phase 18A (Welle 2A - TS Unit Tests):** Native `node --test`-Unit-Tests fuer reine TypeScript-Logik ohne zusaetzliche npm-Testframeworks
+- [x] **Phase 18A (Welle 2A - TS Unit Tests):** Native `node --test`-Unit-Tests fuer reine TypeScript-Logik ohne zusaetzliche npm-Testframeworks
 - [ ] **Phase 18B (Welle 2B - Playwright & Accessibility):** Schlanke Chromium-E2E-Smoke-Suite inkl. `@axe-core/playwright` WCAG-AA-Checks (Light Mode & Dark Mode) und echter Browser-CSP-Verifikation
 - [ ] **Phase 18C (Welle 3 - Backend Hardening & Pre-1.0 Polish):** PHPStan-Deprecation- & Dead-Code-Regeln, schrittweises Level-Upgrade `6 -> 7 -> 8` (0 Baseline), Doctrine-N+1-Assertions, Domain-Coverage `>= 90 %` und On-Demand-Mutation-Testing
 
@@ -57,3 +57,23 @@ Diese Phase baut auf den in **Phase 17B-QA (Welle 1)** eingefuehrten statischen 
 ---
 
 ## Umsetzungsprotokoll (append-only)
+
+### Phase 18A - Welle 2A: Native TypeScript Unit Tests (`node --test`) (abgeschlossen)
+
+- **Reine, DOM-freie Logik extrahiert (6 Module unter `assets/`):**
+  - `assets/avatar-cropper.ts`: Konstanten, `clamp()`, `formatByteSize()`, Little-Endian-Reader, PNG-/ICO-/SVG-Header-Guards, `selectBestIcoEntry()`, `parseIcoDibHeader()`, Crop-Geometrie/Zoom-Clamping und SVG-Hilfsfunktionen.
+  - `assets/time-tracking/clock-ui.ts`: Zeitformatierung (`padTwo()`, `formatClockTime()`, `formatDurationSeconds()`, `formatMinutesHHMM()`, `formatSignedMinutesHHMM()`), `calculateRequiredStatutoryBreakMinutes()` (ArbZG/JArbSchG), `computeLiveSummaryProjection()` und `parseAdditionalBlocksJson()`.
+  - `assets/identity/email-mode-helper.ts`: Exports von `normalizeLoginLocalPart()`, `resolveFictionalLoginDomain()`, `buildFictionalEmailSuggestion()` und `generateSecurePassword()`.
+  - `assets/session/idle-timeout.ts`: `parsePositiveInt()`, `formatCountdown()`, `calculateThrottleMs()`, Clock-Skew-Berechnung, `computeIdleWarningState()`, Payload-/Sync-Message-Guards, `mergeIncomingActivitySync()` und `resolveTimeoutRedirectUrl()`.
+  - `assets/absence-requests/requests-ui.ts`: `formatGermanDate()`, `countWeekdaysInclusive()`, Datumsbereichs-Zustandsmaschine (`nextDateRangeSelection()`, `normalizeDateRange()`, `getEffectiveDateRange()`), Dialogtitel- und Karenz-Hinweis-Aufloesung sowie `evaluateOccupiedSelection()`.
+  - `assets/ui/theme-switcher.ts`: `isThemePreference()` und `buildThemeCookieValue()`.
+- **Native Node-26-Test-Suiten (`tests/Frontend/`, 0 neue npm-Abhaengigkeiten):**
+  - `tests/Frontend/avatar-cropper.test.ts`, `clock-ui.test.ts`, `email-mode-helper.test.ts`, `idle-timeout.test.ts`, `requests-ui.test.ts`, `theme-switcher.test.ts`.
+  - Isolierte Test-TypeScript-Konfiguration `tests/Frontend/tsconfig.json` (extends `../../tsconfig.json`, `"types": ["node"]`), ohne Node-Typen in `assets/` einzufuehren.
+- **Qualitaetsgate, CI/Release & Dokumentation:**
+  - `package.json`: `"test:unit": "node --test \"tests/Frontend/**/*.test.ts\""` und erweitertes `"typecheck"` (prueft `assets/` und `tests/Frontend/tsconfig.json`).
+  - `knip.json`: `tests/Frontend/**/*.test.ts` als `entry` und `tests/Frontend/**/*.ts` im `project`-Scope.
+  - `scripts/check-all.php`: neuer Schritt `TypeScript Unit Tests (node --test)` (`npm run test:unit`), damit insgesamt **19/19 OK** (6 Frontend + 13 Backend); `TypeScript`-Schritt nutzt `npm run typecheck`.
+  - `.github/workflows/ci.yml` und `.github/workflows/release.yml`: `npm run test:unit` fest eingebunden (`**/tests/**` bleibt beim FTPS-Deploy ausgeschlossen).
+  - `docs/antigravity-terminal-rules.md`: `test.unit` in `regex:npm run (...)` ergaenzt (neben `node --test`).
+  - Doku-Sync abgeschlossen in `GEMINI.md`, `docs/antigravity-terminal-rules.md`, `docs/entwickler/04-frontend-styling-und-csp.md`, `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/todo/04-roadmap-und-workflow.md` und dieser Phasen-Datei (`docs/todo/archiv/` unberuehrt).

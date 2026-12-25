@@ -1,4 +1,4 @@
-type IdleActiveResponse = {
+export type IdleActiveResponse = {
   authenticated: true;
   expiresAtMs: number;
   serverNowMs: number;
@@ -7,15 +7,15 @@ type IdleActiveResponse = {
   warningSeconds: number;
 };
 
-type IdleExpiredResponse = {
+export type IdleExpiredResponse = {
   authenticated: false;
   expired?: boolean;
   redirectUrl?: string;
 };
 
-type IdleStatusResponse = IdleActiveResponse | IdleExpiredResponse;
+export type IdleStatusResponse = IdleActiveResponse | IdleExpiredResponse;
 
-type IdleSyncMessage =
+export type IdleSyncMessage =
   | {
       type: 'activity';
       tabId: string;
@@ -32,7 +32,22 @@ type IdleSyncMessage =
       sentAt: number;
     };
 
-function parsePositiveInt(raw: string | undefined, fallback: number): number {
+export interface IdleWarningState {
+  isWarning: boolean;
+  isCritical: boolean;
+  shouldOpenDialog: boolean;
+  shouldCloseDialog: boolean;
+}
+
+export interface IncomingActivitySyncResult {
+  accepted: boolean;
+  expiresAtMs: number;
+  clockOffsetMs?: number;
+  timeoutSeconds?: number;
+  warningSeconds?: number;
+}
+
+export function parsePositiveInt(raw: string | undefined, fallback: number): number {
   if (!raw) {
     return fallback;
   }
@@ -41,7 +56,7 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function formatCountdown(totalSeconds: number): string {
+export function formatCountdown(totalSeconds: number): string {
   const clamped = Math.max(0, Math.floor(totalSeconds));
   const hours = Math.floor(clamped / 3600);
   const minutes = Math.floor((clamped % 3600) / 60);
@@ -55,7 +70,54 @@ function formatCountdown(totalSeconds: number): string {
   return `${pad(minutes)}:${pad(seconds)}`;
 }
 
-function isIdleStatusPayload(data: unknown): data is IdleStatusResponse {
+export function computeClockOffsetMs(serverNowMs: number, clientNowMs: number): number {
+  return serverNowMs - clientNowMs;
+}
+
+export function calculateThrottleMs(timeoutSeconds: number): number {
+  return Math.min(15_000, Math.max(5_000, Math.floor((timeoutSeconds * 1000) / 3)));
+}
+
+export function computeRemainingSeconds(expiresAtMs: number, nowMs: number, clockOffsetMs: number): number {
+  return Math.max(0, Math.ceil((expiresAtMs - (nowMs + clockOffsetMs)) / 1000));
+}
+
+export function computeIdleWarningState(remainingSeconds: number, warningSeconds: number): IdleWarningState {
+  const clamped = Math.max(0, Math.floor(remainingSeconds));
+  return {
+    isWarning: clamped <= warningSeconds && clamped > 10,
+    isCritical: clamped <= 10,
+    shouldOpenDialog: clamped <= warningSeconds && clamped > 0,
+    shouldCloseDialog: clamped > warningSeconds,
+  };
+}
+
+export function mergeIncomingActivitySync(
+  currentExpiresAtMs: number,
+  message: Extract<IdleSyncMessage, { type: 'activity' }>,
+  nowMs: number
+): IncomingActivitySyncResult {
+  if (message.expiresAtMs <= currentExpiresAtMs) {
+    return {
+      accepted: false,
+      expiresAtMs: currentExpiresAtMs,
+    };
+  }
+
+  return {
+    accepted: true,
+    expiresAtMs: message.expiresAtMs,
+    clockOffsetMs: computeClockOffsetMs(message.serverNowMs, nowMs),
+    timeoutSeconds: message.timeoutSeconds,
+    warningSeconds: message.warningSeconds,
+  };
+}
+
+export function resolveTimeoutRedirectUrl(targetUrl: string | undefined, defaultRedirectUrl: string): string {
+  return targetUrl && targetUrl.trim() !== '' ? targetUrl : defaultRedirectUrl;
+}
+
+export function isIdleStatusPayload(data: unknown): data is IdleStatusResponse {
   if (typeof data !== 'object' || data === null) {
     return false;
   }
@@ -74,7 +136,7 @@ function isIdleStatusPayload(data: unknown): data is IdleStatusResponse {
   );
 }
 
-function isIdleSyncMessage(data: unknown): data is IdleSyncMessage {
+export function isIdleSyncMessage(data: unknown): data is IdleSyncMessage {
   if (typeof data !== 'object' || data === null) {
     return false;
   }
@@ -126,7 +188,7 @@ export function initIdleTimeout(): void {
     initialServerNowMs + initialTimeoutSeconds * 1000
   );
 
-  let clockOffsetMs = initialServerNowMs - Date.now();
+  let clockOffsetMs = computeClockOffsetMs(initialServerNowMs, Date.now());
   let expiresAtMs = initialExpiresAtMs;
   let timeoutSeconds = initialTimeoutSeconds;
   let warningSeconds = initialWarningSeconds;
@@ -160,7 +222,7 @@ export function initIdleTimeout(): void {
 
   const getServerNowMs = (): number => Date.now() + clockOffsetMs;
   const getRemainingMs = (): number => expiresAtMs - getServerNowMs();
-  const getThrottleMs = (): number => Math.min(15_000, Math.max(5_000, Math.floor((timeoutSeconds * 1000) / 3)));
+  const getThrottleMs = (): number => calculateThrottleMs(timeoutSeconds);
 
   const broadcastMessage = (message: IdleSyncMessage): void => {
     if (channel !== null) {
@@ -184,7 +246,7 @@ export function initIdleTimeout(): void {
     }
 
     redirected = true;
-    const destination = targetUrl && targetUrl.trim() !== '' ? targetUrl : defaultRedirectUrl;
+    const destination = resolveTimeoutRedirectUrl(targetUrl, defaultRedirectUrl);
 
     if (shouldBroadcast) {
       broadcastMessage({
@@ -203,18 +265,19 @@ export function initIdleTimeout(): void {
   };
 
   const applyServerSnapshot = (payload: IdleActiveResponse): void => {
-    clockOffsetMs = payload.serverNowMs - Date.now();
+    clockOffsetMs = computeClockOffsetMs(payload.serverNowMs, Date.now());
     expiresAtMs = payload.expiresAtMs;
     timeoutSeconds = payload.timeoutSeconds;
     warningSeconds = payload.warningSeconds;
   };
 
   const renderUi = (): void => {
-    const remainingMs = getRemainingMs();
-    const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+    const remainingSeconds = computeRemainingSeconds(expiresAtMs, Date.now(), clockOffsetMs);
     const formatted = formatCountdown(remainingSeconds);
-    const isWarning = remainingSeconds <= warningSeconds && remainingSeconds > 10;
-    const isCritical = remainingSeconds <= 10;
+    const { isWarning, isCritical, shouldOpenDialog, shouldCloseDialog } = computeIdleWarningState(
+      remainingSeconds,
+      warningSeconds
+    );
 
     for (const pill of countdownPills) {
       pill.hidden = false;
@@ -230,11 +293,11 @@ export function initIdleTimeout(): void {
       dialogCountdown.textContent = `${remainingSeconds} ${remainingSeconds === 1 ? 'Sekunde' : 'Sekunden'}`;
     }
 
-    if (remainingSeconds <= warningSeconds && remainingSeconds > 0) {
+    if (shouldOpenDialog) {
       if (!dialog.open) {
         dialog.showModal();
       }
-    } else if (remainingSeconds > warningSeconds && dialog.open) {
+    } else if (shouldCloseDialog && dialog.open) {
       dialog.close();
     }
   };
@@ -425,13 +488,15 @@ export function initIdleTimeout(): void {
       return;
     }
 
-    if (data.expiresAtMs > expiresAtMs) {
-      clockOffsetMs = data.serverNowMs - Date.now();
-      expiresAtMs = data.expiresAtMs;
-      timeoutSeconds = data.timeoutSeconds;
-      warningSeconds = data.warningSeconds;
+    const nowMs = Date.now();
+    const merged = mergeIncomingActivitySync(expiresAtMs, data, nowMs);
+    if (merged.accepted) {
+      clockOffsetMs = merged.clockOffsetMs ?? clockOffsetMs;
+      expiresAtMs = merged.expiresAtMs;
+      timeoutSeconds = merged.timeoutSeconds ?? timeoutSeconds;
+      warningSeconds = merged.warningSeconds ?? warningSeconds;
       hasPendingActivity = false;
-      lastKeepaliveSentAt = Date.now();
+      lastKeepaliveSentAt = nowMs;
       renderUi();
     }
   };

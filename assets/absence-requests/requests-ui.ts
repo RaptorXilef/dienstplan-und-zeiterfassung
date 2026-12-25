@@ -7,21 +7,26 @@ const ABSENCE_LABELS: Record<string, string> = {
   overtime_reduction_hourly: 'Mehrzeitabbau (Stundenweise) beantragen',
 };
 
-function resolveAbsenceDialogTitle(selectEl: HTMLSelectElement | null, value: string, fallbackLabel?: string): string {
+export function resolveAbsenceDialogTitleText(
+  value: string,
+  fallbackLabel?: string,
+  customOptionLabel?: string
+): string {
   if (value in ABSENCE_LABELS) {
     return ABSENCE_LABELS[value] ?? 'Abwesenheit beantragen';
   }
   if (fallbackLabel && fallbackLabel.trim() !== '') {
     return `${fallbackLabel.trim()} beantragen`;
   }
-  if (selectEl) {
-    const selectedOpt = selectEl.selectedOptions.item(0);
-    const customLabel = selectedOpt?.dataset.customCodeLabel;
-    if (customLabel && customLabel.trim() !== '') {
-      return `${customLabel.trim()} beantragen`;
-    }
+  if (customOptionLabel && customOptionLabel.trim() !== '') {
+    return `${customOptionLabel.trim()} beantragen`;
   }
   return 'Abwesenheit beantragen';
+}
+
+function resolveAbsenceDialogTitle(selectEl: HTMLSelectElement | null, value: string, fallbackLabel?: string): string {
+  const customOptionLabel = selectEl?.selectedOptions.item(0)?.dataset.customCodeLabel;
+  return resolveAbsenceDialogTitleText(value, fallbackLabel, customOptionLabel);
 }
 
 const SICK_LABELS: Record<string, string> = {
@@ -30,7 +35,15 @@ const SICK_LABELS: Record<string, string> = {
   sick_karenz: 'Krank (Karenz) melden - KO',
 };
 
-function formatGermanDate(isoDate: string): string {
+export function resolveSickDialogTitle(sickType: string): string {
+  return SICK_LABELS[sickType] ?? 'Krankmeldung einreichen';
+}
+
+export function shouldShowKarenzHint(sickType: string): boolean {
+  return sickType === 'sick_karenz';
+}
+
+export function formatGermanDate(isoDate: string): string {
   const parts = isoDate.split('-');
   if (parts.length !== 3) {
     return isoDate;
@@ -39,7 +52,7 @@ function formatGermanDate(isoDate: string): string {
   return `${parts[2]}.${parts[1]}.${parts[0]}`;
 }
 
-function countWeekdaysInclusive(startIso: string, endIso: string): number {
+export function countWeekdaysInclusive(startIso: string, endIso: string): number {
   if (startIso === '' || endIso === '' || endIso < startIso) {
     return 0;
   }
@@ -61,6 +74,79 @@ function countWeekdaysInclusive(startIso: string, endIso: string): number {
   }
 
   return count;
+}
+
+export function nextDateRangeSelection(
+  currentStart: string | null,
+  currentEnd: string | null,
+  clickedIso: string
+): { rangeStart: string; rangeEnd: string } {
+  if (currentStart === null || (currentEnd !== null && currentStart !== currentEnd)) {
+    return { rangeStart: clickedIso, rangeEnd: clickedIso };
+  }
+
+  return { rangeStart: currentStart, rangeEnd: clickedIso };
+}
+
+export function normalizeDateRange(rangeStart: string | null, rangeEnd: string | null): [string, string] | null {
+  if (rangeStart === null || rangeEnd === null) {
+    return null;
+  }
+
+  return rangeStart <= rangeEnd ? [rangeStart, rangeEnd] : [rangeEnd, rangeStart];
+}
+
+export function getEffectiveDateRange(
+  rangeStart: string | null,
+  rangeEnd: string | null,
+  defaultDate: string,
+  todayIso: string
+): [string, string] {
+  const normalized = normalizeDateRange(rangeStart, rangeEnd);
+  if (normalized !== null) {
+    return normalized;
+  }
+
+  const fallback = defaultDate !== '' ? defaultDate : todayIso;
+  return [fallback, fallback];
+}
+
+export interface CalendarSelectionDayInfo {
+  iso: string;
+  dateGerman?: string;
+  hasOccupiedAbsence: boolean;
+  occupiedAbsenceLabel?: string;
+  ownLabel?: string;
+}
+
+export interface OccupiedSelectionEvaluation {
+  hasOccupiedDay: boolean;
+  firstOccupiedDescription: string | null;
+  disableAbsenceActions: boolean;
+}
+
+export function evaluateOccupiedSelection(days: ReadonlyArray<CalendarSelectionDayInfo>): OccupiedSelectionEvaluation {
+  let hasOccupiedDay = false;
+  let firstOccupiedDescription: string | null = null;
+
+  for (const day of days) {
+    if (!day.hasOccupiedAbsence) {
+      continue;
+    }
+
+    hasOccupiedDay = true;
+    if (firstOccupiedDescription === null) {
+      const occupiedLabel = day.occupiedAbsenceLabel ?? day.ownLabel ?? 'Eintrag';
+      const dateGerman = day.dateGerman ?? formatGermanDate(day.iso);
+      firstOccupiedDescription = `${occupiedLabel} am ${dateGerman}`;
+    }
+  }
+
+  return {
+    hasOccupiedDay,
+    firstOccupiedDescription,
+    disableAbsenceActions: hasOccupiedDay,
+  };
 }
 
 export function initAbsenceRequestsUi(): void {
@@ -233,19 +319,18 @@ function initFullYearCapacityCalendar(): void {
     if (!karenzHintEl || !sickTypeSelect) {
       return;
     }
-    karenzHintEl.hidden = sickTypeSelect.value !== 'sick_karenz';
+    karenzHintEl.hidden = !shouldShowKarenzHint(sickTypeSelect.value);
   };
 
   const syncSelectionUi = (): void => {
     selectedApprovedCancelInfo = null;
     selectedPendingWithdrawInfo = null;
 
-    const minDate = rangeStart !== null && rangeEnd !== null ? (rangeStart <= rangeEnd ? rangeStart : rangeEnd) : null;
-    const maxDate = rangeStart !== null && rangeEnd !== null ? (rangeStart <= rangeEnd ? rangeEnd : rangeStart) : null;
+    const normalizedRange = normalizeDateRange(rangeStart, rangeEnd);
+    const minDate = normalizedRange?.[0] ?? null;
+    const maxDate = normalizedRange?.[1] ?? null;
 
-    let selectedWorkdayCount = 0;
-    let selectionHasOccupiedDay = false;
-    let firstOccupiedDescription: string | null = null;
+    const selectedDays: CalendarSelectionDayInfo[] = [];
 
     for (const btn of dayButtons) {
       const iso = btn.dataset.capacityDate ?? '';
@@ -254,16 +339,14 @@ function initFullYearCapacityCalendar(): void {
       btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
 
       if (isSelected) {
-        selectedWorkdayCount += 1;
         const dateGerman = btn.dataset.dateGerman ?? formatGermanDate(iso);
-
-        if (btn.dataset.hasOccupiedAbsence === '1') {
-          selectionHasOccupiedDay = true;
-          if (firstOccupiedDescription === null) {
-            const occupiedLabel = btn.dataset.occupiedAbsenceLabel ?? btn.dataset.ownLabel ?? 'Eintrag';
-            firstOccupiedDescription = `${occupiedLabel} am ${dateGerman}`;
-          }
-        }
+        selectedDays.push({
+          iso,
+          dateGerman,
+          hasOccupiedAbsence: btn.dataset.hasOccupiedAbsence === '1',
+          occupiedAbsenceLabel: btn.dataset.occupiedAbsenceLabel,
+          ownLabel: btn.dataset.ownLabel,
+        });
 
         const withdrawUrl = btn.dataset.pendingWithdrawUrl ?? '';
         const withdrawCsrf = btn.dataset.pendingWithdrawCsrf ?? '';
@@ -291,6 +374,13 @@ function initFullYearCapacityCalendar(): void {
       }
     }
 
+    const selectedWorkdayCount = selectedDays.length;
+    const {
+      hasOccupiedDay: selectionHasOccupiedDay,
+      firstOccupiedDescription,
+      disableAbsenceActions,
+    } = evaluateOccupiedSelection(selectedDays);
+
     if (selectionSummary) {
       if (minDate === null || maxDate === null) {
         selectionSummary.textContent =
@@ -309,7 +399,7 @@ function initFullYearCapacityCalendar(): void {
 
     // Lock all non-sick absence buttons whenever selection touches an occupied day; KA/KK/KO stay enabled.
     for (const absenceBtn of absenceActionButtons) {
-      absenceBtn.disabled = selectionHasOccupiedDay;
+      absenceBtn.disabled = disableAbsenceActions;
     }
 
     if (occupiedHintEl) {
@@ -352,13 +442,8 @@ function initFullYearCapacityCalendar(): void {
     }
   };
 
-  const getEffectiveRange = (): [string, string] => {
-    if (rangeStart !== null && rangeEnd !== null) {
-      return rangeStart <= rangeEnd ? [rangeStart, rangeEnd] : [rangeEnd, rangeStart];
-    }
-    const fallback = defaultDate !== '' ? defaultDate : new Date().toISOString().slice(0, 10);
-    return [fallback, fallback];
-  };
+  const getEffectiveRange = (): [string, string] =>
+    getEffectiveDateRange(rangeStart, rangeEnd, defaultDate, new Date().toISOString().slice(0, 10));
 
   for (const btn of dayButtons) {
     btn.addEventListener('click', () => {
@@ -367,12 +452,9 @@ function initFullYearCapacityCalendar(): void {
         return;
       }
 
-      if (rangeStart === null || (rangeStart !== null && rangeEnd !== null && rangeStart !== rangeEnd)) {
-        rangeStart = iso;
-        rangeEnd = iso;
-      } else {
-        rangeEnd = iso;
-      }
+      const next = nextDateRangeSelection(rangeStart, rangeEnd, iso);
+      rangeStart = next.rangeStart;
+      rangeEnd = next.rangeEnd;
 
       syncSelectionUi();
     });
@@ -426,7 +508,7 @@ function initFullYearCapacityCalendar(): void {
           sickEndInput.value = endIso;
         }
         updateWorkdaysText(sickStartInput, sickEndInput, sickWorkdaysEl);
-        showPanel('sick', SICK_LABELS[sickType] ?? 'Krankmeldung einreichen');
+        showPanel('sick', resolveSickDialogTitle(sickType));
         return;
       }
 
@@ -494,7 +576,7 @@ function initFullYearCapacityCalendar(): void {
     sickTypeSelect.addEventListener('change', () => {
       syncKarenzHint();
       if (dialogTitle && sickPanel && !sickPanel.hidden) {
-        dialogTitle.textContent = SICK_LABELS[sickTypeSelect.value] ?? 'Krankmeldung einreichen';
+        dialogTitle.textContent = resolveSickDialogTitle(sickTypeSelect.value);
       }
     });
   }
