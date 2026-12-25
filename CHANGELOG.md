@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.8.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.7.0...v0.8.0) (2026-12-25)
+
+### 🚀 Features
+
+* **theme:** implement CSP-safe zero-FOUC 3-way dark mode with DB and cookie persistence ([fb8396d](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/fb8396df5fda75419a20a37ffae30ec64a43291c))
+
+### 🏗️ Build System
+
+* **e2e:** install Playwright and axe-core dev dependencies and document Chromium setup ([caaff32](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/caaff32aac5b7b09e291a972a546f8392f17338d))
+
+### 🧪 Tests
+
+* **e2e:** add Playwright Chromium E2E, WCAG 2.1 AA axe suite, mobile/ARIA fixes and docs ([4d32381](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/4d32381778d3c4ae9e63ada708793e5e36ab2609))
+* **frontend:** add native node --test unit tests and 19/19 quality gate (Phase 18A) ([2573e4f](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/2573e4ffddff568a1ff5d8e629605f3ef8e6b157))
+
+### 📚 Dokumentation
+
+* **antigravity:** generalize npm and composer allowlist regex patterns ([8c16cc5](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/8c16cc5b24f2716525383d1fee86c08a401c62b0))
+* **roadmap:** archive completed phase 17 ([dcd1d56](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/dcd1d56313f7b867054f6516ed1f08b08252358f))
+
 ## [0.7.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.6.0...v0.7.0) (2026-12-24)
 
 ### 🚀 Features
