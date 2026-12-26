@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.12.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.11.0...v0.12.0) (2026-12-26)
+
+### 🚀 Features
+
+* **reporting:** complete phase 23-2 EES PDF, bulk, print, audit-log, and docs ([de727df](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/de727dfaf12f2392f9e8bbf3641ae0ff69a61580))
+* **timesheet-ees:** add free EES monthly timesheet signing and visibility policy ([db45e8b](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/db45e8b4d536ada00991f0ffadb6482fe612f141))
+
+### 🐛 Bug Fixes
+
+* **qa:** isolate ParaTest SQLite workers at runtime and stabilize E2E Axe audits ([f442dc3](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/f442dc30fee9e9931ec217c78e6323d5d9d0e97c))
+
+### ⚙️ Refactoring
+
+* **qa:** upgrade PHPStan to level 8 with dead-code detection (phase 18C-1) ([b71ed57](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/b71ed57ba7f0970827898dff947b05fdae566fce))
+
+### 👷 CI/CD Configuration
+
+* **deps:** bump actions/upload-artifact from 4 to 7 in the actions group ([ed73e69](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/ed73e69630218445c29a5f410714bcd992c90766))
+
+### 🧪 Tests
+
+* **qa:** complete phase 18C-2 with deprecation rules, N+1 query guards, ... ([296b688](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/296b688c2a20213d009253ed982ab997c2b78a81))
+
+### 📚 Dokumentation
+
+* **roadmap:** archive completed phase 18 (QA waves 2 and 3) ([03f4bfb](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/03f4bfbb49a80c8d62b18fdc630623430034e85a))
+
+### 🧹 Chore / Maintenance
+
+* **qa:** add sequential check-release runner, pin infection constraint, and document quality gates ([48b8152](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/48b81522d765d91c53a4d4af822bef08764250df))
+* update composer and npm Pakete ([248e3f5](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/248e3f5ffdd917adb12685e858de56047fda9ee9))
+
 ## [0.11.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.10.0...v0.11.0) (2026-12-25)
 
 ### 🚀 Features
