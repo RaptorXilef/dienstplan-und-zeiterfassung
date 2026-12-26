@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { canEraseCell, nextStatusAfterPinClick, resolveBulkPinAction } from '../../assets/schedule/planning-tools.ts';
+import {
+  activateBasePlanningTool,
+  canEraseCell,
+  createInitialPlanningToolState,
+  nextStatusAfterPinClick,
+  resetPlanningToolState,
+  resolveBulkPinAction,
+  toggleKeyboardSwapSource,
+  toggleStampTemplateTool,
+} from '../../assets/schedule/planning-tools.ts';
 
 describe('planning-tools pure transitions', () => {
   it('toggles auto <-> pinned while keeping manual and locked cells protected', () => {
@@ -66,5 +75,40 @@ describe('planning-tools pure transitions', () => {
       ]),
       { mode: 'none', affectedCount: 0 }
     );
+  });
+
+  it('manages stamp-brush mode, keyboard swap source, and Esc reset cleanly', () => {
+    const initial = createInitialPlanningToolState();
+    assert.deepEqual(initial, { activeTool: 'select', activeTemplateId: null, swapSource: null });
+
+    const stamped = toggleStampTemplateTool(initial, 'tpl-early');
+    assert.deepEqual(stamped, { activeTool: 'stamp', activeTemplateId: 'tpl-early', swapSource: null });
+
+    // Switching to another template keeps stamp mode with new template ID
+    const switchedTemplate = toggleStampTemplateTool(stamped, 'tpl-late');
+    assert.deepEqual(switchedTemplate, { activeTool: 'stamp', activeTemplateId: 'tpl-late', swapSource: null });
+
+    // Re-clicking active template returns to select
+    const toggledOff = toggleStampTemplateTool(switchedTemplate, 'tpl-late');
+    assert.deepEqual(toggledOff, { activeTool: 'select', activeTemplateId: null, swapSource: null });
+
+    // Activating keyboard swap clears stamp mode and sets source cell
+    const withSwap = toggleKeyboardSwapSource(stamped, { staffId: 'staff-1', day: 2 });
+    assert.deepEqual(withSwap, {
+      activeTool: 'select',
+      activeTemplateId: null,
+      swapSource: { staffId: 'staff-1', day: 2 },
+    });
+
+    // Re-clicking same swap source cancels cleanly
+    const cancelledSwap = toggleKeyboardSwapSource(withSwap, { staffId: 'staff-1', day: 2 });
+    assert.deepEqual(cancelledSwap, { activeTool: 'select', activeTemplateId: null, swapSource: null });
+
+    // Activating pin clears swap source
+    const pinned = activateBasePlanningTool('pin');
+    assert.deepEqual(pinned, { activeTool: 'pin', activeTemplateId: null, swapSource: null });
+
+    // Esc reset always returns to select
+    assert.deepEqual(resetPlanningToolState(), { activeTool: 'select', activeTemplateId: null, swapSource: null });
   });
 });

@@ -289,6 +289,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             hasLogo: $facility->hasLogo(),
             logoUpdatedAt: $facility->getLogoUpdatedAt(),
             eesVisibleToFacilityLead: $facility->isEesVisibleToFacilityLead(),
+            shiftTimeTemplates: $facility->getShiftTimeTemplates(),
         );
     }
 }

@@ -25,6 +25,7 @@ use App\Contracts\Workspace\PlanningCellState;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ResolvedWeekContract;
 use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\ShiftTimeTemplateRecord;
 use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffSecondmentLookupInterface;
@@ -803,6 +804,13 @@ final readonly class WeekScheduleCalculatorService
             showAzvInSchedule: $facility->effectiveAzvEnabled || $hasAnyAzvInRows,
             showRtInSchedule: $facility->effectiveRtEnabled || $hasAnyRtInRows,
             showBuInSchedule: $facility->effectiveBuEnabled || $hasAnyBuInRows,
+            facilityTimeTemplates: ($canEditAny && $workspaceLoaded)
+                ? array_map(
+                    static fn (ShiftTimeTemplateRecord $template): array => $template->toArray(),
+                    $facility->shiftTimeTemplates,
+                )
+                : [],
+            canEditFacilityTemplates: $canEditAny && $workspaceLoaded && $this->policy->canEditFacilityTimeTemplates($actor),
         );
     }
 
@@ -1691,6 +1699,15 @@ final readonly class WeekScheduleCalculatorService
                 ? $staff->flextimeConfig->mode->shortLabel()
                 : null,
             dailyTargetNetMinutes: $canViewPlanning ? $resolvedWeek->dailyTargetNetMinutes : [],
+            staffTimeTemplates: $canEdit
+                ? array_map(
+                    static fn (ShiftTimeTemplateRecord $template): array => $template->toArray(),
+                    $staff->shiftTimeTemplates,
+                )
+                : [],
+            avgDailyNetMinutes: ($canViewPlanning && $resolvedWeek->baseWeeklyWorkDays > 0)
+                ? (int) round(($resolvedWeek->averageWeeklyHours / $resolvedWeek->baseWeeklyWorkDays) * 60.0)
+                : 0,
         );
     }
 
@@ -2265,6 +2282,11 @@ final readonly class WeekScheduleCalculatorService
             isSecondedIn: true,
             secondmentSourceFacilityName: !$isEmployeeViewer ? $sourceFacilityName : null,
             secondmentRangeLabel: implode(', ', $rangeParts),
+            dailyTargetNetMinutes: [],
+            staffTimeTemplates: [],
+            avgDailyNetMinutes: ($canViewPlanning && $staff->weeklyWorkDays > 0)
+                ? (int) round(($staff->weeklyHours / $staff->weeklyWorkDays) * 60.0)
+                : 0,
         );
     }
 

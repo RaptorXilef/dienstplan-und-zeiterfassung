@@ -670,6 +670,8 @@
   .release-bulk-bar,
   .schedule-toolbar,
   .schedule-planning-toolbar,
+  .schedule-template-bar,
+  .schedule-cell-swap-btn,
   .schedule-live-warning-panel,
   .staff-hours-meter,
   .schedule-pinned-badge,
@@ -978,6 +980,13 @@
 
   .schedule-col-today {
     background-color: #ffffff;
+  }
+
+  .is-drop-target,
+  .is-swap-source,
+  .is-swap-target-candidate {
+    outline: none;
+    box-shadow: none;
   }
 
   .schedule-print-header {

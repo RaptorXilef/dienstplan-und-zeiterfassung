@@ -1,13 +1,29 @@
 import { type BreakMode, completeShiftPair, lookupStatutoryBreakMinutes } from './auto-duration.ts';
 import { DayDetailDialogController } from './day-detail-dialog.ts';
 import {
+  activateBasePlanningTool,
   type CellPlanningStatus,
   canEraseCell,
+  createInitialPlanningToolState,
   nextStatusAfterPinClick,
-  type PlanningTool,
+  type PlanningToolState,
+  resetPlanningToolState,
   resolveBulkPinAction,
+  toggleKeyboardSwapSource,
+  toggleStampTemplateTool,
 } from './planning-tools.ts';
+import {
+  type ComputedShiftPlacement,
+  evaluateShiftSwap,
+  resolveShiftSwapPlacements,
+  type ShiftSwapEvaluation,
+  type ShiftSwapMode,
+  type SwapCellSnapshot,
+} from './shift-swap.ts';
+import { SwapModeDialogController } from './swap-mode-dialog.ts';
 import { attachTimeInputBehaviors, normalizeTimeInput } from './time-input.ts';
+import { applyTimeTemplate, formatTemplateTimeHint, type ScopedShiftTimeTemplate } from './time-templates.ts';
+import { TimeTemplatesPanelController } from './time-templates-panel.ts';
 import type {
   ApiErrorResponse,
   DayDetailState,
@@ -627,6 +643,13 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const detailDialogController =
     detailDialogElement instanceof HTMLDialogElement ? new DayDetailDialogController(detailDialogElement) : null;
 
+  const swapModeDialogElement = document.getElementById('schedule-swap-mode-dialog');
+  const swapModeDialogController =
+    swapModeDialogElement instanceof HTMLDialogElement ? new SwapModeDialogController(swapModeDialogElement) : null;
+
+  const templateBarElement = root.querySelector<HTMLElement>('[data-time-template-bar]');
+  const templatesDialogElement = document.getElementById('schedule-templates-dialog');
+
   const unsavedDialogElement = document.getElementById('unsaved-navigation-dialog');
   const unsavedDialog = unsavedDialogElement instanceof HTMLDialogElement ? unsavedDialogElement : null;
   const confirmLeaveButton = unsavedDialog?.querySelector<HTMLButtonElement>('[data-confirm-leave]') ?? null;
@@ -638,7 +661,11 @@ export function initScheduleMatrix(root: HTMLElement): void {
   let isWeekendVisible = root.dataset.showWeekend === '1';
   let hasServerWeekendEntries = root.dataset.hasWeekendEntries === '1';
   let currentVariationSeed = 0;
-  let activeTool: PlanningTool = 'select';
+  let toolState: PlanningToolState = createInitialPlanningToolState();
+  let activeDragKind: 'cell' | 'template' | null = null;
+  let draggedCellElement: HTMLElement | null = null;
+  let draggedTemplate: ScopedShiftTimeTemplate | null = null;
+  let templatesPanelController: TimeTemplatesPanelController | null = null;
   let autoDurationEnabled = true;
   try {
     autoDurationEnabled = window.localStorage.getItem('schedule_auto_duration_enabled') !== '0';
@@ -2294,20 +2321,69 @@ export function initScheduleMatrix(root: HTMLElement): void {
     applySnapshotToDom(next);
   }
 
-  function setActiveTool(tool: PlanningTool): void {
-    activeTool = tool;
-    root.dataset.activeTool = tool;
+  function syncSwapSelectionHighlights(): void {
+    const allCells = root.querySelectorAll<HTMLElement>('[data-day-cell]');
+    const sourceRef = toolState.swapSource;
+    for (const cell of allCells) {
+      const row = cell.closest<HTMLTableRowElement>('[data-employee-row]');
+      const isEditableUnlocked = cell.dataset.cellLocked !== '1' && row?.dataset.canEdit === '1';
+      const isSource =
+        sourceRef !== null && cell.dataset.staffId === sourceRef.staffId && Number(cell.dataset.day) === sourceRef.day;
+      const isCandidate = sourceRef !== null && isEditableUnlocked && !isSource;
+
+      cell.classList.toggle('is-swap-source', isSource);
+      cell.classList.toggle('is-swap-target-candidate', isCandidate);
+
+      const swapBtn = cell.querySelector<HTMLButtonElement>('[data-cell-swap-btn]');
+      if (swapBtn) {
+        swapBtn.setAttribute('aria-pressed', isSource ? 'true' : 'false');
+        swapBtn.classList.toggle('is-active', isSource);
+      }
+    }
+  }
+
+  function findDayCellElement(staffId: string, day: number): HTMLElement | null {
+    return root.querySelector<HTMLElement>(
+      `[data-day-cell][data-staff-id="${CSS.escape(staffId)}"][data-day="${CSS.escape(String(day))}"]`
+    );
+  }
+
+  function applyToolState(nextState: PlanningToolState): void {
+    toolState = nextState;
+    root.dataset.activeTool = toolState.activeTool;
+
     for (const btn of planningToolButtons) {
-      const isSelected = btn.dataset.planningTool === tool;
+      const isSelected = btn.dataset.planningTool === toolState.activeTool;
       btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
       btn.classList.toggle('is-active', isSelected);
     }
+
+    templatesPanelController?.setActiveStampTemplateId(
+      toolState.activeTool === 'stamp' ? toolState.activeTemplateId : null
+    );
+    syncSwapSelectionHighlights();
+
     if (planningToolHint) {
-      if (tool === 'pin') {
+      if (toolState.swapSource !== null) {
+        const srcCell = findDayCellElement(toolState.swapSource.staffId, toolState.swapSource.day);
+        const srcRow = srcCell?.closest<HTMLTableRowElement>('[data-employee-row]');
+        const srcName = srcRow?.dataset.employeeName ?? '';
+        const srcDayLabel = srcCell?.dataset.weekdayLabel ?? '';
+        const s1 = srcCell?.querySelector<HTMLInputElement>('[data-field="block1Start"]')?.value.trim() ?? '';
+        const e1 = srcCell?.querySelector<HTMLInputElement>('[data-field="block1End"]')?.value.trim() ?? '';
+        const timeRange = s1 !== '' && e1 !== '' ? ` (${s1}-${e1})` : '';
+        planningToolHint.textContent = `Tausch-Ziel waehlen fuer ${srcName} ${srcDayLabel}${timeRange} - Zielzelle antippen, Esc zum Abbrechen.`;
+        planningToolHint.hidden = false;
+      } else if (toolState.activeTool === 'stamp' && toolState.activeTemplateId !== null) {
+        const activeTpl = templatesPanelController?.findTemplateById(toolState.activeTemplateId) ?? null;
+        const tplSummary = activeTpl ? `${activeTpl.label} (${formatTemplateTimeHint(activeTpl)})` : 'Vorlage';
+        planningToolHint.textContent = `Stempel aktiv: ${tplSummary} - Tage antippen, Esc zum Beenden.`;
+        planningToolHint.hidden = false;
+      } else if (toolState.activeTool === 'pin') {
         planningToolHint.textContent =
           'Pin-Pinsel aktiv: Klick auf Auto-Dienst fixiert oder loest ihn (Esc = Beenden).';
         planningToolHint.hidden = false;
-      } else if (tool === 'eraser') {
+      } else if (toolState.activeTool === 'eraser') {
         planningToolHint.textContent =
           'Radierer aktiv: Klick leert Dienstzeiten einer bearbeitbaren Zelle (Esc = Beenden).';
         planningToolHint.hidden = false;
@@ -2316,6 +2392,226 @@ export function initScheduleMatrix(root: HTMLElement): void {
         planningToolHint.hidden = true;
       }
     }
+  }
+
+  function buildSwapCellSnapshot(cell: HTMLElement): SwapCellSnapshot | null {
+    const row = cell.closest<HTMLTableRowElement>('[data-employee-row]');
+    if (!row) {
+      return null;
+    }
+    const staffId = cell.dataset.staffId ?? row.dataset.staffId ?? '';
+    const day = Number.parseInt(cell.dataset.day ?? '0', 10);
+    if (staffId === '' || !Number.isInteger(day) || day < 1 || day > 7) {
+      return null;
+    }
+    const detail = readCellDetailState(cell);
+    const dailyTargets = parseRowDailyTargets(row);
+    const targetNetMinutes = dailyTargets[String(day)] ?? 0;
+    const avgDailyNetMinutes = Number.parseInt(row.dataset.avgDailyNetMinutes ?? '0', 10);
+
+    return {
+      staffId,
+      staffName: row.dataset.employeeName ?? '',
+      day,
+      dayLabel: cell.dataset.weekdayLabel ?? `Tag ${day}`,
+      isLocked: cell.dataset.cellLocked === '1' || row.dataset.canEdit !== '1',
+      isMinor: row.dataset.isMinor === '1',
+      targetNetMinutes: Number.isFinite(targetNetMinutes) ? targetNetMinutes : 0,
+      avgDailyNetMinutes: Number.isFinite(avgDailyNetMinutes) ? avgDailyNetMinutes : 0,
+      block1Start: normalizeTimeInput(detail.block1Start),
+      block1End: normalizeTimeInput(detail.block1End),
+      block2Start: normalizeTimeInput(detail.block2Start),
+      block2End: normalizeTimeInput(detail.block2End),
+      additionalBlocks: detail.additionalBlocks.map((pair) => ({
+        start: normalizeTimeInput(pair.start),
+        end: normalizeTimeInput(pair.end),
+      })),
+    };
+  }
+
+  function applyPlacementToCell(
+    cell: HTMLElement,
+    placement: ComputedShiftPlacement,
+    clearFlextimeWhenEmpty: boolean
+  ): void {
+    const currentDetail = readCellDetailState(cell);
+    const isNowEmpty =
+      placement.block1Start === '' &&
+      placement.block1End === '' &&
+      placement.block2Start === '' &&
+      placement.block2End === '' &&
+      placement.additionalBlocks.length === 0;
+
+    const nextDetail: DayDetailState = {
+      ...currentDetail,
+      block1Start: placement.block1Start,
+      block1End: placement.block1End,
+      block2Start: placement.block2Start,
+      block2End: placement.block2End,
+      additionalBlocks: placement.additionalBlocks.map((b) => ({ start: b.start, end: b.end })),
+      isFlextimeDay: isNowEmpty && clearFlextimeWhenEmpty ? false : currentDetail.isFlextimeDay,
+      flextimeLabel: isNowEmpty && clearFlextimeWhenEmpty ? '' : currentDetail.flextimeLabel,
+    };
+
+    writeCellDetailState(cell, nextDetail, keywordGroups);
+    setCellPlanningStatus(cell, isNowEmpty ? 'auto' : 'manual');
+  }
+
+  function executeResolvedSwap(evaluation: ShiftSwapEvaluation, mode: ShiftSwapMode): void {
+    const sourceCell = findDayCellElement(evaluation.effectiveSource.staffId, evaluation.effectiveSource.day);
+    const targetCell = findDayCellElement(evaluation.effectiveTarget.staffId, evaluation.effectiveTarget.day);
+    if (!sourceCell || !targetCell) {
+      return;
+    }
+
+    const { sourceAfter, targetAfter } = resolveShiftSwapPlacements(evaluation, mode, breakMode);
+    if (
+      sourceAfter.outOfBounds ||
+      targetAfter.outOfBounds ||
+      sourceAfter.noTargetAvailable ||
+      targetAfter.noTargetAvailable
+    ) {
+      showToast('Tausch konnte mit dieser Option nicht innerhalb 00:00-23:59 berechnet werden.', 'error');
+      return;
+    }
+
+    applyPlacementToCell(sourceCell, sourceAfter, evaluation.isMoveToEmpty);
+    applyPlacementToCell(targetCell, targetAfter, false);
+
+    const sourceRow = sourceCell.closest<HTMLTableRowElement>('[data-employee-row]');
+    const targetRow = targetCell.closest<HTMLTableRowElement>('[data-employee-row]');
+    if (sourceRow) {
+      updateLiveRowProgressFromDom(sourceRow);
+    }
+    if (targetRow && targetRow !== sourceRow) {
+      updateLiveRowProgressFromDom(targetRow);
+    }
+
+    syncAutomationToolbar();
+    pushUndoSnapshot();
+    markEditedAndSchedulePreview();
+
+    showToast(
+      evaluation.isMoveToEmpty
+        ? `Dienst verschoben nach ${evaluation.effectiveTarget.staffName} (${evaluation.effectiveTarget.dayLabel}).`
+        : `Dienste getauscht: ${evaluation.effectiveSource.staffName} (${evaluation.effectiveSource.dayLabel}) <-> ${evaluation.effectiveTarget.staffName} (${evaluation.effectiveTarget.dayLabel}).`,
+      'success'
+    );
+  }
+
+  function initiateCellSwap(sourceCell: HTMLElement, targetCell: HTMLElement): void {
+    const sourceSnap = buildSwapCellSnapshot(sourceCell);
+    const targetSnap = buildSwapCellSnapshot(targetCell);
+    if (!sourceSnap || !targetSnap) {
+      return;
+    }
+
+    const evaluation = evaluateShiftSwap(sourceSnap, targetSnap);
+    if (!evaluation.canExecute) {
+      if (evaluation.reason === 'locked') {
+        showToast('Gesperrte Zelle (Abwesenheit/Abordnung) kann nicht getauscht werden.', 'error');
+      } else if (evaluation.reason === 'incomplete_time') {
+        showToast('Bitte vollstaendige Dienstzeiten (von und bis) fuer den Tausch angeben.', 'error');
+      }
+      return;
+    }
+
+    if (!evaluation.requiresModeDialog || !swapModeDialogController) {
+      executeResolvedSwap(evaluation, 'exact_1to1');
+      return;
+    }
+
+    swapModeDialogController.open({
+      evaluation,
+      breakMode,
+      onSelect: (chosenMode) => {
+        executeResolvedSwap(evaluation, chosenMode);
+      },
+    });
+  }
+
+  function applyTemplateToCell(cell: HTMLElement, template: ScopedShiftTimeTemplate): void {
+    const row = cell.closest<HTMLTableRowElement>('[data-employee-row]');
+    const isLocked = cell.dataset.cellLocked === '1' || row?.dataset.canEdit !== '1';
+    if (isLocked || !row) {
+      showToast('Gesperrte Zelle (Abwesenheit/Abordnung) kann nicht bestempelt werden.', 'error');
+      return;
+    }
+
+    const dayKey = cell.dataset.day ?? '';
+    const dailyTargets = parseRowDailyTargets(row);
+    const weekdayTargetNetMinutes = dailyTargets[dayKey] ?? 0;
+    const avgDailyNetMinutes = Number.parseInt(row.dataset.avgDailyNetMinutes ?? '0', 10);
+    const isMinor = row.dataset.isMinor === '1';
+
+    const resolved = applyTimeTemplate({
+      template,
+      weekdayTargetNetMinutes,
+      avgDailyNetMinutes: Number.isFinite(avgDailyNetMinutes) ? avgDailyNetMinutes : 0,
+      isMinor,
+      breakMode,
+    });
+
+    if (!resolved.ok) {
+      showToast(resolved.warningMessage ?? 'Zeitvorlage konnte nicht angewendet werden.', 'error');
+      return;
+    }
+
+    const currentDetail = readCellDetailState(cell);
+    const nextDetail: DayDetailState = {
+      ...currentDetail,
+      block1Start: resolved.block1Start,
+      block1End: resolved.block1End,
+      block2Start: '',
+      block2End: '',
+      additionalBlocks: [],
+    };
+    writeCellDetailState(cell, nextDetail, keywordGroups);
+    setCellPlanningStatus(cell, 'manual');
+    updateLiveRowProgressFromDom(row);
+    syncAutomationToolbar();
+    pushUndoSnapshot();
+    markEditedAndSchedulePreview();
+  }
+
+  function clearDropTargetHighlights(): void {
+    const highlighted = root.querySelectorAll<HTMLElement>('[data-day-cell].is-drop-target');
+    for (const el of highlighted) {
+      el.classList.remove('is-drop-target');
+    }
+    const dragging = root.querySelectorAll<HTMLElement>('[data-day-cell].is-dragging');
+    for (const el of dragging) {
+      el.classList.remove('is-dragging');
+    }
+  }
+
+  if (canEditAny && templateBarElement) {
+    const parsedYear = Number.parseInt(yearStr, 10);
+    templatesPanelController = new TimeTemplatesPanelController({
+      root,
+      barElement: templateBarElement,
+      dialogElement: templatesDialogElement instanceof HTMLDialogElement ? templatesDialogElement : null,
+      year: Number.isFinite(parsedYear) ? parsedYear : new Date().getFullYear(),
+      onToggleStamp: (template) => {
+        applyToolState(toggleStampTemplateTool(toolState, template.id));
+      },
+      onTemplateDragStart: (template) => {
+        activeDragKind = 'template';
+        draggedTemplate = template;
+        draggedCellElement = null;
+      },
+      onTemplateDragEnd: () => {
+        activeDragKind = null;
+        draggedTemplate = null;
+        clearDropTargetHighlights();
+      },
+      onTemplateRemoved: (templateId) => {
+        if (toolState.activeTool === 'stamp' && toolState.activeTemplateId === templateId) {
+          applyToolState(resetPlanningToolState());
+        }
+      },
+      onToast: showToast,
+    });
   }
 
   function syncAutoDurationToggleUi(): void {
@@ -2331,7 +2627,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     btn.addEventListener('click', () => {
       const toolVal = btn.dataset.planningTool;
       if (toolVal === 'select' || toolVal === 'pin' || toolVal === 'eraser') {
-        setActiveTool(toolVal);
+        applyToolState(activateBasePlanningTool(toolVal));
       }
     });
   }
@@ -2402,15 +2698,218 @@ export function initScheduleMatrix(root: HTMLElement): void {
     redoButton.addEventListener('click', performRedo);
   }
 
-  // Capture clicks on schedule cells when Pin-Brush or Eraser tool is active
+  // Row selection for Contextual Time Template Bar (click or keyboard focus on any editable employee row)
+  if (templatesPanelController) {
+    const editableRows = root.querySelectorAll<HTMLTableRowElement>('[data-employee-row][data-can-edit="1"]');
+    for (const row of editableRows) {
+      row.addEventListener('click', () => {
+        templatesPanelController?.selectRow(row);
+      });
+      row.addEventListener('focusin', () => {
+        templatesPanelController?.selectRow(row);
+      });
+    }
+  }
+
+  // Drag & Drop (unlocked shift cells + time template chips) & Keyboard/Click Swap buttons
+  if (canEditAny) {
+    const editableDayCells = root.querySelectorAll<HTMLElement>('[data-day-cell]');
+    for (const cell of editableDayCells) {
+      const row = cell.closest<HTMLTableRowElement>('[data-employee-row]');
+      const isEditableUnlocked = cell.dataset.cellLocked !== '1' && row?.dataset.canEdit === '1';
+
+      if (isEditableUnlocked) {
+        cell.draggable = true;
+      }
+
+      const swapBtn = cell.querySelector<HTMLButtonElement>('[data-cell-swap-btn]');
+      if (swapBtn && isEditableUnlocked) {
+        swapBtn.addEventListener('click', (event: MouseEvent) => {
+          if (toolState.activeTool !== 'select') {
+            return;
+          }
+          event.stopPropagation();
+
+          const staffId = cell.dataset.staffId ?? '';
+          const day = Number.parseInt(cell.dataset.day ?? '0', 10);
+          if (staffId === '' || !Number.isInteger(day)) {
+            return;
+          }
+
+          if (toolState.swapSource !== null) {
+            const existingSrc = findDayCellElement(toolState.swapSource.staffId, toolState.swapSource.day);
+            if (toolState.swapSource.staffId === staffId && toolState.swapSource.day === day) {
+              applyToolState(resetPlanningToolState());
+              return;
+            }
+            applyToolState(resetPlanningToolState());
+            if (existingSrc) {
+              initiateCellSwap(existingSrc, cell);
+            }
+            return;
+          }
+
+          if (!hasCellShiftContent(cell)) {
+            showToast('Bitte zuerst eine belegte Schicht als Tausch-Quelle waehlen.', 'error');
+            return;
+          }
+
+          applyToolState(toggleKeyboardSwapSource(toolState, { staffId, day }));
+        });
+      }
+
+      cell.addEventListener('dragstart', (event: DragEvent) => {
+        if (toolState.activeTool !== 'select' || !isEditableUnlocked) {
+          event.preventDefault();
+          return;
+        }
+        const originTarget = event.target;
+        if (originTarget instanceof HTMLInputElement || originTarget instanceof HTMLTextAreaElement) {
+          event.preventDefault();
+          return;
+        }
+        if (!hasCellShiftContent(cell)) {
+          event.preventDefault();
+          return;
+        }
+        activeDragKind = 'cell';
+        draggedCellElement = cell;
+        draggedTemplate = null;
+        cell.classList.add('is-dragging');
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData(
+            'application/x-schedule-cell',
+            JSON.stringify({ staffId: cell.dataset.staffId ?? '', day: Number(cell.dataset.day ?? '0') })
+          );
+          event.dataTransfer.setData('text/plain', `${cell.dataset.staffId ?? ''}:${cell.dataset.day ?? ''}`);
+        }
+      });
+
+      cell.addEventListener('dragend', () => {
+        activeDragKind = null;
+        draggedCellElement = null;
+        clearDropTargetHighlights();
+      });
+
+      cell.addEventListener('dragover', (event: DragEvent) => {
+        const dtTypes = event.dataTransfer ? Array.from(event.dataTransfer.types) : [];
+        const isCellDrag = activeDragKind === 'cell' || dtTypes.includes('application/x-schedule-cell');
+        const isTemplateDrag = activeDragKind === 'template' || dtTypes.includes('application/x-schedule-template');
+        if (!isCellDrag && !isTemplateDrag) {
+          return;
+        }
+        if (!isEditableUnlocked) {
+          return;
+        }
+        if (isCellDrag && draggedCellElement === cell) {
+          return;
+        }
+        event.preventDefault();
+        if (event.dataTransfer) {
+          event.dataTransfer.dropEffect = isTemplateDrag ? 'copy' : 'move';
+        }
+        cell.classList.add('is-drop-target');
+      });
+
+      cell.addEventListener('dragleave', (event: DragEvent) => {
+        const related = event.relatedTarget;
+        if (related instanceof Node && cell.contains(related)) {
+          return;
+        }
+        cell.classList.remove('is-drop-target');
+      });
+
+      cell.addEventListener('drop', (event: DragEvent) => {
+        event.preventDefault();
+        cell.classList.remove('is-drop-target');
+
+        const templateIdFromTransfer = event.dataTransfer?.getData('application/x-schedule-template') ?? '';
+        const resolvedTemplate =
+          draggedTemplate ??
+          (templateIdFromTransfer !== ''
+            ? (templatesPanelController?.findTemplateById(templateIdFromTransfer) ?? null)
+            : null);
+
+        if (activeDragKind === 'template' || resolvedTemplate !== null) {
+          activeDragKind = null;
+          draggedTemplate = null;
+          clearDropTargetHighlights();
+          if (resolvedTemplate !== null) {
+            applyTemplateToCell(cell, resolvedTemplate);
+          }
+          return;
+        }
+
+        let sourceCell = draggedCellElement;
+        if (!sourceCell && event.dataTransfer) {
+          const rawCellPayload = event.dataTransfer.getData('application/x-schedule-cell');
+          if (rawCellPayload !== '') {
+            try {
+              const parsed: unknown = JSON.parse(rawCellPayload);
+              if (
+                typeof parsed === 'object' &&
+                parsed !== null &&
+                'staffId' in parsed &&
+                'day' in parsed &&
+                typeof parsed.staffId === 'string' &&
+                typeof parsed.day === 'number'
+              ) {
+                sourceCell = findDayCellElement(parsed.staffId, parsed.day);
+              }
+            } catch {
+              sourceCell = null;
+            }
+          }
+        }
+
+        activeDragKind = null;
+        draggedCellElement = null;
+        clearDropTargetHighlights();
+
+        if (!sourceCell) {
+          return;
+        }
+
+        if (!isEditableUnlocked) {
+          showToast('Gesperrte Zelle (Abwesenheit/Abordnung) kann nicht getauscht werden.', 'error');
+          return;
+        }
+
+        initiateCellSwap(sourceCell, cell);
+      });
+    }
+  }
+
+  // Capture clicks on schedule cells when Pin-Brush, Eraser, Stamp-Brush, or Keyboard Swap target selection is active
   root.addEventListener(
     'click',
     (event: MouseEvent) => {
-      if (activeTool === 'select') {
-        return;
-      }
       const target = event.target;
       if (!(target instanceof Element)) {
+        return;
+      }
+
+      if (toolState.swapSource !== null) {
+        if (target.closest('[data-cell-swap-btn]')) {
+          return;
+        }
+        const targetCell = target.closest<HTMLElement>('[data-day-cell]');
+        if (!targetCell) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+
+        const sourceCell = findDayCellElement(toolState.swapSource.staffId, toolState.swapSource.day);
+        applyToolState(resetPlanningToolState());
+        if (sourceCell && sourceCell !== targetCell) {
+          initiateCellSwap(sourceCell, targetCell);
+        }
+        return;
+      }
+
+      if (toolState.activeTool === 'select') {
         return;
       }
       const cell = target.closest<HTMLElement>('[data-day-cell]');
@@ -2423,7 +2922,18 @@ export function initScheduleMatrix(root: HTMLElement): void {
       const row = cell.closest<HTMLTableRowElement>('[data-employee-row]');
       const isLocked = cell.dataset.cellLocked === '1' || row?.dataset.canEdit !== '1';
 
-      if (activeTool === 'pin') {
+      if (toolState.activeTool === 'stamp') {
+        const activeTemplate =
+          toolState.activeTemplateId !== null
+            ? (templatesPanelController?.findTemplateById(toolState.activeTemplateId) ?? null)
+            : null;
+        if (activeTemplate !== null) {
+          applyTemplateToCell(cell, activeTemplate);
+        }
+        return;
+      }
+
+      if (toolState.activeTool === 'pin') {
         const result = nextStatusAfterPinClick(readCellPlanningStatus(cell), hasCellShiftContent(cell), isLocked);
         if (result.reason === 'locked') {
           showToast('Gesperrte Zelle (Abwesenheit/Abordnung) kann nicht fixiert werden.', 'error');
@@ -2442,7 +2952,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
         return;
       }
 
-      if (activeTool === 'eraser') {
+      if (toolState.activeTool === 'eraser') {
         if (!canEraseCell(isLocked)) {
           showToast('Gesperrte Zelle (Abwesenheit/Abordnung) kann nicht radiert werden.', 'error');
           return;
@@ -2479,20 +2989,20 @@ export function initScheduleMatrix(root: HTMLElement): void {
     true
   );
 
-  // Keyboard shortcuts: Esc resets tool to select; Ctrl/Cmd+Z undo; Ctrl/Cmd+Y & Ctrl/Cmd+Shift+Z redo
+  // Keyboard shortcuts: Esc resets tool/swap mode to select; Ctrl/Cmd+Z undo; Ctrl/Cmd+Y & Ctrl/Cmd+Shift+Z redo
   document.addEventListener('keydown', (event: KeyboardEvent) => {
     const hasOpenDialog = document.querySelector('dialog[open]') !== null;
     if (hasOpenDialog) {
       return;
     }
 
-    if (event.key === 'Escape' && activeTool !== 'select') {
+    if (event.key === 'Escape' && (toolState.activeTool !== 'select' || toolState.swapSource !== null)) {
       const actionsMenu = root.querySelector<HTMLDetailsElement>('[data-schedule-actions-menu]');
       if (actionsMenu?.open) {
         return;
       }
       event.preventDefault();
-      setActiveTool('select');
+      applyToolState(resetPlanningToolState());
       return;
     }
 
@@ -2520,7 +3030,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
   });
 
-  setActiveTool('select');
+  applyToolState(createInitialPlanningToolState());
   syncUndoRedoButtons();
 
   // Bind facility notice inputs

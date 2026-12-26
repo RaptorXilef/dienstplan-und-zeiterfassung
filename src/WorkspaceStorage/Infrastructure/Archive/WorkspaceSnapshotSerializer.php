@@ -976,6 +976,7 @@ final readonly class WorkspaceSnapshotSerializer
                 remoteWorkAllowed: $extended['remoteWorkAllowed'],
                 defaultDistributionMode: $extended['defaultDistributionMode'],
                 defaultFixedWeekdayHours: $extended['defaultFixedWeekdayHours'],
+                shiftTimeTemplates: $extended['shiftTimeTemplates'],
             );
         }
 

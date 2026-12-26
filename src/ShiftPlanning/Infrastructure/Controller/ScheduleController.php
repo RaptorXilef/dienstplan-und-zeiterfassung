@@ -338,6 +338,7 @@ final class ScheduleController extends AbstractController
             'canDownloadWeeklyPdf' => $canDownloadWeeklyPdf,
             'csrfTokenId' => $this->csrfTokenId($parsedFacilityId, $year, $week),
             'publishCsrfTokenId' => $this->publishCsrfTokenId($parsedFacilityId, $year, $week),
+            'timeTemplateCsrfTokenId' => ShiftTimeTemplateController::csrfTokenId($parsedFacilityId),
             'shiftChangeCsrfTokenId' => 'shift_change_submit_'.$parsedFacilityId->toString(),
             'canUseDirectShiftActions' => $canUseDirectShiftActions,
             'linkedStaffId' => $linkedStaffId?->toString(),

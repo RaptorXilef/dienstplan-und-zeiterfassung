@@ -12,6 +12,7 @@ use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\IdleTimeoutPolicy;
 use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\KitaAdditionalRole;
+use App\Contracts\Workspace\ShiftTimeTemplateRecord;
 use App\Facility\Application\KeywordColorDefaults;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\AreaId;
@@ -99,6 +100,12 @@ class FacilityEntity
      */
     #[ORM\Column(name: 'custom_staff_catalogs_json', type: Types::JSON, nullable: true)]
     private ?array $customStaffCatalogsJson = null;
+
+    /**
+     * @var ?list<array{id: string, label: string, mode: string, startTime: ?string, endTime: ?string, sortOrder: int}>
+     */
+    #[ORM\Column(name: 'shift_time_templates_json', type: Types::JSON, nullable: true)]
+    private ?array $shiftTimeTemplatesJson = null;
 
     #[ORM\Column(name: 'time_tracking_enabled', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $timeTrackingEnabled = false;
@@ -478,6 +485,33 @@ class FacilityEntity
                 $kitaRoles,
             ),
         ];
+        $this->touch($now);
+    }
+
+    /**
+     * @return list<ShiftTimeTemplateRecord>
+     */
+    public function getShiftTimeTemplates(): array
+    {
+        if ($this->shiftTimeTemplatesJson === null || $this->shiftTimeTemplatesJson === []) {
+            return [];
+        }
+
+        return ShiftTimeTemplateRecord::fromArrayList($this->shiftTimeTemplatesJson);
+    }
+
+    /**
+     * @param list<ShiftTimeTemplateRecord> $templates
+     */
+    public function replaceShiftTimeTemplates(array $templates, ?\DateTimeImmutable $now = null): void
+    {
+        $normalized = ShiftTimeTemplateRecord::normalizeList($templates);
+        $this->shiftTimeTemplatesJson = $normalized === []
+            ? null
+            : array_map(
+                static fn (ShiftTimeTemplateRecord $template): array => $template->toArray(),
+                $normalized,
+            );
         $this->touch($now);
     }
 

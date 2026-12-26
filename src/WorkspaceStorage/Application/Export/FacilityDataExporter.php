@@ -21,6 +21,7 @@ use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\OvertimeCreditRecord;
 use App\Contracts\Workspace\OvertimeCreditRepositoryInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ShiftTimeTemplateRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
@@ -289,6 +290,10 @@ final readonly class FacilityDataExporter
                 'carrier' => array_map($this->serializeScheduleCode(...), $facility->carrierScheduleCodes),
                 'facility' => array_map($this->serializeScheduleCode(...), $facility->facilityScheduleCodes),
             ],
+            'shift_time_templates' => array_map(
+                static fn (ShiftTimeTemplateRecord $template): array => $template->toArray(),
+                $facility->shiftTimeTemplates,
+            ),
             'automation_by_year' => $automationByYear,
         ];
 

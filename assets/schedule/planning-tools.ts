@@ -1,6 +1,66 @@
-export type PlanningTool = 'select' | 'pin' | 'eraser';
+type PlanningTool = 'select' | 'pin' | 'eraser' | 'stamp';
 
 export type CellPlanningStatus = 'manual' | 'pinned' | 'auto';
+
+export interface SwapCellRef {
+  staffId: string;
+  day: number;
+}
+
+export interface PlanningToolState {
+  activeTool: PlanningTool;
+  activeTemplateId: string | null;
+  swapSource: SwapCellRef | null;
+}
+
+export function createInitialPlanningToolState(): PlanningToolState {
+  return {
+    activeTool: 'select',
+    activeTemplateId: null,
+    swapSource: null,
+  };
+}
+
+export function activateBasePlanningTool(tool: 'select' | 'pin' | 'eraser'): PlanningToolState {
+  return {
+    activeTool: tool,
+    activeTemplateId: null,
+    swapSource: null,
+  };
+}
+
+export function toggleStampTemplateTool(state: PlanningToolState, templateId: string): PlanningToolState {
+  const normalizedId = templateId.trim();
+  if (normalizedId === '') {
+    return createInitialPlanningToolState();
+  }
+
+  if (state.activeTool === 'stamp' && state.activeTemplateId === normalizedId) {
+    return createInitialPlanningToolState();
+  }
+
+  return {
+    activeTool: 'stamp',
+    activeTemplateId: normalizedId,
+    swapSource: null,
+  };
+}
+
+export function toggleKeyboardSwapSource(state: PlanningToolState, cell: SwapCellRef): PlanningToolState {
+  if (state.swapSource !== null && state.swapSource.staffId === cell.staffId && state.swapSource.day === cell.day) {
+    return createInitialPlanningToolState();
+  }
+
+  return {
+    activeTool: 'select',
+    activeTemplateId: null,
+    swapSource: { staffId: cell.staffId, day: cell.day },
+  };
+}
+
+export function resetPlanningToolState(): PlanningToolState {
+  return createInitialPlanningToolState();
+}
 
 export interface PinClickResult {
   nextStatus: CellPlanningStatus;

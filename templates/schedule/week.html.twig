@@ -57,6 +57,15 @@
         data-csrf-token="{{ csrf_token(csrfTokenId) }}"
         data-keyword-groups="{{ schedule.keywordColorGroups|json_encode }}"
         {% if schedule.canEditAny %}data-schedule-code-options="{{ schedule.suggestedCodeOptions|json_encode }}"{% endif %}
+        {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer %}
+            data-facility-time-templates="{{ schedule.facilityTimeTemplates|json_encode }}"
+            data-can-edit-facility-templates="{{ schedule.canEditFacilityTemplates ? '1' : '0' }}"
+            data-time-template-csrf-token="{{ csrf_token(timeTemplateCsrfTokenId) }}"
+            data-time-templates-facility-save-url="{{ path('app_schedule_time_templates_facility_save', {facilityId: schedule.facilityId}) }}"
+            data-time-templates-facility-delete-url="{{ path('app_schedule_time_templates_facility_delete', {facilityId: schedule.facilityId}) }}"
+            data-time-templates-staff-save-url-template="{{ path('app_schedule_time_templates_staff_save', {facilityId: schedule.facilityId, staffId: '__STAFF_ID__'}) }}"
+            data-time-templates-staff-delete-url-template="{{ path('app_schedule_time_templates_staff_delete', {facilityId: schedule.facilityId, staffId: '__STAFF_ID__'}) }}"
+        {% endif %}
         data-day-event-templates="{{ schedule.dayEventTemplates|json_encode }}"
         data-areas="{{ schedule.areas|json_encode }}"
     >
@@ -587,6 +596,21 @@
 
                     <span class="schedule-planning-tool-hint text-muted" data-planning-tool-hint aria-live="polite" hidden></span>
                 </section>
+
+                <section class="schedule-template-bar no-print" data-time-template-bar aria-label="Zeitvorlagen">
+                    <div class="schedule-template-bar-main">
+                        <strong class="schedule-template-bar-staff" data-template-bar-staff-name hidden></strong>
+                        <span class="text-muted schedule-template-bar-prompt" data-template-bar-prompt>
+                            Mitarbeiterzeile anklicken, um passende Zeitvorlagen einzublenden.
+                        </span>
+                        <div class="schedule-template-chips" data-template-bar-chips hidden></div>
+                    </div>
+                    <button
+                        type="button"
+                        class="btn btn-secondary schedule-template-manage-btn"
+                        data-time-templates-manage-open
+                    >Vorlagen verwalten</button>
+                </section>
             {% endif %}
 
             {% if schedule.coverageReport is not null %}
@@ -871,6 +895,11 @@
                                         data-can-edit="{{ row.canEdit ? '1' : '0' }}"
                                         data-is-minor="{{ row.isMinor is same as(true) ? '1' : '0' }}"
                                         data-daily-targets="{{ row.dailyTargetNetMinutes|json_encode }}"
+                                        data-avg-daily-net-minutes="{{ row.avgDailyNetMinutes }}"
+                                        {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer %}
+                                            data-staff-time-templates="{{ row.staffTimeTemplates|json_encode }}"
+                                            data-can-edit-staff-templates="{{ row.canEdit ? '1' : '0' }}"
+                                        {% endif %}
                                         data-weekly-workdays-override="{{ row.weeklyWorkDaysOverride is not null ? row.weeklyWorkDaysOverride : '' }}"
                                         data-extra-row-visible="{{ row.extraRowVisible ? '1' : '0' }}"
                                     >
@@ -1145,14 +1174,27 @@
                                                                 value="{{ day.dayNote ?? '' }}"
                                                                 {% if isSecondmentBlockedDay %}disabled{% endif %}
                                                             >
-                                                            <button
-                                                                type="button"
-                                                                class="schedule-detail-btn{% if day.hasOverrides %} has-overrides{% endif %}"
-                                                                data-day-detail-open
-                                                                title="Block 2, Tagesereignisse, Pausen- und Stundenkorrekturen bearbeiten"
-                                                                aria-label="Details fuer {{ row.displayName }} am {{ dayMeta.shortLabel }} bearbeiten"
-                                                                {% if isSecondmentBlockedDay %}disabled{% endif %}
-                                                            >...</button>
+                                                            <div class="schedule-note-actions">
+                                                                {% if not isCellLocked %}
+                                                                    <button
+                                                                        type="button"
+                                                                        class="schedule-cell-swap-btn"
+                                                                        data-cell-swap-btn
+                                                                        draggable="true"
+                                                                        aria-pressed="false"
+                                                                        title="Dienst tauschen oder verschieben (Klick fuer Tastatur-Tausch oder Ziehen)"
+                                                                        aria-label="Dienst von {{ row.displayName }} am {{ dayMeta.shortLabel }} tauschen oder verschieben"
+                                                                    >&harr;</button>
+                                                                {% endif %}
+                                                                <button
+                                                                    type="button"
+                                                                    class="schedule-detail-btn{% if day.hasOverrides %} has-overrides{% endif %}"
+                                                                    data-day-detail-open
+                                                                    title="Block 2, Tagesereignisse, Pausen- und Stundenkorrekturen bearbeiten"
+                                                                    aria-label="Details fuer {{ row.displayName }} am {{ dayMeta.shortLabel }} bearbeiten"
+                                                                    {% if isSecondmentBlockedDay %}disabled{% endif %}
+                                                                >...</button>
+                                                            </div>
                                                         </div>
 
                                                         <div class="schedule-code-badges-list" data-code-badges-list{% if day.codeBadges is empty %} hidden{% endif %}>
@@ -1774,6 +1816,124 @@
                     <button type="submit" class="btn btn-primary">Uebernehmen</button>
                 </footer>
             </form>
+        </dialog>
+
+        <dialog id="schedule-swap-mode-dialog" class="app-dialog schedule-dialog" aria-labelledby="schedule-swap-mode-title">
+            <header class="schedule-dialog-header">
+                <div class="schedule-dialog-header-text">
+                    <h2 id="schedule-swap-mode-title">Unterschiedliches Tagessoll - Tausch-Option waehlen</h2>
+                    <p class="text-muted schedule-dialog-subheading" data-swap-mode-summary></p>
+                </div>
+                <button
+                    type="button"
+                    class="schedule-dialog-close-btn"
+                    data-dialog-close
+                    aria-label="Dialog schliessen"
+                >&times;</button>
+            </header>
+            <div class="schedule-dialog-body">
+                <div class="banner banner-info" role="status" data-swap-mode-split-notice hidden>
+                    Hinweis: Mindestens ein Dienst enthaelt Zusatzbloecke (Block 2+). Bei Optionen 1-3 werden Zusatzbloecke entfernt, damit das Tagessoll stimmt. Option 4 uebernimmt alle Bloecke 1:1.
+                </div>
+                <div class="schedule-swap-options-grid" data-swap-mode-options></div>
+            </div>
+            <footer class="schedule-dialog-footer">
+                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+            </footer>
+        </dialog>
+
+        <dialog id="schedule-templates-dialog" class="app-dialog schedule-dialog" aria-labelledby="schedule-templates-dialog-title">
+            <header class="schedule-dialog-header">
+                <div class="schedule-dialog-header-text">
+                    <h2 id="schedule-templates-dialog-title">Zeitvorlagen verwalten</h2>
+                    <p class="text-muted schedule-dialog-subheading" data-templates-scope-hint></p>
+                </div>
+                <button
+                    type="button"
+                    class="schedule-dialog-close-btn"
+                    data-dialog-close
+                    aria-label="Dialog schliessen"
+                >&times;</button>
+            </header>
+            <div class="schedule-dialog-body schedule-templates-dialog-body">
+                <div class="schedule-templates-tabs" role="tablist" aria-label="Vorlagen-Bereich">
+                    <button
+                        type="button"
+                        role="tab"
+                        class="btn btn-secondary schedule-templates-tab is-active"
+                        data-templates-tab="facility"
+                        aria-selected="true"
+                    >Einrichtungs-Standards</button>
+                    <button
+                        type="button"
+                        role="tab"
+                        class="btn btn-secondary schedule-templates-tab"
+                        data-templates-tab="staff"
+                        aria-selected="false"
+                        disabled
+                    >Persoenlich (Zeile waehlen)</button>
+                </div>
+
+                <div class="schedule-dialog-error" data-templates-dialog-error hidden role="alert"></div>
+
+                <div class="schedule-templates-list" data-templates-dialog-list></div>
+
+                <form class="schedule-templates-form" data-templates-dialog-form novalidate>
+                    <h3 class="schedule-dialog-section-title" data-templates-form-title>Neue Zeitvorlage anlegen</h3>
+                    <div class="schedule-dialog-two-col">
+                        <div class="form-field">
+                            <label for="schedule-template-label">Bezeichnung (max. 32 Zeichen)</label>
+                            <input
+                                id="schedule-template-label"
+                                type="text"
+                                maxlength="32"
+                                required
+                                placeholder="z. B. Fruehdienst, Spaet, Kern"
+                                data-templates-field="label"
+                            >
+                        </div>
+                        <div class="form-field">
+                            <label for="schedule-template-mode">Modus</label>
+                            <select id="schedule-template-mode" data-templates-field="mode">
+                                <option value="start_only">Nur Startzeit (Ende via Auto-Dauer)</option>
+                                <option value="end_only">Nur Endzeit (Start via Auto-Dauer)</option>
+                                <option value="fixed_range">Fester Zeitraum (Von - Bis)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="schedule-dialog-two-col">
+                        <div class="form-field" data-templates-field-wrap="startTime">
+                            <label for="schedule-template-start">Startzeit (HH:MM)</label>
+                            <input
+                                id="schedule-template-start"
+                                type="text"
+                                inputmode="numeric"
+                                maxlength="5"
+                                placeholder="z. B. 06:30"
+                                data-templates-field="startTime"
+                            >
+                        </div>
+                        <div class="form-field" data-templates-field-wrap="endTime" hidden>
+                            <label for="schedule-template-end">Endzeit (HH:MM)</label>
+                            <input
+                                id="schedule-template-end"
+                                type="text"
+                                inputmode="numeric"
+                                maxlength="5"
+                                placeholder="z. B. 17:30"
+                                data-templates-field="endTime"
+                            >
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary" data-templates-submit>Vorlage speichern</button>
+                        <button type="button" class="btn btn-secondary" data-templates-cancel-edit hidden>Bearbeitung abbrechen</button>
+                    </div>
+                </form>
+            </div>
+            <footer class="schedule-dialog-footer">
+                <button type="button" class="btn btn-secondary" data-dialog-close>Schliessen</button>
+            </footer>
         </dialog>
 
         <dialog id="unsaved-navigation-dialog" class="app-dialog" aria-labelledby="unsaved-nav-title">

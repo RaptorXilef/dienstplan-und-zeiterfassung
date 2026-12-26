@@ -100,6 +100,15 @@ final readonly class ScheduleViewPolicy
         return true;
     }
 
+    public function canEditFacilityTimeTemplates(AuthenticatedActorInterface $actor): bool
+    {
+        if ($actor->hasEffectivePermission(Permission::FacilityManageSettings)) {
+            return true;
+        }
+
+        return $this->canEditFacilityNotices($actor);
+    }
+
     public function canEditOvertimeCorrections(AuthenticatedActorInterface $actor): bool
     {
         return $actor->hasEffectivePermission(Permission::ScheduleEdit)

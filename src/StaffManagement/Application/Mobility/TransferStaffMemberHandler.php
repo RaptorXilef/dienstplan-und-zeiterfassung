@@ -161,6 +161,9 @@ final readonly class TransferStaffMemberHandler
             qualifications: $sourceStaff->qualifications,
             flextimeConfig: $sourceStaff->flextimeConfig,
             remoteWorkAllowed: $sourceStaff->remoteWorkAllowed,
+            defaultDistributionMode: $sourceStaff->defaultDistributionMode,
+            defaultFixedWeekdayHours: $sourceStaff->defaultFixedWeekdayHours,
+            shiftTimeTemplates: $sourceStaff->shiftTimeTemplates,
         );
 
         $linkedUserSummary = $this->userTransferPort->findLinkedUserSummaryByStaff($sourceFacility->id, $sourceStaff->id);

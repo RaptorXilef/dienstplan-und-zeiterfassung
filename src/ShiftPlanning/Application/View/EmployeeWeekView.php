@@ -7,9 +7,10 @@ namespace App\ShiftPlanning\Application\View;
 final readonly class EmployeeWeekView
 {
     /**
-     * @param array<int, DayScheduleView> $days
-     * @param list<ValidationErrorView>   $validationErrors
-     * @param array<int, int>             $dailyTargetNetMinutes
+     * @param array<int, DayScheduleView>                                                                                $days
+     * @param list<ValidationErrorView>                                                                                  $validationErrors
+     * @param array<int, int>                                                                                            $dailyTargetNetMinutes
+     * @param list<array{id: string, label: string, mode: string, startTime: ?string, endTime: ?string, sortOrder: int}> $staffTimeTemplates
      */
     public function __construct(
         public string $staffId,
@@ -54,6 +55,8 @@ final readonly class EmployeeWeekView
         public ?string $secondmentSourceFacilityName = null,
         public ?string $secondmentRangeLabel = null,
         public array $dailyTargetNetMinutes = [],
+        public array $staffTimeTemplates = [],
+        public int $avgDailyNetMinutes = 0,
     ) {
     }
 
@@ -118,6 +121,8 @@ final readonly class EmployeeWeekView
                 $this->validationErrors,
             ),
             'dailyTargetNetMinutes' => $serializedDailyTargets,
+            'staffTimeTemplates' => $this->staffTimeTemplates,
+            'avgDailyNetMinutes' => $this->avgDailyNetMinutes,
         ];
     }
 }

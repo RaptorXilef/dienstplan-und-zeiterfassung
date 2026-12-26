@@ -15,6 +15,7 @@ use App\Contracts\Workspace\KitaRoleAssignmentRecord;
 use App\Contracts\Workspace\NonFacilityDayKind;
 use App\Contracts\Workspace\NonFacilityDayMode;
 use App\Contracts\Workspace\NonFacilityDayRuleRecord;
+use App\Contracts\Workspace\ShiftTimeTemplateRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
 use App\SharedKernel\Domain\FlextimeConfig;
@@ -84,6 +85,10 @@ final readonly class StaffExtendedProfileCodec
             'remote_work_allowed' => $staff->remoteWorkAllowed,
             'default_distribution_mode' => $staff->defaultDistributionMode->value,
             'default_fixed_weekday_hours' => $staff->defaultFixedWeekdayHours,
+            'shift_time_templates' => array_map(
+                static fn (ShiftTimeTemplateRecord $template): array => $template->toArray(),
+                $staff->shiftTimeTemplates,
+            ),
         ];
     }
 
@@ -101,7 +106,8 @@ final readonly class StaffExtendedProfileCodec
             || !$staff->flextimeConfig->isFixedSchedule()
             || $staff->remoteWorkAllowed
             || $staff->defaultDistributionMode !== DailyDistributionMode::Even
-            || $staff->defaultFixedWeekdayHours !== [];
+            || $staff->defaultFixedWeekdayHours !== []
+            || $staff->shiftTimeTemplates !== [];
     }
 
     /**
@@ -121,6 +127,7 @@ final readonly class StaffExtendedProfileCodec
      *     remoteWorkAllowed: bool,
      *     defaultDistributionMode: DailyDistributionMode,
      *     defaultFixedWeekdayHours: array<int, float>,
+     *     shiftTimeTemplates: list<ShiftTimeTemplateRecord>,
      * }
      */
     public static function decodeExtendedProfile(array $raw): array
@@ -336,6 +343,18 @@ final readonly class StaffExtendedProfileCodec
             }
         }
 
+        $shiftTimeTemplates = [];
+        if (array_key_exists('shift_time_templates', $raw) && $raw['shift_time_templates'] !== null) {
+            if (!is_array($raw['shift_time_templates'])) {
+                throw new InvalidWorkspaceArchiveException('Feld "shift_time_templates" muss eine Liste oder null sein.');
+            }
+            try {
+                $shiftTimeTemplates = ShiftTimeTemplateRecord::fromArrayList($raw['shift_time_templates']);
+            } catch (\InvalidArgumentException $exception) {
+                throw new InvalidWorkspaceArchiveException($exception->getMessage(), 0, $exception);
+            }
+        }
+
         return [
             'educationStatus' => $educationStatus,
             'educationSpecialization' => $educationSpecialization,
@@ -350,6 +369,7 @@ final readonly class StaffExtendedProfileCodec
             'remoteWorkAllowed' => $remoteWorkAllowed,
             'defaultDistributionMode' => $defaultDistributionMode,
             'defaultFixedWeekdayHours' => $defaultFixedWeekdayHours,
+            'shiftTimeTemplates' => $shiftTimeTemplates,
         ];
     }
 

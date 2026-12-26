@@ -86,6 +86,7 @@ final readonly class UpdateStaffMemberHandler
                     remoteWorkAllowed: $command->remoteWorkAllowed,
                     defaultDistributionMode: $command->defaultDistributionMode,
                     defaultFixedWeekdayHours: $command->defaultFixedWeekdayHours,
+                    shiftTimeTemplates: $member->shiftTimeTemplates,
                 );
                 $updatedStaff[] = $updatedRecord;
             } else {

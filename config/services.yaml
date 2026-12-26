@@ -32,6 +32,7 @@ services:
             - '../src/Contracts/Identity/StaffAccountOnboardingDraft.php'
             - '../src/Contracts/Support/AssignedSupportTicketSummary.php'
             - '../src/Support/Application/Port/SupportTicketFilter.php'
+            - '../src/Contracts/Workspace/ShiftTimeTemplateRecord.php'
             - '../src/Contracts/Workspace/StaffSecondmentRecord.php'
             - '../src/Contracts/Workspace/StaffTransferRecord.php'
             - '../src/Contracts/Security/CronRateLimitResult.php'

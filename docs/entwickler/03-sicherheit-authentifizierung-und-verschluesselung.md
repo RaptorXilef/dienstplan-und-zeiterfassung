@@ -644,4 +644,29 @@ Phase 24A erweitert ausschliesslich bestehende verschluesselte JSON-Nutzdaten un
 
 ---
 
+## 11. Phase 24B-1: Zeitvorlagen-Migration, verschluesselte Profilfelder & JSON-API-Guards
+
+Phase 24B-1 fuehrt einrichtungsweite Standard-Zeitvorlagen sowie persoenliche Mitarbeiter-Zeitvorlagen ueber vier CSRF-geschuetzte JSON-Endpunkte ein und sichert alle Ein- und Ausgaben nach dem Prinzip Defense in Depth ab:
+
+- **Multi-Plattform-Migration (`migrations/Version20270103100000.php`):**
+  - Ergaenzt `facility` idempotent (`hasTable`/`hasColumn`-Guards, inkl. vollstaendiger `down()`-Methode) um die nullable Spalte **`shift_time_templates_json`** (`CLOB DEFAULT NULL` auf SQLite, `JSON DEFAULT NULL` auf MariaDB/MySQL). Enthaelt ausschliesslich nicht-personenbezogene Einrichtungs-Standardzeitvorlagen (`id`, `label`, `mode`, `startTime`, `endTime`, `sortOrder`).
+  - Anbindung ueber `FacilityEntity::getShiftTimeTemplates()` / `replaceShiftTimeTemplates()`, `FacilitySummary::$shiftTimeTemplates`, `DoctrineFacilityDirectory` sowie das Deptrac-konforme Contract-Interface `FacilityShiftTimeTemplatesUpdaterInterface` -> `FacilityShiftTimeTemplatesUpdater` (ohne Cross-Slice-Zugriff).
+- **Verschluesselte persoenliche Zeitvorlagen in `staff_members.extended_profile_json`:**
+  - Persoenliche Zeitvorlagen liegen ohne weitere Datenbankspalte innerhalb des bereits mit `#[EncryptedField]` (AES-256-GCM, `v2:`) verschluesselten JSON-Felds `staff_members.extended_profile_json` unter dem Schluessel **`shift_time_templates`**.
+  - `StaffExtendedProfileCodec` validiert beim Entschluesseln strikt ueber `ShiftTimeTemplateRecord::fromArrayList()` (`InvalidWorkspaceArchiveException` bei ungueltigen Eintraegen oder Nicht-Listen).
+  - `StaffMemberRecord::withShiftTimeTemplates()`, `WorkspaceSnapshotSerializer`, `StaffMemberEntity`, `UpdateStaffMemberHandler` und `TransferStaffMemberHandler` erhalten bestehende persoenliche Zeitvorlagen vollstaendig bei Stammdaten-Updates und dauerhaften Versetzungen; `FacilityDataExporter` nimmt `shift_time_templates` der Einrichtung in den AES-256-ZIP-Datenexport auf (0 Secrets/Zugangsdaten).
+- **Strikte Domaenenvalidierung (`ShiftTimeTemplateRecord`, `ShiftTimeTemplateMode`):**
+  - In `config/services.yaml` ist `ShiftTimeTemplateRecord` vom Autowiring ausgeschlossen.
+  - Erzwingt maximal **`12` Vorlagen pro Bereich** (`MAX_TEMPLATES_PER_SCOPE`), eindeutige IDs (`/^[a-zA-Z0-9_-]{1,36}$/`), Bezeichnung `1..32` Zeichen (`MAX_LABEL_LENGTH`), nicht-negative `sortOrder` sowie striktes `HH:MM`-Format (`00:00-23:59`).
+  - Modus-Invarianten: `start_only` erzwingt `startTime` und verbietet `endTime`; `end_only` erzwingt `endTime` und verbietet `startTime`; `fixed_range` erzwingt beide Zeiten mit `endTime > startTime`. Ungueltige JSON-Payloads oder Verletzungen liefern **`HTTP 422 Unprocessable Entity`**.
+- **RBAC-, Mandanten-, CSRF- & Kiosk-Guards (`ShiftTimeTemplateController`):**
+  - **CSRF:** Alle vier `POST`-Endpunkte pruefen das einrichtungsgebundene Token `schedule_time_templates_<facilityId>` im Header **`X-CSRF-Token`** (`HTTP 403` bei fehlendem oder ungueltigem Token).
+  - **Einrichtungs-Standards (`app_schedule_time_templates_facility_save`, `app_schedule_time_templates_facility_delete`):** Erfordern `Permission::ScheduleEdit` **oder** `Permission::FacilityManageSettings` auf `FacilityAccessSubject::forFacility(...)` (analog `ScheduleViewPolicy::canEditFacilityTimeTemplates()`). Bereichseingeschraenkte `ROLE_PLANER`, `ROLE_MITARBEITER` und fremde Mandanten erhalten **`HTTP 403 Forbidden`**.
+  - **Persoenliche Mitarbeiter-Vorlagen (`app_schedule_time_templates_staff_save`, `app_schedule_time_templates_staff_delete`):** Pruefen zunaechst `Permission::ScheduleViewPublic` auf Einrichtungsebene, bei fehlendem Workspace/Mitarbeiter zuerst `denyUnlessCanEditAnyStaffTemplate()` (verhindert Enumeration durch Unberechtigte vor `409`/`404`) und danach `Permission::ScheduleEdit` auf `FacilityAccessSubject::forArea(...)` (bzw. `forFacility(...)` ohne Bereich) sowie CSRF. Bereichseingeschraenkte `ROLE_PLANER` duerfen ausschliesslich eigene Bereiche bearbeiten (`403` fuer fremde Bereiche); `ROLE_MITARBEITER` und fremde Mandanten erhalten durchgaengig **`HTTP 403 Forbidden`**.
+  - **Kiosk-Hard-Firewall:** Keine der vier `/facilities/{facilityId}/schedule/time-templates/...`-Routen steht in der Allowlist von `KioskSessionRestrictionSubscriber`; Kiosk-PIN-Sitzungen werden strikt mit **`HTTP 403 Forbidden`** abgewiesen.
+  - **Sichtbarkeitstrennung:** `WeekScheduleCalculatorService` liefert `facilityTimeTemplates`, `staffTimeTemplates` und `canEditFacilityTemplates` nur an bearbeitende Rollen (und fuer persoenliche Vorlagen nur pro `canEdit`-Zeile); `ROLE_MITARBEITER` und `?view=simple` erhalten leere Listen und weder Vorlagen-Leiste noch Dialoge.
+- **Absicherung durch Tests:** `tests/Unit/Contracts/Workspace/ShiftTimeTemplateRecordTest.php`, `tests/Functional/ShiftPlanning/ShiftTimeTemplateWorkflowTest.php` (CRUD, Reload-Persistenz, Update-Erhalt, `422`-Validierung & 12er-Limit, `403`-RBAC-/Bereichs-/Mandanten-/Kiosk-/CSRF-Isolation, `?view=simple`-Hygiene) sowie `tests/Frontend/{shift-swap,time-templates,planning-tools}.test.ts`.
+
+---
+
 **Zurueck:** [02 - Domain-Rechenkern & Datenmodell](02-domain-rechenkern-und-datenmodell.md) | **Weiter:** [04 - Frontend, Styling & CSP](04-frontend-styling-und-csp.md)

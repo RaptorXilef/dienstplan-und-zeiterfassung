@@ -56,12 +56,18 @@ final readonly class StaffMemberRecord
     public array $defaultFixedWeekdayHours;
 
     /**
+     * @var list<ShiftTimeTemplateRecord>
+     */
+    public array $shiftTimeTemplates;
+
+    /**
      * @param list<AreaId>                             $secondaryAreaIds
      * @param list<ContractPhaseRecord>                $contractPhases
      * @param list<KitaRoleAssignmentRecord>           $kitaRoles
      * @param list<InactivePeriodRecord>               $inactivePeriods
      * @param list<StaffQualificationAssignmentRecord> $qualifications
      * @param array<int, float>                        $defaultFixedWeekdayHours
+     * @param list<ShiftTimeTemplateRecord>            $shiftTimeTemplates
      */
     public function __construct(
         public StaffId $id,
@@ -100,6 +106,7 @@ final readonly class StaffMemberRecord
         public bool $remoteWorkAllowed = false,
         public DailyDistributionMode $defaultDistributionMode = DailyDistributionMode::Even,
         array $defaultFixedWeekdayHours = [],
+        array $shiftTimeTemplates = [],
     ) {
         $trimmedName = trim($displayName);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -234,6 +241,7 @@ final readonly class StaffMemberRecord
         $this->inactivePeriods = $sortedInactive;
         $this->qualifications = $dedupedQualifications;
         $this->defaultFixedWeekdayHours = $normalizedDefaultFixed;
+        $this->shiftTimeTemplates = ShiftTimeTemplateRecord::normalizeList($shiftTimeTemplates);
     }
 
     public function effectiveEducationStatus(): EducationStatus
@@ -353,6 +361,7 @@ final readonly class StaffMemberRecord
             remoteWorkAllowed: $this->remoteWorkAllowed,
             defaultDistributionMode: $this->defaultDistributionMode,
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
+            shiftTimeTemplates: $this->shiftTimeTemplates,
         );
     }
 
@@ -395,6 +404,7 @@ final readonly class StaffMemberRecord
             remoteWorkAllowed: $this->remoteWorkAllowed,
             defaultDistributionMode: $this->defaultDistributionMode,
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
+            shiftTimeTemplates: $this->shiftTimeTemplates,
         );
     }
 
@@ -437,6 +447,7 @@ final readonly class StaffMemberRecord
             remoteWorkAllowed: $remoteWorkAllowed,
             defaultDistributionMode: $this->defaultDistributionMode,
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
+            shiftTimeTemplates: $this->shiftTimeTemplates,
         );
     }
 
@@ -479,6 +490,7 @@ final readonly class StaffMemberRecord
             remoteWorkAllowed: $this->remoteWorkAllowed,
             defaultDistributionMode: $this->defaultDistributionMode,
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
+            shiftTimeTemplates: $this->shiftTimeTemplates,
         );
     }
 
@@ -526,6 +538,53 @@ final readonly class StaffMemberRecord
             remoteWorkAllowed: $this->remoteWorkAllowed,
             defaultDistributionMode: $this->defaultDistributionMode,
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
+            shiftTimeTemplates: $this->shiftTimeTemplates,
+        );
+    }
+
+    /**
+     * @param list<ShiftTimeTemplateRecord> $shiftTimeTemplates
+     */
+    public function withShiftTimeTemplates(array $shiftTimeTemplates): self
+    {
+        return new self(
+            id: $this->id,
+            displayName: $this->displayName,
+            personnelNumber: $this->personnelNumber,
+            areaId: $this->areaId,
+            isMinor: $this->isMinor,
+            weeklyWorkDays: $this->weeklyWorkDays,
+            weeklyHours: $this->weeklyHours,
+            annualLeaveDays: $this->annualLeaveDays,
+            carryoverLeaveDays: $this->carryoverLeaveDays,
+            overtimeCarryoverMinutes: $this->overtimeCarryoverMinutes,
+            azvDays: $this->azvDays,
+            regenerationDays: $this->regenerationDays,
+            sortOrder: $this->sortOrder,
+            isActive: $this->isActive,
+            qualification: $this->qualification,
+            isKeyHolder: $this->isKeyHolder,
+            secondaryAreaIds: $this->secondaryAreaIds,
+            shortName: $this->shortName,
+            birthDate: $this->birthDate,
+            educationStatus: $this->educationStatus,
+            educationSpecialization: $this->educationSpecialization,
+            countsAsQualifiedSpecialist: $this->countsAsQualifiedSpecialist,
+            entryDate: $this->entryDate,
+            exitDate: $this->exitDate,
+            contractEndDate: $this->contractEndDate,
+            probationEndDate: $this->probationEndDate,
+            additionalLeaveDays: $this->additionalLeaveDays,
+            contractPhases: $this->contractPhases,
+            nonFacilityDayRule: $this->nonFacilityDayRule,
+            kitaRoles: $this->kitaRoles,
+            inactivePeriods: $this->inactivePeriods,
+            qualifications: $this->qualifications,
+            flextimeConfig: $this->flextimeConfig,
+            remoteWorkAllowed: $this->remoteWorkAllowed,
+            defaultDistributionMode: $this->defaultDistributionMode,
+            defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
+            shiftTimeTemplates: $shiftTimeTemplates,
         );
     }
 

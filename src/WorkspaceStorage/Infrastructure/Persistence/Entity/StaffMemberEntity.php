@@ -192,6 +192,7 @@ class StaffMemberEntity
                 'remoteWorkAllowed' => false,
                 'defaultDistributionMode' => DailyDistributionMode::Even,
                 'defaultFixedWeekdayHours' => [],
+                'shiftTimeTemplates' => [],
             ];
 
         $birthDate = ($this->birthDate !== null && trim($this->birthDate) !== '')
@@ -235,6 +236,7 @@ class StaffMemberEntity
             remoteWorkAllowed: $extended['remoteWorkAllowed'],
             defaultDistributionMode: $extended['defaultDistributionMode'],
             defaultFixedWeekdayHours: $extended['defaultFixedWeekdayHours'],
+            shiftTimeTemplates: $extended['shiftTimeTemplates'],
         );
     }
 

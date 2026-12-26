@@ -27,6 +27,7 @@ final readonly class WeekScheduleView
      * @param list<int>                                                                                                          $changedNoticeDays
      * @param list<ScheduleCodeBadgeView>                                                                                        $usedCodeBadges
      * @param list<array{code: string, fullName: string, label: string, effectSummary: string, cssSlug: string, origin: string}> $suggestedCodeOptions
+     * @param list<array{id: string, label: string, mode: string, startTime: ?string, endTime: ?string, sortOrder: int}>         $facilityTimeTemplates
      */
     public function __construct(
         public string $facilityId,
@@ -78,6 +79,8 @@ final readonly class WeekScheduleView
         public bool $showAzvInSchedule = true,
         public bool $showRtInSchedule = true,
         public bool $showBuInSchedule = true,
+        public array $facilityTimeTemplates = [],
+        public bool $canEditFacilityTemplates = false,
     ) {
     }
 
@@ -157,6 +160,8 @@ final readonly class WeekScheduleView
             'showAzvInSchedule' => $this->showAzvInSchedule,
             'showRtInSchedule' => $this->showRtInSchedule,
             'showBuInSchedule' => $this->showBuInSchedule,
+            'facilityTimeTemplates' => $this->facilityTimeTemplates,
+            'canEditFacilityTemplates' => $this->canEditFacilityTemplates,
         ];
     }
 }
