@@ -42,6 +42,7 @@ Technische Referenz fuer Entwicklung, Wartung, Architekturregeln, Sicherheit und
 | 03      | [Sicherheit, Authentifizierung & Verschluesselung](entwickler/03-sicherheit-authentifizierung-und-verschluesselung.md) | RBAC, Voter, `DelegationCeiling`, MFA/Passkeys, Kiosk-Isolation, CSP, AES-256-GCM, Audit-Log              |
 | 04      | [Frontend, Styling & CSP](entwickler/04-frontend-styling-und-csp.md)                                                   | Vite 8, striktes TypeScript, `@layer`-CSS, Print-CSS, `<dialog>`, CSSOM ohne Inline-Styles                |
 | 05      | [Entwicklung, Tests, Migrationen & Deployment](entwickler/05-entwicklung-tests-migrationen-und-deployment.md)          | Lokales Setup, Composer-/NPM-Skripte, PHPUnit-Architektur, Multi-Plattform-Migrationen, CI & FTPS-Release |
+| 06      | [Qualitaetspruefungen & Check-Skripte](entwickler/06-qualitaetspruefungen-und-check-skripte.md)                        | Vergleich & Flag-Referenz fuer `check-fast`, `check-all` (19 Schritte) und `check-release` (8 Stufen)     |
 
 ---
 

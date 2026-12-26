@@ -62,7 +62,7 @@
     "brianium/paratest": "^7.20",
     "deptrac/deptrac": "^4.7",
     "friendsofphp/php-cs-fixer": "^3.65",
-    "infection/infection": "*",
+    "infection/infection": "^0.35",
     "phpstan/phpstan": "^2.0",
     "phpstan/phpstan-deprecation-rules": "^2.0",
     "phpstan/phpstan-doctrine": "^2.1",
@@ -118,6 +118,10 @@
     "check-all": [
       "Composer\\Config::disableProcessTimeout",
       "@php scripts/check-all.php"
+    ],
+    "check-release": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/check-release.php"
     ],
     "check-fast": [
       "Composer\\Config::disableProcessTimeout",
