@@ -51,11 +51,17 @@ final readonly class StaffMemberRecord
     public array $qualifications;
 
     /**
+     * @var array<int, float>
+     */
+    public array $defaultFixedWeekdayHours;
+
+    /**
      * @param list<AreaId>                             $secondaryAreaIds
      * @param list<ContractPhaseRecord>                $contractPhases
      * @param list<KitaRoleAssignmentRecord>           $kitaRoles
      * @param list<InactivePeriodRecord>               $inactivePeriods
      * @param list<StaffQualificationAssignmentRecord> $qualifications
+     * @param array<int, float>                        $defaultFixedWeekdayHours
      */
     public function __construct(
         public StaffId $id,
@@ -92,6 +98,8 @@ final readonly class StaffMemberRecord
         array $qualifications = [],
         public FlextimeConfig $flextimeConfig = new FlextimeConfig(),
         public bool $remoteWorkAllowed = false,
+        public DailyDistributionMode $defaultDistributionMode = DailyDistributionMode::Even,
+        array $defaultFixedWeekdayHours = [],
     ) {
         $trimmedName = trim($displayName);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -189,6 +197,28 @@ final readonly class StaffMemberRecord
         }
         $flextimeConfig->assertFitsWeeklyWorkDays($maxContractWorkDays);
 
+        $normalizedDefaultFixed = [];
+        foreach ($defaultFixedWeekdayHours as $day => $hours) {
+            if ($day < 1 || $day > 7) {
+                throw new \InvalidArgumentException(sprintf('Ungueltiger Wochentag %d im Standard-Tagessoll (erlaubt: 1-7).', $day));
+            }
+            if (!is_finite($hours) || $hours < 0.0 || $hours > 12.0) {
+                throw new \InvalidArgumentException('Tagesstunden im Standard-Tagessoll muessen zwischen 0,0 und 12,0 liegen.');
+            }
+            $normalizedDefaultFixed[$day] = round($hours, 2);
+        }
+        ksort($normalizedDefaultFixed);
+
+        if ($defaultDistributionMode === DailyDistributionMode::CustomFixed) {
+            if ($normalizedDefaultFixed === []) {
+                throw new \InvalidArgumentException('Fuer ein individuelles Tagessoll muessen Wochentagsstunden angegeben werden.');
+            }
+            $fixedSum = array_sum($normalizedDefaultFixed);
+            if (abs($fixedSum - $weeklyHours) > ContractPhaseRecord::DISTRIBUTION_SUM_TOLERANCE) {
+                throw new \InvalidArgumentException(sprintf('Summe des individuellen Tagessolls (%.2f h) muss den Wochenstunden (%.2f h) entsprechen.', $fixedSum, $weeklyHours));
+            }
+        }
+
         $this->displayName = $trimmedName;
         $this->personnelNumber = $trimmedPersonnelNumber;
         $this->shortName = $trimmedShortName;
@@ -203,6 +233,7 @@ final readonly class StaffMemberRecord
         $this->kitaRoles = $dedupedRoles;
         $this->inactivePeriods = $sortedInactive;
         $this->qualifications = $dedupedQualifications;
+        $this->defaultFixedWeekdayHours = $normalizedDefaultFixed;
     }
 
     public function effectiveEducationStatus(): EducationStatus
@@ -320,6 +351,8 @@ final readonly class StaffMemberRecord
             qualifications: $this->qualifications,
             flextimeConfig: $this->flextimeConfig,
             remoteWorkAllowed: $this->remoteWorkAllowed,
+            defaultDistributionMode: $this->defaultDistributionMode,
+            defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
         );
     }
 
@@ -360,6 +393,8 @@ final readonly class StaffMemberRecord
             qualifications: $this->qualifications,
             flextimeConfig: $this->flextimeConfig,
             remoteWorkAllowed: $this->remoteWorkAllowed,
+            defaultDistributionMode: $this->defaultDistributionMode,
+            defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
         );
     }
 
@@ -400,6 +435,8 @@ final readonly class StaffMemberRecord
             qualifications: $this->qualifications,
             flextimeConfig: $this->flextimeConfig,
             remoteWorkAllowed: $remoteWorkAllowed,
+            defaultDistributionMode: $this->defaultDistributionMode,
+            defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
         );
     }
 
@@ -440,6 +477,8 @@ final readonly class StaffMemberRecord
             qualifications: $this->qualifications,
             flextimeConfig: $this->flextimeConfig,
             remoteWorkAllowed: $this->remoteWorkAllowed,
+            defaultDistributionMode: $this->defaultDistributionMode,
+            defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
         );
     }
 
@@ -485,6 +524,8 @@ final readonly class StaffMemberRecord
             qualifications: $this->qualifications,
             flextimeConfig: $this->flextimeConfig,
             remoteWorkAllowed: $this->remoteWorkAllowed,
+            defaultDistributionMode: $this->defaultDistributionMode,
+            defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
         );
     }
 

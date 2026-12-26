@@ -101,8 +101,8 @@ final readonly class StaffEmploymentResolver
         return new ResolvedContract(
             weeklyHours: $staff->weeklyHours,
             weeklyWorkDays: $staff->weeklyWorkDays,
-            distributionMode: DailyDistributionMode::Even,
-            fixedWeekdayHours: [],
+            distributionMode: $staff->defaultDistributionMode,
+            fixedWeekdayHours: $staff->defaultFixedWeekdayHours,
             flexibleDailyHourPool: [],
             fromPhase: false,
         );
@@ -140,8 +140,12 @@ final readonly class StaffEmploymentResolver
             $dailyMaskedInactiveReason[$day] = $maskedReason;
             $dailyContracts[$day] = $contract;
             $dailyWeeklyHours[$day] = $isActive ? $contract->weeklyHours : 0.0;
-            // Weekend days (Sat/Sun) never inflate a Mo-Fr employee's contract target.
-            $dailyTargetNetMinutes[$day] = ($isActive && $day <= 5)
+            // Weekend days (Sat/Sun) never inflate a Mo-Fr employee's contract target
+            // unless explicitly configured in a custom fixed weekday profile.
+            $hasExplicitWeekendTarget = $day >= 6
+                && $contract->distributionMode === DailyDistributionMode::CustomFixed
+                && ($contract->fixedWeekdayHours[$day] ?? 0.0) > 0.0;
+            $dailyTargetNetMinutes[$day] = ($isActive && ($day <= 5 || $hasExplicitWeekendTarget))
                 ? Minutes::fromDecimalHours($contract->targetNetHoursForWeekday($day))->value
                 : 0;
             $dailyIsMinor[$day] = $isMinor;

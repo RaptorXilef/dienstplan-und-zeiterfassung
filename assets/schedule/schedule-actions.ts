@@ -1,4 +1,5 @@
 import { normalizeTimeInput } from './time-input.ts';
+import { clearPersistedUndoHistory } from './undo-history.ts';
 
 interface SelectedShift {
   staffId: string;
@@ -91,6 +92,15 @@ function formatShiftBlocksText(shift: SelectedShift): string {
   return base;
 }
 
+function collectLiveWarningsFromDom(root: HTMLElement): string[] {
+  const list = root.querySelector<HTMLUListElement>('[data-coverage-warning-list]');
+  if (!list || list.hidden) {
+    return [];
+  }
+  const items = Array.from(list.querySelectorAll<HTMLLIElement>('li'));
+  return items.map((li) => (li.textContent ?? '').trim()).filter((text) => text !== '');
+}
+
 function initSchedulePublishDialog(root: HTMLElement): void {
   const publishTrigger = root.querySelector<HTMLButtonElement>('[data-schedule-publish-open]');
   const publishDialogEl = document.getElementById('schedule-publish-dialog');
@@ -100,20 +110,68 @@ function initSchedulePublishDialog(root: HTMLElement): void {
     return;
   }
 
-  const unsavedWarning = publishDialog.querySelector<HTMLElement>('[data-publish-unsaved-warning]');
+  const warningsDialogEl = document.getElementById('schedule-publish-warnings-dialog');
+  const warningsDialog = warningsDialogEl instanceof HTMLDialogElement ? warningsDialogEl : null;
+  const warningsListEl = warningsDialog?.querySelector<HTMLUListElement>('[data-publish-warnings-list]') ?? null;
+  const warningsConfirmBtn =
+    warningsDialog?.querySelector<HTMLButtonElement>('[data-publish-warnings-confirm]') ?? null;
 
-  publishTrigger.addEventListener('click', () => {
+  const unsavedWarning = publishDialog.querySelector<HTMLElement>('[data-publish-unsaved-warning]');
+  const confirmWarningsInput = publishDialog.querySelector<HTMLInputElement>('[data-publish-confirm-warnings-input]');
+  const publishForm = publishDialog.querySelector<HTMLFormElement>('form');
+
+  const openPublishDialog = (confirmedWarnings: boolean): void => {
     const statusPill = root.querySelector<HTMLElement>('[data-save-status]');
     const hasUnsaved = statusPill?.dataset.state === 'unsaved';
 
     if (unsavedWarning) {
       unsavedWarning.hidden = !hasUnsaved;
     }
+    if (confirmWarningsInput) {
+      confirmWarningsInput.value = confirmedWarnings ? '1' : '0';
+    }
 
     if (!publishDialog.open) {
       publishDialog.showModal();
     }
+  };
+
+  publishTrigger.addEventListener('click', () => {
+    const activeWarnings = collectLiveWarningsFromDom(root);
+    if (activeWarnings.length > 0 && warningsDialog && warningsListEl) {
+      warningsListEl.replaceChildren(
+        ...activeWarnings.map((warningText) => {
+          const li = document.createElement('li');
+          li.textContent = warningText;
+          return li;
+        })
+      );
+      if (!warningsDialog.open) {
+        warningsDialog.showModal();
+      }
+      return;
+    }
+
+    openPublishDialog(false);
   });
+
+  if (warningsConfirmBtn && warningsDialog) {
+    warningsConfirmBtn.addEventListener('click', () => {
+      warningsDialog.close();
+      openPublishDialog(true);
+    });
+  }
+
+  if (publishForm) {
+    publishForm.addEventListener('submit', () => {
+      const facilityId = root.dataset.facilityId ?? '';
+      const year = root.dataset.year ?? '';
+      const week = root.dataset.week ?? '';
+      if (facilityId !== '' && year !== '' && week !== '') {
+        clearPersistedUndoHistory(`schedule_undo:${facilityId}:${year}:${week}`, window.sessionStorage);
+      }
+    });
+  }
 }
 
 function initScheduleActionsMenu(root: HTMLElement): void {

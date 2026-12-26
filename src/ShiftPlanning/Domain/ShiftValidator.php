@@ -25,6 +25,11 @@ final readonly class ShiftValidator
         7 => 'So',
     ];
 
+    public function __construct(
+        private CrossWeekRestPeriodChecker $crossWeekRestChecker = new CrossWeekRestPeriodChecker(),
+    ) {
+    }
+
     /**
      * @param list<string> $knownEmployeeNames
      */
@@ -233,34 +238,14 @@ final readonly class ShiftValidator
         $minRestHours = intdiv($minRestMinutes, 60);
         $lawLabel = $isYouth ? 'JArbSchG' : 'ArbZG';
 
-        if (
-            $previousWeekLastDayEnd !== null
-            && $previousWeekLastDayOfWeek !== null
-            && $previousWeekLastDayOfWeek >= 1
-            && $previousWeekLastDayOfWeek <= 7
-            && isset($dayBounds[1])
-        ) {
-            $prevEndMinutes = ($previousWeekLastDayEnd->hour * 60) + $previousWeekLastDayEnd->minute;
-            $intermediateDays = 7 - $previousWeekLastDayOfWeek;
-            $restMinutes = (self::MINUTES_PER_DAY - $prevEndMinutes)
-                + ($intermediateDays * self::MINUTES_PER_DAY)
-                + $dayBounds[1]['earliestStart'];
-
-            if ($restMinutes < $minRestMinutes) {
-                $prevLabel = self::DAY_SHORT_LABELS[$previousWeekLastDayOfWeek];
-                $errors[] = new ShiftValidationError(
-                    code: ShiftValidationErrorCode::RestPeriodViolation,
-                    message: sprintf(
-                        'Vorwoche %s -> Mo: Ruhezeit unterschritten (%s h statt mind. %d Std. nach %s).',
-                        $prevLabel,
-                        Minutes::fromInt(max(0, $restMinutes))->format(),
-                        $minRestHours,
-                        $lawLabel,
-                    ),
-                    dayOfWeek: 1,
-                    blockNumber: 1,
-                );
-            }
+        $crossWeekViolation = $this->crossWeekRestChecker->evaluate(
+            previousWeekLastDayEnd: $previousWeekLastDayEnd,
+            previousWeekLastDayOfWeek: $previousWeekLastDayOfWeek,
+            mondayEarliestStartMinutes: $dayBounds[1]['earliestStart'] ?? null,
+            isYouth: $isYouth,
+        );
+        if ($crossWeekViolation !== null) {
+            $errors[] = $crossWeekViolation;
         }
 
         for ($day = 1; $day < $dayCount; ++$day) {

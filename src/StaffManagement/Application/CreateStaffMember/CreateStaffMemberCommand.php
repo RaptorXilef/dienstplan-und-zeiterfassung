@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\StaffManagement\Application\CreateStaffMember;
 
 use App\Contracts\Workspace\ContractPhaseRecord;
+use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\InactivePeriodRecord;
 use App\Contracts\Workspace\KitaRoleAssignmentRecord;
@@ -23,6 +24,7 @@ final readonly class CreateStaffMemberCommand
      * @param list<KitaRoleAssignmentRecord>           $kitaRoles
      * @param list<InactivePeriodRecord>               $inactivePeriods
      * @param list<StaffQualificationAssignmentRecord> $qualifications
+     * @param array<int, float>                        $defaultFixedWeekdayHours
      */
     public function __construct(
         public FacilityId $facilityId,
@@ -58,6 +60,8 @@ final readonly class CreateStaffMemberCommand
         public array $qualifications = [],
         public FlextimeConfig $flextimeConfig = new FlextimeConfig(),
         public bool $remoteWorkAllowed = false,
+        public DailyDistributionMode $defaultDistributionMode = DailyDistributionMode::Even,
+        public array $defaultFixedWeekdayHours = [],
     ) {
     }
 }

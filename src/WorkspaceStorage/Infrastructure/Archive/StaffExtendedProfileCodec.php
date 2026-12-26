@@ -82,6 +82,8 @@ final readonly class StaffExtendedProfileCodec
                 ? $staff->flextimeConfig->toArray()
                 : null,
             'remote_work_allowed' => $staff->remoteWorkAllowed,
+            'default_distribution_mode' => $staff->defaultDistributionMode->value,
+            'default_fixed_weekday_hours' => $staff->defaultFixedWeekdayHours,
         ];
     }
 
@@ -97,7 +99,9 @@ final readonly class StaffExtendedProfileCodec
             || $staff->inactivePeriods !== []
             || $staff->qualifications !== []
             || !$staff->flextimeConfig->isFixedSchedule()
-            || $staff->remoteWorkAllowed;
+            || $staff->remoteWorkAllowed
+            || $staff->defaultDistributionMode !== DailyDistributionMode::Even
+            || $staff->defaultFixedWeekdayHours !== [];
     }
 
     /**
@@ -115,6 +119,8 @@ final readonly class StaffExtendedProfileCodec
      *     qualifications: list<StaffQualificationAssignmentRecord>,
      *     flextimeConfig: FlextimeConfig,
      *     remoteWorkAllowed: bool,
+     *     defaultDistributionMode: DailyDistributionMode,
+     *     defaultFixedWeekdayHours: array<int, float>,
      * }
      */
     public static function decodeExtendedProfile(array $raw): array
@@ -310,6 +316,26 @@ final readonly class StaffExtendedProfileCodec
             $remoteWorkAllowed = $raw['remote_work_allowed'];
         }
 
+        $defaultDistributionMode = DailyDistributionMode::Even;
+        $rawDefaultMode = self::optionalString($raw, 'default_distribution_mode');
+        if ($rawDefaultMode !== null) {
+            $parsedDefaultMode = DailyDistributionMode::tryFrom($rawDefaultMode);
+            if ($parsedDefaultMode === null) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Ungueltiger Standard-Verteilungsmodus "%s".', $rawDefaultMode));
+            }
+            $defaultDistributionMode = $parsedDefaultMode;
+        }
+
+        $defaultFixedWeekdayHours = [];
+        if (array_key_exists('default_fixed_weekday_hours', $raw) && is_array($raw['default_fixed_weekday_hours'])) {
+            foreach ($raw['default_fixed_weekday_hours'] as $dayKey => $hoursVal) {
+                if ((!is_int($dayKey) && !ctype_digit($dayKey)) || (!is_int($hoursVal) && !is_float($hoursVal))) {
+                    throw new InvalidWorkspaceArchiveException('Ungueltiger Eintrag in "default_fixed_weekday_hours".');
+                }
+                $defaultFixedWeekdayHours[(int) $dayKey] = (float) $hoursVal;
+            }
+        }
+
         return [
             'educationStatus' => $educationStatus,
             'educationSpecialization' => $educationSpecialization,
@@ -322,6 +348,8 @@ final readonly class StaffExtendedProfileCodec
             'qualifications' => $qualifications,
             'flextimeConfig' => $flextimeConfig,
             'remoteWorkAllowed' => $remoteWorkAllowed,
+            'defaultDistributionMode' => $defaultDistributionMode,
+            'defaultFixedWeekdayHours' => $defaultFixedWeekdayHours,
         ];
     }
 

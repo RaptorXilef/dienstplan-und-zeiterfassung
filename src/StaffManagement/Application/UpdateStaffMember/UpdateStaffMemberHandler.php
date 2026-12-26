@@ -84,6 +84,8 @@ final readonly class UpdateStaffMemberHandler
                     qualifications: $command->qualifications,
                     flextimeConfig: $command->flextimeConfig,
                     remoteWorkAllowed: $command->remoteWorkAllowed,
+                    defaultDistributionMode: $command->defaultDistributionMode,
+                    defaultFixedWeekdayHours: $command->defaultFixedWeekdayHours,
                 );
                 $updatedStaff[] = $updatedRecord;
             } else {

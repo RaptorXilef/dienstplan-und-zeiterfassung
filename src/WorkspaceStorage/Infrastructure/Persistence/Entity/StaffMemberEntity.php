@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\WorkspaceStorage\Infrastructure\Persistence\Entity;
 
 use App\Contracts\Security\EncryptedField;
+use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualification;
 use App\SharedKernel\Domain\AreaId;
@@ -189,6 +190,8 @@ class StaffMemberEntity
                 'qualifications' => [],
                 'flextimeConfig' => FlextimeConfig::fixedSchedule(),
                 'remoteWorkAllowed' => false,
+                'defaultDistributionMode' => DailyDistributionMode::Even,
+                'defaultFixedWeekdayHours' => [],
             ];
 
         $birthDate = ($this->birthDate !== null && trim($this->birthDate) !== '')
@@ -230,6 +233,8 @@ class StaffMemberEntity
             qualifications: $extended['qualifications'],
             flextimeConfig: $extended['flextimeConfig'],
             remoteWorkAllowed: $extended['remoteWorkAllowed'],
+            defaultDistributionMode: $extended['defaultDistributionMode'],
+            defaultFixedWeekdayHours: $extended['defaultFixedWeekdayHours'],
         );
     }
 

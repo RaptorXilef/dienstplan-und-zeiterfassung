@@ -249,6 +249,8 @@ final class StaffController extends AbstractController
                     rawLegacyQualification: $formValues['qualification'],
                 );
 
+                [$defaultDistributionMode, $defaultFixedWeekdayHours] = $this->parseDefaultWeekdayProfile($formValues);
+
                 $createdStaff = $this->createHandler->handle(new CreateStaffMemberCommand(
                     facilityId: $facility->id,
                     displayName: $formValues['display_name'],
@@ -283,6 +285,8 @@ final class StaffController extends AbstractController
                     qualifications: $qualifications,
                     flextimeConfig: $this->parseFlextimeConfig($formValues),
                     remoteWorkAllowed: (bool) $formValues['remote_work_allowed'],
+                    defaultDistributionMode: $defaultDistributionMode,
+                    defaultFixedWeekdayHours: $defaultFixedWeekdayHours,
                 ));
 
                 if ($accountDraft !== null) {
@@ -371,6 +375,8 @@ final class StaffController extends AbstractController
                     rawLegacyQualification: $formValues['qualification'],
                 );
 
+                [$defaultDistributionMode, $defaultFixedWeekdayHours] = $this->parseDefaultWeekdayProfile($formValues);
+
                 $this->updateHandler->handle(new UpdateStaffMemberCommand(
                     facilityId: $facility->id,
                     staffId: $parsedStaffId,
@@ -407,6 +413,8 @@ final class StaffController extends AbstractController
                     qualifications: $qualifications,
                     flextimeConfig: $this->parseFlextimeConfig($formValues),
                     remoteWorkAllowed: (bool) $formValues['remote_work_allowed'],
+                    defaultDistributionMode: $defaultDistributionMode,
+                    defaultFixedWeekdayHours: $defaultFixedWeekdayHours,
                 ));
 
                 $this->addFlash('success', 'Mitarbeiterdaten wurden gespeichert.');
@@ -716,6 +724,8 @@ final class StaffController extends AbstractController
             'probation_end_date' => '',
             'weekly_work_days' => '5',
             'weekly_hours' => '39.0',
+            'default_distribution_mode' => DailyDistributionMode::Even->value,
+            'default_fixed_weekday_hours' => [1 => '', 2 => '', 3 => '', 4 => '', 5 => ''],
             'annual_leave_days' => '30.0',
             'additional_leave_days' => '0.0',
             'carryover_leave_days' => '0.0',
@@ -808,6 +818,13 @@ final class StaffController extends AbstractController
             $existing->flextimeConfig->rules,
         );
 
+        $defaultFixedWeekdayHours = [];
+        for ($d = 1; $d <= 5; ++$d) {
+            $defaultFixedWeekdayHours[$d] = isset($existing->defaultFixedWeekdayHours[$d])
+                ? (string) $existing->defaultFixedWeekdayHours[$d]
+                : '';
+        }
+
         return [
             'display_name' => $existing->displayName,
             'short_name' => $existing->shortName ?? '',
@@ -831,6 +848,8 @@ final class StaffController extends AbstractController
             'probation_end_date' => $canManageSensitiveData ? ($existing->probationEndDate ?? '') : '',
             'weekly_work_days' => (string) $existing->weeklyWorkDays,
             'weekly_hours' => (string) $existing->weeklyHours,
+            'default_distribution_mode' => $existing->defaultDistributionMode->value,
+            'default_fixed_weekday_hours' => $defaultFixedWeekdayHours,
             'annual_leave_days' => (string) $existing->annualLeaveDays,
             'additional_leave_days' => $canManageSensitiveData ? (string) $existing->additionalLeaveDays : '0.0',
             'carryover_leave_days' => (string) $existing->carryoverLeaveDays,
@@ -1035,6 +1054,18 @@ final class StaffController extends AbstractController
             ];
         }
 
+        $rawDefaultFixed = $request->request->all('default_fixed_weekday_hours');
+        $defaultFixedWeekdayHours = [];
+        for ($d = 1; $d <= 5; ++$d) {
+            $val = $rawDefaultFixed[$d] ?? $rawDefaultFixed[(string) $d] ?? '';
+            $defaultFixedWeekdayHours[$d] = is_string($val) ? trim($val) : '';
+        }
+
+        $rawDefaultMode = trim($request->request->getString('default_distribution_mode', DailyDistributionMode::Even->value));
+        $defaultDistributionModeValue = $rawDefaultMode === DailyDistributionMode::CustomFixed->value
+            ? DailyDistributionMode::CustomFixed->value
+            : DailyDistributionMode::Even->value;
+
         $hasSpecialistFlagSubmitted = $request->request->has('counts_as_qualified_specialist_present');
         $countsAsQualified = $hasSpecialistFlagSubmitted
             ? $request->request->getBoolean('counts_as_qualified_specialist', false)
@@ -1060,6 +1091,8 @@ final class StaffController extends AbstractController
             'probation_end_date' => $canManageSensitiveData ? trim($request->request->getString('probation_end_date')) : '',
             'weekly_work_days' => trim($request->request->getString('weekly_work_days')),
             'weekly_hours' => trim($request->request->getString('weekly_hours')),
+            'default_distribution_mode' => $defaultDistributionModeValue,
+            'default_fixed_weekday_hours' => $defaultFixedWeekdayHours,
             'annual_leave_days' => trim($request->request->getString('annual_leave_days', '0')),
             'additional_leave_days' => $canManageSensitiveData ? trim($request->request->getString('additional_leave_days', '0')) : '0',
             'carryover_leave_days' => trim($request->request->getString('carryover_leave_days', '0')),
@@ -1091,6 +1124,35 @@ final class StaffController extends AbstractController
             'account_email_mode' => trim($request->request->getString('account_email_mode', 'real')) === 'fictional' ? 'fictional' : 'real',
             'account_email' => trim($request->request->getString('account_email')),
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $formValues
+     *
+     * @return array{0: DailyDistributionMode, 1: array<int, float>}
+     */
+    private function parseDefaultWeekdayProfile(array $formValues): array
+    {
+        $rawMode = is_string($formValues['default_distribution_mode'] ?? null)
+            ? $formValues['default_distribution_mode']
+            : DailyDistributionMode::Even->value;
+
+        if ($rawMode !== DailyDistributionMode::CustomFixed->value) {
+            return [DailyDistributionMode::Even, []];
+        }
+
+        $fixedHours = [];
+        $rawFixed = is_array($formValues['default_fixed_weekday_hours'] ?? null)
+            ? $formValues['default_fixed_weekday_hours']
+            : [];
+        for ($d = 1; $d <= 5; ++$d) {
+            $rawVal = is_string($rawFixed[$d] ?? null) ? trim($rawFixed[$d]) : '';
+            if ($rawVal !== '') {
+                $fixedHours[$d] = $this->parseFloatField($rawVal, sprintf('Individuelles Tagessoll Tag %d', $d));
+            }
+        }
+
+        return [DailyDistributionMode::CustomFixed, $fixedHours];
     }
 
     private function parseOptionalEducationStatus(string $raw): ?EducationStatus

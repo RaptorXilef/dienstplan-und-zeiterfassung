@@ -261,7 +261,42 @@
                   </p>
                 </div>
                 <div class="setting-row-control">
-                  <input id="staff-weekly-hours" name="weekly_hours" type="text" required value="{{ formValues.weekly_hours }}">
+                  <input id="staff-weekly-hours" name="weekly_hours" type="text" required value="{{ formValues.weekly_hours }}" data-weekly-hours-input>
+                </div>
+              </div>
+
+              <div class="setting-row" data-weekday-target-profile>
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="staff-default-distribution-mode">Tagessoll je Wochentag (Standard-Verteilung)</label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Legt das taegliche Netto-Soll fuer die Dienstplanung und Auto-Dauer fest (z. B. gleichmaessig oder 4x 6,0 h + 1x 8,0 h).
+                  </p>
+                </div>
+                <div class="setting-row-control form-stack">
+                  <select id="staff-default-distribution-mode" name="default_distribution_mode" data-default-distribution-mode>
+                    <option value="even" {% if (formValues.default_distribution_mode ?? 'even') != 'custom_fixed' %}selected{% endif %}>Gleichmaessig auf Arbeitstage</option>
+                    <option value="custom_fixed" {% if (formValues.default_distribution_mode ?? 'even') == 'custom_fixed' %}selected{% endif %}>Individuelles Tagessoll je Wochentag</option>
+                  </select>
+                  <div class="weekday-target-grid" data-default-weekday-panel {% if (formValues.default_distribution_mode ?? 'even') != 'custom_fixed' %}hidden{% endif %}>
+                    <div class="form-row">
+                      {% for dayNum, dayLabel in weekdays %}
+                        <div class="form-field">
+                          <label for="staff-default-day-{{ dayNum }}">{{ dayLabel }} (Std.)</label>
+                          <input
+                            id="staff-default-day-{{ dayNum }}"
+                            type="text"
+                            name="default_fixed_weekday_hours[{{ dayNum }}]"
+                            value="{{ formValues.default_fixed_weekday_hours[dayNum] ?? '' }}"
+                            placeholder="0,0"
+                            data-default-weekday-input="{{ dayNum }}"
+                          >
+                        </div>
+                      {% endfor %}
+                    </div>
+                    <p class="text-muted tabular-nums" data-default-weekday-sum aria-live="polite"></p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1915,7 +1950,42 @@
                     </p>
                   </div>
                   <div class="setting-row-control">
-                    <input id="staff-weekly-hours" name="weekly_hours" type="text" required value="{{ formValues.weekly_hours }}">
+                    <input id="staff-weekly-hours" name="weekly_hours" type="text" required value="{{ formValues.weekly_hours }}" data-weekly-hours-input>
+                  </div>
+                </div>
+
+                <div class="setting-row" data-weekday-target-profile>
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-edit-default-distribution-mode">Tagessoll je Wochentag (Standard-Verteilung)</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Legt das taegliche Netto-Soll fuer die Dienstplanung und Auto-Dauer fest (z. B. gleichmaessig oder 4x 6,0 h + 1x 8,0 h), sofern keine befristete Vertragsphase greift.
+                    </p>
+                  </div>
+                  <div class="setting-row-control form-stack">
+                    <select id="staff-edit-default-distribution-mode" name="default_distribution_mode" data-default-distribution-mode>
+                      <option value="even" {% if (formValues.default_distribution_mode ?? 'even') != 'custom_fixed' %}selected{% endif %}>Gleichmaessig auf Arbeitstage</option>
+                      <option value="custom_fixed" {% if (formValues.default_distribution_mode ?? 'even') == 'custom_fixed' %}selected{% endif %}>Individuelles Tagessoll je Wochentag</option>
+                    </select>
+                    <div class="weekday-target-grid" data-default-weekday-panel {% if (formValues.default_distribution_mode ?? 'even') != 'custom_fixed' %}hidden{% endif %}>
+                      <div class="form-row">
+                        {% for dayNum, dayLabel in weekdays %}
+                          <div class="form-field">
+                            <label for="staff-edit-default-day-{{ dayNum }}">{{ dayLabel }} (Std.)</label>
+                            <input
+                              id="staff-edit-default-day-{{ dayNum }}"
+                              type="text"
+                              name="default_fixed_weekday_hours[{{ dayNum }}]"
+                              value="{{ formValues.default_fixed_weekday_hours[dayNum] ?? '' }}"
+                              placeholder="0,0"
+                              data-default-weekday-input="{{ dayNum }}"
+                            >
+                          </div>
+                        {% endfor %}
+                      </div>
+                      <p class="text-muted tabular-nums" data-default-weekday-sum aria-live="polite"></p>
+                    </div>
                   </div>
                 </div>
 

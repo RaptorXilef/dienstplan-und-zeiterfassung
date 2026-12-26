@@ -280,4 +280,56 @@ export function initStaffForm(root: HTMLElement): void {
     nfCheckbox.addEventListener('change', syncNonFacilityFields);
     syncNonFacilityFields();
   }
+
+  // Default weekday target hours profile (even vs. custom_fixed with live sum check)
+  const weeklyHoursInput = root.querySelector<HTMLInputElement>('[data-weekly-hours-input]');
+  const distModeSelect = root.querySelector<HTMLSelectElement>('[data-default-distribution-mode]');
+  const distWeekdayPanel = root.querySelector<HTMLElement>('[data-default-weekday-panel]');
+  const distWeekdaySum = root.querySelector<HTMLElement>('[data-default-weekday-sum]');
+  const distWeekdayInputs = Array.from(root.querySelectorAll<HTMLInputElement>('[data-default-weekday-input]'));
+
+  const updateDefaultWeekdaySum = (): void => {
+    if (!distWeekdaySum) {
+      return;
+    }
+    const targetWeekly = parseNumber(weeklyHoursInput?.value ?? '0');
+    let sum = 0;
+    for (const input of distWeekdayInputs) {
+      sum += parseNumber(input.value);
+    }
+    const diff = Math.round((sum - targetWeekly) * 100) / 100;
+    const sumFmt = sum.toFixed(2).replace('.', ',');
+    const targetFmt = targetWeekly.toFixed(2).replace('.', ',');
+    if (Math.abs(diff) <= 0.05) {
+      distWeekdaySum.textContent = `Summe: ${sumFmt} / ${targetFmt} h (passt genau)`;
+      distWeekdaySum.dataset.sumState = 'ok';
+    } else {
+      const sign = diff > 0 ? '+' : '';
+      distWeekdaySum.textContent = `Summe: ${sumFmt} / ${targetFmt} h (Abweichung: ${sign}${diff.toFixed(2).replace('.', ',')} h)`;
+      distWeekdaySum.dataset.sumState = 'mismatch';
+    }
+  };
+
+  const syncDefaultWeekdayProfile = (): void => {
+    if (!distModeSelect || !distWeekdayPanel) {
+      return;
+    }
+    const isCustom = distModeSelect.value === 'custom_fixed';
+    distWeekdayPanel.hidden = !isCustom;
+    setSectionDisabled(distWeekdayPanel, !isCustom);
+    if (isCustom) {
+      updateDefaultWeekdaySum();
+    }
+  };
+
+  if (distModeSelect && distWeekdayPanel) {
+    distModeSelect.addEventListener('change', syncDefaultWeekdayProfile);
+    if (weeklyHoursInput) {
+      weeklyHoursInput.addEventListener('input', updateDefaultWeekdaySum);
+    }
+    for (const input of distWeekdayInputs) {
+      input.addEventListener('input', updateDefaultWeekdaySum);
+    }
+    syncDefaultWeekdayProfile();
+  }
 }

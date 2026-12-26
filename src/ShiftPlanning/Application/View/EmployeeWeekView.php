@@ -9,6 +9,7 @@ final readonly class EmployeeWeekView
     /**
      * @param array<int, DayScheduleView> $days
      * @param list<ValidationErrorView>   $validationErrors
+     * @param array<int, int>             $dailyTargetNetMinutes
      */
     public function __construct(
         public string $staffId,
@@ -52,6 +53,7 @@ final readonly class EmployeeWeekView
         public bool $isSecondedIn = false,
         public ?string $secondmentSourceFacilityName = null,
         public ?string $secondmentRangeLabel = null,
+        public array $dailyTargetNetMinutes = [],
     ) {
     }
 
@@ -63,6 +65,11 @@ final readonly class EmployeeWeekView
         $serializedDays = [];
         foreach ($this->days as $dayOfWeek => $day) {
             $serializedDays[(string) $dayOfWeek] = $day->toArray();
+        }
+
+        $serializedDailyTargets = [];
+        foreach ($this->dailyTargetNetMinutes as $dayOfWeek => $targetMinutes) {
+            $serializedDailyTargets[(string) $dayOfWeek] = $targetMinutes;
         }
 
         return [
@@ -110,6 +117,7 @@ final readonly class EmployeeWeekView
                 static fn (ValidationErrorView $error): array => $error->toArray(),
                 $this->validationErrors,
             ),
+            'dailyTargetNetMinutes' => $serializedDailyTargets,
         ];
     }
 }

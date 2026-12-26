@@ -6,9 +6,9 @@ namespace App\Automation\Domain\AutoSchedule;
 
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
-use App\SharedKernel\Domain\Minutes;
 use App\ShiftPlanning\Domain\AbsenceCategory;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
+use App\ShiftPlanning\Domain\AutoShiftDurationCalculator;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
 use App\ShiftPlanning\Domain\BreakCalculator;
 
@@ -19,10 +19,13 @@ final readonly class DailyShiftDurationCalculator
     public const int ADULT_MIN_REST_MINUTES = 660;
     public const int MINOR_MIN_REST_MINUTES = 720;
 
+    private AutoShiftDurationCalculator $autoDurationCalculator;
+
     public function __construct(
         private BreakCalculator $breakCalculator = new BreakCalculator(),
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
     ) {
+        $this->autoDurationCalculator = new AutoShiftDurationCalculator($this->breakCalculator);
     }
 
     public function calculate(
@@ -99,17 +102,12 @@ final readonly class DailyShiftDurationCalculator
             );
         }
 
-        $grossMinutes = $this->resolveGrossMinutesForTargetNet($targetNet, $isMinor, $breakMode);
-        $breakMinutes = $this->breakCalculator->lookupTableBreak(
-            new Minutes($grossMinutes),
-            $isMinor,
-            $breakMode,
-        )->value;
+        $resolved = $this->autoDurationCalculator->calculateGrossAndBreak($targetNet, $isMinor, $breakMode);
 
         return new DailyShiftDuration(
             targetNetMinutes: $targetNet,
-            breakMinutes: $breakMinutes,
-            grossMinutes: $grossMinutes,
+            breakMinutes: $resolved['breakMinutes'],
+            grossMinutes: $resolved['grossMinutes'],
             effectiveWorkdays: $effectiveWorkdays,
             cappedAtLegalMax: $capped,
         );
@@ -123,29 +121,5 @@ final readonly class DailyShiftDurationCalculator
     public function minRestMinutes(bool $isMinor): int
     {
         return $isMinor ? self::MINOR_MIN_REST_MINUTES : self::ADULT_MIN_REST_MINUTES;
-    }
-
-    private function resolveGrossMinutesForTargetNet(
-        int $targetNetMinutes,
-        bool $isMinor,
-        BreakCalculationMode $breakMode,
-    ): int {
-        $maxBreak = $isMinor
-            ? BreakCalculator::YOUTH_MAX_BREAK_MINUTES
-            : BreakCalculator::ADULT_MAX_BREAK_MINUTES;
-
-        for ($gross = $targetNetMinutes; $gross <= $targetNetMinutes + $maxBreak; ++$gross) {
-            $break = $this->breakCalculator->lookupTableBreak(
-                new Minutes($gross),
-                $isMinor,
-                $breakMode,
-            )->value;
-
-            if (($gross - $break) >= $targetNetMinutes) {
-                return $gross;
-            }
-        }
-
-        return $targetNetMinutes + $maxBreak;
     }
 }

@@ -6,6 +6,7 @@ namespace App\Tests\Functional\ShiftPlanning;
 
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
+use App\Contracts\Workspace\DailyDistributionMode;
 use App\ShiftPlanning\Domain\ShiftValidationErrorCode;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
@@ -148,5 +149,225 @@ final class ScheduleWorkflowTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', '+01:30');
         self::assertSelectorTextContains('body', '29,00');
+    }
+
+    public function testPlanningCellStatesWeekdayProfileCrossWeekRestAndPublishWithWarnings(): void
+    {
+        $facility = $this->createFacility('Kita Phase 24A', FacilityType::Kita, 2026);
+
+        /** @var CreateStaffMemberHandler $createStaffHandler */
+        $createStaffHandler = static::getContainer()->get(CreateStaffMemberHandler::class);
+        $staff = $createStaffHandler->handle(new CreateStaffMemberCommand(
+            facilityId: $facility->getId(),
+            displayName: 'Clara Teilzeit',
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 32.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+        ));
+
+        $leitung = $this->createUser(
+            email: 'leitung-24a@example.test',
+            displayName: 'Leitung 24A',
+            plainPassword: 'Password24a123!',
+            role: UserRole::Leitung,
+            facilityId: $facility->getId(),
+        );
+        $this->client->loginUser($leitung);
+
+        // 1. Configure custom weekday target profile (Mo-Do 6h, Fr 8h = 32h) via staff edit form
+        $editCrawler = $this->client->request('GET', sprintf('/facilities/%s/staff/%s/edit', $facility->getIdString(), $staff->id->toString()));
+        self::assertResponseIsSuccessful();
+        $staffEditToken = (string) $editCrawler->filter('input[name="_token"]')->attr('value');
+
+        $this->client->request('POST', sprintf('/facilities/%s/staff/%s/edit', $facility->getIdString(), $staff->id->toString()), [
+            '_token' => $staffEditToken,
+            'display_name' => 'Clara Teilzeit',
+            'weekly_work_days' => '5',
+            'weekly_hours' => '32.0',
+            'default_distribution_mode' => DailyDistributionMode::CustomFixed->value,
+            'default_fixed_weekday_hours' => [
+                '1' => '6.0',
+                '2' => '6.0',
+                '3' => '6.0',
+                '4' => '6.0',
+                '5' => '8.0',
+            ],
+            'annual_leave_days' => '30.0',
+            'carryover_leave_days' => '0.0',
+            'overtime_carryover_minutes' => '0',
+            'is_active' => '1',
+        ]);
+        self::assertResponseRedirects();
+
+        // 2. Load KW 10/2026: verify planning toolbar, live <progress> bar, and exact per-weekday targets
+        $crawler = $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/10?detail=6', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('[data-planning-toolbar]');
+        self::assertSelectorExists('[data-planning-tool="select"]');
+        self::assertSelectorExists('[data-planning-tool="pin"]');
+        self::assertSelectorExists('[data-planning-tool="eraser"]');
+        self::assertSelectorExists('[data-auto-duration-toggle]');
+        self::assertSelectorExists('[data-planning-undo]');
+        self::assertSelectorExists('[data-planning-redo]');
+        self::assertSelectorExists('[data-live-warning-panel]');
+        self::assertSelectorExists('[data-hours-progress]');
+        self::assertSelectorExists('#schedule-publish-warnings-dialog');
+
+        $dailyTargetsJson = (string) $crawler->filter('[data-employee-row]')->attr('data-daily-targets');
+        /** @var array<int, int> $dailyTargets */
+        $dailyTargets = json_decode($dailyTargetsJson, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(360, $dailyTargets[1]);
+        self::assertSame(360, $dailyTargets[4]);
+        self::assertSame(480, $dailyTargets[5]);
+
+        $csrfToken = (string) $crawler->filter('[data-schedule-matrix]')->attr('data-csrf-token');
+
+        // 3. Save manual (Mon), pinned (Tue), auto (Wed), empty (Thu/Fri) and verify reload & protection
+        $savePayload = [
+            'detailLevel' => 6,
+            'rows' => [
+                [
+                    'staffId' => $staff->id->toString(),
+                    'days' => [
+                        '1' => ['dayOfWeek' => 1, 'block1Start' => '07:00', 'block1End' => '13:00', 'planningStatus' => 'manual'],
+                        '2' => ['dayOfWeek' => 2, 'block1Start' => '09:00', 'block1End' => '15:00', 'planningStatus' => 'pinned'],
+                        '3' => ['dayOfWeek' => 3, 'block1Start' => '08:00', 'block1End' => '14:00', 'autoGenerated' => true, 'planningStatus' => 'auto'],
+                    ],
+                ],
+            ],
+        ];
+        $this->client->request(
+            'POST',
+            sprintf('/facilities/%s/schedule/2026/10/save', $facility->getIdString()),
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CSRF_TOKEN' => $csrfToken],
+            content: json_encode($savePayload, JSON_THROW_ON_ERROR),
+        );
+        self::assertResponseIsSuccessful();
+
+        $this->entityManager->clear();
+        $reloaded = $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/10?detail=6', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        self::assertSame('manual', $reloaded->filter('[data-day-cell][data-day="1"]')->attr('data-planning-status'));
+        self::assertSame('pinned', $reloaded->filter('[data-day-cell][data-day="2"]')->attr('data-planning-status'));
+        self::assertSame('auto', $reloaded->filter('[data-day-cell][data-day="3"]')->attr('data-planning-status'));
+        self::assertSame('auto', $reloaded->filter('[data-day-cell][data-day="4"]')->attr('data-planning-status'));
+
+        // Re-roll auto shifts must NEVER overwrite manual (Mon 07:00) or pinned (Tue 09:00)
+        $fillPayload = [
+            'detailLevel' => 6,
+            'replaceAutoGenerated' => true,
+            'variationSeed' => 1,
+            'rows' => $savePayload['rows'],
+        ];
+        $this->client->request(
+            'POST',
+            sprintf('/facilities/%s/schedule/2026/10/fill-remaining', $facility->getIdString()),
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CSRF_TOKEN' => $csrfToken],
+            content: json_encode($fillPayload, JSON_THROW_ON_ERROR),
+        );
+        self::assertResponseIsSuccessful();
+        /** @var array{ok: bool, schedule: array<string, mixed>} $fillData */
+        $fillData = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertTrue($fillData['ok']);
+        $filledRow = $fillData['schedule']['rows'][0];
+        self::assertSame('07:00', $filledRow['days']['1']['block1']['start']);
+        self::assertSame('manual', $filledRow['days']['1']['planningStatus']);
+        self::assertSame('09:00', $filledRow['days']['2']['block1']['start']);
+        self::assertSame('pinned', $filledRow['days']['2']['planningStatus']);
+
+        // Clearing Tue resets cell back to auto
+        $clearPayload = [
+            'detailLevel' => 6,
+            'rows' => [
+                [
+                    'staffId' => $staff->id->toString(),
+                    'days' => [
+                        '1' => ['dayOfWeek' => 1, 'block1Start' => '07:00', 'block1End' => '13:00', 'planningStatus' => 'manual'],
+                        '2' => ['dayOfWeek' => 2, 'block1Start' => null, 'block1End' => null, 'planningStatus' => 'auto'],
+                    ],
+                ],
+            ],
+        ];
+        $this->client->request(
+            'POST',
+            sprintf('/facilities/%s/schedule/2026/10/save', $facility->getIdString()),
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CSRF_TOKEN' => $csrfToken],
+            content: json_encode($clearPayload, JSON_THROW_ON_ERROR),
+        );
+        self::assertResponseIsSuccessful();
+        /** @var array{saved: bool, schedule: array<string, mixed>} $clearData */
+        $clearData = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('auto', $clearData['schedule']['rows'][0]['days']['2']['planningStatus']);
+
+        // 4. Cross-week rest violation across year boundary: Sun KW 53/2026 ends 22:00 -> Mon KW 1/2027 starts 07:30 (< 11h)
+        $kw53Crawler = $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/53?detail=6&weekend=1', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        $kw53Token = (string) $kw53Crawler->filter('[data-schedule-matrix]')->attr('data-csrf-token');
+
+        $this->client->request(
+            'POST',
+            sprintf('/facilities/%s/schedule/2026/53/save', $facility->getIdString()),
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CSRF_TOKEN' => $kw53Token],
+            content: json_encode([
+                'detailLevel' => 6,
+                'showWeekend' => true,
+                'rows' => [
+                    [
+                        'staffId' => $staff->id->toString(),
+                        'days' => [
+                            '7' => ['dayOfWeek' => 7, 'block1Start' => '14:00', 'block1End' => '22:00'],
+                        ],
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        );
+        self::assertResponseIsSuccessful();
+
+        $kw1Crawler = $this->client->request('GET', sprintf('/facilities/%s/schedule/2027/1?detail=6', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        $kw1Token = (string) $kw1Crawler->filter('[data-schedule-matrix]')->attr('data-csrf-token');
+
+        $this->client->request(
+            'POST',
+            sprintf('/facilities/%s/schedule/2027/1/save', $facility->getIdString()),
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CSRF_TOKEN' => $kw1Token],
+            content: json_encode([
+                'detailLevel' => 6,
+                'rows' => [
+                    [
+                        'staffId' => $staff->id->toString(),
+                        'days' => [
+                            '1' => ['dayOfWeek' => 1, 'block1Start' => '07:30', 'block1End' => '13:30', 'planningStatus' => 'pinned'],
+                        ],
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        );
+        self::assertResponseIsSuccessful();
+
+        $this->entityManager->clear();
+        $kw1Reloaded = $this->client->request('GET', sprintf('/facilities/%s/schedule/2027/1?detail=6', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        self::assertSame('warnings', $kw1Reloaded->filter('[data-live-warning-panel]')->attr('data-warning-state'));
+        self::assertSelectorTextContains('[data-live-warning-panel]', 'Vorwoche So -> Mo');
+
+        // 5. Publish with active warnings using confirm_warnings=1 succeeds and freezes pinned -> manual
+        $publishToken = (string) $kw1Reloaded->filter('#schedule-publish-dialog input[name="_token"]')->attr('value');
+        $this->client->request('POST', sprintf('/facilities/%s/schedule/2027/1/publish', $facility->getIdString()), [
+            '_token' => $publishToken,
+            'confirm_warnings' => '1',
+            'detail' => '6',
+        ]);
+        self::assertResponseRedirects();
+
+        $this->entityManager->clear();
+        $afterPublish = $this->client->request('GET', sprintf('/facilities/%s/schedule/2027/1?detail=6', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        self::assertSame('manual', $afterPublish->filter('[data-day-cell][data-day="1"]')->attr('data-planning-status'));
     }
 }

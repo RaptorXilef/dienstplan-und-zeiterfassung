@@ -110,10 +110,17 @@ Viele Teilzeitkraefte arbeiten nicht jeden Tag gleich lang. Das System bildet de
 
 ### Ungleichmaessige Tagesstunden (z. B. 4x 6h + 1x 8h)
 
-Du kannst waehlen zwischen:
+Du kannst sowohl direkt im **Standard-Profil des Mitarbeitenden** (beim Anlegen in Schritt 2 und beim Bearbeiten im Reiter **`Vertrag & Arbeitsmodell`** unter **`Tagessoll je Wochentag (Standard-Verteilung)`**) als auch zeitlich befristet in einzelnen Vertragsphasen waehlen zwischen:
 
-- **Gleichmaessige Verteilung:** Die Wochenstunden werden gleichmaessig auf die vereinbarten Arbeitstage verteilt (z. B. 35 h / 5 Tage = 7:00 h pro Tag).
-- **Individuelle Tagesstunden (Mo-Fr):** Hinterlege fuer jeden Wochentag das exakte Tages-Soll (z. B. Mo-Do je `6:00`, Fr `8:00` = `32:00` Wochenstunden). Auch bei bezahlten Abwesenheiten wie Urlaub oder Krankheit wird dadurch der exakt passende Tageswert gutgeschrieben.
+- **Gleichmaessige Verteilung (`Gleichmaessig auf Arbeitstage`, Standard):** Die Wochenstunden werden gleichmaessig auf die vereinbarten Arbeitstage verteilt (z. B. 35 h / 5 Tage = 7:00 h pro Tag).
+- **Individuelle Tagesstunden (`Individuelles Tagessoll je Wochentag`, Mo-Fr):** Hinterlege fuer jeden Wochentag (`Mo` bis `Fr`) das exakte Netto-Tagessoll in Stunden (z. B. Mo-Do je `6,0`, Fr `8,0` = `32,0` Wochenstunden). Eine Live-Summe direkt unter den Eingabefeldern meldet sofort, ob die Verteilung zu den Wochenstunden passt (`Summe: 32,00 / 32,00 h (passt genau)`) oder eine Abweichung vorliegt (`Abweichung: +X,XX h`).
+
+Regeln fuer das Standard-Wochentags-Soll-Profil:
+
+- **Gueltigkeit & Vorrang:** Das Profil gilt fuer alle Kalenderwochen, in denen keine befristete Vertragsphase (`von - bis`) eine eigene Tagesverteilung vorgibt.
+- **Validierung:** Pro Wochentag sind Werte von `0,0` bis `12,0` Stunden erlaubt; die Summe der angegebenen Wochentagsstunden muss den vertraglichen Wochenstunden entsprechen (Toleranz `0,05 h`).
+- **Direkte Wirkung in Dienstplanung & Auto-Dauer:** Das jeweilige Tagessoll steuert nicht nur bezahlte Abwesenheiten (Urlaub, Krankheit) und die Wochen-Sollberechnung, sondern auch die **Auto-Dauer** im Wochenplan (automatisches Ergaenzen von Start- oder Endzeit inkl. gesetzlicher Pflichtpause nach ArbZG/JArbSchG, siehe [Kapitel 04](04-dienstplanung-und-automatisierung.md)). Wochenendtage (`Sa/So`) erhoehen das Soll nicht, sofern dort kein explizites individuelles Tagessoll `> 0` hinterlegt ist.
+- **Speicherung & Export:** Die Einstellungen werden im verschluesselten erweiterten Mitarbeiterprofil (`extended_profile_json`) gespeichert und im AES-256-ZIP-Datenexport vollstaendig mitgesichert.
 
 ### Flexible 3-/4-Tage-Woche: `Frei` vs. externer Arbeitstag (z. B. `IT-Tag`, `Schule`)
 

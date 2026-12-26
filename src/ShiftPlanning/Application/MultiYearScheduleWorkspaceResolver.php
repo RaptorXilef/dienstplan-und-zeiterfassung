@@ -112,6 +112,18 @@ final readonly class MultiYearScheduleWorkspaceResolver
             }
         }
 
+        // O(1) cross-year previous-week load for ISO week 1 -> previous year's last ISO week rest-period check
+        $previousIsoWeekYear = $isoWeek->previous()->year;
+        if (
+            !isset($snapshotsByYear[$previousIsoWeekYear])
+            && $previousIsoWeekYear >= WorkspaceSnapshot::MIN_PLANNING_YEAR
+        ) {
+            $prevYearSnapshot = $this->workspaceRepository->load($facility->id, $previousIsoWeekYear);
+            if ($prevYearSnapshot !== null) {
+                $snapshotsByYear[$previousIsoWeekYear] = $prevYearSnapshot;
+            }
+        }
+
         $isDirty = $this->workspaceRepository->isDirty($facility->id, $targetYear);
 
         return [

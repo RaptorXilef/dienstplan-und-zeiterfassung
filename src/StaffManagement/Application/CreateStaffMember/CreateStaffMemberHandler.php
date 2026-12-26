@@ -88,6 +88,8 @@ final readonly class CreateStaffMemberHandler
             qualifications: $command->qualifications,
             flextimeConfig: $command->flextimeConfig,
             remoteWorkAllowed: $command->remoteWorkAllowed,
+            defaultDistributionMode: $command->defaultDistributionMode,
+            defaultFixedWeekdayHours: $command->defaultFixedWeekdayHours,
         );
 
         $staffMembers = $snapshot->staffMembers;

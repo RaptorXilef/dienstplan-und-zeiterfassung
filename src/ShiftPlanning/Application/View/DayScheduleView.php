@@ -57,6 +57,7 @@ final readonly class DayScheduleView
         public bool $isSecondedIn = false,
         public ?string $secondmentSourceFacilityName = null,
         public bool $isOutsideSecondmentRange = false,
+        public string $planningStatus = 'auto',
     ) {
     }
 
@@ -207,6 +208,7 @@ final readonly class DayScheduleView
      *     isSecondedIn: bool,
      *     secondmentSourceFacilityName: ?string,
      *     isOutsideSecondmentRange: bool,
+     *     planningStatus: string,
      * }
      */
     public function toArray(): array
@@ -269,6 +271,7 @@ final readonly class DayScheduleView
             'isSecondedIn' => $this->isSecondedIn,
             'secondmentSourceFacilityName' => $this->secondmentSourceFacilityName,
             'isOutsideSecondmentRange' => $this->isOutsideSecondmentRange,
+            'planningStatus' => $this->planningStatus,
         ];
     }
 }
