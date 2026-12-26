@@ -27,6 +27,10 @@ final readonly class SqlQueryCounterMiddleware implements Middleware
                 return new class($connection) extends AbstractConnectionMiddleware {
                     public function prepare(string $sql): Statement
                     {
+                        if (!SqlQueryCounter::isActive()) {
+                            return parent::prepare($sql);
+                        }
+
                         $statement = parent::prepare($sql);
 
                         return new class($statement, $sql) extends AbstractStatementMiddleware {
@@ -48,14 +52,18 @@ final readonly class SqlQueryCounterMiddleware implements Middleware
 
                     public function query(string $sql): Result
                     {
-                        SqlQueryCounter::record($sql);
+                        if (SqlQueryCounter::isActive()) {
+                            SqlQueryCounter::record($sql);
+                        }
 
                         return parent::query($sql);
                     }
 
                     public function exec(string $sql): int|string
                     {
-                        SqlQueryCounter::record($sql);
+                        if (SqlQueryCounter::isActive()) {
+                            SqlQueryCounter::record($sql);
+                        }
 
                         return parent::exec($sql);
                     }

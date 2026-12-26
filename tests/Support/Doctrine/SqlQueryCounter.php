@@ -24,6 +24,11 @@ final class SqlQueryCounter
         self::$active = false;
     }
 
+    public static function isActive(): bool
+    {
+        return self::$active;
+    }
+
     public static function record(string $sql): void
     {
         if (!self::$active) {

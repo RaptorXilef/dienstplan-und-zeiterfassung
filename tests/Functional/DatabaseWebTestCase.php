@@ -53,14 +53,8 @@ abstract class DatabaseWebTestCase extends WebTestCase
         $this->entityManager = $entityManager;
 
         $metadata = $this->entityManager->getMetadataFactory()->getAllMetadata();
-        $schemaTool = new SchemaTool($this->entityManager);
-        TestDatabaseCleaner::withForeignKeysDisabled(
-            $this->entityManager->getConnection(),
-            static function () use ($schemaTool, $metadata): void {
-                $schemaTool->dropSchema($metadata);
-            },
-        );
-        $schemaTool->createSchema($metadata);
+        TestDatabaseCleaner::dropAllTables($this->entityManager->getConnection());
+        (new SchemaTool($this->entityManager))->createSchema($metadata);
 
         $cachePool = static::getContainer()->get('cache.app');
         if ($cachePool instanceof CacheItemPoolInterface) {

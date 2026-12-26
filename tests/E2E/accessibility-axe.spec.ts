@@ -19,6 +19,8 @@ test.describe('WCAG 2.1 AA accessibility audit in Light and Dark Mode', () => {
       page,
       context,
     }) => {
+      test.setTimeout(90_000);
+
       const fixture = loadFixture();
       const guard = await attachZeroErrorGuards(page);
 

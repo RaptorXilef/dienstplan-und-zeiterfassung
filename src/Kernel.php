@@ -60,13 +60,17 @@ class Kernel extends BaseKernel
 
     private function resolveSanitizedTestToken(): string
     {
-        $raw = $_SERVER['TEST_TOKEN'] ?? $_ENV['TEST_TOKEN'] ?? getenv('TEST_TOKEN');
-        if (!is_string($raw)) {
-            return '';
+        foreach ([$_SERVER['TEST_TOKEN'] ?? null, $_ENV['TEST_TOKEN'] ?? null, getenv('TEST_TOKEN')] as $candidate) {
+            if (!is_string($candidate) && !is_int($candidate)) {
+                continue;
+            }
+
+            $sanitized = preg_replace('/[^A-Za-z0-9_-]/', '', trim((string) $candidate));
+            if (is_string($sanitized) && $sanitized !== '') {
+                return $sanitized;
+            }
         }
 
-        $sanitized = preg_replace('/[^A-Za-z0-9_-]/', '', trim($raw));
-
-        return is_string($sanitized) ? $sanitized : '';
+        return '';
     }
 }

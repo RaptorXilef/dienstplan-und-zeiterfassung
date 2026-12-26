@@ -15,7 +15,7 @@ final class TestDatabaseCleaner
      *
      * @param callable(): void $callback
      */
-    public static function withForeignKeysDisabled(Connection $connection, callable $callback): void
+    private static function withForeignKeysDisabled(Connection $connection, callable $callback): void
     {
         $platform = $connection->getDatabasePlatform();
 
@@ -49,6 +49,10 @@ final class TestDatabaseCleaner
      */
     public static function dropAllTables(Connection $connection): void
     {
+        if ($connection->getTransactionNestingLevel() > 0) {
+            $connection->close();
+        }
+
         $schemaManager = $connection->createSchemaManager();
         $tables = $schemaManager->introspectTableNames();
 
