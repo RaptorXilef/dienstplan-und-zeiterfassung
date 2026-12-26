@@ -85,7 +85,7 @@
   - Neuer CI-Job `mariadb-parity` (`mariadb:10.11`-Service-Container mit `composer test-mariadb`).
   - Neuer CI-Job `security-audit` (`composer audit`, `npm audit --audit-level=high`, Gitleaks `v8.24.2` mit SHA-256-Pruefung).
 - **Doku-Sync & Roadmap-Anker:**
-  - `GEMINI.md`, `docs/antigravity-terminal-rules.md`, `docs/entwickler/04-frontend-styling-und-csp.md`, `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/todo/04-roadmap-und-workflow.md`, `docs/todo/archiv/phase-17.md` sowie neu `docs/todo/phasen/phase-18.md` (Welle 2A, 2B & 3 nach Phase 17E).
+  - `GEMINI.md`, `docs/antigravity-terminal-rules.md`, `docs/entwickler/04-frontend-styling-und-csp.md`, `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/todo/04-roadmap-und-workflow.md`, `docs/todo/archiv/phase-17.md` sowie neu `docs/todo/archiv/phase-18.md` (Welle 2A, 2B & 3 nach Phase 17E).
 
 ### Phase 17C-1: Gefuehrter Mitarbeiter-Wizard, Edit-Tabs & harmonisierte Einstellungen (Teil 1 von 17C)
 
