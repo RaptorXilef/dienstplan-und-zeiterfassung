@@ -19,6 +19,16 @@
 - **Klartext statt Fachchinesisch:** Einheitliche `_info_tip.html.twig` `(i)`-Popovers fuer Fachbegriffe und einheitliche Button-Sprache (`Drucken` vs. `Als PDF speichern`).
 - **O(1)-Performance & Null Regression:** Bestehende URLs/Bookmarks, `NPlusOneQueryGuardTest`-Budgets (`delta === 0`), Strict CSP, Variant-A-Tokens (0 Biome-Warnungen), WCAG 2.1 AA (Light/Dark) und 360px-Mobilansicht bleiben 100 % gruen.
 
+### Praxis-Erweiterung: Zeit-only-Profile & Entkopplung Persoenlicher Bereich vs. Rolle (in 26A & 26B)
+
+- **Persoenliche Stamm-Einrichtung getrennt vom Verwaltungs-Kontext (26A & 26B):**
+  - `1. Mein Bereich` in der Sidebar verweist immer auf die **Stamm-Einrichtung des verknuepften Mitarbeiterdatensatzes** (`linkedStaffId`), unabhaengig davon, welche Einrichtung eine Leitung, Regionalleitung, Traeger-Person oder IT-Kraft gerade im Einrichtungs-Wechsler verwaltet.
+  - Konten mit `ROLE_LEITUNG`, `ROLE_REGIONALLEITUNG`, `ROLE_TRAEGER` und `ROLE_ADMIN` duerfen optional mit einem Mitarbeiterdatensatz in einer beliebigen Einrichtung desselben Traegers verknuepft sein (z. B. Einrichtung vom Typ `Verwaltung / Geschaeftsstelle` mit Bereich `IT` oder `Regionalbuero`), und diese Verknuepfung bleibt beim Rollen-Aufstieg erhalten.
+- **Schalter "Im Wochen-Dienstplan einplanen" (26B, Standard: Ja, abwaertskompatibel ohne Migration):**
+  - Mitarbeiterdatensaetze (z. B. freigestellte Leitungen, Regionalleitungen, Traeger-Personal) koennen auf **"Nur Zeiterfassung & Abwesenheiten (kein Wochen-Dienstplan)"** gestellt werden.
+  - Wirkung bei `Aus`: Stempeluhr, Monats-Zeiterfassung (Soll aus Vertrag / Ist aus Stempeluhr), EES-Unterschrift, Urlaub, Krank & Ueberstundenkonto laufen zu 100 % normal; die Person erscheint aber **nicht** im Wochen-Dienstplan, im Auto-Planer, im Regel-Studio oder in Besetzungsregeln, und `Mein Dienstplan` wird in `1. Mein Bereich` automatisch ausgeblendet.
+- **Handbuch-Dokumentation (jeweils in Teil 3):** Antigravity dokumentiert den konkreten Einrichtungsweg (inkl. Praxisbeispielen: freigestellte Leitung, Leitung auf Regionalbuero-Plan, Regionalleitung mit/ohne Plan, Traeger-IT mit Abteilungs-Dienstplan) direkt im Benutzer- und Entwicklerhandbuch anhand der echten Implementierung.
+
 ---
 
 ## Checkliste
