@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.13.0...v0.14.0) (2026-12-27)
+
+### 🚀 Features
+
+* **automation:** streamline rule studio into 5 tabs with unified fairness limits and unsaved guard ([6e05ed2](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/6e05ed2b8f46038ca5bffa09ca955fdc92b737ae))
+* **shift-planning:** simplify weekly schedule UX with priority traffic lights, 3 modes, ... ([674ce30](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/674ce30aa8d57a77d26dc4cd186ce9ac3cf9336e))
+
+### 📚 Dokumentation
+
+* **roadmap:** archive completed phase 24 and add phase 25 UX plan ([8eb76b0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/8eb76b03d8c109bbb31297ebb138b90932715584))
+* **roadmap:** archive completed phase 25 (schedule and rule studio UX cleanup) ([546d2d4](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/546d2d4e6af92eac5dc47aff69f98dfbdcc162de))
+
 ## [0.13.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.12.0...v0.13.0) (2026-12-27)
 
 ### 🚀 Features
