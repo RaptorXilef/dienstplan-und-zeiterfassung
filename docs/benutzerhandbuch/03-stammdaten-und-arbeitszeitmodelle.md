@@ -83,7 +83,9 @@ Beim Anlegen eines neuen Mitarbeitenden startet das Formular standardmaessig im 
 
 ### Harmonisiertes Reiter-Layout beim Bearbeiten (`/facilities/{id}/staff/{staffId}/edit`)
 
-Beim Bearbeiten bestehender Mitarbeitender sind alle Angaben in **vier uebersichtliche In-Page-Reiter (Sub-Tabs)** mit gemeinsamen `"Auswirkung:"`-Beschreibungen, laienverstaendlichen **`(i)`-Kita-Beispielen** und einer gemeinsamen Speicherleiste (`"Speichert alle Aenderungen ueber alle vier Mitarbeiter-Reiter gemeinsam."`) gegliedert:
+Beim Bearbeiten bestehender Mitarbeitender steht oben im Seitenkopf neben **`Zurueck zur Liste`** der direkte Sprung-Button **`Regeln im Regel-Studio oeffnen`** (`GET /facilities/{facilityId}/automation?staff={staffId}#regel-studio`). Dieser oeffnet das zentrale **Regel-Studio** und hebt die zugehoerige Mitarbeiterkarte direkt hervor - so werden persoenliche Planungsregeln, Regelvorlagen und flexible rollierende Zeitraeume ausschliesslich an einer zentralen Stelle ohne doppelte Pflege verwaltet (siehe [Kapitel 04 - Zentrales Regel-Studio](04-dienstplanung-und-automatisierung.md#21-zentrales-regel-studio-phase-24c---einrichtungs---mitarbeiterregeln-auf-einen-blick)).
+
+Alle Stammdaten-Angaben sind in **vier uebersichtliche In-Page-Reiter (Sub-Tabs)** mit gemeinsamen `"Auswirkung:"`-Beschreibungen, laienverstaendlichen **`(i)`-Kita-Beispielen** und einer gemeinsamen Speicherleiste (`"Speichert alle Aenderungen ueber alle vier Mitarbeiter-Reiter gemeinsam."`) gegliedert:
 
 1. **`Stammdaten & Arbeitsschutz`:** Name, oeffentlicher Anzeigename / Plan-Kuerzel (`(i)`), Hauptbereich / Etage, Aktiv-Status, vertrauliches Geburtsdatum (`(i)`, ArbZG/JArbSchG) und Jugendschutz-Fallback; einklappbar darunter **"Weitere Stammdaten, Springer-Bereiche & Fristen (optional)"** (Personalnummer, Springer-Bereiche, Befristung, Probezeit).
 2. **`Vertrag & Arbeitsmodell`:** Basis-Vertrag (Wochenarbeitstage, Wochenstunden), **3-Stufen-Gleitzeitmodell** (`(i)`) inkl. Hybrid-Bausteinen, **Homeoffice / Telearbeit erlaubt** sowie **Flexible 3-/4-Tage-Woche & Externe Arbeitstage** (`(i)`).

@@ -1,0 +1,309 @@
+{% set facilityId = hub.facility.id.toString %}
+
+<section id="staffing-rules" class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="label-with-tip">
+        <span>Besetzungsregeln (Mindest-, Ideal- und Hoechstbesetzung)</span>
+        {{ include('_partials/_info_tip.html.twig', {
+          id: 'automation-staffing-rules-tip',
+          label: 'Besetzungsregeln',
+          text: 'Kita-Beispiel: "Fruehdienst Gesamthaus, Mo-Fr 06:15-07:30, Min 2 Personen, mind. 1 Fachkraft, Schluessel erforderlich". Wird sofort live im Wochenplan geprueft, ohne Plaene neu speichern zu muessen.',
+        }, with_context: false) }}
+      </h2>
+      <p class="setting-effect">
+        <strong>Auswirkung:</strong> Prueft den Wochenplan minutengenau auf Unterbesetzung (Muss), Wunschbesetzung (Soll/Kann), fehlende Fachkraefte und Schluesselberechtigung.
+      </p>
+    </div>
+    {% if hub.canManageFacilityRules %}
+      <form method="post" action="{{ path('app_automation_staffing_rule_load_defaults', {facilityId: facilityId}) }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('automation_rule_defaults_' ~ facilityId) }}">
+        <button type="submit" class="btn btn-secondary">Kita/Hort Standard-Regelwerk laden</button>
+      </form>
+    {% endif %}
+  </div>
+
+  {% if hub.config.staffingRules is empty %}
+    <p class="text-muted">Noch keine Besetzungsregeln definiert.</p>
+  {% else %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Regel</th>
+            <th>Bereich</th>
+            <th>Tage &amp; Zeit</th>
+            <th>Besetzung (Muss Min / Soll Ideal / Max)</th>
+            <th>Qualifikation &amp; Schluessel</th>
+            <th>Status</th>
+            {% if hub.canManageFacilityRules %}
+              <th>Aktionen</th>
+            {% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for rule in hub.config.staffingRules %}
+            <tr>
+              <td><strong>{{ rule.name }}</strong></td>
+              <td>
+                {% if rule.areaId %}
+                  <span class="badge">{{ hub.areaNamesById[rule.areaId.toString] ?? 'Bereich' }}</span>
+                {% else %}
+                  <span class="badge badge-muted">Gesamthaus</span>
+                {% endif %}
+              </td>
+              <td>
+                <div>
+                  {% for day in rule.weekdays %}{{ weekdayLabels[day] }}{% if not loop.last %}, {% endif %}{% endfor %}
+                </div>
+                <div class="text-muted">{{ rule.timeRangeLabel }}</div>
+              </td>
+              <td>
+                <span class="rule-priority-badge rule-priority-badge--must">Min: {{ rule.minStaff }}</span>
+                {% if rule.idealStaff is not null %}
+                  <span class="rule-priority-badge rule-priority-badge--should">Ideal: {{ rule.idealStaff }}</span>
+                {% endif %}
+                {% if rule.maxStaff is not null %}
+                  <span class="badge badge-muted">Max: {{ rule.maxStaff }}</span>
+                {% endif %}
+              </td>
+              <td>
+                <div>Mind. qual. Erw.: {{ rule.minQualifiedAdults }}</div>
+                {% if rule.requireKeyHolder %}
+                  <span class="badge">Schluessel erforderlich</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if rule.isActive %}
+                  <span class="badge">Aktiv</span>
+                {% else %}
+                  <span class="badge badge-muted">Inaktiv</span>
+                {% endif %}
+              </td>
+              {% if hub.canManageFacilityRules %}
+                <td>
+                  <div class="inline-form">
+                    <button type="button" class="btn btn-secondary" data-dialog-open="edit-rule-{{ rule.id }}">Bearbeiten</button>
+                    <form method="post" action="{{ path('app_automation_staffing_rule_toggle', {facilityId: facilityId, ruleId: rule.id}) }}">
+                      <input type="hidden" name="_token" value="{{ csrf_token('automation_rule_toggle_' ~ rule.id) }}">
+                      <button type="submit" class="btn btn-secondary">{{ rule.isActive ? 'Deaktivieren' : 'Aktivieren' }}</button>
+                    </form>
+                    <button type="button" class="btn btn-danger" data-dialog-open="delete-rule-{{ rule.id }}">Entfernen</button>
+                  </div>
+                  <dialog id="edit-rule-{{ rule.id }}" class="app-dialog automation-edit-dialog" aria-labelledby="edit-rule-title-{{ rule.id }}">
+                    <h3 id="edit-rule-title-{{ rule.id }}">Besetzungsregel bearbeiten</h3>
+                    <form method="post" action="{{ path('app_automation_staffing_rule_update', {facilityId: facilityId, ruleId: rule.id}) }}" class="form-stack">
+                      <input type="hidden" name="_token" value="{{ csrf_token('automation_rule_update_' ~ rule.id) }}">
+                      <div class="form-row">
+                        <div class="form-field">
+                          <label for="edit-rule-name-{{ rule.id }}">Regelname</label>
+                          <input id="edit-rule-name-{{ rule.id }}" name="name" type="text" required maxlength="120" value="{{ rule.name }}">
+                        </div>
+                        <div class="form-field">
+                          <label for="edit-rule-area-{{ rule.id }}">Geltungsbereich</label>
+                          <select id="edit-rule-area-{{ rule.id }}" name="area_id">
+                            <option value="">Gesamthaus (alle Bereiche)</option>
+                            {% for area in hub.areas %}
+                              <option value="{{ area.id.toString }}" {% if rule.areaId is not null and rule.areaId.equals(area.id) %}selected{% endif %}>{{ area.name }}</option>
+                            {% endfor %}
+                          </select>
+                        </div>
+                        <div class="form-field">
+                          <label for="edit-rule-shift-type-{{ rule.id }}">Schichttyp-Vorlage (optional)</label>
+                          <select id="edit-rule-shift-type-{{ rule.id }}" name="shift_type_id">
+                            <option value="">Freies Zeitfenster</option>
+                            {% for st in hub.config.shiftTypes %}
+                              <option value="{{ st.id }}" {% if rule.shiftTypeId == st.id %}selected{% endif %}>{{ st.name }} ({{ st.timeRangeLabel }})</option>
+                            {% endfor %}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div class="form-row">
+                        <div class="form-field">
+                          <label for="edit-rule-start-{{ rule.id }}">Von (HH:MM, optional bei Schichttyp)</label>
+                          <input id="edit-rule-start-{{ rule.id }}" name="start_time" type="text" value="{{ rule.startFormatted }}">
+                        </div>
+                        <div class="form-field">
+                          <label for="edit-rule-end-{{ rule.id }}">Bis (HH:MM, optional bei Schichttyp)</label>
+                          <input id="edit-rule-end-{{ rule.id }}" name="end_time" type="text" value="{{ rule.endFormatted }}">
+                        </div>
+                      </div>
+
+                      <fieldset class="form-field automation-fieldset">
+                        <legend>Wochentage</legend>
+                        <div class="checkbox-grid">
+                          {% for dayNum, dayLabel in weekdayLabels %}
+                            <label class="checkbox-field">
+                              <input type="checkbox" name="weekdays[]" value="{{ dayNum }}" {% if dayNum in rule.weekdays %}checked{% endif %}>
+                              <span>{{ dayLabel }}</span>
+                            </label>
+                          {% endfor %}
+                        </div>
+                      </fieldset>
+
+                      <div class="form-row">
+                        <div class="form-field">
+                          <label for="edit-rule-min-{{ rule.id }}">Mindestbesetzung</label>
+                          <input id="edit-rule-min-{{ rule.id }}" name="min_staff" type="number" min="0" required value="{{ rule.minStaff }}">
+                        </div>
+                        <div class="form-field">
+                          <label for="edit-rule-ideal-{{ rule.id }}">Idealbesetzung (optional)</label>
+                          <input id="edit-rule-ideal-{{ rule.id }}" name="ideal_staff" type="number" min="0" value="{{ rule.idealStaff is not null ? rule.idealStaff : '' }}">
+                        </div>
+                        <div class="form-field">
+                          <label for="edit-rule-max-{{ rule.id }}">Hoechstbesetzung (optional)</label>
+                          <input id="edit-rule-max-{{ rule.id }}" name="max_staff" type="number" min="0" value="{{ rule.maxStaff is not null ? rule.maxStaff : '' }}">
+                        </div>
+                        <div class="form-field">
+                          <label for="edit-rule-qualified-{{ rule.id }}">Mind. qualifizierte Erwachsene</label>
+                          <input id="edit-rule-qualified-{{ rule.id }}" name="min_qualified_adults" type="number" min="0" required value="{{ rule.minQualifiedAdults }}">
+                        </div>
+                      </div>
+
+                      <div class="form-row">
+                        <label class="checkbox-field">
+                          <input type="checkbox" name="require_key_holder" value="1" {% if rule.requireKeyHolder %}checked{% endif %}>
+                          <span>Schluesselberechtigung erforderlich</span>
+                        </label>
+                        <label class="checkbox-field">
+                          <input type="checkbox" name="is_active" value="1" {% if rule.isActive %}checked{% endif %}>
+                          <span>Regel aktiv</span>
+                        </label>
+                      </div>
+
+                      <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Speichern</button>
+                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                      </div>
+                    </form>
+                  </dialog>
+                  <dialog id="delete-rule-{{ rule.id }}" class="app-dialog" aria-labelledby="delete-rule-title-{{ rule.id }}">
+                    <h3 id="delete-rule-title-{{ rule.id }}">Besetzungsregel entfernen?</h3>
+                    <p>Soll die Besetzungsregel <strong>{{ rule.name }}</strong> entfernt werden?</p>
+                    <div class="form-actions">
+                      <form method="post" action="{{ path('app_automation_staffing_rule_delete', {facilityId: facilityId, ruleId: rule.id}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('automation_rule_delete_' ~ rule.id) }}">
+                        <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                      </form>
+                      <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                    </div>
+                  </dialog>
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+
+  {% if hub.canManageFacilityRules %}
+    <div class="automation-form-block">
+      <h3>Neue Besetzungsregel anlegen</h3>
+      <form method="post" action="{{ path('app_automation_staffing_rule_save', {facilityId: facilityId}) }}" class="form-stack">
+        <input type="hidden" name="_token" value="{{ csrf_token('automation_rule_save_' ~ facilityId) }}">
+        <div class="form-row">
+          <div class="form-field">
+            <label for="rule-name">Regelname</label>
+            <input id="rule-name" name="name" type="text" required maxlength="120" placeholder="z. B. Fruehdienst Gesamthaus">
+          </div>
+          <div class="form-field">
+            <label for="rule-area">Geltungsbereich</label>
+            <select id="rule-area" name="area_id">
+              <option value="">Gesamthaus (alle Bereiche)</option>
+              {% for area in hub.areas %}
+                <option value="{{ area.id.toString }}">{{ area.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="rule-shift-type">Schichttyp-Vorlage (optional)</label>
+            <select id="rule-shift-type" name="shift_type_id">
+              <option value="">Freies Zeitfenster</option>
+              {% for st in hub.config.shiftTypes %}
+                <option value="{{ st.id }}">{{ st.name }} ({{ st.timeRangeLabel }})</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="rule-start">Von (HH:MM - leer lassen, wenn Schichttyp gewaehlt)</label>
+            <input id="rule-start" name="start_time" type="text" placeholder="06:15">
+          </div>
+          <div class="form-field">
+            <label for="rule-end">Bis (HH:MM - leer lassen, wenn Schichttyp gewaehlt)</label>
+            <input id="rule-end" name="end_time" type="text" placeholder="07:30">
+          </div>
+        </div>
+
+        <fieldset class="form-field automation-fieldset">
+          <legend>Wochentage</legend>
+          <div class="checkbox-grid">
+            {% for dayNum, dayLabel in weekdayLabels %}
+              <label class="checkbox-field">
+                <input type="checkbox" name="weekdays[]" value="{{ dayNum }}" checked>
+                <span>{{ dayLabel }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="rule-min" class="label-with-tip">
+              <span>Mindestbesetzung (Muss)</span>
+              {{ include('_partials/_info_tip.html.twig', {
+                id: 'automation-rule-min-ideal-max-tip',
+                label: 'Min, Ideal und Max Besetzung',
+                text: 'Min = gesetzliches/paedagogisches Muss (darunter wird rot gewarnt). Ideal = Wunschbesetzung (Soll/Kann, darunter gelb). Max = Obergrenze fuer den Auto-Planer, damit nicht unnoetig doppelt besetzt wird.',
+              }, with_context: false) }}
+            </label>
+            <input id="rule-min" name="min_staff" type="number" min="0" required value="1">
+          </div>
+          <div class="form-field">
+            <label for="rule-ideal">Idealbesetzung (Soll/Kann, optional)</label>
+            <input id="rule-ideal" name="ideal_staff" type="number" min="0" placeholder="z. B. 2">
+          </div>
+          <div class="form-field">
+            <label for="rule-max">Hoechstbesetzung (optional)</label>
+            <input id="rule-max" name="max_staff" type="number" min="0" placeholder="z. B. 2">
+          </div>
+          <div class="form-field">
+            <label for="rule-qualified" class="label-with-tip">
+              <span>Mind. qualifizierte Erwachsene</span>
+              {{ include('_partials/_info_tip.html.twig', {
+                id: 'automation-rule-qualified-tip',
+                label: 'Mind. qualifizierte Erwachsene',
+                text: 'Kita-Beispiel: Bei 1 muss mindestens eine erwachsene Fachkraft anwesend sein - eine FSJ-Kraft oder ein Auszubildender allein loest dann eine Warnung aus.',
+              }, with_context: false) }}
+            </label>
+            <input id="rule-qualified" name="min_qualified_adults" type="number" min="0" required value="1">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label class="checkbox-field label-with-tip">
+            <input type="checkbox" name="require_key_holder" value="1">
+            <span>Schluesselberechtigung erforderlich</span>
+            {{ include('_partials/_info_tip.html.twig', {
+              id: 'automation-rule-key-tip',
+              label: 'Schluesselberechtigung erforderlich',
+              text: 'Fuer Oeffnungs- und Schliesszeiten (z. B. 06:15 Fruehdienst oder 17:30 Spaetdienst): Warnt, wenn niemand mit Hausschluessel eingeteilt ist.',
+            }, with_context: false) }}
+          </label>
+          <label class="checkbox-field">
+            <input type="checkbox" name="is_active" value="1" checked>
+            <span>Regel aktiv</span>
+          </label>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Besetzungsregel speichern</button>
+        </div>
+      </form>
+    </div>
+  {% endif %}
+</section>

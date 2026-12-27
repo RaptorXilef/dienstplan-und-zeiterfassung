@@ -20,6 +20,8 @@ use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\RollingRulePeriodUnit;
+use App\Contracts\Workspace\RulePriority;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\AreaId;
@@ -62,13 +64,22 @@ final class AutomationController extends AbstractController
 
         $rawWeek = trim($request->query->getString('week'));
         $requestedWeek = ($rawWeek !== '' && ctype_digit($rawWeek)) ? (int) $rawWeek : null;
+        $rawStaff = trim($request->query->getString('staff'));
 
-        $hub = $this->automationService->loadHubData($facility->id, $actor, $requestedWeek);
+        $hub = $this->automationService->loadHubData(
+            facilityId: $facility->id,
+            actor: $actor,
+            requestedPreviewWeek: $requestedWeek,
+            requestedFocusedStaffId: $rawStaff !== '' ? $rawStaff : null,
+        );
 
         return $this->render('automation/index.html.twig', [
             'hub' => $hub,
             'weekdayLabels' => self::WEEKDAY_LABELS,
             'conflictModes' => ApplyConflictMode::cases(),
+            'rollingPeriodUnits' => RollingRulePeriodUnit::cases(),
+            'rulePriorities' => RulePriority::cases(),
+            'ruleStudioCsrfTokenId' => RuleStudioController::csrfTokenId($facility->id),
             'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
         ]);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Contracts\Facility;
 
+use App\Contracts\Workspace\RuleTemplateRecord;
 use App\Contracts\Workspace\ShiftTimeTemplateRecord;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
@@ -27,6 +28,7 @@ final readonly class FacilitySummary
      * @param list<ScheduleCodeDefinition>        $carrierScheduleCodes
      * @param list<ScheduleCodeDefinition>        $facilityScheduleCodes
      * @param list<ShiftTimeTemplateRecord>       $shiftTimeTemplates
+     * @param list<RuleTemplateRecord>            $ruleTemplates
      */
     public function __construct(
         public FacilityId $id,
@@ -83,6 +85,7 @@ final readonly class FacilitySummary
         public ?\DateTimeImmutable $logoUpdatedAt = null,
         public bool $eesVisibleToFacilityLead = true,
         public array $shiftTimeTemplates = [],
+        public array $ruleTemplates = [],
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')

@@ -24,8 +24,14 @@ final readonly class EmployeeSchedulingProfileRecord
     public array $shiftAllowances;
 
     /**
+     * @var list<string>
+     */
+    public array $assignedRuleTemplateIds;
+
+    /**
      * @param list<int>                          $allowedWeekdays
      * @param list<EmployeeShiftAllowanceRecord> $shiftAllowances
+     * @param list<string>                       $assignedRuleTemplateIds
      */
     public function __construct(
         public StaffId $staffId,
@@ -39,6 +45,7 @@ final readonly class EmployeeSchedulingProfileRecord
         public ?int $preferredStartMinute = null,
         public bool $allowSecondaryAreas = true,
         array $shiftAllowances = [],
+        array $assignedRuleTemplateIds = [],
     ) {
         self::assertValidTime($this->earliestStartHour, $this->earliestStartMinute, 'Fruehester Beginn');
         self::assertValidTime($this->latestEndHour, $this->latestEndMinute, 'Spaetestes Ende');
@@ -73,8 +80,17 @@ final readonly class EmployeeSchedulingProfileRecord
             $dedupedAllowances[$allowance->shiftTypeId] = $allowance;
         }
 
+        $dedupedTemplateIds = [];
+        foreach ($assignedRuleTemplateIds as $templateId) {
+            $trimmed = trim($templateId);
+            if ($trimmed !== '') {
+                $dedupedTemplateIds[$trimmed] = $trimmed;
+            }
+        }
+
         $this->allowedWeekdays = array_values($normalizedWeekdays);
         $this->shiftAllowances = array_values($dedupedAllowances);
+        $this->assignedRuleTemplateIds = array_values($dedupedTemplateIds);
     }
 
     public static function defaultFor(
@@ -151,6 +167,27 @@ final readonly class EmployeeSchedulingProfileRecord
         }
 
         return null;
+    }
+
+    /**
+     * @param list<string> $templateIds
+     */
+    public function withAssignedRuleTemplateIds(array $templateIds): self
+    {
+        return new self(
+            staffId: $this->staffId,
+            autoScheduleEnabled: $this->autoScheduleEnabled,
+            allowedWeekdays: $this->allowedWeekdays,
+            earliestStartHour: $this->earliestStartHour,
+            earliestStartMinute: $this->earliestStartMinute,
+            latestEndHour: $this->latestEndHour,
+            latestEndMinute: $this->latestEndMinute,
+            preferredStartHour: $this->preferredStartHour,
+            preferredStartMinute: $this->preferredStartMinute,
+            allowSecondaryAreas: $this->allowSecondaryAreas,
+            shiftAllowances: $this->shiftAllowances,
+            assignedRuleTemplateIds: $templateIds,
+        );
     }
 
     private static function assertValidTime(int $hour, int $minute, string $label): void

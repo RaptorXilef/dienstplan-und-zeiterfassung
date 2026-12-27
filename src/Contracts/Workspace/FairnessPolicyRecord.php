@@ -32,6 +32,11 @@ final readonly class FairnessPolicyRecord
         public bool $enforceMaxDailyWorkTime = true,
         public ?int $defaultMaxLateShiftsPerMonth = null,
         array $defaultMaxLateShiftsPerWeekdayInMonth = [],
+        public ?int $defaultMaxEarlyShifts = null,
+        public ?RollingRulePeriod $defaultEarlyShiftPeriod = null,
+        public ?int $defaultMaxLateShiftsLimit = null,
+        public ?RollingRulePeriod $defaultLateShiftPeriod = null,
+        public ?RollingRulePeriod $fridayLateShiftPeriod = null,
     ) {
         if ($this->defaultTargetLateShiftsPerWeek < 0 || $this->defaultTargetLateShiftsPerWeek > 5) {
             throw new \InvalidArgumentException('Standard-Zielwert fuer Spaetdienste pro Woche muss zwischen 0 und 5 liegen.');
@@ -57,6 +62,22 @@ final readonly class FairnessPolicyRecord
             throw new \InvalidArgumentException('Standard-Maximum fuer Spaetdienste pro Monat muss zwischen 0 und 31 liegen.');
         }
 
+        if (($this->defaultMaxEarlyShifts === null) !== ($this->defaultEarlyShiftPeriod === null)) {
+            throw new \InvalidArgumentException('Standard-Fruehdienst-Limit und Zeitraum muessen gemeinsam angegeben werden.');
+        }
+
+        if ($this->defaultMaxEarlyShifts !== null && ($this->defaultMaxEarlyShifts < 0 || $this->defaultMaxEarlyShifts > 365)) {
+            throw new \InvalidArgumentException('Standard-Maximum fuer Fruehdienste im Zeitraum muss zwischen 0 und 365 liegen.');
+        }
+
+        if (($this->defaultMaxLateShiftsLimit === null) !== ($this->defaultLateShiftPeriod === null)) {
+            throw new \InvalidArgumentException('Standard-Spaetdienst-Limit und Zeitraum muessen gemeinsam angegeben werden.');
+        }
+
+        if ($this->defaultMaxLateShiftsLimit !== null && ($this->defaultMaxLateShiftsLimit < 0 || $this->defaultMaxLateShiftsLimit > 365)) {
+            throw new \InvalidArgumentException('Standard-Maximum fuer Spaetdienste im Zeitraum muss zwischen 0 und 365 liegen.');
+        }
+
         $this->earlyShiftTypeCode = trim($earlyShiftTypeCode);
         $this->lateShiftTypeCode = trim($lateShiftTypeCode);
         $this->lateGapShiftTypeCode = trim($lateGapShiftTypeCode);
@@ -71,6 +92,48 @@ final readonly class FairnessPolicyRecord
     public function defaultMaxLateShiftsForWeekdayInMonth(int $dayOfWeek): ?int
     {
         return $this->defaultMaxLateShiftsPerWeekdayInMonth[$dayOfWeek] ?? null;
+    }
+
+    /**
+     * @return ?array{max: int, period: RollingRulePeriod}
+     */
+    public function effectiveEarlyShiftRollingLimit(): ?array
+    {
+        if ($this->defaultMaxEarlyShifts === null || $this->defaultEarlyShiftPeriod === null) {
+            return null;
+        }
+
+        return [
+            'max' => $this->defaultMaxEarlyShifts,
+            'period' => $this->defaultEarlyShiftPeriod,
+        ];
+    }
+
+    /**
+     * @return ?array{max: int, period: RollingRulePeriod}
+     */
+    public function effectiveLateShiftRollingLimit(): ?array
+    {
+        if ($this->defaultMaxLateShiftsLimit !== null && $this->defaultLateShiftPeriod !== null) {
+            return [
+                'max' => $this->defaultMaxLateShiftsLimit,
+                'period' => $this->defaultLateShiftPeriod,
+            ];
+        }
+
+        if ($this->defaultMaxLateShiftsPerMonth !== null) {
+            return [
+                'max' => $this->defaultMaxLateShiftsPerMonth,
+                'period' => RollingRulePeriod::months(1),
+            ];
+        }
+
+        return null;
+    }
+
+    public function effectiveFridayLatePeriod(): RollingRulePeriod
+    {
+        return $this->fridayLateShiftPeriod ?? RollingRulePeriod::weeks($this->fridayLateShiftRollingWindowWeeks);
     }
 
     /**

@@ -44,6 +44,11 @@ final readonly class SaveFairnessPolicyHandler
             enforceMaxDailyWorkTime: $command->enforceMaxDailyWorkTime,
             defaultMaxLateShiftsPerMonth: $command->defaultMaxLateShiftsPerMonth,
             defaultMaxLateShiftsPerWeekdayInMonth: $command->defaultMaxLateShiftsPerWeekdayInMonth,
+            defaultMaxEarlyShifts: $command->defaultMaxEarlyShifts,
+            defaultEarlyShiftPeriod: $command->defaultEarlyShiftPeriod,
+            defaultMaxLateShiftsLimit: $command->defaultMaxLateShiftsLimit,
+            defaultLateShiftPeriod: $command->defaultLateShiftPeriod,
+            fridayLateShiftPeriod: $command->fridayLateShiftPeriod,
         );
 
         $config = $snapshot->automationConfig ?? AutomationConfigRecord::withDefaultShiftTypes($this->idGenerator);

@@ -25,10 +25,13 @@ use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Workspace\EmployeeShiftAllowanceRecord;
+use App\Contracts\Workspace\RollingRulePeriod;
+use App\Contracts\Workspace\RollingRulePeriodUnit;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -76,14 +79,52 @@ final class AutoScheduleController extends AbstractController
     {
         [$facility] = $this->resolveFacilityAndRequireFacilityRuleWrite($facilityId);
         $this->assertValidCsrfToken('automation_fairness_save_'.$facility->id->toString(), $request->request->getString('_token'));
+        $wantsJson = $this->wantsJsonResponse($request);
 
         try {
-            $this->saveFairnessPolicyHandler->handle(new SaveFairnessPolicyCommand(
+            $fridayRollingPeriod = $this->parseOptionalRollingPeriod(
+                rawValue: $request->request->getString('friday_late_shift_period_value', ''),
+                rawUnit: $request->request->getString('friday_late_shift_period_unit', ''),
+                label: 'Freitags-Spaetdienst-Zeitraum',
+            );
+            $legacyFridayWeeks = $this->parseRequiredNonNegativeInt(
+                $request->request->getString('friday_late_shift_rolling_window_weeks', '4'),
+                'Rollierendes Fenster (Wochen)',
+            );
+            if ($fridayRollingPeriod !== null && $fridayRollingPeriod->unit === RollingRulePeriodUnit::Weeks && $fridayRollingPeriod->value <= 12) {
+                $legacyFridayWeeks = $fridayRollingPeriod->value;
+            }
+
+            $earlyLimit = $this->parseOptionalNonNegativeInt(
+                $request->request->getString('default_max_early_shifts', ''),
+                'Standard-Max Fruehdienste',
+            );
+            $earlyPeriod = $earlyLimit !== null
+                ? $this->parseRequiredRollingPeriod(
+                    rawValue: $request->request->getString('default_early_shift_period_value', ''),
+                    rawUnit: $request->request->getString('default_early_shift_period_unit', ''),
+                    label: 'Fruehdienst-Zeitraum',
+                )
+                : null;
+
+            $lateRollingLimit = $this->parseOptionalNonNegativeInt(
+                $request->request->getString('default_max_late_shifts_limit', ''),
+                'Standard-Max Spaetdienste im Zeitraum',
+            );
+            $lateRollingPeriod = $lateRollingLimit !== null
+                ? $this->parseRequiredRollingPeriod(
+                    rawValue: $request->request->getString('default_late_shift_period_value', ''),
+                    rawUnit: $request->request->getString('default_late_shift_period_unit', ''),
+                    label: 'Spaetdienst-Zeitraum',
+                )
+                : null;
+
+            $policy = $this->saveFairnessPolicyHandler->handle(new SaveFairnessPolicyCommand(
                 facilityId: $facility->id,
                 defaultTargetLateShiftsPerWeek: $this->parseRequiredNonNegativeInt($request->request->getString('default_target_late_shifts_per_week', '1'), 'Standard-Ziel Spaetdienste/Woche'),
                 defaultMaxLateShiftsPerWeek: $this->parseRequiredNonNegativeInt($request->request->getString('default_max_late_shifts_per_week', '2'), 'Standard-Max Spaetdienste/Woche'),
                 maxFridayLateShiftsPerRollingWeeks: $this->parseRequiredNonNegativeInt($request->request->getString('max_friday_late_shifts_per_rolling_weeks', '1'), 'Max. Freitags-Spaetdienste'),
-                fridayLateShiftRollingWindowWeeks: $this->parseRequiredNonNegativeInt($request->request->getString('friday_late_shift_rolling_window_weeks', '4'), 'Rollierendes Fenster (Wochen)'),
+                fridayLateShiftRollingWindowWeeks: $legacyFridayWeeks,
                 earlyShiftTypeCode: $request->request->getString('early_shift_type_code', 'fruehdienst'),
                 lateShiftTypeCode: $request->request->getString('late_shift_type_code', 'spaetdienst'),
                 lateGapShiftTypeCode: $request->request->getString('late_gap_shift_type_code', 'spaetschicht'),
@@ -91,11 +132,47 @@ final class AutoScheduleController extends AbstractController
                 enforceMaxDailyWorkTime: $request->request->getBoolean('enforce_max_daily_work_time', false),
                 defaultMaxLateShiftsPerMonth: $this->parseOptionalNonNegativeInt($request->request->getString('default_max_late_shifts_per_month', ''), 'Standard-Max Spaetdienste/Monat'),
                 defaultMaxLateShiftsPerWeekdayInMonth: $this->parseWeekdayMonthlyCapMap($request->request->all('default_max_late_shifts_per_weekday'), 'Standard-Max Spaetdienste/Wochentag im Monat'),
+                defaultMaxEarlyShifts: $earlyLimit,
+                defaultEarlyShiftPeriod: $earlyPeriod,
+                defaultMaxLateShiftsLimit: $lateRollingLimit,
+                defaultLateShiftPeriod: $lateRollingPeriod,
+                fridayLateShiftPeriod: $fridayRollingPeriod,
             ));
-            $this->addFlash('success', 'Fairness- und Ruhezeit-Regeln wurden gespeichert.');
         } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
+            if ($wantsJson) {
+                return $this->jsonNoStore(['error' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
             $this->addFlash('error', $exception->getMessage());
+
+            return $this->redirectToRoute('app_automation_index', [
+                'facilityId' => $facility->id->toString(),
+                '_fragment' => 'fairness-policy',
+            ]);
         }
+
+        if ($wantsJson) {
+            $earlyRolling = $policy->effectiveEarlyShiftRollingLimit();
+            $lateRolling = $policy->effectiveLateShiftRollingLimit();
+
+            return $this->jsonNoStore([
+                'ok' => true,
+                'fridayLatePeriod' => $policy->effectiveFridayLatePeriod()->formatGerman(),
+                'earlyRollingLimit' => $earlyRolling !== null
+                    ? [
+                        'max' => $earlyRolling['max'],
+                        'period' => $earlyRolling['period']->formatGerman(),
+                    ]
+                    : null,
+                'lateRollingLimit' => $lateRolling !== null
+                    ? [
+                        'max' => $lateRolling['max'],
+                        'period' => $lateRolling['period']->formatGerman(),
+                    ]
+                    : null,
+            ]);
+        }
+
+        $this->addFlash('success', 'Fairness- und Ruhezeit-Regeln wurden gespeichert.');
 
         return $this->redirectToRoute('app_automation_index', [
             'facilityId' => $facility->id->toString(),
@@ -108,6 +185,7 @@ final class AutoScheduleController extends AbstractController
     {
         [$facility, $actor] = $this->resolveFacilityAndRequireApplyWrite($facilityId);
         $this->assertValidCsrfToken('automation_profile_save_'.$facility->id->toString(), $request->request->getString('_token'));
+        $wantsJson = $this->wantsJsonResponse($request);
 
         try {
             $staffId = StaffId::fromString(trim($request->request->getString('staff_id')));
@@ -115,7 +193,7 @@ final class AutoScheduleController extends AbstractController
             $preferredStart = trim($request->request->getString('preferred_start'));
             $allowances = $this->extractShiftAllowances($request);
 
-            $this->saveProfileHandler->handle(new SaveEmployeeSchedulingProfileCommand(
+            $profile = $this->saveProfileHandler->handle(new SaveEmployeeSchedulingProfileCommand(
                 facilityId: $facility->id,
                 actor: $actor,
                 staffId: $staffId,
@@ -127,12 +205,29 @@ final class AutoScheduleController extends AbstractController
                 allowSecondaryAreas: $request->request->getBoolean('allow_secondary_areas', false),
                 shiftAllowances: $allowances,
             ));
-            $this->addFlash('success', 'Mitarbeiter-Planungsprofil wurde gespeichert.');
         } catch (AutomationAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage());
         } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
+            if ($wantsJson) {
+                return $this->jsonNoStore(['error' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
             $this->addFlash('error', $exception->getMessage());
+
+            return $this->redirectToRoute('app_automation_index', [
+                'facilityId' => $facility->id->toString(),
+                '_fragment' => 'employee-profiles',
+            ]);
         }
+
+        if ($wantsJson) {
+            return $this->jsonNoStore([
+                'ok' => true,
+                'staffId' => $profile->staffId->toString(),
+                'assignedRuleTemplateIds' => $profile->assignedRuleTemplateIds,
+            ]);
+        }
+
+        $this->addFlash('success', 'Mitarbeiter-Planungsprofil wurde gespeichert.');
 
         return $this->redirectToRoute('app_automation_index', [
             'facilityId' => $facility->id->toString(),
@@ -299,6 +394,9 @@ final class AutoScheduleController extends AbstractController
         $maxRaw = $request->request->all('allowance_max');
         $maxPerMonthRaw = $request->request->all('allowance_max_per_month');
         $maxPerWeekdayRaw = $request->request->all('allowance_max_per_weekday');
+        $rollingCountRaw = $request->request->all('allowance_rolling_count');
+        $rollingPeriodValRaw = $request->request->all('allowance_rolling_period_value');
+        $rollingPeriodUnitRaw = $request->request->all('allowance_rolling_period_unit');
 
         $allowances = [];
         foreach ($enabledRaw as $shiftTypeId => $enabledFlag) {
@@ -321,6 +419,18 @@ final class AutoScheduleController extends AbstractController
                 ? $this->parseWeekdayMonthlyCapMap($maxPerWeekdayRaw[$shiftTypeId], 'Max/Wochentag im Monat')
                 : [];
 
+            $rollingCount = $this->parseOptionalNonNegativeInt(
+                is_scalar($rollingCountRaw[$shiftTypeId] ?? null) ? (string) $rollingCountRaw[$shiftTypeId] : '',
+                'Rollierendes Schichtlimit',
+            );
+            $rollingPeriod = $rollingCount !== null
+                ? $this->parseRequiredRollingPeriod(
+                    rawValue: is_scalar($rollingPeriodValRaw[$shiftTypeId] ?? null) ? (string) $rollingPeriodValRaw[$shiftTypeId] : '',
+                    rawUnit: is_scalar($rollingPeriodUnitRaw[$shiftTypeId] ?? null) ? (string) $rollingPeriodUnitRaw[$shiftTypeId] : '',
+                    label: 'Rollierender Zeitraum',
+                )
+                : null;
+
             $allowances[] = new EmployeeShiftAllowanceRecord(
                 shiftTypeId: $shiftTypeId,
                 allowedWeekdays: $allowedList,
@@ -330,6 +440,8 @@ final class AutoScheduleController extends AbstractController
                 maxPerWeek: $maxVal,
                 maxPerMonth: $maxMonthVal,
                 maxPerWeekdayInMonth: $maxWeekdayMap,
+                rollingLimitCount: $rollingCount,
+                rollingLimitPeriod: $rollingPeriod,
             );
         }
 
@@ -439,6 +551,48 @@ final class AutoScheduleController extends AbstractController
         }
 
         return $this->parseRequiredNonNegativeInt($trimmed, $label);
+    }
+
+    private function parseOptionalRollingPeriod(string $rawValue, string $rawUnit, string $label): ?RollingRulePeriod
+    {
+        $trimmedValue = trim($rawValue);
+        $trimmedUnit = trim($rawUnit);
+        if ($trimmedValue === '' && $trimmedUnit === '') {
+            return null;
+        }
+
+        return $this->parseRequiredRollingPeriod($trimmedValue, $trimmedUnit, $label);
+    }
+
+    private function parseRequiredRollingPeriod(string $rawValue, string $rawUnit, string $label): RollingRulePeriod
+    {
+        $trimmedValue = trim($rawValue);
+        if ($trimmedValue === '' || preg_match('/^-?\d+$/', $trimmedValue) !== 1) {
+            throw new \InvalidArgumentException(sprintf('%s: Zeitraum-Zahl muss eine Ganzzahl sein.', $label));
+        }
+
+        $unit = RollingRulePeriodUnit::tryFrom(trim($rawUnit));
+        if ($unit === null) {
+            throw new \InvalidArgumentException(sprintf('%s: Bitte Zeiteinheit (Tage, Wochen oder Monate) waehlen.', $label));
+        }
+
+        return new RollingRulePeriod((int) $trimmedValue, $unit);
+    }
+
+    private function wantsJsonResponse(Request $request): bool
+    {
+        return str_contains(strtolower((string) $request->headers->get('Accept', '')), 'application/json');
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function jsonNoStore(array $data, int $status = Response::HTTP_OK): JsonResponse
+    {
+        $response = new JsonResponse($data, $status);
+        $response->headers->set('Cache-Control', 'no-store, private');
+
+        return $response;
     }
 
     /**

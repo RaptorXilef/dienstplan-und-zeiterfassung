@@ -23,6 +23,7 @@ use App\Contracts\Workspace\PlanningCellState;
 use App\Contracts\Workspace\PublishedWeekSnapshot;
 use App\Contracts\Workspace\RecurringPatternRecord;
 use App\Contracts\Workspace\RollingRotationRecord;
+use App\Contracts\Workspace\RollingRulePeriod;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\ShiftTypeRecord;
 use App\Contracts\Workspace\StaffingRuleRecord;
@@ -603,6 +604,7 @@ final readonly class WorkspaceSnapshotSerializer
                     'preferred_start_hour' => $profile->preferredStartHour,
                     'preferred_start_minute' => $profile->preferredStartMinute,
                     'allow_secondary_areas' => $profile->allowSecondaryAreas,
+                    'assigned_rule_template_ids' => $profile->assignedRuleTemplateIds,
                     'shift_allowances' => array_map(
                         fn (EmployeeShiftAllowanceRecord $allowance): array => [
                             'shift_type_id' => $allowance->shiftTypeId,
@@ -613,6 +615,8 @@ final readonly class WorkspaceSnapshotSerializer
                             'max_per_week' => $allowance->maxPerWeek,
                             'max_per_month' => $allowance->maxPerMonth,
                             'max_per_weekday_in_month' => $this->weekdayIntMapToArray($allowance->maxPerWeekdayInMonth),
+                            'rolling_limit_count' => $allowance->rollingLimitCount,
+                            'rolling_limit_period' => $allowance->rollingLimitPeriod?->toArray(),
                         ],
                         $profile->shiftAllowances,
                     ),
@@ -631,6 +635,11 @@ final readonly class WorkspaceSnapshotSerializer
                 'enforce_max_daily_work_time' => $config->fairnessPolicy->enforceMaxDailyWorkTime,
                 'default_max_late_shifts_per_month' => $config->fairnessPolicy->defaultMaxLateShiftsPerMonth,
                 'default_max_late_shifts_per_weekday_in_month' => $this->weekdayIntMapToArray($config->fairnessPolicy->defaultMaxLateShiftsPerWeekdayInMonth),
+                'default_max_early_shifts' => $config->fairnessPolicy->defaultMaxEarlyShifts,
+                'default_early_shift_period' => $config->fairnessPolicy->defaultEarlyShiftPeriod?->toArray(),
+                'default_max_late_shifts_limit' => $config->fairnessPolicy->defaultMaxLateShiftsLimit,
+                'default_late_shift_period' => $config->fairnessPolicy->defaultLateShiftPeriod?->toArray(),
+                'friday_late_shift_period' => $config->fairnessPolicy->fridayLateShiftPeriod?->toArray(),
             ] : null,
             'day_event_templates' => array_map(
                 static fn (DayEventTemplateRecord $template): array => [
@@ -785,6 +794,8 @@ final readonly class WorkspaceSnapshotSerializer
                     maxPerWeek: $this->optionalInt($allowanceRaw, 'max_per_week') ?? 5,
                     maxPerMonth: $this->optionalInt($allowanceRaw, 'max_per_month'),
                     maxPerWeekdayInMonth: $this->optionalWeekdayIntMap($allowanceRaw, 'max_per_weekday_in_month'),
+                    rollingLimitCount: $this->optionalInt($allowanceRaw, 'rolling_limit_count'),
+                    rollingLimitPeriod: $this->optionalRollingRulePeriod($allowanceRaw, 'rolling_limit_period'),
                 );
             }
 
@@ -804,6 +815,7 @@ final readonly class WorkspaceSnapshotSerializer
                 preferredStartMinute: $this->optionalInt($raw, 'preferred_start_minute'),
                 allowSecondaryAreas: $this->optionalBool($raw, 'allow_secondary_areas', true),
                 shiftAllowances: $allowances,
+                assignedRuleTemplateIds: $this->optionalStringList($raw, 'assigned_rule_template_ids'),
             );
         }
 
@@ -825,6 +837,11 @@ final readonly class WorkspaceSnapshotSerializer
                 enforceMaxDailyWorkTime: $this->optionalBool($fpRaw, 'enforce_max_daily_work_time', true),
                 defaultMaxLateShiftsPerMonth: $this->optionalInt($fpRaw, 'default_max_late_shifts_per_month'),
                 defaultMaxLateShiftsPerWeekdayInMonth: $this->optionalWeekdayIntMap($fpRaw, 'default_max_late_shifts_per_weekday_in_month'),
+                defaultMaxEarlyShifts: $this->optionalInt($fpRaw, 'default_max_early_shifts'),
+                defaultEarlyShiftPeriod: $this->optionalRollingRulePeriod($fpRaw, 'default_early_shift_period'),
+                defaultMaxLateShiftsLimit: $this->optionalInt($fpRaw, 'default_max_late_shifts_limit'),
+                defaultLateShiftPeriod: $this->optionalRollingRulePeriod($fpRaw, 'default_late_shift_period'),
+                fridayLateShiftPeriod: $this->optionalRollingRulePeriod($fpRaw, 'friday_late_shift_period'),
             );
         }
 
@@ -1391,6 +1408,45 @@ final readonly class WorkspaceSnapshotSerializer
         }
 
         return $this->requireIntList($data, $key);
+    }
+
+    /**
+     * @param array<mixed, mixed> $data
+     *
+     * @return list<string>
+     */
+    private function optionalStringList(array $data, string $key): array
+    {
+        if (!array_key_exists($key, $data) || $data[$key] === null) {
+            return [];
+        }
+
+        $items = $this->requireList($data, $key);
+        $strings = [];
+        foreach ($items as $item) {
+            if (!is_string($item)) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Feld "%s" darf nur Texte enthalten.', $key));
+            }
+            $strings[] = $item;
+        }
+
+        return $strings;
+    }
+
+    /**
+     * @param array<mixed, mixed> $data
+     */
+    private function optionalRollingRulePeriod(array $data, string $key): ?RollingRulePeriod
+    {
+        if (!array_key_exists($key, $data) || $data[$key] === null) {
+            return null;
+        }
+
+        if (!is_array($data[$key])) {
+            throw new InvalidWorkspaceArchiveException(sprintf('Feld "%s" muss ein Zeitraum-Objekt oder null sein.', $key));
+        }
+
+        return RollingRulePeriod::fromArray($data[$key]);
     }
 
     /**

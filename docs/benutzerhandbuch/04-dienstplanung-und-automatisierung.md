@@ -256,9 +256,69 @@ Ist eine Fachkraft ueber `/facilities/{id}/staff/{staffId}/mobility` befristet i
 
 ---
 
-## 2. Automatisierungs-Hub (`/facilities/{facilityId}/automation`)
+## 2. Regel-Studio & Automatisierungs-Hub (`/facilities/{facilityId}/automation`)
 
-Im Automatisierungs-Hub konfigurierst du einmalig die Spielregeln deiner Einrichtung. Fuer eine aufgeraeumte, UHD-lesbare Bedienung ist der Hub in **fuenf fokussierte In-Page-Sub-Tabs** gegliedert (`Live-Abdeckung`, `Schichten & Ereignisse`, `Besetzungsregeln`, `Vorlagen & Rotationen`, `Fairness & Profile`) - jeweils mit kompaktem Zaehler-Badge fuer die vorhandenen Regeln. Jeder Abschnitt bietet jetzt einheitliche **`"Auswirkung:"`-Erklaerungen** direkt am Kopf und an den Eingabezeilen sowie **`(i)`-Info-Popovers mit praxisnahen Kita-Beispielen** (z. B. Ampel-Erklaerung der Live-Abdeckung, Fruehdienst/Spaetdienst als Schichttypen, "Springen" vs. "Elterngespraech" und vertrauliche Notizen bei Tagesereignissen, Schluesselkraft im Fruehdienst bei Besetzungsregeln, 11h/12h-Ruhezeit zwischen Spaet- und Fruehdienst sowie individuelle Kinderbetreuungs-Zeitfenster in Planungsprofilen). Selten benoetigte Experten-Optionen liegen sauber in **einklappbaren Bereichen** (`details.settings-advanced`):
+Im **Regel-Studio & Automatisierungs-Hub** konfigurierst du einmalig die Spielregeln deiner Einrichtung. Fuer eine aufgeraeumte, UHD-lesbare Bedienung ist der Hub in **vier fokussierte In-Page-Sub-Tabs** gegliedert (`Regel-Studio` [Standard-Reiter mit Zaehler-Badge fuer Regelvorlagen + Besetzungsregeln], `Live-Abdeckung`, `Schichten & Ereignisse`, `Vorlagen & Rotationen`) - jeweils mit kompaktem Zaehler-Badge fuer die vorhandenen Regeln. Der erste Reiter **`Regel-Studio`** (`#regel-studio`) vereint das neue zentrale Regel-Studio samt Besetzungsregeln (`#staffing-rules`) sowie Fairness- & Ruhezeit-Regeln und Einzelprofilen (`#fairness-policy`, `#employee-profiles`) direkt auf einer gemeinsamen Seite. Jeder Abschnitt bietet einheitliche **`"Auswirkung:"`-Erklaerungen** direkt am Kopf und an den Eingabezeilen sowie **`(i)`-Info-Popovers mit praxisnahen Kita-Beispielen** (z. B. Ampel-Erklaerung der Live-Abdeckung, Fruehdienst/Spaetdienst als Schichttypen, "Springen" vs. "Elterngespraech" und vertrauliche Notizen bei Tagesereignissen, Schluesselkraft im Fruehdienst bei Besetzungsregeln, 11h/12h-Ruhezeit zwischen Spaet- und Fruehdienst sowie individuelle Kinderbetreuungs-Zeitfenster in Planungsprofilen). Selten benoetigte Experten-Optionen liegen sauber in **einklappbaren Bereichen** (`details.settings-advanced`).
+
+### 2.1 Zentrales Regel-Studio (Phase 24C - Einrichtungs- & Mitarbeiterregeln auf einen Blick)
+
+Das **Regel-Studio** buendelt alle einrichtungsweiten Regeln und saemtliche Mitarbeiterregeln **direkt nebeneinander** in einem zweispaltigen Arbeitsbereich (auf schmalen Bildschirmen sauber untereinander, `360px`-tauglich ohne horizontalen Overflow). Damit entfaellt der Umweg ueber einzelne Mitarbeiterstammdaten; vom Bearbeiten-Formular eines Mitarbeitenden fuehrt zusaetzlich ein direkter Button **`"Regeln im Regel-Studio oeffnen"`** per `?staff=<staffId>#regel-studio` direkt zur hervorgehobenen Personenkarte im Regel-Studio.
+
+- **Klare `Muss` vs. `Soll/Kann`-Kennzeichnung mit Klartext-Beispielsaetzen:**
+  - **`Muss - Harte Grenze`** (`must`, rot-pastelles Badge): Wird vom Auto-Planer strikt eingehalten und blockiert Verstoesse (z. B. Mindestbesetzung `Min`, erlaubte Arbeitstage, fruehester Beginn / spaetestes Ende, harte Schichttyp-Ausschluesse, harte rollierende Limits oder `Keine Ausleihe in Zweitbereiche`).
+  - **`Soll/Kann - Wunsch/Richtwert`** (`should`, blau-pastelles Badge): Wird bevorzugt beruecksichtigt, solange die Besetzung moeglich bleibt (z. B. Idealbesetzung `Ideal`, Zielwert fuer Spaetdienste, Wunsch-Schichttypen, Wunschtage, moeglichst freie Wochentage oder weiche rollierende Limits).
+  - Jede Regelvorlage und jede Einrichtungsregel zeigt ihren Effekt automatisch in einem leicht lesbaren deutschen Klartext-Satz (z. B. `"Kein Fruehdienst | Hoechstens 4x Spaetdienst in 60 Tage | Mittwoch frei (nicht einplanen) | Arbeitszeit 08:00-16:00 Uhr | Keine Ausleihe in Zweitbereiche"`).
+- **Linke Spalte - Einrichtungs-Uebersicht:**
+  1. **`Regelvorlagen-Baukasten`:** Alle wiederverwendbaren Regelvorlagen dieser Einrichtung (max. `24` Vorlagen pro Einrichtung, Name `1..40` Zeichen, optionaler Kurzhinweis bis `160` Zeichen) inklusive Button **`Neue Regelvorlage`**, **`Bearbeiten`** und **`Loeschen`** (ausschliesslich fuer Rollen mit einrichtungsweitem Planungszugriff).
+  2. **`Einrichtungs-Besetzungsregeln`:** Kompakte Vorschau aller hinterlegten Besetzungsregeln mit `Muss: Min X`, optional `Soll: Ideal Y`, Geltungsbereich (Gesamthaus/Bereich), Wochentagen, Zeitfenster, Fachkraft- und Schluessel-Anforderung sowie direktem **`Verwalten`**-Sprunglink zu `#staffing-rules`.
+  3. **`Fairness- & Zeitgrenzen`:** Kompakte Vorschau der einrichtungsweiten Wochen-, Freitags- und rollierenden Frueh-/Spaetdienst-Limits sowie der `ArbZG`-/ `JArbSchG`-Schutzgrenzen (Ruhezeit `11h/12h`, Hoechstarbeitszeit `10h/8h`) samt **`Bearbeiten`**-Sprunglink zu `#fairness-policy`.
+- **Rechte Spalte - Alle aktiven Mitarbeitenden & Sofortfilter:**
+  - Jede aktive Mitarbeiterkarte zeigt **Name**, **Bereichs-Badge**, **Wochenstunden / Arbeitstage**, alle **zugewiesenen Regelvorlagen-Chips** (`Muss`/`Soll/Kann`), die **persoenlichen Einzelregeln** (bzw. `"Einrichtungs-Standard (keine persoenlichen Abweichungen)"`) sowie etwaige **Konflikthinweise** (z. B. wenn kombinierte Muss-Regeln keine erlaubten Wochentage mehr uebrig lassen oder der frueheste Beginn nach dem spaetesten Ende liegt).
+  - **Sofortfilter ohne Seitenneuladen:** Live-Suche nach **Name, Bereich oder Regeltext**, Dropdown **`Bereich`**, Dropdown **`Vorlagen-Typ`** (`Alle Typen`, `Muss - Harte Grenze`, `Soll/Kann - Wunsch`) sowie Checkbox **`Nur Abweichungen`** samt Live-Trefferanzeige (`X von Y`).
+  - **Bereichs-Planer-Schutz:** Bereichseingeschraenkte `ROLE_PLANER` sehen im Regel-Studio fremde Mitarbeiterkarten klar mit **`Nur Leserecht`** (keine Drag-Drop- oder Bearbeitungsbuttons); eigene Bereiche sind vollstaendig zuweis- und anpassbar.
+
+### 2.2 Wiederverwendbare Regelvorlagen (Drag & Drop, Zuweisungs-Pinsel & Tastatur-Alternativen)
+
+Regelvorlagen werden einmal im **`Regelvorlagen-Baukasten`** definiert und lassen sich anschliessend mit einem Griff auf beliebig viele Mitarbeitende anwenden:
+
+- **Anlegen, bearbeiten & loeschen (`#rule-template-dialog`, `#rule-template-delete-dialog`):**
+  - Konfigurierbare Regelwirkungen (mindestens eine erforderlich): **Verbindlichkeit** (`Muss` / `Soll/Kann`), **fruehester Beginn** / **spaetestes Ende** (`HH:MM`), **Ausleihe in Zweitbereiche** (`Keine Aenderung` / `Keine Ausleihe` / `Erlauben`), **nicht einzuplanende bzw. moeglichst freie Wochentage** (`Mo-Fr`), **bevorzugte Wochentage** (`Soll/Kann`), **ausgeschlossene Schichttypen**, **bevorzugte Schichttypen** (`Soll/Kann`) sowie ein optionales **rollierendes Schichtlimit** (`Schichttyp`, `Max. Anzahl` `0..365`, `Zeitraum` in `Tagen`/`Wochen`/`Monaten`).
+  - Eine **Live-Vorschau** im Dialog formuliert den resultierenden Klartext-Regelsatz direkt waehrend des Tippens und Auswaehlens.
+  - **Widerspruchsschutz:** Derselbe Wochentag darf nicht gleichzeitig blockiert und bevorzugt werden; derselbe Schichttyp darf nicht gleichzeitig ausgeschlossen und bevorzugt werden; spaetestes Ende muss nach dem fruehesten Beginn liegen.
+  - **Sauberes Loeschen ohne Verlust von Einzelregeln:** Wird eine Regelvorlage geloescht (mit Bestaetigungsdialog `#rule-template-delete-dialog`), entfernt das System ausschliesslich deren Zuweisung aus den Mitarbeiterprofilen des aktuellen Planungsjahres. Alle anderen zugewiesenen Vorlagen sowie saemtliche persoenlichen Einzelregeln bleiben vollstaendig erhalten.
+- **Zuweisen (3 gleichwertige Bedienwege - Maus, Touch & Tastatur):**
+  1. **Drag & Drop:** Vorlagen-Chip aus dem Baukasten direkt auf die gewuenschte Mitarbeiterkarte ziehen. Bearbeitbare Zielkarten werden automatisch hervorgehoben.
+  2. **Klick- / Zuweisungs-Pinsel (Stempel-Prinzip):** Vorlagen-Chip einmal anklicken (`aria-pressed="true"`). Ein aktives Banner oben meldet `"Zuweisungs-Pinsel aktiv: "<Name>" - Mitarbeitende anklicken zum Zuweisen (Esc beendet)"`. Jeder Klick auf eine bearbeitbare Mitarbeiterkarte weist die Vorlage sofort zu. Erneuter Klick auf denselben Chip, **`Pinsel beenden (Esc)`** oder die Taste **`Esc`** beendet den Modus.
+  3. **`+ Vorlage`-Dialog (WCAG-Tastatur-/Touch-Alternative):** Auf jeder bearbeitbaren Mitarbeiterkarte oeffnet **`+ Vorlage`** den Auswahldialog `#rule-assign-dialog` mit allen noch nicht zugewiesenen Vorlagen. Bereits zugewiesene Vorlagen werden doppelt verhindert (`"Diese Regelvorlage ist der Person bereits zugewiesen."`).
+- **Entfernen ohne Verlust persoenlicher Einzelregeln (2 Bedienwege):**
+  1. **Herausziehen in die Entfernen-Zone:** Zugewiesenen Vorlagen-Chip auf einer Mitarbeiterkarte greifen; automatisch erscheint im Baukasten die bernsteinfarbene **Entfernen-Dropzone** (`"Zugewiesene Vorlage hier ablegen, um sie von dieser Person zu entfernen (Einzelregeln bleiben erhalten)"`).
+  2. **`x`-Button (Tastatur-/Touch-Alternative, `>= 44px`):** Jeder zugewiesene Chip traegt einen barrierefrei beschrifteten **`x`**-Button (`aria-label="Vorlage <Name> von <Person> entfernen"`).
+  - **Nicht-destruktive Komposition (`EffectiveEmployeeRulesResolver`):** Das Entfernen einer Vorlage loest lediglich die Verknuepfung (`assignedRuleTemplateIds`). Alle uebrigen zugewiesenen Vorlagen sowie alle persoenlichen Einzelregeln (auch beim Bearbeiten ueber **`Einzelregeln`** / `#rule-staff-profile-dialog`) bleiben zu **100 % unveraendert** erhalten.
+- **Auswirkung im Auto-Planer (`AutoScheduleSolver`):**
+  - **Pass 1 (`Muss`):** Schneidet erlaubte Wochentage, schliesst Schichttypen strikt aus, verengt `[earliestStart, latestEnd]` auf das strengste Fenster, wendet harte rollierende Schichtlimits an (`maxCount === 0` wirkt als harter Ausschluss) und erzwingt bei `allowSecondaryAreas === false` strikt keine Zweitbereichs-Ausleihe.
+  - **Pass 2 (`Soll/Kann`):** Setzt weiche Praeferenzen und Penalties (bevorzugte Schichttypen/Wochentage erhoehen den Score; moeglichst freie Wochentage, ausgeschlossene Soll-Schichttypen und ueberschrittene weiche rollierende Limits senken den Score, ohne die Besetzung hart zu blockieren).
+  - **Konfliktsichere Aufloesung:** Erzeugen kombinierte `Muss`-Regeln ein leeres Tages- oder Zeitfenster, wird kein Absturz ausgeloest; die Person wird fuer die Auto-Planung pausiert und die Karte zeigt sofort einen klaren `role="alert"`-Konflikthinweis.
+
+### 2.3 Flexible rollierende Regel-Zeitraeume (Tage / Wochen / Monate & Jahreswechsel)
+
+Zaehl- und Limit-Regeln sind nicht mehr starr an Kalenderwoche oder Kalendermonat gebunden, sondern nutzen einheitlich den flexiblen Typ **`RollingRulePeriod`** (`value` + `unit`):
+
+- **Unterstuetzte Einheiten und Grenzen:**
+  - **`Tage` (`days`):** `1` bis `365` (z. B. `14 Tage`, `30 Tage`, `45 Tage`, `60 Tage`).
+  - **`Wochen` (`weeks`):** `1` bis `52` (z. B. `1 Woche`, `2 Wochen`, `4 Wochen`).
+  - **`Monate` (`months`):** `1` bis `12` (z. B. `1 Monat`, `2 Monate`, `3 Monate`).
+- **Einsatzorte im Regel-Studio & Auto-Planer:**
+  1. **Regelvorlagen** (`#rule-template-dialog`: `maxShiftTypeId`, `maxShiftCount`, `maxShiftPeriod`).
+  2. **Einrichtungs-Fairness-Richtlinie** (`#fairness-policy`): `Freitags-Spaetdienst-Fairness` (mit Zahl + Einheit `Tage`/`Wochen`/`Monate`), sowie optionale harte einrichtungsweite Obergrenzen fuer **Spaetdienste im Zeitraum** (z. B. max. `6` in `60 Tagen`) und **Fruehdienste im Zeitraum** (z. B. max. `5` in `2 Monaten`).
+  3. **Persoenliche Mitarbeiter-Einzelregeln** (`#rule-staff-profile-dialog` und `#employee-profiles`): pro Schichttyp optional **`Rollierend Max. Anzahl`** + **`Zeitraum (Tage/Wochen/Monate)`**.
+- **Exakte Fensterberechnung inkl. Jahreswechsel (`RollingShiftCountEvaluator`):**
+  - **Tage:** inklusives Rueckblickfenster `[Stichtag - (N - 1) Tage, Stichtag]`.
+  - **Wochen:** vom Montag der `(N - 1)` vorherigen ISO-Kalenderwoche bis zum Stichtag (auch ueber `KW 52/53 -> KW 01`).
+  - **Monate:** `N` Monate monatsgenau rueckwaerts mit sicherem Monatsend-Clamping (z. B. Schaltjahre / 31. -> 28./29./30.) plus 1 Tag bis inkl. Stichtag.
+  - **Jahresuebergreifende Historie:** `GenerateAutoScheduleDraftHandler` laedt automatisch das **Vorjahr** (`planningYear - 1`) vor und uebergibt es an den Solver, sodass rollierende Zaehler ueber `31.12. -> 01.01.` exakt weiterlaufen (ohne Null-Reset am Jahresanfang).
+- **Volle Rueckwaertskompatibilitaet:** Bestehende `max_per_month`-Limits (Mitarbeiter-Schichtfreigaben), `default_max_late_shifts_per_month` (Fairness-Richtlinie) sowie `friday_late_shift_rolling_window_weeks` bleiben vollstaendig funktionsfaehig und werden automatisch als `1 Monat` bzw. `N Wochen` interpretiert, sobald kein expliziter neuer `RollingRulePeriod`-Wert hinterlegt ist.
+
+### 2.4 Weitere Bausteine im Automatisierungs-Hub
 
 - **Live-Abdeckung:** Prueft den gespeicherten Wochenplan live per Ampel (`Optimal` / `Unter Ideal` / `Verstoss`), ohne den Dienstplan zu veraendern (`(i)`-Ampel-Erklaerung).
 
@@ -269,8 +329,8 @@ Im Automatisierungs-Hub konfigurierst du einmalig die Spielregeln deiner Einrich
 5. **Rollende Dienste (Rotationen):** Rotiere wiederkehrende Dienste wie Frueh-/Spaetdienst automatisch ueber ein Team im Wochenrhythmus (ebenfalls strikt Montag bis Freitag).
 6. **Tagesereignis-Vorlagen:** Verwalte die auswaehlbaren Ereignistypen (inkl. `(i)`-Hilfen zu **"Zaehlt fuer Gruppenabdeckung"** und **"Vertrauliche Notiz"**), aktiviere/deaktiviere sie und gib gezielt einzelne Typen fuer die Selbst-Eintragung der Mitarbeitenden frei. Technische Felder (**`Kurzcode`** und **`Sortierung`**) liegen eingeklappt unter **"Erweiterte Optionen (Kurzcode & Sortierreihenfolge)"**.
 7. **Fairness-Richtlinie & Mitarbeiter-Planungsprofile:**
-   - Globale Fairness-Regeln (z. B. Ziel-/Max-Spaetdienste pro Woche, rollierendes Freitags-Fenster, gesetzliche Ruhezeit 11h/12h und Hoechstarbeitszeit 10h/8h jeweils in einheitlichen `"Auswirkung:"`-Zeilen). Feinere Monats- und Wochentagsobergrenzen sowie die manuelle Zuordnung der Schichttyp-Codes liegen eingeklappt unter **"Erweiterte Monatsgrenzen & Schichttyp-Codes (Expertenoptionen)"**.
-   - Individuelle **Planungsprofile je Mitarbeiter**: fruehester Arbeitsbeginn, spaetestes Arbeitsende, Wunsch-Startzeit, erlaubte Arbeitstage und Springer-Freigabe. Die optionale Einzel-Steuerung pro Schichttyp (z. B. Spaetdienst nur Di/Do, Wunschtage, Wochen-/Monatslimits) ist platzsparend unter **"Feinsteuerung pro Schichttyp (optional, z. B. Spaetdienst nur Di/Do)"** einklappbar.
+   - Globale Fairness-Regeln (z. B. Ziel-/Max-Spaetdienste pro Woche, rollierendes Freitags-Fenster in Tagen/Wochen/Monaten, optionale rollierende Frueh-/Spaetdienst-Obergrenzen, gesetzliche Ruhezeit 11h/12h und Hoechstarbeitszeit 10h/8h jeweils in einheitlichen `"Auswirkung:"`-Zeilen). Feinere Monats- und Wochentagsobergrenzen sowie die manuelle Zuordnung der Schichttyp-Codes liegen eingeklappt unter **"Erweiterte Monatsgrenzen & Schichttyp-Codes (Expertenoptionen)"**.
+   - Individuelle **Planungsprofile je Mitarbeiter**: fruehester Arbeitsbeginn, spaetestes Arbeitsende, Wunsch-Startzeit, erlaubte Arbeitstage und Springer-Freigabe. Die optionale Einzel-Steuerung pro Schichttyp (z. B. Spaetdienst nur Di/Do, Wunschtage, Wochen-/Monatslimits sowie flexible rollierende Zeitraeume in Tagen/Wochen/Monaten) ist platzsparend unter **"Feinsteuerung pro Schichttyp (optional, z. B. Spaetdienst nur Di/Do)"** einklappbar. Beim Speichern von Einzelregeln bleiben zugewiesene Regelvorlagen-Chips automatisch unveraendert erhalten.
 
 ---
 

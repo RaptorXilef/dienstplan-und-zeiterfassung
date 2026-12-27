@@ -1357,4 +1357,22 @@
     color: #000000;
     border-color: #94a3b8;
   }
+
+  .rule-studio-stamp-banner,
+  .rule-studio-remove-dropzone,
+  .rule-studio-filter-bar,
+  .rule-studio-toast,
+  .rule-template-chip-actions,
+  .rule-studio-staff-actions,
+  .rule-chip-remove-btn {
+    display: none;
+  }
+
+  .rule-studio-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rule-studio-staff-card {
+    break-inside: avoid;
+  }
 }

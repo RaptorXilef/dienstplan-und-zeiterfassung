@@ -12,6 +12,7 @@ use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\IdleTimeoutPolicy;
 use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\KitaAdditionalRole;
+use App\Contracts\Workspace\RuleTemplateRecord;
 use App\Contracts\Workspace\ShiftTimeTemplateRecord;
 use App\Facility\Application\KeywordColorDefaults;
 use App\SharedKernel\Domain\AnnualCutoffDate;
@@ -106,6 +107,12 @@ class FacilityEntity
      */
     #[ORM\Column(name: 'shift_time_templates_json', type: Types::JSON, nullable: true)]
     private ?array $shiftTimeTemplatesJson = null;
+
+    /**
+     * @var ?list<array<string, mixed>>
+     */
+    #[ORM\Column(name: 'rule_templates_json', type: Types::JSON, nullable: true)]
+    private ?array $ruleTemplatesJson = null;
 
     #[ORM\Column(name: 'time_tracking_enabled', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $timeTrackingEnabled = false;
@@ -510,6 +517,33 @@ class FacilityEntity
             ? null
             : array_map(
                 static fn (ShiftTimeTemplateRecord $template): array => $template->toArray(),
+                $normalized,
+            );
+        $this->touch($now);
+    }
+
+    /**
+     * @return list<RuleTemplateRecord>
+     */
+    public function getRuleTemplates(): array
+    {
+        if ($this->ruleTemplatesJson === null || $this->ruleTemplatesJson === []) {
+            return [];
+        }
+
+        return RuleTemplateRecord::fromArrayList($this->ruleTemplatesJson);
+    }
+
+    /**
+     * @param list<RuleTemplateRecord> $templates
+     */
+    public function replaceRuleTemplates(array $templates, ?\DateTimeImmutable $now = null): void
+    {
+        $normalized = RuleTemplateRecord::normalizeList($templates);
+        $this->ruleTemplatesJson = $normalized === []
+            ? null
+            : array_map(
+                static fn (RuleTemplateRecord $template): array => $template->toArray(),
                 $normalized,
             );
         $this->touch($now);

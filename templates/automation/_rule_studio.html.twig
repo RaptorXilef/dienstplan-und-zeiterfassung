@@ -1,0 +1,738 @@
+{% set facilityId = hub.facility.id.toString %}
+{% set policy = hub.config.effectiveFairnessPolicy %}
+
+{% set serializedTemplates = [] %}
+{% for tpl in hub.ruleTemplates %}
+  {% set serializedTemplates = serializedTemplates|merge([
+    tpl.toArray|merge({
+      priorityLabel: tpl.priority.shortLabel,
+      priorityFullLabel: tpl.priority.fullLabel,
+      summary: tpl.summarizeGerman(hub.shiftTypeNamesById),
+    }),
+  ]) %}
+{% endfor %}
+
+{% set serializedShiftTypes = [] %}
+{% for st in hub.config.shiftTypes %}
+  {% set serializedShiftTypes = serializedShiftTypes|merge([
+    {
+      id: st.id,
+      name: st.name,
+      timeRangeLabel: st.timeRangeLabel,
+    },
+  ]) %}
+{% endfor %}
+
+{% set serializedStaffProfiles = {} %}
+{% for member in hub.activeStaff %}
+  {% set mId = member.id.toString %}
+  {% set directProfile = hub.config.findEmployeeProfile(member.id) %}
+  {% set allowancesMap = {} %}
+  {% if directProfile is not null %}
+    {% for al in directProfile.shiftAllowances %}
+      {% set allowancesMap = allowancesMap|merge({
+        (al.shiftTypeId): {
+          minPerWeek: al.minPerWeek,
+          targetPerWeek: al.targetPerWeek,
+          maxPerWeek: al.maxPerWeek,
+          maxPerMonth: al.maxPerMonth,
+          rollingCount: al.rollingLimitCount,
+          rollingValue: al.rollingLimitPeriod ? al.rollingLimitPeriod.value : null,
+          rollingUnit: al.rollingLimitPeriod ? al.rollingLimitPeriod.unit.value : null,
+          allowedWeekdays: al.allowedWeekdays,
+          preferredWeekdays: al.preferredWeekdays,
+        },
+      }) %}
+    {% endfor %}
+  {% endif %}
+  {% set serializedStaffProfiles = serializedStaffProfiles|merge({
+    (mId): {
+      staffId: mId,
+      autoScheduleEnabled: directProfile ? directProfile.autoScheduleEnabled : true,
+      allowedWeekdays: directProfile ? directProfile.allowedWeekdays : [1, 2, 3, 4, 5],
+      earliestStart: directProfile ? directProfile.earliestStartFormatted : '06:15',
+      latestEnd: directProfile ? directProfile.latestEndFormatted : '17:30',
+      preferredStart: directProfile and directProfile.preferredStartFormatted ? directProfile.preferredStartFormatted : '',
+      allowSecondaryAreas: directProfile ? directProfile.allowSecondaryAreas : (member.secondaryAreaIds is not empty),
+      allowances: allowancesMap,
+    },
+  }) %}
+{% endfor %}
+
+<section
+  id="regel-studio"
+  class="rule-studio-root"
+  data-rule-studio
+  data-csrf-token="{{ csrf_token(ruleStudioCsrfTokenId) }}"
+  data-save-template-url="{{ path('app_automation_rule_template_save', {facilityId: facilityId}) }}"
+  data-delete-template-url="{{ path('app_automation_rule_template_delete', {facilityId: facilityId}) }}"
+  data-assign-url="{{ path('app_automation_rule_template_assign', {facilityId: facilityId}) }}"
+  data-unassign-url="{{ path('app_automation_rule_template_unassign', {facilityId: facilityId}) }}"
+  data-can-manage-templates="{{ hub.canManageFacilityRules ? 'true' : 'false' }}"
+  data-focused-staff-id="{{ hub.focusedStaffId ?? '' }}"
+  data-templates="{{ serializedTemplates|json_encode }}"
+  data-shift-types="{{ serializedShiftTypes|json_encode }}"
+  data-staff-profiles="{{ serializedStaffProfiles|json_encode }}"
+>
+  <div class="sr-only" aria-live="polite" data-rule-studio-live></div>
+  <div class="rule-studio-toast" role="status" data-rule-studio-toast hidden></div>
+
+  <div class="rule-studio-legend">
+    <div class="rule-studio-legend-badges">
+      <span class="rule-priority-badge rule-priority-badge--must">Muss - Harte Grenze</span>
+      <span class="text-muted">Wird strikt eingehalten und blockiert Verstoesse.</span>
+      <span class="rule-priority-badge rule-priority-badge--should">Soll/Kann - Wunsch/Richtwert</span>
+      <span class="text-muted">Wird bevorzugt beruecksichtigt, solange Besetzung moeglich bleibt.</span>
+    </div>
+    <span class="text-muted">
+      Ziehen Sie Regelvorlagen auf Mitarbeitende oder nutzen Sie "+ Vorlage" bzw. Klick-Pinsel.
+    </span>
+  </div>
+
+  <div class="rule-studio-stamp-banner" data-rule-stamp-banner hidden>
+    <span data-rule-stamp-label></span>
+    <button type="button" class="btn btn-secondary" data-rule-stamp-cancel>Pinsel beenden (Esc)</button>
+  </div>
+
+  <div class="rule-studio-grid">
+    {# ===================================================================== #}
+    {# LEFT PANE: Facility Rule Templates, Coverage Rules & Fairness Rules #}
+    {# ===================================================================== #}
+    <div class="rule-studio-pane">
+      <section class="card" aria-labelledby="studio-templates-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="studio-templates-heading" class="label-with-tip">
+              <span>Regelvorlagen-Baukasten</span>
+              {{ include('_partials/_info_tip.html.twig', {
+                id: 'rule-studio-templates-tip',
+                label: 'Wiederverwendbare Regelvorlagen',
+                text: 'Legen Sie wiederkehrende Regeln einmal an (z. B. "Kein Fruehdienst" oder "Max. 4 Spaetdienste in 60 Tagen") und ziehen Sie sie auf Mitarbeitende. Beim Entfernen einer Vorlage bleiben alle anderen Vorlagen und persoenlichen Einzelregeln unveraendert erhalten.',
+              }, with_context: false) }}
+            </h2>
+            <p class="setting-effect">
+              <strong>Bedienung:</strong> Auf Mitarbeitende ziehen, fuer Klick-Pinsel anklicken oder "+ Vorlage" bei der Person nutzen.
+            </p>
+          </div>
+          {% if hub.canManageFacilityRules %}
+            <button type="button" class="btn btn-primary" data-create-rule-template>Neue Regelvorlage</button>
+          {% endif %}
+        </div>
+
+        <div class="rule-studio-remove-dropzone" data-rule-remove-dropzone hidden>
+          Zugewiesene Vorlage hier ablegen, um sie von dieser Person zu entfernen (Einzelregeln bleiben erhalten)
+        </div>
+
+        <div class="rule-template-list" data-rule-template-list>
+          {% if hub.ruleTemplates is empty %}
+            <p class="text-muted rule-studio-empty-note">
+              Noch keine Regelvorlagen angelegt. Erstellen Sie Vorlagen wie "Kein Fruehdienst" oder "Max. 4 Spaetdienste / 60 Tage" und ziehen Sie sie einfach auf Mitarbeitende.
+            </p>
+          {% else %}
+            {% for tpl in hub.ruleTemplates %}
+              <article
+                class="rule-template-chip rule-template-chip--{{ tpl.priority.value }}"
+                data-rule-template-chip="true"
+                data-rule-template-id="{{ tpl.id }}"
+                data-rule-priority="{{ tpl.priority.value }}"
+                draggable="true"
+              >
+                <button
+                  type="button"
+                  class="rule-template-chip-main"
+                  data-template-stamp-btn="{{ tpl.id }}"
+                  aria-pressed="false"
+                >
+                  <span class="rule-template-chip-header">
+                    <span class="rule-priority-badge rule-priority-badge--{{ tpl.priority.value }}">{{ tpl.priority.shortLabel }}</span>
+                    <strong class="rule-template-chip-title">{{ tpl.name }}</strong>
+                  </span>
+                  <span class="rule-template-chip-summary">{{ tpl.summarizeGerman(hub.shiftTypeNamesById) }}</span>
+                </button>
+                {% if hub.canManageFacilityRules %}
+                  <div class="rule-template-chip-actions">
+                    <button
+                      type="button"
+                      class="btn btn-secondary rule-template-action-btn"
+                      data-edit-rule-template="{{ tpl.id }}"
+                      aria-label="Regelvorlage {{ tpl.name }} bearbeiten"
+                    >
+                      Bearbeiten
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-danger rule-template-action-btn"
+                      data-delete-rule-template="{{ tpl.id }}"
+                      aria-label="Regelvorlage {{ tpl.name }} loeschen"
+                    >
+                      Loeschen
+                    </button>
+                  </div>
+                {% endif %}
+              </article>
+            {% endfor %}
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="studio-facility-coverage-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="studio-facility-coverage-heading">Einrichtungs-Besetzungsregeln</h2>
+            <p class="text-muted">Gueltig fuer das Gesamthaus oder einzelne Bereiche.</p>
+          </div>
+          <a class="btn btn-secondary" href="#staffing-rules">Verwalten</a>
+        </div>
+
+        {% if hub.config.staffingRules is empty %}
+          <p class="text-muted rule-studio-empty-note">Noch keine Besetzungsregeln hinterlegt.</p>
+        {% else %}
+          <ul class="rule-studio-facility-list">
+            {% for rule in hub.config.staffingRules %}
+              <li class="rule-studio-facility-item">
+                <div class="rule-studio-facility-item-head">
+                  <strong>{{ rule.name }}</strong>
+                  <div class="badge-group">
+                    <span class="rule-priority-badge rule-priority-badge--must">Muss: Min {{ rule.minStaff }}</span>
+                    {% if rule.idealStaff is not null %}
+                      <span class="rule-priority-badge rule-priority-badge--should">Soll: Ideal {{ rule.idealStaff }}</span>
+                    {% endif %}
+                    {% if not rule.isActive %}
+                      <span class="badge badge-muted">Inaktiv</span>
+                    {% endif %}
+                  </div>
+                </div>
+                <span class="rule-template-chip-summary">
+                  {% if rule.areaId %}{{ hub.areaNamesById[rule.areaId.toString] ?? 'Bereich' }}{% else %}Gesamthaus{% endif %}
+                  | {% for day in rule.weekdays %}{{ weekdayLabels[day] }}{% if not loop.last %}, {% endif %}{% endfor %}
+                  ({{ rule.timeRangeLabel }})
+                  {% if rule.minQualifiedAdults > 0 %} | mind. {{ rule.minQualifiedAdults }} Fachkraft{% endif %}
+                  {% if rule.requireKeyHolder %} | Schluessel erforderlich{% endif %}
+                </span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </section>
+
+      <section class="card" aria-labelledby="studio-facility-fairness-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="studio-facility-fairness-heading">Fairness- &amp; Zeitgrenzen</h2>
+            <p class="text-muted">Rollierende Grenzen in Tagen, Wochen oder Monaten.</p>
+          </div>
+          <a class="btn btn-secondary" href="#fairness-policy">Bearbeiten</a>
+        </div>
+
+        {% set effectiveEarlyLimit = policy.effectiveEarlyShiftRollingLimit %}
+        {% set effectiveLateLimit = policy.effectiveLateShiftRollingLimit %}
+        <ul class="rule-studio-facility-list">
+          <li class="rule-studio-facility-item">
+            <div class="rule-studio-facility-item-head">
+              <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
+              <strong>Spaetdienste pro Woche: max. {{ policy.defaultMaxLateShiftsPerWeek }}x</strong>
+            </div>
+            <span class="rule-template-chip-summary">
+              Richtwert (Soll/Kann): {{ policy.defaultTargetLateShiftsPerWeek }} Spaetdienst(e) pro Woche.
+            </span>
+          </li>
+          <li class="rule-studio-facility-item">
+            <div class="rule-studio-facility-item-head">
+              <span class="rule-priority-badge rule-priority-badge--should">Soll/Kann</span>
+              <strong>Freitags-Spaetdienst: max. {{ policy.maxFridayLateShiftsPerRollingWeeks }}x in {{ policy.effectiveFridayLatePeriod.formatGerman }}</strong>
+            </div>
+            <span class="rule-template-chip-summary">
+              Rollierendes Zeitfenster auch ueber den Jahreswechsel hinweg.
+            </span>
+          </li>
+          {% if effectiveLateLimit is not null %}
+            <li class="rule-studio-facility-item">
+              <div class="rule-studio-facility-item-head">
+                <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
+                <strong>Spaetdienste im Zeitraum: max. {{ effectiveLateLimit.max }}x in {{ effectiveLateLimit.period.formatGerman }}</strong>
+              </div>
+            </li>
+          {% endif %}
+          {% if effectiveEarlyLimit is not null %}
+            <li class="rule-studio-facility-item">
+              <div class="rule-studio-facility-item-head">
+                <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
+                <strong>Fruehdienste im Zeitraum: max. {{ effectiveEarlyLimit.max }}x in {{ effectiveEarlyLimit.period.formatGerman }}</strong>
+              </div>
+            </li>
+          {% endif %}
+          <li class="rule-studio-facility-item">
+            <div class="rule-studio-facility-item-head">
+              <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
+              <strong>ArbZG / JArbSchG Schutzgrenzen</strong>
+            </div>
+            <span class="rule-template-chip-summary">
+              Ruhezeit (11h/12h): {{ policy.enforceMinRestPeriod ? 'aktiv' : 'aus' }} |
+              Hoechstarbeitszeit (10h/8h): {{ policy.enforceMaxDailyWorkTime ? 'aktiv' : 'aus' }}
+            </span>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    {# ===================================================================== #}
+    {# RIGHT PANE: All Staff Members & Their Effective Rules Side-by-Side #}
+    {# ===================================================================== #}
+    <section class="card rule-studio-pane" aria-labelledby="studio-staff-heading">
+      <div class="card-header">
+        <div>
+          <h2 id="studio-staff-heading">Mitarbeitende &amp; ihre effektiven Regeln</h2>
+          <p class="text-muted">
+            Alle aktiven Mitarbeitenden im Ueberblick (<span data-studio-visible-count>{{ hub.activeStaff|length }} von {{ hub.activeStaff|length }}</span>).
+          </p>
+        </div>
+      </div>
+
+      <div class="rule-studio-filter-bar" role="search" aria-label="Mitarbeitende filtern">
+        <div class="form-field">
+          <label for="studio-search-input">Suche</label>
+          <input id="studio-search-input" type="search" placeholder="Name, Bereich oder Regel..." data-studio-search>
+        </div>
+        <div class="form-field">
+          <label for="studio-area-filter">Bereich</label>
+          <select id="studio-area-filter" data-studio-area-filter>
+            <option value="">Alle Bereiche</option>
+            {% for area in hub.areas %}
+              <option value="{{ area.id.toString }}">{{ area.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="studio-priority-filter">Vorlagen-Typ</label>
+          <select id="studio-priority-filter" data-studio-priority-filter>
+            <option value="all">Alle Typen</option>
+            <option value="must">Muss - Harte Grenze</option>
+            <option value="should">Soll/Kann - Wunsch</option>
+          </select>
+        </div>
+        <label class="checkbox-field">
+          <input id="studio-only-custom" type="checkbox" data-studio-only-custom>
+          <span>Nur Abweichungen</span>
+        </label>
+      </div>
+
+      {% if hub.activeStaff is empty %}
+        <p class="text-muted">Keine aktiven Mitarbeitenden vorhanden.</p>
+      {% else %}
+        <div class="rule-studio-staff-list">
+          {% for member in hub.activeStaff %}
+            {% set memberId = member.id.toString %}
+            {% set isEditable = hub.editableStaffIds[memberId] is defined %}
+            {% set resolved = hub.resolvedEmployeeRulesByStaffId[memberId] ?? null %}
+            {% set areaName = member.areaId ? (hub.areaNamesById[member.areaId.toString] ?? 'Bereich') : 'Ohne Bereich' %}
+            {% set assignedIds = resolved ? resolved.effectiveProfile.assignedRuleTemplateIds : [] %}
+            {% set summaryChunks = [] %}
+            {% if resolved %}
+              {% for tpl in resolved.appliedTemplates %}
+                {% set summaryChunks = summaryChunks|merge([tpl.name, tpl.summarizeGerman(hub.shiftTypeNamesById)]) %}
+              {% endfor %}
+              {% for line in resolved.customRuleSummaries %}
+                {% set summaryChunks = summaryChunks|merge([line]) %}
+              {% endfor %}
+            {% endif %}
+
+            <article
+              class="rule-studio-staff-card{% if hub.focusedStaffId == memberId %} rule-studio-staff-card--focused{% endif %}"
+              data-studio-staff-card="true"
+              data-staff-id="{{ memberId }}"
+              data-staff-name="{{ member.displayName }}"
+              data-area-id="{{ member.areaId ? member.areaId.toString : '' }}"
+              data-area-name="{{ areaName }}"
+              data-rule-drop-target="{{ isEditable ? 'editable' : 'readonly' }}"
+              data-assigned-template-ids="{{ assignedIds|join(',') }}"
+              data-has-custom-rules="{{ resolved and resolved.hasCustomRules ? 'true' : 'false' }}"
+              data-summary-text="{{ summaryChunks|join(' ') }}"
+              aria-disabled="{{ isEditable ? 'false' : 'true' }}"
+            >
+              <div class="rule-studio-staff-head">
+                <div class="rule-studio-staff-meta">
+                  <strong>{{ member.displayName }}</strong>
+                  <span class="badge badge-muted">{{ areaName }}</span>
+                  <span class="text-muted">{{ member.weeklyHours }} h / {{ member.weeklyWorkDays }} T</span>
+                  {% if not isEditable %}
+                    <span class="badge badge-muted">Nur Leserecht</span>
+                  {% endif %}
+                </div>
+                {% if isEditable %}
+                  <div class="rule-studio-staff-actions">
+                    <button
+                      type="button"
+                      class="btn btn-secondary rule-studio-staff-action-btn"
+                      data-open-assign-dialog
+                    >
+                      + Vorlage
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-secondary rule-studio-staff-action-btn"
+                      data-open-staff-profile
+                    >
+                      Einzelregeln
+                    </button>
+                  </div>
+                {% endif %}
+              </div>
+
+              <div class="rule-assigned-chips" data-staff-assigned-chips>
+                {% if resolved %}
+                  {% for tpl in resolved.appliedTemplates %}
+                    <span
+                      class="rule-assigned-chip rule-assigned-chip--{{ tpl.priority.value }}"
+                      data-assigned-template-chip="true"
+                      data-staff-id="{{ memberId }}"
+                      data-template-id="{{ tpl.id }}"
+                      title="{{ tpl.priority.fullLabel }}: {{ tpl.summarizeGerman(hub.shiftTypeNamesById) }}"
+                      {% if isEditable %}draggable="true"{% endif %}
+                    >
+                      <span class="rule-priority-badge rule-priority-badge--{{ tpl.priority.value }}">{{ tpl.priority.shortLabel }}</span>
+                      <span class="rule-assigned-chip-name">{{ tpl.name }}</span>
+                      {% if isEditable %}
+                        <button
+                          type="button"
+                          class="rule-chip-remove-btn"
+                          data-unassign-template-btn="true"
+                          data-staff-id="{{ memberId }}"
+                          data-template-id="{{ tpl.id }}"
+                          aria-label="Vorlage {{ tpl.name }} von {{ member.displayName }} entfernen"
+                        >
+                          x
+                        </button>
+                      {% endif %}
+                    </span>
+                  {% endfor %}
+                {% endif %}
+              </div>
+
+              <div data-staff-custom-summary>
+                {% if resolved and resolved.customRuleSummaries is not empty %}
+                  <ul class="rule-summary-list">
+                    {% for line in resolved.customRuleSummaries %}
+                      <li>{{ line }}</li>
+                    {% endfor %}
+                  </ul>
+                {% elseif resolved is null or resolved.appliedTemplates is empty %}
+                  <p class="text-muted rule-studio-standard-note">
+                    Einrichtungs-Standard (keine persoenlichen Abweichungen)
+                  </p>
+                {% endif %}
+              </div>
+
+              <div data-staff-conflicts {% if resolved is null or resolved.conflicts is empty %}hidden{% endif %}>
+                {% if resolved %}
+                  {% for conflict in resolved.conflicts %}
+                    <div class="rule-conflict-note" role="alert">{{ conflict }}</div>
+                  {% endfor %}
+                {% endif %}
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+  </div>
+
+  {# ===================================================================== #}
+  {# DIALOG 1: Create / Edit Facility Rule Template #}
+  {# ===================================================================== #}
+  {% if hub.canManageFacilityRules %}
+    <dialog id="rule-template-dialog" class="app-dialog rule-studio-dialog" aria-labelledby="rule-template-dialog-title">
+      <h3 id="rule-template-dialog-title" data-rule-template-dialog-title>Neue Regelvorlage anlegen</h3>
+      <form class="form-stack" data-rule-template-form>
+        <input type="hidden" name="id" value="">
+
+        <div class="flash flash-error" role="alert" data-rule-template-error hidden></div>
+
+        <div class="rule-template-preview-box" data-rule-template-preview>
+          [Muss] Noch keine Regelwirkung ausgewaehlt.
+        </div>
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="studio-tpl-name">Name der Vorlage</label>
+            <input id="studio-tpl-name" name="name" type="text" required maxlength="40" placeholder="z. B. Max. 4 Spaetdienste / 60 Tage">
+          </div>
+          <div class="form-field">
+            <label for="studio-tpl-priority">Verbindlichkeit</label>
+            <select id="studio-tpl-priority" name="priority">
+              {% for priorityCase in rulePriorities %}
+                <option value="{{ priorityCase.value }}">{{ priorityCase.fullLabel }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="studio-tpl-description">Kurzhinweis (optional)</label>
+          <input id="studio-tpl-description" name="description" type="text" maxlength="160" placeholder="z. B. Fuer Mitarbeitende mit weiter Anfahrt">
+        </div>
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="studio-tpl-earliest">Fruehester Beginn (optional, HH:MM)</label>
+            <input id="studio-tpl-earliest" name="earliestStartTime" type="text" placeholder="z. B. 08:00">
+          </div>
+          <div class="form-field">
+            <label for="studio-tpl-latest">Spaetestes Ende (optional, HH:MM)</label>
+            <input id="studio-tpl-latest" name="latestEndTime" type="text" placeholder="z. B. 16:00">
+          </div>
+          <div class="form-field">
+            <label for="studio-tpl-secondary">Ausleihe in Zweitbereiche</label>
+            <select id="studio-tpl-secondary" name="allowSecondaryAreas">
+              <option value="">Keine Aenderung</option>
+              <option value="false">Keine Ausleihe in Zweitbereiche</option>
+              <option value="true">Ausleihe in Zweitbereiche erlauben</option>
+            </select>
+          </div>
+        </div>
+
+        <fieldset class="form-field automation-fieldset">
+          <legend>Wochentage nicht einplanen / moeglichst frei</legend>
+          <div class="checkbox-grid">
+            {% for dayNum, dayLabel in weekdayLabels %}
+              <label class="checkbox-field">
+                <input type="checkbox" name="blockedWeekdays[]" value="{{ dayNum }}">
+                <span>{{ dayLabel }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        <fieldset class="form-field automation-fieldset">
+          <legend>Bevorzugte Wochentage (Soll/Kann)</legend>
+          <div class="checkbox-grid">
+            {% for dayNum, dayLabel in weekdayLabels %}
+              <label class="checkbox-field">
+                <input type="checkbox" name="preferredWeekdays[]" value="{{ dayNum }}">
+                <span>{{ dayLabel }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        {% if hub.config.shiftTypes is not empty %}
+          <fieldset class="form-field automation-fieldset">
+            <legend>Schichttypen ausschliessen (z. B. Kein Fruehdienst)</legend>
+            <div class="checkbox-grid">
+              {% for st in hub.config.shiftTypes %}
+                <label class="checkbox-field">
+                  <input type="checkbox" name="excludedShiftTypeIds[]" value="{{ st.id }}">
+                  <span>{{ st.name }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+
+          <fieldset class="form-field automation-fieldset">
+            <legend>Schichttypen bevorzugen (Soll/Kann)</legend>
+            <div class="checkbox-grid">
+              {% for st in hub.config.shiftTypes %}
+                <label class="checkbox-field">
+                  <input type="checkbox" name="preferredShiftTypeIds[]" value="{{ st.id }}">
+                  <span>{{ st.name }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+
+          <fieldset class="form-field automation-fieldset">
+            <legend>Rollierendes Schichtlimit (Tage / Wochen / Monate)</legend>
+            <div class="form-row">
+              <div class="form-field">
+                <label for="studio-tpl-max-shift-type">Schichttyp</label>
+                <select id="studio-tpl-max-shift-type" name="maxShiftTypeId">
+                  <option value="">Kein rollierendes Limit</option>
+                  {% for st in hub.config.shiftTypes %}
+                    <option value="{{ st.id }}">{{ st.name }} ({{ st.timeRangeLabel }})</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="studio-tpl-max-shift-count">Max. Anzahl</label>
+                <input id="studio-tpl-max-shift-count" name="maxShiftCount" type="number" min="0" max="365" placeholder="z. B. 4">
+              </div>
+              <div class="form-field">
+                <label for="studio-tpl-period-value">Zeitraum</label>
+                <div class="rule-period-group">
+                  <input id="studio-tpl-period-value" name="maxShiftPeriodValue" type="number" min="1" max="365" placeholder="z. B. 60">
+                  <select id="studio-tpl-period-unit" name="maxShiftPeriodUnit" aria-label="Zeiteinheit">
+                    {% for unit in rollingPeriodUnits %}
+                      <option value="{{ unit.value }}">{{ unit.pluralLabel }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+            </div>
+          </fieldset>
+        {% endif %}
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Regelvorlage speichern</button>
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="rule-template-delete-dialog" class="app-dialog" aria-labelledby="rule-template-delete-title">
+      <h3 id="rule-template-delete-title">Regelvorlage loeschen?</h3>
+      <p>
+        Soll die Regelvorlage <strong data-delete-template-name></strong> geloescht werden?
+        Persoenliche Einzelregeln der Mitarbeitenden bleiben dabei unveraendert erhalten.
+      </p>
+      <div class="form-actions">
+        <button type="button" class="btn btn-danger" data-confirm-delete-template>Endgueltig loeschen</button>
+        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+      </div>
+    </dialog>
+  {% endif %}
+
+  {# ===================================================================== #}
+  {# DIALOG 2: Keyboard / Touch 1-Click Template Assign Picker #}
+  {# ===================================================================== #}
+  <dialog id="rule-assign-dialog" class="app-dialog" aria-labelledby="rule-assign-dialog-title">
+    <h3 id="rule-assign-dialog-title">Regelvorlage zuweisen</h3>
+    <p class="text-muted">Waehlen Sie eine Vorlage fuer <strong data-assign-dialog-staff-name></strong>:</p>
+    <div class="rule-assign-option-list" data-assign-dialog-list></div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-secondary" data-dialog-close>Schliessen</button>
+    </div>
+  </dialog>
+
+  {# ===================================================================== #}
+  {# DIALOG 3: Compact Personal Rules Editor (Non-Destructive for Chips) #}
+  {# ===================================================================== #}
+  {% if hub.canApplyAutomation and hub.editableStaff is not empty %}
+    <dialog id="rule-staff-profile-dialog" class="app-dialog rule-studio-dialog" aria-labelledby="rule-staff-profile-dialog-title">
+      <h3 id="rule-staff-profile-dialog-title" data-studio-profile-title>Einzelregeln bearbeiten</h3>
+      <p class="text-muted">
+        Zugewiesene Regelvorlagen bleiben beim Speichern der Einzelregeln automatisch erhalten.
+      </p>
+      <form method="post" action="{{ path('app_automation_employee_profile_save', {facilityId: facilityId}) }}" class="form-stack" data-studio-profile-form>
+        <input type="hidden" name="_token" value="{{ csrf_token('automation_profile_save_' ~ facilityId) }}">
+        <input type="hidden" name="staff_id" value="">
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="studio-prof-earliest">Fruehester Beginn (HH:MM)</label>
+            <input id="studio-prof-earliest" name="earliest_start" type="text" required value="06:15">
+          </div>
+          <div class="form-field">
+            <label for="studio-prof-latest">Spaetestes Ende (HH:MM)</label>
+            <input id="studio-prof-latest" name="latest_end" type="text" required value="17:30">
+          </div>
+          <div class="form-field">
+            <label for="studio-prof-preferred">Wunschbeginn (optional)</label>
+            <input id="studio-prof-preferred" name="preferred_start" type="text" placeholder="z. B. 08:00">
+          </div>
+        </div>
+
+        <fieldset class="form-field automation-fieldset">
+          <legend>Erlaubte Arbeitstage</legend>
+          <div class="checkbox-grid">
+            {% for dayNum, dayLabel in weekdayLabels %}
+              <label class="checkbox-field">
+                <input type="checkbox" name="allowed_weekdays[]" value="{{ dayNum }}" checked>
+                <span>{{ dayLabel }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        <div class="form-row">
+          <label class="checkbox-field">
+            <input type="checkbox" name="auto_schedule_enabled" value="1" checked>
+            <span>Im Auto-Planer beruecksichtigen</span>
+          </label>
+          <label class="checkbox-field">
+            <input type="checkbox" name="allow_secondary_areas" value="1" checked>
+            <span>Ausleihe in Zweitbereiche erlauben</span>
+          </label>
+        </div>
+
+        {% if hub.config.shiftTypes is not empty %}
+          <details class="settings-advanced">
+            <summary>Schichttyp-Limits &amp; flexible Zeitraeume (Tage / Wochen / Monate)</summary>
+            <div class="settings-advanced-body">
+              <div class="auto-allowance-grid">
+                {% for st in hub.config.shiftTypes %}
+                  <div class="auto-allowance-card">
+                    <label class="checkbox-field">
+                      <input type="checkbox" name="allowance_enabled[{{ st.id }}]" value="1">
+                      <strong>{{ st.name }} ({{ st.timeRangeLabel }})</strong>
+                    </label>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label for="studio-al-min-{{ st.id }}">Min/Woche</label>
+                        <input id="studio-al-min-{{ st.id }}" name="allowance_min[{{ st.id }}]" type="number" min="0" max="5" value="0">
+                      </div>
+                      <div class="form-field">
+                        <label for="studio-al-target-{{ st.id }}">Ziel/Woche</label>
+                        <input id="studio-al-target-{{ st.id }}" name="allowance_target[{{ st.id }}]" type="number" min="0" max="5" value="0">
+                      </div>
+                      <div class="form-field">
+                        <label for="studio-al-max-{{ st.id }}">Max/Woche</label>
+                        <input id="studio-al-max-{{ st.id }}" name="allowance_max[{{ st.id }}]" type="number" min="0" max="5" value="2">
+                      </div>
+                      <div class="form-field">
+                        <label for="studio-al-max-month-{{ st.id }}">Max/Monat</label>
+                        <input id="studio-al-max-month-{{ st.id }}" name="allowance_max_per_month[{{ st.id }}]" type="number" min="0" max="31" placeholder="opt.">
+                      </div>
+                    </div>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label for="studio-al-roll-count-{{ st.id }}">Rollierend Max. Anzahl</label>
+                        <input id="studio-al-roll-count-{{ st.id }}" name="allowance_rolling_count[{{ st.id }}]" type="number" min="0" max="365" placeholder="z. B. 4">
+                      </div>
+                      <div class="form-field">
+                        <label for="studio-al-roll-val-{{ st.id }}">Zeitraum (Tage/Wochen/Monate)</label>
+                        <div class="rule-period-group">
+                          <input id="studio-al-roll-val-{{ st.id }}" name="allowance_rolling_period_value[{{ st.id }}]" type="number" min="1" max="365" placeholder="z. B. 60">
+                          <select id="studio-al-roll-unit-{{ st.id }}" name="allowance_rolling_period_unit[{{ st.id }}]" aria-label="Zeiteinheit fuer {{ st.name }}">
+                            {% for unit in rollingPeriodUnits %}
+                              <option value="{{ unit.value }}">{{ unit.pluralLabel }}</option>
+                            {% endfor %}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="form-field">
+                      <span class="text-muted">Erlaubte Tage (leer = alle):</span>
+                      <div class="checkbox-grid">
+                        {% for dayNum, dayLabel in weekdayLabels %}
+                          <label class="checkbox-field">
+                            <input type="checkbox" name="allowance_allowed_weekdays[{{ st.id }}][]" value="{{ dayNum }}">
+                            <span>{{ dayLabel }}</span>
+                          </label>
+                        {% endfor %}
+                      </div>
+                    </div>
+                    <div class="form-field">
+                      <span class="text-muted">Wunschtage (Soll/Kann):</span>
+                      <div class="checkbox-grid">
+                        {% for dayNum, dayLabel in weekdayLabels %}
+                          <label class="checkbox-field">
+                            <input type="checkbox" name="allowance_preferred_weekdays[{{ st.id }}][]" value="{{ dayNum }}">
+                            <span>{{ dayLabel }}</span>
+                          </label>
+                        {% endfor %}
+                      </div>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+          </details>
+        {% endif %}
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Einzelregeln speichern</button>
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+</section>

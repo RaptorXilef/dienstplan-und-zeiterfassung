@@ -7,6 +7,7 @@ namespace App\Automation\Application;
 use App\Automation\Domain\ApplyConflictMode;
 use App\Automation\Domain\AutomationApplySummary;
 use App\Automation\Domain\DefaultStaffingRulesFactory;
+use App\Automation\Domain\Rules\EffectiveEmployeeRulesResolver;
 use App\Automation\Domain\ScheduleApplicationEngine;
 use App\Contracts\Automation\StaffingCoverageEvaluatorInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
@@ -14,6 +15,7 @@ use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\RecurringPatternRecord;
@@ -41,6 +43,7 @@ final readonly class AutomationConfigService
         private StaffingCoverageEvaluatorInterface $coverageEvaluator,
         private ScheduleApplicationEngine $applicationEngine = new ScheduleApplicationEngine(),
         private AutomationAccessPolicy $accessPolicy = new AutomationAccessPolicy(),
+        private EffectiveEmployeeRulesResolver $employeeRulesResolver = new EffectiveEmployeeRulesResolver(),
     ) {
     }
 
@@ -48,6 +51,7 @@ final readonly class AutomationConfigService
         FacilityId $facilityId,
         AuthenticatedActorInterface $actor,
         ?int $requestedPreviewWeek = null,
+        ?string $requestedFocusedStaffId = null,
     ): AutomationHubView {
         $facility = $this->requireFacility($facilityId);
         $areas = $this->facilityDirectory->findAreasByFacilityId($facility->id);
@@ -86,6 +90,7 @@ final readonly class AutomationConfigService
                 canManageFacilityRules: $canManageFacilityRules,
                 canApplyAutomation: $canApplyAutomation,
                 isAreaScopedPlaner: $allowedAreaIds !== [],
+                ruleTemplates: $facility->ruleTemplates,
             );
         }
 
@@ -130,6 +135,41 @@ final readonly class AutomationConfigService
             $rotationPreviews[$rotation->id] = $previewRows;
         }
 
+        $editableStaffIds = [];
+        foreach ($editableStaff as $editableMember) {
+            $editableStaffIds[$editableMember->id->toString()] = true;
+        }
+
+        $shiftTypesById = [];
+        $shiftTypeNamesById = [];
+        foreach ($config->shiftTypes as $shiftType) {
+            $shiftTypesById[$shiftType->id] = $shiftType;
+            $shiftTypeNamesById[$shiftType->id] = $shiftType->name;
+        }
+
+        $templatesById = [];
+        foreach ($facility->ruleTemplates as $ruleTemplate) {
+            $templatesById[$ruleTemplate->id] = $ruleTemplate;
+        }
+
+        $resolvedEmployeeRulesByStaffId = [];
+        $focusedStaffId = null;
+        $trimmedFocusedStaff = $requestedFocusedStaffId !== null ? trim($requestedFocusedStaffId) : '';
+        foreach ($activeStaff as $member) {
+            $memberId = $member->id->toString();
+            if ($trimmedFocusedStaff !== '' && $memberId === $trimmedFocusedStaff) {
+                $focusedStaffId = $memberId;
+            }
+            $defaultProfile = EmployeeSchedulingProfileRecord::defaultFor($member);
+            $directProfile = $config->findEmployeeProfile($member->id) ?? $defaultProfile;
+            $resolvedEmployeeRulesByStaffId[$memberId] = $this->employeeRulesResolver->resolve(
+                directProfile: $directProfile,
+                templatesById: $templatesById,
+                shiftTypesById: $shiftTypesById,
+                defaultProfile: $defaultProfile,
+            );
+        }
+
         return new AutomationHubView(
             facility: $facility,
             workspaceLoaded: true,
@@ -147,6 +187,11 @@ final readonly class AutomationConfigService
             canManageFacilityRules: $canManageFacilityRules,
             canApplyAutomation: $canApplyAutomation,
             isAreaScopedPlaner: $allowedAreaIds !== [],
+            ruleTemplates: $facility->ruleTemplates,
+            resolvedEmployeeRulesByStaffId: $resolvedEmployeeRulesByStaffId,
+            editableStaffIds: $editableStaffIds,
+            shiftTypeNamesById: $shiftTypeNamesById,
+            focusedStaffId: $focusedStaffId,
         );
     }
 

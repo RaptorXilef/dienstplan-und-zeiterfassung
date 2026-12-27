@@ -39,6 +39,8 @@ final readonly class EmployeeShiftAllowanceRecord
         public int $maxPerWeek = 5,
         public ?int $maxPerMonth = null,
         array $maxPerWeekdayInMonth = [],
+        public ?int $rollingLimitCount = null,
+        public ?RollingRulePeriod $rollingLimitPeriod = null,
     ) {
         $trimmedShiftTypeId = trim($shiftTypeId);
         if ($trimmedShiftTypeId === '') {
@@ -69,6 +71,14 @@ final readonly class EmployeeShiftAllowanceRecord
             throw new \InvalidArgumentException('Maximalanzahl pro Monat muss zwischen 0 und 31 liegen.');
         }
 
+        if (($this->rollingLimitCount === null) !== ($this->rollingLimitPeriod === null)) {
+            throw new \InvalidArgumentException('Rollierendes Schichtlimit und Zeitraum muessen gemeinsam angegeben werden.');
+        }
+
+        if ($this->rollingLimitCount !== null && ($this->rollingLimitCount < 0 || $this->rollingLimitCount > 365)) {
+            throw new \InvalidArgumentException('Rollierendes Schichtlimit muss zwischen 0 und 365 liegen.');
+        }
+
         $this->shiftTypeId = $trimmedShiftTypeId;
         $this->allowedWeekdays = self::normalizeWeekdays($allowedWeekdays);
         $this->preferredWeekdays = self::normalizeWeekdays($preferredWeekdays);
@@ -96,6 +106,28 @@ final readonly class EmployeeShiftAllowanceRecord
     public function maxForWeekdayInMonth(int $dayOfWeek): ?int
     {
         return $this->maxPerWeekdayInMonth[$dayOfWeek] ?? null;
+    }
+
+    /**
+     * @return ?array{max: int, period: RollingRulePeriod}
+     */
+    public function effectiveRollingLimit(): ?array
+    {
+        if ($this->rollingLimitCount !== null && $this->rollingLimitPeriod !== null) {
+            return [
+                'max' => $this->rollingLimitCount,
+                'period' => $this->rollingLimitPeriod,
+            ];
+        }
+
+        if ($this->maxPerMonth !== null) {
+            return [
+                'max' => $this->maxPerMonth,
+                'period' => RollingRulePeriod::months(1),
+            ];
+        }
+
+        return null;
     }
 
     /**

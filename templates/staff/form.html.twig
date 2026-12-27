@@ -9,7 +9,12 @@
         <h1>{{ isEdit ? 'Mitarbeiter bearbeiten' : 'Neuen Mitarbeiter anlegen' }}</h1>
         <p class="text-muted">{{ facility.name }} - Planungsjahr {{ facility.planningYear }}</p>
       </div>
-      <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Zurueck zur Liste</a>
+      <div class="card-actions">
+        {% if isEdit and staffId is defined and staffId %}
+          <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: facility.id.toString, staff: staffId, _fragment: 'regel-studio'}) }}">Regeln im Regel-Studio oeffnen</a>
+        {% endif %}
+        <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Zurueck zur Liste</a>
+      </div>
     </section>
 
     {% if not isEdit %}

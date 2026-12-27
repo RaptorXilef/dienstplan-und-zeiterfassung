@@ -65,6 +65,8 @@ final readonly class SaveEmployeeSchedulingProfileHandler
             }
         }
 
+        $existingProfile = $config->findEmployeeProfile($staff->id);
+
         $profile = new EmployeeSchedulingProfileRecord(
             staffId: $staff->id,
             autoScheduleEnabled: $command->autoScheduleEnabled,
@@ -77,6 +79,7 @@ final readonly class SaveEmployeeSchedulingProfileHandler
             preferredStartMinute: $preferred?->minute,
             allowSecondaryAreas: $command->allowSecondaryAreas,
             shiftAllowances: $command->shiftAllowances,
+            assignedRuleTemplateIds: $existingProfile->assignedRuleTemplateIds ?? [],
         );
 
         $updatedProfiles = [];

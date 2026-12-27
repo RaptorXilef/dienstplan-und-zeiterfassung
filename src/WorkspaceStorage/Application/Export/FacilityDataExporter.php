@@ -21,6 +21,7 @@ use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\OvertimeCreditRecord;
 use App\Contracts\Workspace\OvertimeCreditRepositoryInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\RuleTemplateRecord;
 use App\Contracts\Workspace\ShiftTimeTemplateRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
@@ -293,6 +294,10 @@ final readonly class FacilityDataExporter
             'shift_time_templates' => array_map(
                 static fn (ShiftTimeTemplateRecord $template): array => $template->toArray(),
                 $facility->shiftTimeTemplates,
+            ),
+            'rule_templates' => array_map(
+                static fn (RuleTemplateRecord $template): array => $template->toArray(),
+                $facility->ruleTemplates,
             ),
             'automation_by_year' => $automationByYear,
         ];

@@ -10,9 +10,14 @@ use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Contracts\Security\UserRole;
+use App\Contracts\Workspace\AutomationConfigRecord;
+use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
 use App\Contracts\Workspace\KitaAdditionalRole;
 use App\Contracts\Workspace\KitaRoleAssignmentRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\RollingRulePeriod;
+use App\Contracts\Workspace\RulePriority;
+use App\Contracts\Workspace\RuleTemplateRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\StaffSecondmentRepositoryInterface;
@@ -212,6 +217,33 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         [$qLarge, $sqlLarge] = $this->measureGetQueries('/facilities');
 
         $this->assertConstantQueryBudget('Facility list (carrier + lead approval policy)', $qSmall, $qLarge, 25, $sqlSmall, $sqlLarge);
+    }
+
+    public function testRegelStudioScalesInConstantQueriesWithStaffAndRuleTemplates(): void
+    {
+        $this->freezeClock('2026-06-15 09:00:00');
+        $carrier = $this->createCarrier('Traeger Studio Budget');
+        $facility = $this->createFacility('Kita Regel-Studio Budget', planningYear: 2026, carrierId: $carrier->getId());
+        $admin = $this->createUser('admin-studio-budget@example.test', 'Admin Studio Budget', self::PASSWORD, UserRole::SuperAdmin);
+        $this->loginUserWithMfa($admin);
+
+        $facility->replaceRuleTemplates([
+            new RuleTemplateRecord('tpl-n1-1', 'Kein Fruehdienst', RulePriority::Must, earliestStartTime: '08:00'),
+            new RuleTemplateRecord('tpl-n1-2', 'Mittwoch frei', RulePriority::Must, blockedWeekdays: [3]),
+            new RuleTemplateRecord('tpl-n1-3', 'Freitag Wunsch', RulePriority::Should, preferredWeekdays: [5], maxShiftTypeId: 'st-1', maxShiftCount: 4, maxShiftPeriod: RollingRulePeriod::days(60)),
+        ]);
+        $this->entityManager->flush();
+
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
+        $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+
+        $smallStaff = $this->seedFacilityStaffWithRuleProfiles($workspaceRepo, $facility->getId(), 'Kita Regel-Studio Budget', 2);
+        [$qSmall, $sqlSmall] = $this->measureGetQueries(sprintf('/facilities/%s/automation', $facility->getIdString()));
+
+        $this->seedFacilityStaffWithRuleProfiles($workspaceRepo, $facility->getId(), 'Kita Regel-Studio Budget', 8, $smallStaff);
+        [$qLarge, $sqlLarge] = $this->measureGetQueries(sprintf('/facilities/%s/automation', $facility->getIdString()));
+
+        $this->assertConstantQueryBudget('Regel-Studio (staff + rule templates + effective profiles)', $qSmall, $qLarge, 55, $sqlSmall, $sqlLarge);
     }
 
     /**
@@ -574,5 +606,40 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
             $this->entityManager->flush();
             $approverManager->replaceApprovers($facility->getId(), [$approverUserId]);
         }
+    }
+
+    /**
+     * @param list<StaffMemberRecord> $existing
+     *
+     * @return list<StaffMemberRecord>
+     */
+    private function seedFacilityStaffWithRuleProfiles(
+        PlanningWorkspaceRepositoryInterface $workspaceRepo,
+        FacilityId $facilityId,
+        string $facilityName,
+        int $totalCount,
+        array $existing = [],
+    ): array {
+        $members = $this->seedFacilityStaff($workspaceRepo, $facilityId, $facilityName, $totalCount, $existing);
+        $snapshot = $workspaceRepo->load($facilityId, 2026);
+        self::assertNotNull($snapshot);
+
+        $profiles = [];
+        foreach ($members as $idx => $member) {
+            $profiles[] = new EmployeeSchedulingProfileRecord(
+                staffId: $member->id,
+                earliestStartHour: 7,
+                earliestStartMinute: 30,
+                latestEndHour: 17,
+                latestEndMinute: 0,
+                assignedRuleTemplateIds: $idx % 2 === 0 ? ['tpl-n1-1', 'tpl-n1-3'] : ['tpl-n1-2'],
+            );
+        }
+
+        $config = ($snapshot->automationConfig ?? AutomationConfigRecord::withDefaultShiftTypes())
+            ->withEmployeeProfiles($profiles);
+        $workspaceRepo->save($snapshot->withAutomationConfig($config));
+
+        return $members;
     }
 }

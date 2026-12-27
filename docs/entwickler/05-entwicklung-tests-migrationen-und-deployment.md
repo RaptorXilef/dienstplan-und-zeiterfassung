@@ -168,7 +168,7 @@ Die Testsuite basiert auf **PHPUnit 12** und trennt konsequent zwischen schnelle
 
 ### N+1-Query-Guards (`NPlusOneQueryGuardTest`)
 
-Die Testklasse `tests/Functional/Performance/NPlusOneQueryGuardTest.php` laeuft regulaer innerhalb von `composer test` / `composer check-all` mit `disableReboot()` und prueft in **7 Testmethoden / 8 Routen-Assertions**, dass die SQL-Query-Anzahl beim Wachstum von `2` auf `8` Datensaetze exakt konstant bleibt (`qSmall === qLarge`):
+Die Testklasse `tests/Functional/Performance/NPlusOneQueryGuardTest.php` laeuft regulaer innerhalb von `composer test` / `composer check-all` mit `disableReboot()` und prueft in **8 Testmethoden / 9 Routen-Assertions**, dass die SQL-Query-Anzahl beim Wachstum von `2` auf `8` Datensaetze exakt konstant bleibt (`qSmall === qLarge`):
 
 | Testmethode                                                                  | Gepruefter Endpunkt (Hotspot)                                                                        | Max. Query-Budget |
 | :--------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------- | :---------------- |
@@ -179,6 +179,7 @@ Die Testklasse `tests/Functional/Performance/NPlusOneQueryGuardTest.php` laeuft 
 | `testAdminNotificationsWithAssignedSupportTicketsScalesInConstantQueries`    | `GET /notifications` (Benachrichtigungen + zugewiesene Support-Tickets)                              | `<= 25`           |
 | `testStaffListWithIncomingSecondmentsScalesInConstantQueries`                | `GET /facilities/{id}/staff` (eigene Mitarbeitende + eingehende Abordnungen)                         | `<= 72`           |
 | `testFacilityListScalesInConstantQueriesForCarrierAndAdmin`                  | `GET /facilities` (Einrichtungsliste inkl. Leitungsfreigabe-Policy)                                  | `<= 25`           |
+| `testRegelStudioScalesInConstantQueriesWithStaffAndRuleTemplates`            | `GET /facilities/{id}/automation` (Regel-Studio: Mitarbeitende + Regelvorlagen + effektive Profile)  | `<= 55`           |
 
 Zugehoerige O(1)-Optimierungen in `src/` (Phase 18C-2):
 

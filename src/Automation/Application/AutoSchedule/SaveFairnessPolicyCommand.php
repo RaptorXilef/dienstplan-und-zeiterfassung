@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Automation\Application\AutoSchedule;
 
+use App\Contracts\Workspace\RollingRulePeriod;
 use App\SharedKernel\Domain\FacilityId;
 
 final readonly class SaveFairnessPolicyCommand
@@ -24,6 +25,11 @@ final readonly class SaveFairnessPolicyCommand
         public bool $enforceMaxDailyWorkTime,
         public ?int $defaultMaxLateShiftsPerMonth = null,
         public array $defaultMaxLateShiftsPerWeekdayInMonth = [],
+        public ?int $defaultMaxEarlyShifts = null,
+        public ?RollingRulePeriod $defaultEarlyShiftPeriod = null,
+        public ?int $defaultMaxLateShiftsLimit = null,
+        public ?RollingRulePeriod $defaultLateShiftPeriod = null,
+        public ?RollingRulePeriod $fridayLateShiftPeriod = null,
     ) {
     }
 }

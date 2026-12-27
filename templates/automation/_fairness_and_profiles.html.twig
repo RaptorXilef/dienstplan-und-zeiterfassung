@@ -1,0 +1,502 @@
+{% set facilityId = hub.facility.id.toString %}
+{% set policy = hub.config.effectiveFairnessPolicy %}
+{% set fridayPeriod = policy.effectiveFridayLatePeriod %}
+
+{# ----------------------------------------------------------------- #}
+{# Fairness- & Ruhezeit-Regeln (Auto-Scheduler) #}
+{# ----------------------------------------------------------------- #}
+<section id="fairness-policy" class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="label-with-tip">
+        <span>Fairness- &amp; Ruhezeit-Regeln (Auto-Planer)</span>
+        {{ include('_partials/_info_tip.html.twig', {
+          id: 'automation-fairness-policy-tip',
+          label: 'Fairness- und Ruhezeit-Regeln',
+          text: 'Steuert, wie gerecht der Auto-Planer Frueh-, Spaetdienste und Freitage in flexiblen Zeitraeumen (Tage, Wochen, Monate) verteilt und welche gesetzlichen Grenzen (ArbZG / JArbSchG) er streng einhaelt.',
+        }, with_context: false) }}
+      </h2>
+      <p class="setting-effect">
+        <strong>Auswirkung:</strong> Einrichtungsweite Vorgaben fuer gerechte Schichtverteilung in flexiblen rollierenden Zeitraeumen (Tage, Wochen, Monate) sowie ArbZG/JArbSchG-Schutzgrenzen.
+      </p>
+    </div>
+    {% if hub.canApplyAutomation %}
+      <a class="btn btn-secondary" href="{{ path('app_automation_auto_schedule', {facilityId: facilityId, week: hub.previewWeek}) }}">Auto-Planer oeffnen</a>
+    {% endif %}
+  </div>
+
+  {% if hub.canManageFacilityRules %}
+    <form method="post" action="{{ path('app_automation_fairness_policy_save', {facilityId: facilityId}) }}" class="form-stack">
+      <input type="hidden" name="_token" value="{{ csrf_token('automation_fairness_save_' ~ facilityId) }}">
+
+      <div class="settings-list">
+        <div class="setting-row">
+          <div class="setting-row-meta">
+            <div class="setting-row-title">
+              <label for="fp-target-late">Ziel Spaetdienste / Woche</label>
+              <span class="rule-priority-badge rule-priority-badge--should">Soll/Kann</span>
+            </div>
+            <p class="setting-effect">
+              <strong>Auswirkung:</strong> Richtwert fuer den Auto-Planer, wie viele Spaetdienste pro Person und Woche angestrebt werden.
+            </p>
+          </div>
+          <div class="setting-row-control">
+            <input id="fp-target-late" name="default_target_late_shifts_per_week" type="number" min="0" max="5" required value="{{ policy.defaultTargetLateShiftsPerWeek }}">
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row-meta">
+            <div class="setting-row-title">
+              <label for="fp-max-late">Max. Spaetdienste / Woche</label>
+              <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
+            </div>
+            <p class="setting-effect">
+              <strong>Auswirkung:</strong> Harte Obergrenze pro Person und Woche (z. B. hoechstens 2 Spaetdienste pro Woche).
+            </p>
+          </div>
+          <div class="setting-row-control">
+            <input id="fp-max-late" name="default_max_late_shifts_per_week" type="number" min="0" max="5" required value="{{ policy.defaultMaxLateShiftsPerWeek }}">
+          </div>
+        </div>
+
+        <div class="setting-row setting-row-stacked">
+          <div class="setting-row-meta">
+            <div class="setting-row-title">
+              <span>Freitags-Spaetdienst-Fairness (rollierender Zeitraum)</span>
+              <span class="rule-priority-badge rule-priority-badge--should">Soll/Kann</span>
+            </div>
+            <p class="setting-effect">
+              <strong>Auswirkung:</strong> Verhindert, dass dieselbe Person mehrfach hintereinander freitags schliessen muss - frei waehlbar in Tagen, Wochen oder Monaten (auch ueber den Jahreswechsel).
+            </p>
+          </div>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="fp-fri-max">Max. Freitags-Spaetdienste</label>
+              <input id="fp-fri-max" name="max_friday_late_shifts_per_rolling_weeks" type="number" min="0" max="12" required value="{{ policy.maxFridayLateShiftsPerRollingWeeks }}">
+            </div>
+            <div class="form-field">
+              <label for="fp-fri-period-val">Rollierender Zeitraum (Zahl)</label>
+              <input id="fp-fri-period-val" name="friday_late_shift_period_value" type="number" min="1" max="365" value="{{ fridayPeriod.value }}">
+              <input type="hidden" name="friday_late_shift_rolling_window_weeks" value="{{ policy.fridayLateShiftRollingWindowWeeks }}">
+            </div>
+            <div class="form-field">
+              <label for="fp-fri-period-unit">Einheit</label>
+              <select id="fp-fri-period-unit" name="friday_late_shift_period_unit">
+                {% for unit in rollingPeriodUnits %}
+                  <option value="{{ unit.value }}" {% if fridayPeriod.unit == unit %}selected{% endif %}>{{ unit.pluralLabel }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-row setting-row-stacked">
+          <div class="setting-row-meta">
+            <div class="setting-row-title">
+              <span>Flexible rollierende Schichtgrenzen (Einrichtungs-Standard)</span>
+              <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
+            </div>
+            <p class="setting-effect">
+              <strong>Auswirkung:</strong> Optionale harte Obergrenzen fuer Spaet- oder Fruehdienste in frei waehlbaren Zeitraeumen (z. B. max. 6 Spaetdienste in 60 Tagen oder 2 Monaten).
+            </p>
+          </div>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="fp-late-roll-max">Max. Spaetdienste (opt.)</label>
+              <input id="fp-late-roll-max" name="default_max_late_shifts_limit" type="number" min="0" max="365" placeholder="z. B. 6" value="{{ policy.defaultMaxLateShiftsLimit is not null ? policy.defaultMaxLateShiftsLimit : '' }}">
+            </div>
+            <div class="form-field">
+              <label for="fp-late-roll-val">Zeitraum Spaetdienste</label>
+              <div class="rule-period-group">
+                <input id="fp-late-roll-val" name="default_late_shift_period_value" type="number" min="1" max="365" placeholder="z. B. 60" value="{{ policy.defaultLateShiftPeriod is not null ? policy.defaultLateShiftPeriod.value : '' }}">
+                <select id="fp-late-roll-unit" name="default_late_shift_period_unit" aria-label="Zeiteinheit Spaetdienste">
+                  {% for unit in rollingPeriodUnits %}
+                    <option value="{{ unit.value }}" {% if policy.defaultLateShiftPeriod is not null and policy.defaultLateShiftPeriod.unit == unit %}selected{% endif %}>{{ unit.pluralLabel }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+            <div class="form-field">
+              <label for="fp-early-roll-max">Max. Fruehdienste (opt.)</label>
+              <input id="fp-early-roll-max" name="default_max_early_shifts" type="number" min="0" max="365" placeholder="z. B. 6" value="{{ policy.defaultMaxEarlyShifts is not null ? policy.defaultMaxEarlyShifts : '' }}">
+            </div>
+            <div class="form-field">
+              <label for="fp-early-roll-val">Zeitraum Fruehdienste</label>
+              <div class="rule-period-group">
+                <input id="fp-early-roll-val" name="default_early_shift_period_value" type="number" min="1" max="365" placeholder="z. B. 2" value="{{ policy.defaultEarlyShiftPeriod is not null ? policy.defaultEarlyShiftPeriod.value : '' }}">
+                <select id="fp-early-roll-unit" name="default_early_shift_period_unit" aria-label="Zeiteinheit Fruehdienste">
+                  {% for unit in rollingPeriodUnits %}
+                    <option value="{{ unit.value }}" {% if policy.defaultEarlyShiftPeriod is not null and policy.defaultEarlyShiftPeriod.unit == unit %}selected{% endif %}>{{ unit.pluralLabel }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row-meta">
+            <div class="setting-row-title label-with-tip">
+              <span>Gesetzliche Ruhezeit pruefen</span>
+              <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
+              {{ include('_partials/_info_tip.html.twig', {
+                id: 'automation-rest-period-tip',
+                label: 'Gesetzliche Ruhezeit (ArbZG / JArbSchG)',
+                text: 'Kita-Beispiel: Endet ein Spaetdienst um 17:30 Uhr, darf der naechste Dienst fruehestens um 04:30 Uhr (Erwachsene, 11h) bzw. 05:30 Uhr (Jugendliche, 12h) beginnen.',
+              }, with_context: false) }}
+            </div>
+            <p class="setting-effect">
+              <strong>Auswirkung:</strong> Verhindert beim Auto-Planen kurze Wechsel zwischen Spaetdienst und Fruehdienst am Folgetag.
+            </p>
+          </div>
+          <div class="setting-row-control">
+            <label class="checkbox-field">
+              <input type="checkbox" name="enforce_min_rest_period" value="1" {% if policy.enforceMinRestPeriod %}checked{% endif %}>
+              <span>Gesetzliche Ruhezeit pruefen (11h Erwachsene / 12h Jugendliche)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row-meta">
+            <div class="setting-row-title">
+              <span>Hoechstarbeitszeit pruefen</span>
+              <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
+            </div>
+            <p class="setting-effect">
+              <strong>Auswirkung:</strong> Stellt sicher, dass der Auto-Planer keine Dienste ueber 10 Std. Netto (Erwachsene) bzw. 8 Std. Netto (Jugendliche) ansetzt.
+            </p>
+          </div>
+          <div class="setting-row-control">
+            <label class="checkbox-field">
+              <input type="checkbox" name="enforce_max_daily_work_time" value="1" {% if policy.enforceMaxDailyWorkTime %}checked{% endif %}>
+              <span>Hoechstarbeitszeit pruefen (10h Netto Erwachsene / 8h Netto Jugendliche)</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <details class="settings-advanced">
+        <summary>Erweiterte Monatsgrenzen &amp; Schichttyp-Codes (Expertenoptionen)</summary>
+        <div class="settings-advanced-body">
+          <div class="form-row">
+            <div class="form-field">
+              <label for="fp-max-late-month">Max. Spaetdienste / Kalendermonat (optional)</label>
+              <input id="fp-max-late-month" name="default_max_late_shifts_per_month" type="number" min="0" max="31" placeholder="z. B. 5" value="{{ policy.defaultMaxLateShiftsPerMonth is not null ? policy.defaultMaxLateShiftsPerMonth : '' }}">
+            </div>
+            {% for dayNum, dayLabel in weekdayLabels %}
+              <div class="form-field">
+                <label for="fp-max-late-wd-{{ dayNum }}">Max. {{ dayLabel }} / Monat</label>
+                <input id="fp-max-late-wd-{{ dayNum }}" name="default_max_late_shifts_per_weekday[{{ dayNum }}]" type="number" min="0" max="5" placeholder="z. B. 3" value="{{ policy.defaultMaxLateShiftsForWeekdayInMonth(dayNum) is not null ? policy.defaultMaxLateShiftsForWeekdayInMonth(dayNum) : '' }}">
+              </div>
+            {% endfor %}
+          </div>
+
+          <div class="label-with-tip">
+            <strong>Zuordnung der Schichttyp-Codes</strong>
+            {{ include('_partials/_info_tip.html.twig', {
+              id: 'automation-shift-codes-tip',
+              label: 'Schichttyp-Codes fuer den Auto-Planer',
+              text: 'Nur aendern, wenn Sie unter "Schichten & Ereignisse" eigene Kuerzel statt der Standard-Codes fuer Frueh- und Spaetdienst verwenden.',
+            }, with_context: false) }}
+          </div>
+
+          <div class="form-row">
+            <div class="form-field">
+              <label for="fp-early-code">Schichttyp-Code Fruehdienst</label>
+              <input id="fp-early-code" name="early_shift_type_code" type="text" maxlength="64" value="{{ policy.earlyShiftTypeCode }}">
+            </div>
+            <div class="form-field">
+              <label for="fp-late-code">Schichttyp-Code Spaetdienst</label>
+              <input id="fp-late-code" name="late_shift_type_code" type="text" maxlength="64" value="{{ policy.lateShiftTypeCode }}">
+            </div>
+            <div class="form-field">
+              <label for="fp-gap-code">Schichttyp-Code Spaetschicht (optional)</label>
+              <input id="fp-gap-code" name="late_gap_shift_type_code" type="text" maxlength="64" value="{{ policy.lateGapShiftTypeCode }}">
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Fairness-Regeln speichern</button>
+      </div>
+    </form>
+  {% else %}
+    <div class="badge-group">
+      <span class="badge">Ziel Spaetdienste/Woche: {{ policy.defaultTargetLateShiftsPerWeek }}</span>
+      <span class="badge">Max. Spaetdienste/Woche: {{ policy.defaultMaxLateShiftsPerWeek }}</span>
+      <span class="badge">Freitags-Spaetdienst: max. {{ policy.maxFridayLateShiftsPerRollingWeeks }}x in {{ fridayPeriod.formatGerman }}</span>
+      {% if policy.defaultMaxLateShiftsPerMonth is not null %}
+        <span class="badge">Max. Spaetdienste/Monat: {{ policy.defaultMaxLateShiftsPerMonth }}</span>
+      {% endif %}
+      {% if policy.defaultMaxLateShiftsPerWeekdayInMonth is not empty %}
+        <span class="badge">
+          Max./Wochentag im Monat:
+          {% for d, cap in policy.defaultMaxLateShiftsPerWeekdayInMonth %}{{ weekdayLabels[d] }} {{ cap }}x{% if not loop.last %}, {% endif %}{% endfor %}
+        </span>
+      {% endif %}
+      <span class="badge badge-muted">Ruhezeit: {{ policy.enforceMinRestPeriod ? 'aktiv (11h/12h)' : 'aus' }}</span>
+      <span class="badge badge-muted">Max. Tagesarbeitszeit: {{ policy.enforceMaxDailyWorkTime ? 'aktiv (10h/8h)' : 'aus' }}</span>
+    </div>
+    <p class="text-muted">Nur einrichtungsweite Planer und Leitung koennen Fairness-Regeln bearbeiten.</p>
+  {% endif %}
+</section>
+
+{# ----------------------------------------------------------------- #}
+{# Mitarbeiter-Planungsprofile (Direkt-Formular & Uebersicht) #}
+{# ----------------------------------------------------------------- #}
+<section id="employee-profiles" class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="label-with-tip">
+        <span>Mitarbeiter-Planungsprofile (Einzelregeln)</span>
+        {{ include('_partials/_info_tip.html.twig', {
+          id: 'automation-employee-profiles-tip',
+          label: 'Mitarbeiter-Planungsprofile',
+          text: 'Kita-Beispiel: Eine Mitarbeiterin kann wegen eigener Kinderbetreuung erst ab 08:00 Uhr anfangen oder moechte Spaetdienst nur Di/Do uebernehmen. Der Auto-Planer beachtet das automatisch.',
+        }, with_context: false) }}
+      </h2>
+      <p class="setting-effect">
+        <strong>Auswirkung:</strong> Hinterlegt individuelle Zeitfenster, erlaubte Wochentage und flexible rollierende Schicht-Obergrenzen (Tage/Wochen/Monate). Zugewiesene Regelvorlagen bleiben erhalten.
+      </p>
+    </div>
+  </div>
+
+  {% if hub.config.employeeProfiles is empty %}
+    <p class="text-muted">Noch keine individuellen Mitarbeiter-Planungsprofile hinterlegt (fuer alle Mitarbeitenden gelten die Einrichtungs-Standards).</p>
+  {% else %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Mitarbeitende</th>
+            <th>Auto-Planer</th>
+            <th>Erlaubte Tage &amp; Zeitfenster</th>
+            <th>Schicht-Freigaben &amp; Praeferenzen</th>
+            {% if hub.canApplyAutomation %}
+              <th>Aktionen</th>
+            {% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for profile in hub.config.employeeProfiles %}
+            <tr>
+              <td><strong>{{ hub.staffNamesById[profile.staffId.toString] ?? 'Unbekannt' }}</strong></td>
+              <td>
+                {% if profile.autoScheduleEnabled %}
+                  <span class="badge">Aktiv</span>
+                {% else %}
+                  <span class="badge badge-muted">Ausgeschlossen</span>
+                {% endif %}
+              </td>
+              <td>
+                <div>
+                  {% for day in profile.allowedWeekdays %}{{ weekdayLabels[day] }}{% if not loop.last %}, {% endif %}{% endfor %}
+                </div>
+                <div class="text-muted">
+                  {{ profile.earliestStartFormatted }} - {{ profile.latestEndFormatted }}
+                  {% if profile.preferredStartFormatted %}
+                    (Wunschstart: {{ profile.preferredStartFormatted }})
+                  {% endif %}
+                </div>
+              </td>
+              <td>
+                {% if profile.shiftAllowances is empty %}
+                  <span class="text-muted">Standard</span>
+                {% else %}
+                  {% for allowance in profile.shiftAllowances %}
+                    {% set st = hub.config.findShiftTypeById(allowance.shiftTypeId) %}
+                    <div>
+                      <strong>{{ st ? st.name : allowance.shiftTypeId }}:</strong>
+                      {% if allowance.allowedWeekdays is not empty %}
+                        Tage {% for d in allowance.allowedWeekdays %}{{ weekdayLabels[d] }}{% if not loop.last %}/{% endif %}{% endfor %},
+                      {% endif %}
+                      {% if allowance.preferredWeekdays is not empty %}
+                        Wunsch {% for d in allowance.preferredWeekdays %}{{ weekdayLabels[d] }}{% if not loop.last %}/{% endif %}{% endfor %},
+                      {% endif %}
+                      Min {{ allowance.minPerWeek }} / Ziel {{ allowance.targetPerWeek }} / Max {{ allowance.maxPerWeek }}
+                      {% if allowance.rollingLimitCount is not null and allowance.rollingLimitPeriod is not null %}
+                        | Max {{ allowance.rollingLimitCount }}x in {{ allowance.rollingLimitPeriod.formatGerman }}
+                      {% elseif allowance.maxPerMonth is not null %}
+                        | Max/Monat {{ allowance.maxPerMonth }}
+                      {% endif %}
+                      {% if allowance.maxPerWeekdayInMonth is not empty %}
+                        | Monat/Tag: {% for d, cap in allowance.maxPerWeekdayInMonth %}{{ weekdayLabels[d] }} {{ cap }}x{% if not loop.last %}, {% endif %}{% endfor %}
+                      {% endif %}
+                    </div>
+                  {% endfor %}
+                {% endif %}
+              </td>
+              {% if hub.canApplyAutomation %}
+                <td>
+                  <button type="button" class="btn btn-danger" data-dialog-open="delete-profile-{{ profile.staffId.toString }}">Zuruecksetzen</button>
+                  <dialog id="delete-profile-{{ profile.staffId.toString }}" class="app-dialog" aria-labelledby="delete-profile-title-{{ profile.staffId.toString }}">
+                    <h3 id="delete-profile-title-{{ profile.staffId.toString }}">Planungsprofil zuruecksetzen?</h3>
+                    <p>Soll das individuelle Planungsprofil fuer <strong>{{ hub.staffNamesById[profile.staffId.toString] ?? 'Mitarbeiter' }}</strong> entfernt und auf Einrichtungs-Standard zurueckgesetzt werden?</p>
+                    <div class="form-actions">
+                      <form method="post" action="{{ path('app_automation_employee_profile_delete', {facilityId: facilityId, staffId: profile.staffId.toString}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('automation_profile_delete_' ~ profile.staffId.toString) }}">
+                        <button type="submit" class="btn btn-danger">Zuruecksetzen</button>
+                      </form>
+                      <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                    </div>
+                  </dialog>
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+
+  {% if hub.canApplyAutomation and hub.editableStaff is not empty %}
+    <div class="automation-form-block">
+      <h3>Mitarbeiter-Planungsprofil anlegen oder aktualisieren</h3>
+      <form method="post" action="{{ path('app_automation_employee_profile_save', {facilityId: facilityId}) }}" class="form-stack">
+        <input type="hidden" name="_token" value="{{ csrf_token('automation_profile_save_' ~ facilityId) }}">
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="prof-staff">Mitarbeitende</label>
+            <select id="prof-staff" name="staff_id" required>
+              {% for member in hub.editableStaff %}
+                <option value="{{ member.id.toString }}">{{ member.displayName }} ({{ member.weeklyHours }}h / {{ member.weeklyWorkDays }}T)</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="prof-earliest">Fruehester Beginn (HH:MM)</label>
+            <input id="prof-earliest" name="earliest_start" type="text" required value="06:15" placeholder="06:15">
+          </div>
+          <div class="form-field">
+            <label for="prof-latest">Spaetestes Ende (HH:MM)</label>
+            <input id="prof-latest" name="latest_end" type="text" required value="17:30" placeholder="17:30">
+          </div>
+          <div class="form-field">
+            <label for="prof-preferred">Wunsch-Startzeit (optional)</label>
+            <input id="prof-preferred" name="preferred_start" type="text" placeholder="z. B. 08:00">
+          </div>
+        </div>
+
+        <fieldset class="form-field automation-fieldset">
+          <legend>Erlaubte Arbeitstage</legend>
+          <div class="checkbox-grid">
+            {% for dayNum, dayLabel in weekdayLabels %}
+              <label class="checkbox-field">
+                <input type="checkbox" name="allowed_weekdays[]" value="{{ dayNum }}" checked>
+                <span>{{ dayLabel }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        <div class="form-row">
+          <label class="checkbox-field">
+            <input type="checkbox" name="auto_schedule_enabled" value="1" checked>
+            <span>Im Auto-Planer beruecksichtigen</span>
+          </label>
+          <label class="checkbox-field">
+            <input type="checkbox" name="allow_secondary_areas" value="1" checked>
+            <span>Springer-Einsatz in Sekundaerbereichen erlauben</span>
+          </label>
+        </div>
+
+        {% if hub.config.shiftTypes is not empty %}
+          <details class="settings-advanced">
+            <summary>Feinsteuerung pro Schichttyp (optional, inkl. Tage / Wochen / Monate)</summary>
+            <div class="settings-advanced-body">
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Aktivieren Sie einzelne Schichttypen, um Wochentags-Ausnahmen (z. B. Spaetdienst nur Di/Do), Wunschtage oder flexible rollierende Limits (z. B. max. 4 in 60 Tagen) zu definieren.
+              </p>
+              <div class="auto-allowance-grid">
+                {% for st in hub.config.shiftTypes %}
+                  <div class="auto-allowance-card">
+                    <label class="checkbox-field">
+                      <input type="checkbox" name="allowance_enabled[{{ st.id }}]" value="1">
+                      <strong>{{ st.name }} ({{ st.timeRangeLabel }})</strong>
+                    </label>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label for="al-min-{{ st.id }}">Min/Woche</label>
+                        <input id="al-min-{{ st.id }}" name="allowance_min[{{ st.id }}]" type="number" min="0" max="5" value="0">
+                      </div>
+                      <div class="form-field">
+                        <label for="al-target-{{ st.id }}">Ziel/Woche</label>
+                        <input id="al-target-{{ st.id }}" name="allowance_target[{{ st.id }}]" type="number" min="0" max="5" value="0">
+                      </div>
+                      <div class="form-field">
+                        <label for="al-max-{{ st.id }}">Max/Woche</label>
+                        <input id="al-max-{{ st.id }}" name="allowance_max[{{ st.id }}]" type="number" min="0" max="5" value="2">
+                      </div>
+                      <div class="form-field">
+                        <label for="al-max-month-{{ st.id }}">Max/Monat (opt.)</label>
+                        <input id="al-max-month-{{ st.id }}" name="allowance_max_per_month[{{ st.id }}]" type="number" min="0" max="31" placeholder="z. B. 5">
+                      </div>
+                    </div>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label for="al-roll-count-{{ st.id }}">Rollierend Max. Anzahl</label>
+                        <input id="al-roll-count-{{ st.id }}" name="allowance_rolling_count[{{ st.id }}]" type="number" min="0" max="365" placeholder="z. B. 4">
+                      </div>
+                      <div class="form-field">
+                        <label for="al-roll-val-{{ st.id }}">Zeitraum (Tage/Wochen/Monate)</label>
+                        <div class="rule-period-group">
+                          <input id="al-roll-val-{{ st.id }}" name="allowance_rolling_period_value[{{ st.id }}]" type="number" min="1" max="365" placeholder="z. B. 60">
+                          <select id="al-roll-unit-{{ st.id }}" name="allowance_rolling_period_unit[{{ st.id }}]" aria-label="Zeiteinheit fuer {{ st.name }}">
+                            {% for unit in rollingPeriodUnits %}
+                              <option value="{{ unit.value }}">{{ unit.pluralLabel }}</option>
+                            {% endfor %}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="form-field">
+                      <span class="text-muted">Max. pro Wochentag im Monat (optional, z. B. Mo = 3):</span>
+                      <div class="form-row">
+                        {% for dayNum, dayLabel in weekdayLabels %}
+                          <div class="form-field">
+                            <label for="al-wd-month-{{ st.id }}-{{ dayNum }}">{{ dayLabel }}</label>
+                            <input id="al-wd-month-{{ st.id }}-{{ dayNum }}" name="allowance_max_per_weekday[{{ st.id }}][{{ dayNum }}]" type="number" min="0" max="5" placeholder="-">
+                          </div>
+                        {% endfor %}
+                      </div>
+                    </div>
+                    <div class="form-field">
+                      <span class="text-muted">Erlaubte Tage (leer = alle):</span>
+                      <div class="checkbox-grid">
+                        {% for dayNum, dayLabel in weekdayLabels %}
+                          <label class="checkbox-field">
+                            <input type="checkbox" name="allowance_allowed_weekdays[{{ st.id }}][]" value="{{ dayNum }}">
+                            <span>{{ dayLabel }}</span>
+                          </label>
+                        {% endfor %}
+                      </div>
+                    </div>
+                    <div class="form-field">
+                      <span class="text-muted">Wunschtage (weiche Praeferenz):</span>
+                      <div class="checkbox-grid">
+                        {% for dayNum, dayLabel in weekdayLabels %}
+                          <label class="checkbox-field">
+                            <input type="checkbox" name="allowance_preferred_weekdays[{{ st.id }}][]" value="{{ dayNum }}">
+                            <span>{{ dayLabel }}</span>
+                          </label>
+                        {% endfor %}
+                      </div>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+          </details>
+        {% endif %}
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Planungsprofil speichern</button>
+        </div>
+      </form>
+    </div>
+  {% endif %}
+</section>

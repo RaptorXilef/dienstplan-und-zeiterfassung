@@ -129,6 +129,10 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertArrayHasKey('allow_system_mail_fallback', $facilityColumns);
         self::assertTrue($facilityColumns['allow_system_mail_fallback']->getNotnull());
         self::assertArrayHasKey('custom_staff_catalogs_json', $facilityColumns);
+        self::assertArrayHasKey('shift_time_templates_json', $facilityColumns);
+        self::assertFalse($facilityColumns['shift_time_templates_json']->getNotnull());
+        self::assertArrayHasKey('rule_templates_json', $facilityColumns);
+        self::assertFalse($facilityColumns['rule_templates_json']->getNotnull());
         self::assertArrayHasKey('annual_summary_cutoff_month', $facilityColumns);
         self::assertArrayHasKey('annual_summary_cutoff_day', $facilityColumns);
         self::assertFalse($facilityColumns['annual_summary_cutoff_month']->getNotnull());
