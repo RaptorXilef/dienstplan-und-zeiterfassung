@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Automation\Application;
 
 use App\Automation\Domain\Rules\ResolvedEmployeeRules;
-use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Workspace\AutomationConfigRecord;
@@ -38,7 +37,6 @@ final readonly class AutomationHubView
         public array $activeStaff,
         public array $editableStaff,
         public array $staffNamesById,
-        public ?WeekCoverageReport $coverageReport,
         public array $rotationPreviews,
         public bool $canManageFacilityRules,
         public bool $canApplyAutomation,

@@ -26,10 +26,13 @@ use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Workspace\EmployeeShiftAllowanceRecord;
+use App\Contracts\Workspace\FairnessLimitRuleRecord;
+use App\Contracts\Workspace\FairnessLimitTargetMode;
 use App\Contracts\Workspace\RollingRulePeriod;
 use App\Contracts\Workspace\RollingRulePeriodUnit;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\StaffId;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -71,6 +74,7 @@ final class AutoScheduleController extends AbstractController
         private readonly GenerateAutoScheduleDraftHandler $generateDraftHandler,
         private readonly AdoptAutoScheduleDraftHandler $adoptDraftHandler,
         private readonly AutoScheduleDraftStoreInterface $draftStore,
+        private readonly IdGeneratorInterface $idGenerator,
         private readonly AutomationAccessPolicy $accessPolicy = new AutomationAccessPolicy(),
     ) {
     }
@@ -83,6 +87,8 @@ final class AutoScheduleController extends AbstractController
         $wantsJson = $this->wantsJsonResponse($request);
 
         try {
+            $limitRules = $this->extractFairnessLimitRules($request);
+
             $fridayRollingPeriod = $this->parseOptionalRollingPeriod(
                 rawValue: $request->request->getString('friday_late_shift_period_value', ''),
                 rawUnit: $request->request->getString('friday_late_shift_period_unit', ''),
@@ -138,6 +144,7 @@ final class AutoScheduleController extends AbstractController
                 defaultMaxLateShiftsLimit: $lateRollingLimit,
                 defaultLateShiftPeriod: $lateRollingPeriod,
                 fridayLateShiftPeriod: $fridayRollingPeriod,
+                limitRules: $limitRules,
             ));
         } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
             if ($wantsJson) {
@@ -170,6 +177,10 @@ final class AutoScheduleController extends AbstractController
                         'period' => $lateRolling['period']->formatGerman(),
                     ]
                     : null,
+                'limitRules' => array_map(
+                    static fn (FairnessLimitRuleRecord $rule): array => $rule->toArray(),
+                    $policy->effectiveLimitRules(),
+                ),
             ]);
         }
 
@@ -613,17 +624,120 @@ final class AutoScheduleController extends AbstractController
                 continue;
             }
             $day = (int) $dayKey;
-            if ($day < 1 || $day > 5 || !is_scalar($rawValue)) {
+            if ($day < 1 || $day > 7 || !is_scalar($rawValue)) {
                 continue;
             }
             $trimmed = trim((string) $rawValue);
             if ($trimmed === '') {
                 continue;
             }
-            $result[$day] = $this->parseRequiredNonNegativeInt($trimmed, sprintf('%s (%s)', $label, self::WEEKDAY_LABELS[$day]));
+            $result[$day] = $this->parseRequiredNonNegativeInt($trimmed, sprintf('%s (%s)', $label, self::ALL_WEEKDAY_LABELS[$day]));
         }
 
         return $result;
+    }
+
+    /**
+     * Parses unified fairness shift-limit rules from either `limit_rules_json` or `limit_rules[]`.
+     * Returns null when neither is submitted (preserving legacy scalar behavior).
+     *
+     * @return ?list<FairnessLimitRuleRecord>
+     */
+    private function extractFairnessLimitRules(Request $request): ?array
+    {
+        if ($request->request->has('limit_rules_json')) {
+            $rawJson = trim($request->request->getString('limit_rules_json'));
+            if ($rawJson === '') {
+                return [];
+            }
+
+            try {
+                $decoded = json_decode($rawJson, true, 16, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                throw new \InvalidArgumentException('Fairness-Schichtgrenzen enthalten ungueltige JSON-Daten.');
+            }
+
+            if (!is_array($decoded)) {
+                throw new \InvalidArgumentException('Fairness-Schichtgrenzen muessen eine Liste sein.');
+            }
+
+            $rules = [];
+            foreach ($decoded as $index => $entry) {
+                if (!is_array($entry)) {
+                    throw new \InvalidArgumentException(sprintf('Fairness-Regel #%d ist ungueltig.', is_int($index) ? $index + 1 : 1));
+                }
+                $rules[] = $this->buildLimitRuleFromInput($entry);
+            }
+
+            return FairnessLimitRuleRecord::normalizeList($rules);
+        }
+
+        $rawList = $request->request->all('limit_rules');
+        if ($rawList !== [] || $request->request->has('limit_rules_submitted')) {
+            $rules = [];
+            foreach ($rawList as $index => $entry) {
+                if (!is_array($entry)) {
+                    throw new \InvalidArgumentException(sprintf('Fairness-Regel #%d ist ungueltig.', is_int($index) ? $index + 1 : 1));
+                }
+                $rules[] = $this->buildLimitRuleFromInput($entry);
+            }
+
+            return FairnessLimitRuleRecord::normalizeList($rules);
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<mixed, mixed> $entry
+     */
+    private function buildLimitRuleFromInput(array $entry): FairnessLimitRuleRecord
+    {
+        $rawId = is_string($entry['id'] ?? null) ? trim($entry['id']) : '';
+        $id = $rawId !== '' ? $rawId : $this->idGenerator->generateUuidV7();
+
+        $rawMode = is_string($entry['target_mode'] ?? null) ? trim($entry['target_mode']) : '';
+        $targetMode = FairnessLimitTargetMode::tryFrom($rawMode);
+        if ($targetMode === null) {
+            throw new \InvalidArgumentException(sprintf('Ungueltiger Zielmodus "%s" fuer Fairness-Regel.', $rawMode));
+        }
+
+        if (is_array($entry['period'] ?? null)) {
+            $period = RollingRulePeriod::fromArray($entry['period']);
+        } else {
+            $periodValue = is_scalar($entry['period_value'] ?? null) ? (string) $entry['period_value'] : '';
+            $periodUnit = is_scalar($entry['period_unit'] ?? null) ? (string) $entry['period_unit'] : '';
+            $period = $this->parseRequiredRollingPeriod($periodValue, $periodUnit, 'Fairness-Zeitraum');
+        }
+
+        $weekdays = is_array($entry['weekdays'] ?? null) ? $this->parseIntList($entry['weekdays']) : [];
+        $shiftTypeCode = is_string($entry['shift_type_code'] ?? null) ? trim($entry['shift_type_code']) : null;
+        $startTime = is_string($entry['start_time'] ?? null) ? trim($entry['start_time']) : null;
+        $endTime = is_string($entry['end_time'] ?? null) ? trim($entry['end_time']) : null;
+        $label = is_string($entry['label'] ?? null) ? trim($entry['label']) : '';
+
+        $rawMust = $entry['max_must'] ?? null;
+        $maxMust = is_int($rawMust)
+            ? $rawMust
+            : (is_scalar($rawMust) ? $this->parseOptionalNonNegativeInt((string) $rawMust, 'Muss-Limit') : null);
+
+        $rawShould = $entry['max_should'] ?? null;
+        $maxShould = is_int($rawShould)
+            ? $rawShould
+            : (is_scalar($rawShould) ? $this->parseOptionalNonNegativeInt((string) $rawShould, 'Soll-Limit') : null);
+
+        return new FairnessLimitRuleRecord(
+            id: $id,
+            targetMode: $targetMode,
+            period: $period,
+            shiftTypeCode: $targetMode === FairnessLimitTargetMode::ShiftType ? $shiftTypeCode : null,
+            startTime: $targetMode === FairnessLimitTargetMode::ManualRange ? $startTime : null,
+            endTime: $targetMode === FairnessLimitTargetMode::ManualRange ? $endTime : null,
+            weekdays: $weekdays,
+            maxMust: $maxMust,
+            maxShould: $maxShould,
+            label: $label,
+        );
     }
 
     private function parseFacilityId(string $id): FacilityId

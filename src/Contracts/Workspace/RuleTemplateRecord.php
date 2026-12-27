@@ -19,6 +19,8 @@ final readonly class RuleTemplateRecord
         3 => 'Mi',
         4 => 'Do',
         5 => 'Fr',
+        6 => 'Sa',
+        7 => 'So',
     ];
 
     /** @var array<int, string> */
@@ -28,6 +30,8 @@ final readonly class RuleTemplateRecord
         3 => 'Mittwoch',
         4 => 'Donnerstag',
         5 => 'Freitag',
+        6 => 'Samstag',
+        7 => 'Sonntag',
     ];
 
     public string $id;
@@ -408,8 +412,8 @@ final readonly class RuleTemplateRecord
     {
         $normalized = [];
         foreach ($weekdays as $day) {
-            if ($day < 1 || $day > 5) {
-                throw new \InvalidArgumentException(sprintf('Wochentag "%d" muss zwischen 1 (Mo) und 5 (Fr) liegen.', $day));
+            if ($day < 1 || $day > 7) {
+                throw new \InvalidArgumentException(sprintf('Wochentag "%d" muss zwischen 1 (Mo) und 7 (So) liegen.', $day));
             }
             $normalized[$day] = $day;
         }

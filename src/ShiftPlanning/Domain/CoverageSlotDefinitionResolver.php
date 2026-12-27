@@ -7,6 +7,7 @@ namespace App\ShiftPlanning\Domain;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\ShiftTypeRecord;
 use App\Contracts\Workspace\StaffingRuleRecord;
+use App\Contracts\Workspace\StaffingRuleScopeMode;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\AreaId;
 
@@ -97,7 +98,11 @@ final readonly class CoverageSlotDefinitionResolver
             if (!$rule->isActive) {
                 continue;
             }
-            if ($rule->areaId !== null && ($selectedAreaId === null || !$rule->areaId->equals($selectedAreaId))) {
+            if ($rule->scopeMode === StaffingRuleScopeMode::EachArea) {
+                if ($selectedAreaId === null) {
+                    continue;
+                }
+            } elseif ($rule->areaId !== null && ($selectedAreaId === null || !$rule->areaId->equals($selectedAreaId))) {
                 continue;
             }
 
@@ -249,8 +254,8 @@ final readonly class CoverageSlotDefinitionResolver
                     return $aEnd <=> $bEnd;
                 }
 
-                $aIsArea = $a->areaId !== null ? 1 : 0;
-                $bIsArea = $b->areaId !== null ? 1 : 0;
+                $aIsArea = $a->scopeMode !== StaffingRuleScopeMode::Facility ? 1 : 0;
+                $bIsArea = $b->scopeMode !== StaffingRuleScopeMode::Facility ? 1 : 0;
                 if ($aIsArea !== $bIsArea) {
                     return $aIsArea <=> $bIsArea;
                 }
@@ -264,11 +269,51 @@ final readonly class CoverageSlotDefinitionResolver
         /** @var array<string, int> $usedShortLabels */
         $usedShortLabels = [];
 
+        $sortedAreas = $areaNamesById;
+        uksort(
+            $sortedAreas,
+            static fn (string $a, string $b): int => [mb_strtolower($areaNamesById[$a]), $a] <=> [mb_strtolower($areaNamesById[$b]), $b],
+        );
+
         foreach ($filteredRules as $rule) {
+            $slotKey = $this->classifyRuleSlot($rule, $earlyShiftType, $coreShiftType, $lateShiftType);
+
+            if ($rule->scopeMode === StaffingRuleScopeMode::EachArea) {
+                $targetAreas = $selectedAreaId !== null
+                    ? (isset($sortedAreas[$selectedAreaId->toString()])
+                        ? [$selectedAreaId->toString() => $sortedAreas[$selectedAreaId->toString()]]
+                        : [])
+                    : $sortedAreas;
+
+                foreach ($targetAreas as $areaIdStr => $areaName) {
+                    $baseShort = $this->deriveBaseShortLabel($rule, $slotKey, $areaName);
+                    $shortLabel = $this->disambiguateShortLabel($baseShort, $usedShortLabels);
+                    $usedShortLabels[$shortLabel] = ($usedShortLabels[$shortLabel] ?? 0) + 1;
+
+                    $resolved[] = [
+                        'id' => sprintf('%s:%s', $rule->id, $areaIdStr),
+                        'name' => $rule->name,
+                        'shortLabel' => $shortLabel,
+                        'areaId' => $areaIdStr,
+                        'areaName' => $areaName,
+                        'scopeLabel' => $areaName,
+                        'weekdays' => $rule->weekdays,
+                        'startMinutes' => ($rule->startHour * 60) + $rule->startMinute,
+                        'endMinutes' => ($rule->endHour * 60) + $rule->endMinute,
+                        'minStaff' => $rule->minStaff,
+                        'idealStaff' => $rule->idealStaff,
+                        'maxStaff' => $rule->maxStaff,
+                        'minQualifiedAdults' => $rule->minQualifiedAdults,
+                        'requireKeyHolder' => $rule->requireKeyHolder,
+                        'slotKey' => $slotKey,
+                    ];
+                }
+                continue;
+            }
+
             $areaIdStr = $rule->areaId?->toString();
             $areaName = $areaIdStr !== null ? ($areaNamesById[$areaIdStr] ?? 'Bereich') : null;
             $scopeLabel = $areaName ?? 'Gesamthaus';
-            $slotKey = $this->classifyRuleSlot($rule, $earlyShiftType, $coreShiftType, $lateShiftType);
             $baseShort = $this->deriveBaseShortLabel($rule, $slotKey, $areaName);
             $shortLabel = $this->disambiguateShortLabel($baseShort, $usedShortLabels);
             $usedShortLabels[$shortLabel] = ($usedShortLabels[$shortLabel] ?? 0) + 1;
@@ -536,7 +581,7 @@ final readonly class CoverageSlotDefinitionResolver
      */
     private function deriveBaseShortLabel(StaffingRuleRecord $rule, ?string $slotKey, ?string $areaName): string
     {
-        if ($rule->areaId === null && $slotKey !== null) {
+        if ($areaName === null && $slotKey !== null) {
             return match ($slotKey) {
                 'early' => 'F',
                 'core' => 'K',

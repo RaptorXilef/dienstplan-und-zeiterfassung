@@ -64,8 +64,8 @@ final readonly class EmployeeSchedulingProfileRecord
 
         $normalizedWeekdays = [];
         foreach ($allowedWeekdays as $day) {
-            if ($day < 1 || $day > 5) {
-                throw new \InvalidArgumentException(sprintf('Wochentag "%d" muss zwischen 1 (Mo) und 5 (Fr) liegen.', $day));
+            if ($day < 1 || $day > 7) {
+                throw new \InvalidArgumentException(sprintf('Wochentag "%d" muss zwischen 1 (Mo) und 7 (So) liegen.', $day));
             }
             $normalizedWeekdays[$day] = $day;
         }

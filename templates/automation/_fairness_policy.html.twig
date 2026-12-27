@@ -1,0 +1,273 @@
+{% set facilityId = hub.facility.id.toString %}
+{% set policy = hub.config.effectiveFairnessPolicy %}
+{% set effectiveLimitRules = policy.effectiveLimitRules %}
+
+{% set shiftTypeNamesByCode = {} %}
+{% set serializedShiftTypes = [] %}
+{% for st in hub.config.shiftTypes %}
+  {% set shiftTypeNamesByCode = shiftTypeNamesByCode|merge({(st.code): st.name}) %}
+  {% set serializedShiftTypes = serializedShiftTypes|merge([
+    {
+      code: st.code,
+      name: st.name,
+      timeRangeLabel: st.timeRangeLabel,
+    },
+  ]) %}
+{% endfor %}
+
+{% set serializedLimitRules = [] %}
+{% for rule in effectiveLimitRules %}
+  {% set serializedLimitRules = serializedLimitRules|merge([rule.toArray]) %}
+{% endfor %}
+
+<section id="fairness-policy" class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="label-with-tip">
+        <span>Fairness- &amp; Schichtgrenzen</span>
+        {{ include('_partials/_info_tip.html.twig', {
+          id: 'automation-fairness-policy-tip',
+          label: 'Fairness- und Schichtgrenzen',
+          text: 'Legen Sie einheitliche Obergrenzen fuer Schichttypen oder eigene Zeitspannen fest (z. B. Spaetdienst max. 2x Muss / 1x Soll pro Woche oder Freitags-Spaetdienst max. 1x in 4 Wochen) sowie gesetzliche Ruhezeiten.',
+        }, with_context: false) }}
+      </h2>
+      <p class="setting-effect">
+        <strong>Auswirkung:</strong> Steuert einheitlich alle einrichtungsweiten Fairness-Grenzen in Tagen, Wochen oder Monaten (inkl. Jahreswechsel) und die ArbZG/JArbSchG-Schutzregeln im Auto-Planer.
+      </p>
+    </div>
+    {% if hub.canApplyAutomation %}
+      <a class="btn btn-secondary" href="{{ path('app_automation_auto_schedule', {facilityId: facilityId, week: hub.previewWeek}) }}">Auto-Planer oeffnen</a>
+    {% endif %}
+  </div>
+
+  {% if hub.canManageFacilityRules %}
+    <form
+      method="post"
+      action="{{ path('app_automation_fairness_policy_save', {facilityId: facilityId}) }}"
+      class="form-stack"
+      data-fairness-editor
+      data-shift-types="{{ serializedShiftTypes|json_encode }}"
+      data-track-unsaved
+    >
+      <input type="hidden" name="_token" value="{{ csrf_token('automation_fairness_save_' ~ facilityId) }}">
+      <input type="hidden" name="limit_rules_submitted" value="1">
+      <input type="hidden" name="limit_rules_json" value="{{ serializedLimitRules|json_encode }}" data-fairness-rules-json>
+
+      <div class="fairness-rules-section">
+        <div class="fairness-section-head">
+          <h3>Aktive Schichtgrenzen (<span data-fairness-rule-count>{{ effectiveLimitRules|length }}</span>)</h3>
+          <span class="text-muted">Muss = harte Grenze, Soll/Kann = weicher Richtwert</span>
+        </div>
+
+        <div class="fairness-rules-list" data-fairness-rules-list>
+          {% if effectiveLimitRules is empty %}
+            <p class="text-muted">Noch keine einrichtungsweiten Schichtgrenzen hinterlegt.</p>
+          {% else %}
+            {% for rule in effectiveLimitRules %}
+              <article class="fairness-rule-card" data-fairness-rule-id="{{ rule.id }}">
+                <div class="fairness-rule-card-body">
+                  <div class="fairness-rule-card-title">
+                    <strong>{{ rule.label != '' ? rule.label : rule.summarizeGerman(shiftTypeNamesByCode) }}</strong>
+                    <div class="badge-group">
+                      {% if rule.maxMust is not null %}
+                        <span class="rule-priority-badge rule-priority-badge--must">Muss: max. {{ rule.maxMust }}x</span>
+                      {% endif %}
+                      {% if rule.maxShould is not null %}
+                        <span class="rule-priority-badge rule-priority-badge--should">Soll: {{ rule.maxShould }}x</span>
+                      {% endif %}
+                      <span class="badge badge-muted">{{ rule.period.formatGerman }}</span>
+                    </div>
+                  </div>
+                  <p class="text-muted">{{ rule.summarizeGerman(shiftTypeNamesByCode) }}</p>
+                </div>
+                <div class="fairness-rule-card-actions">
+                  <button type="button" class="btn btn-secondary" data-fairness-edit-id="{{ rule.id }}">Bearbeiten</button>
+                  <button type="button" class="btn btn-danger" data-fairness-remove-id="{{ rule.id }}">Entfernen</button>
+                </div>
+              </article>
+            {% endfor %}
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="automation-form-block fairness-composer" data-fairness-rule-composer>
+        <h3 data-fairness-composer-title>Neue Schichtgrenze hinzufuegen</h3>
+        <div class="flash flash-error" role="alert" data-fairness-composer-error hidden></div>
+        <div class="rule-template-preview-box" data-fairness-rule-preview>
+          Waehlen Sie Schichttyp oder Zeitspanne und geben Sie mindestens ein Muss- oder Soll-Limit an.
+        </div>
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="fl-target-mode">Bezieht sich auf</label>
+            <select id="fl-target-mode" data-fairness-target-mode>
+              {% for mode in fairnessLimitTargetModes %}
+                <option value="{{ mode.value }}">{{ mode.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-field" data-fairness-shift-type-wrap>
+            <label for="fl-shift-type">Schichttyp</label>
+            <select id="fl-shift-type" data-fairness-shift-type-code>
+              {% for st in hub.config.shiftTypes %}
+                <option value="{{ st.code }}">{{ st.name }} ({{ st.timeRangeLabel }})</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-field" data-fairness-range-wrap hidden>
+            <label for="fl-start-time">Von (HH:MM)</label>
+            <input id="fl-start-time" type="text" placeholder="14:00" data-fairness-start-time disabled>
+          </div>
+          <div class="form-field" data-fairness-range-wrap hidden>
+            <label for="fl-end-time">Bis (HH:MM)</label>
+            <input id="fl-end-time" type="text" placeholder="17:30" data-fairness-end-time disabled>
+          </div>
+
+          <div class="form-field">
+            <label for="fl-label">Bezeichnung (optional)</label>
+            <input id="fl-label" type="text" maxlength="80" placeholder="z. B. Freitags-Spaetdienst" data-fairness-label>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-field">
+            <label for="fl-max-must">Muss-Limit (hart, optional)</label>
+            <input id="fl-max-must" type="number" min="0" max="365" placeholder="z. B. 2" data-fairness-max-must>
+          </div>
+          <div class="form-field">
+            <label for="fl-max-should">Soll-Limit (weich, optional)</label>
+            <input id="fl-max-should" type="number" min="0" max="365" placeholder="z. B. 1" data-fairness-max-should>
+          </div>
+          <div class="form-field">
+            <label for="fl-period-val">Rollierender Zeitraum</label>
+            <div class="rule-period-group">
+              <input id="fl-period-val" type="number" min="1" max="365" value="1" data-fairness-period-value>
+              <select id="fl-period-unit" aria-label="Zeiteinheit" data-fairness-period-unit>
+                {% for unit in rollingPeriodUnits %}
+                  <option value="{{ unit.value }}" {% if unit.value == 'weeks' %}selected{% endif %}>{{ unit.pluralLabel }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label class="checkbox-field">
+            <input type="checkbox" data-fairness-weekdays-toggle>
+            <span>Nur bestimmte Wochentage einschraenken (sonst Mo-So)</span>
+          </label>
+        </div>
+
+        <fieldset class="form-field automation-fieldset" data-fairness-weekdays-wrap hidden>
+          <legend>Wochentage fuer diese Schichtgrenze</legend>
+          <div class="checkbox-grid">
+            {% for dayNum, dayLabel in weekdayLabels %}
+              <label class="checkbox-field">
+                <input type="checkbox" value="{{ dayNum }}" data-fairness-weekday>
+                <span>{{ dayLabel }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" data-fairness-apply-rule>Grenze zur Liste hinzufuegen</button>
+          <button type="button" class="btn btn-secondary" data-fairness-cancel-edit hidden>Bearbeitung abbrechen</button>
+        </div>
+      </div>
+
+      <div class="settings-list">
+        <div class="setting-row">
+          <div class="setting-row-meta">
+            <div class="setting-row-title label-with-tip">
+              <span>Gesetzliche Ruhezeit pruefen</span>
+              <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
+              {{ include('_partials/_info_tip.html.twig', {
+                id: 'automation-rest-period-tip',
+                label: 'Gesetzliche Ruhezeit (ArbZG / JArbSchG)',
+                text: 'Kita-Beispiel: Endet ein Spaetdienst um 17:30 Uhr, darf der naechste Dienst fruehestens um 04:30 Uhr (Erwachsene, 11h) bzw. 05:30 Uhr (Jugendliche, 12h) beginnen.',
+              }, with_context: false) }}
+            </div>
+            <p class="setting-effect">
+              <strong>Auswirkung:</strong> Verhindert beim Auto-Planen kurze Wechsel zwischen Spaetdienst und Fruehdienst am Folgetag.
+            </p>
+          </div>
+          <div class="setting-row-control">
+            <label class="checkbox-field">
+              <input type="checkbox" name="enforce_min_rest_period" value="1" {% if policy.enforceMinRestPeriod %}checked{% endif %}>
+              <span>Gesetzliche Ruhezeit pruefen (11h Erwachsene / 12h Jugendliche)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row-meta">
+            <div class="setting-row-title">
+              <span>Hoechstarbeitszeit pruefen</span>
+              <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
+            </div>
+            <p class="setting-effect">
+              <strong>Auswirkung:</strong> Stellt sicher, dass der Auto-Planer keine Dienste ueber 10 Std. Netto (Erwachsene) bzw. 8 Std. Netto (Jugendliche) ansetzt.
+            </p>
+          </div>
+          <div class="setting-row-control">
+            <label class="checkbox-field">
+              <input type="checkbox" name="enforce_max_daily_work_time" value="1" {% if policy.enforceMaxDailyWorkTime %}checked{% endif %}>
+              <span>Hoechstarbeitszeit pruefen (10h Netto Erwachsene / 8h Netto Jugendliche)</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <details class="settings-advanced">
+        <summary>Erweiterte Schichttyp-Zuordnung (Expertenoptionen)</summary>
+        <div class="settings-advanced-body">
+          <div class="label-with-tip">
+            <strong>Zuordnung der Schichttyp-Codes</strong>
+            {{ include('_partials/_info_tip.html.twig', {
+              id: 'automation-shift-codes-tip',
+              label: 'Schichttyp-Codes fuer den Auto-Planer',
+              text: 'Nur aendern, wenn Sie unter "Schichttypen & Ereignisse" eigene Kuerzel statt der Standard-Codes fuer Frueh- und Spaetdienst verwenden.',
+            }, with_context: false) }}
+          </div>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="fp-early-code">Schichttyp-Code Fruehdienst</label>
+              <input id="fp-early-code" name="early_shift_type_code" type="text" maxlength="64" value="{{ policy.earlyShiftTypeCode }}">
+            </div>
+            <div class="form-field">
+              <label for="fp-late-code">Schichttyp-Code Spaetdienst</label>
+              <input id="fp-late-code" name="late_shift_type_code" type="text" maxlength="64" value="{{ policy.lateShiftTypeCode }}">
+            </div>
+            <div class="form-field">
+              <label for="fp-gap-code">Schichttyp-Code Spaetschicht (optional)</label>
+              <input id="fp-gap-code" name="late_gap_shift_type_code" type="text" maxlength="64" value="{{ policy.lateGapShiftTypeCode }}">
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Fairness-Regeln speichern</button>
+      </div>
+    </form>
+  {% else %}
+    <div class="fairness-rules-list">
+      {% for rule in effectiveLimitRules %}
+        <article class="fairness-rule-card">
+          <div class="fairness-rule-card-body">
+            <strong>{{ rule.label != '' ? rule.label : rule.summarizeGerman(shiftTypeNamesByCode) }}</strong>
+            <p class="text-muted">{{ rule.summarizeGerman(shiftTypeNamesByCode) }}</p>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+    <div class="badge-group">
+      <span class="badge badge-muted">Ruhezeit: {{ policy.enforceMinRestPeriod ? 'aktiv (11h/12h)' : 'aus' }}</span>
+      <span class="badge badge-muted">Max. Tagesarbeitszeit: {{ policy.enforceMaxDailyWorkTime ? 'aktiv (10h/8h)' : 'aus' }}</span>
+    </div>
+    <p class="text-muted">Nur einrichtungsweite Planer und Leitung koennen Fairness-Regeln bearbeiten.</p>
+  {% endif %}
+</section>

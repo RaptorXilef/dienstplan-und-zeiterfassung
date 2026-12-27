@@ -728,4 +728,44 @@ Phase 24D fuehrt **keine neue Datenbank-Migration** ein: `default_planning_mode`
 
 ---
 
+## 14. Phase 25B: Regel-Studio 5-Tab-Schema, `each_area`, `FairnessLimitRuleRecord`, Validierungsinvarianten & Live-Abdeckung-Redirect
+
+Phase 25B fuehrt **keine neue Datenbank-Migration** und **keine neuen Symfony-Routen** ein. Alle Schema-Erweiterungen werden strikt validiert innerhalb der bestehenden JSON-Konfiguration `facility_automation_configs.auto_scheduler_json` (`WorkspaceSnapshotSerializer`) gespeichert (bewusst ohne `#[EncryptedField]`, da keine Gesundheits-, Notiz- oder Zugangsdaten enthalten sind).
+
+### Besetzungsregeln: `scope_mode` (`StaffingRuleScopeMode`) & Wochenend-Bereich `1..7`
+
+- **Neues Enum (`src/Contracts/Workspace/StaffingRuleScopeMode.php`):** `facility` (`Ganzes Haus`), `area` (`Ein bestimmter Bereich`) und `each_area` (`Jeder aktive Bereich einzeln`).
+- **Serialisiertes JSON-Schema (`staffing_rules[*]`):** Erweitert um `scope_mode` (optional beim Lesen fuer volle Rueckwaertskompatibilitaet: fehlender Wert leitet sich automatisch aus `area_id !== null ? area : facility` ab; unbekannte Werte werfen `InvalidWorkspaceArchiveException`).
+- **Konstruktor-Invarianten (`StaffingRuleRecord`):**
+  - `scope_mode === 'area'` ohne `area_id` wirft `\InvalidArgumentException`.
+  - `scope_mode === 'facility'` und `scope_mode === 'each_area'` normalisieren `area_id` serverseitig auf `null`, selbst wenn ein manipulierter Request eine `area_id` mitsendet.
+  - `weekdays` verlangt mindestens einen Eintrag aus **`1..7`** (`Mo-So`, dedupliziert und aufsteigend sortiert).
+  - `AutomationController::saveStaffingRule()` und `updateStaffingRule()` validieren `scope_mode` ueber `StaffingRuleScopeMode::tryFrom()` und uebergeben `area_id` ausschliesslich fuer `StaffingRuleScopeMode::Area`.
+- **Composite-IDs in der Live-Besetzungspruefung (`CoverageSlotDefinitionResolver`):** Fuer `each_area` expandiert `resolveRuleDefinitions()` eine Regel je aktivem Bereich mit zusammengesetzter ID `<ruleId>:<areaId>` und `scopeLabel = <areaName>`. `assets/schedule/live-coverage-dialog.ts::findServerFinding()` trennt die Basis-ID vor dem Doppelpunkt und gleicht zusaetzlich `finding.areaId` exakt ab, sodass keine Bereichs-Fehltreffer entstehen.
+
+### Einheitliche Fairness-Grenzen (`FairnessLimitRuleRecord`, `FairnessLimitTargetMode`)
+
+- **Neues Enum (`src/Contracts/Workspace/FairnessLimitTargetMode.php`):** `shift_type` (`Schichttyp`) vs. `manual_range` (`Manuelle Zeitspanne`).
+- **Neues Readonly-DTO (`src/Contracts/Workspace/FairnessLimitRuleRecord.php`):**
+  - Obergrenzen: `MAX_RULES_PER_FACILITY = 24`, `MAX_LABEL_LENGTH = 80`, eindeutige ID `/^[a-zA-Z0-9_-]{1,36}$/` (Dubletten werden in `normalizeList()` abgelehnt).
+  - **Exklusive Zielmodus-Invarianten (Fail-Closed):**
+    - `shift_type`: `shift_type_code` erforderlich (`<= 64` Zeichen); `start_time` und `end_time` muessen zwingend `null`/leer sein.
+    - `manual_range`: `shift_type_code` muss `null`/leer sein; `start_time` und `end_time` sind im Format `HH:MM` (`00:00-23:59`) mit `end_time > start_time` erforderlich.
+  - **Limit-Invarianten:** Mindestens eines von `max_must` oder `max_should` muss gesetzt sein (jeweils `0..365`); sind beide gesetzt, gilt strikt **`max_should <= max_must`**.
+  - **Wochentags- & Perioden-Invarianten:** `weekdays` ist eine deduplizierte Teilmenge von **`1..7`** (leere Liste = alle Tage `Mo-So`); `period` wird strikt via `RollingRulePeriod::fromArray()` validiert (`days 1..365`, `weeks 1..52`, `months 1..12`).
+- **Serialisierung & verlustfreie Legacy-Synthese (`FairnessPolicyRecord`):**
+  - `fairness_policy.limit_rules` ist nullable (`?list<FairnessLimitRuleRecord>`).
+  - Ist `limit_rules === null` (Altbestand vor Phase 25B), synthetisiert `effectiveLimitRules()` deterministisch `legacy-late-weekly`, `legacy-friday-late`, `legacy-late-rolling`, `legacy-late-weekday-<d>` und `legacy-early-rolling` ohne Datenverlust.
+  - Ein explizit leeres Array (`limit_rules: []`) bleibt leer und laesst Legacy-Regeln bewusst **nicht** wiederauferstehen.
+  - `AutoScheduleController::saveFairnessPolicy()` liest `limit_rules_json` (validiert mit `JSON_THROW_ON_ERROR`, Rekursionstiefe `16`, Typpruefung aller Eintraege) bzw. `limit_rules[]` (bei gesetztem `limit_rules_submitted`); fehlende Angaben bewahren den Legacy-Modus (`null`).
+- **Erweiterte Wochenend-Validierung (`1..7`):** `EmployeeSchedulingProfileRecord`, `EmployeeShiftAllowanceRecord` (`minPerWeek`, `targetPerWeek`, `maxPerWeek` von `0..5` auf **`0..7`** erweitert; `allowedWeekdays` und `maxPerWeekdayInMonth` auf `1..7`), `RuleTemplateRecord` (`blockedWeekdays`/`preferredWeekdays` `1..7`) und `FairnessPolicyRecord` (`defaultMaxLateShiftsPerWeekdayInMonth` `1..7`) akzeptieren konsistent alle sieben Wochentage.
+
+### Gemeinsames CSRF-Token fuer Tagesvorlagen & retired `?tab=abdeckung`-Weiterleitung
+
+- **Zentrale CSRF-Token-ID (`ShiftTimeTemplateRecord::csrfTokenId()`):** Sowohl `ShiftTimeTemplateController` (Wochenplan-Inline-Dialog) als auch Tab 5 (`templates/automation/_day_templates.html.twig`) nutzen exakt dieselbe Token-ID `schedule_time_templates_<facilityId>` und exakt dieselben vier RBAC-/CSRF-/Kiosk-geschuetzten JSON-Endpunkte (`/facilities/{facilityId}/schedule/time-templates/...`).
+- **Weiterleitung der entfernten Live-Abdeckung (`AutomationController::index()`):** Der fruehere Extratab `Live-Abdeckung` existiert nicht mehr. Ein Aufruf von `GET /facilities/{facilityId}/automation?tab=abdeckung` wird nach der regularen Einrichtungs- und Zugriffspruefung (`resolveFacilityAndRequireView()`) serverseitig per Redirect an `app_schedule_week` (`/facilities/{facilityId}/schedule/{planningYear}/{previewWeek}`) weitergeleitet.
+- **Absicherung durch Tests:** `tests/Unit/Contracts/Workspace/Phase25bWorkspaceContractsTest.php`, `tests/Unit/Automation/Domain/Rules/RollingShiftCountEvaluatorTest.php`, `tests/Unit/ShiftPlanning/Domain/CoverageSlotDefinitionResolverTest.php`, `tests/Functional/Automation/RuleStudioWorkflowTest.php`, `tests/Functional/Automation/AutoScheduleWorkflowTest.php` sowie die Node-Unit-Testsuiten `tests/Frontend/{automation-forms,unsaved-changes,coverage-traffic-light,rule-studio-model}.test.ts`.
+
+---
+
 **Zurueck:** [02 - Domain-Rechenkern & Datenmodell](02-domain-rechenkern-und-datenmodell.md) | **Weiter:** [04 - Frontend, Styling & CSP](04-frontend-styling-und-csp.md)

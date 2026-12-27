@@ -49,6 +49,7 @@ final readonly class SaveFairnessPolicyHandler
             defaultMaxLateShiftsLimit: $command->defaultMaxLateShiftsLimit,
             defaultLateShiftPeriod: $command->defaultLateShiftPeriod,
             fridayLateShiftPeriod: $command->fridayLateShiftPeriod,
+            limitRules: $command->limitRules,
         );
 
         $config = $snapshot->automationConfig ?? AutomationConfigRecord::withDefaultShiftTypes($this->idGenerator);

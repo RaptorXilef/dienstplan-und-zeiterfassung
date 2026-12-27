@@ -68,6 +68,8 @@ const WEEKDAY_SHORT: Record<number, string> = {
   3: 'Mi',
   4: 'Do',
   5: 'Fr',
+  6: 'Sa',
+  7: 'So',
 };
 
 const WEEKDAY_LONG: Record<number, string> = {
@@ -76,6 +78,8 @@ const WEEKDAY_LONG: Record<number, string> = {
   3: 'Mittwoch',
   4: 'Donnerstag',
   5: 'Freitag',
+  6: 'Samstag',
+  7: 'Sonntag',
 };
 
 function rollingPeriodMaxValue(unit: RollingPeriodUnit): number {

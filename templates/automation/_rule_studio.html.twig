@@ -174,105 +174,6 @@
           {% endif %}
         </div>
       </section>
-
-      <section class="card" aria-labelledby="studio-facility-coverage-heading">
-        <div class="card-header">
-          <div>
-            <h2 id="studio-facility-coverage-heading">Einrichtungs-Besetzungsregeln</h2>
-            <p class="text-muted">Gueltig fuer das Gesamthaus oder einzelne Bereiche.</p>
-          </div>
-          <a class="btn btn-secondary" href="#staffing-rules">Verwalten</a>
-        </div>
-
-        {% if hub.config.staffingRules is empty %}
-          <p class="text-muted rule-studio-empty-note">Noch keine Besetzungsregeln hinterlegt.</p>
-        {% else %}
-          <ul class="rule-studio-facility-list">
-            {% for rule in hub.config.staffingRules %}
-              <li class="rule-studio-facility-item">
-                <div class="rule-studio-facility-item-head">
-                  <strong>{{ rule.name }}</strong>
-                  <div class="badge-group">
-                    <span class="rule-priority-badge rule-priority-badge--must">Muss: Min {{ rule.minStaff }}</span>
-                    {% if rule.idealStaff is not null %}
-                      <span class="rule-priority-badge rule-priority-badge--should">Soll: Ideal {{ rule.idealStaff }}</span>
-                    {% endif %}
-                    {% if not rule.isActive %}
-                      <span class="badge badge-muted">Inaktiv</span>
-                    {% endif %}
-                  </div>
-                </div>
-                <span class="rule-template-chip-summary">
-                  {% if rule.areaId %}{{ hub.areaNamesById[rule.areaId.toString] ?? 'Bereich' }}{% else %}Gesamthaus{% endif %}
-                  | {% for day in rule.weekdays %}{{ weekdayLabels[day] }}{% if not loop.last %}, {% endif %}{% endfor %}
-                  ({{ rule.timeRangeLabel }})
-                  {% if rule.minQualifiedAdults > 0 %} | mind. {{ rule.minQualifiedAdults }} Fachkraft{% endif %}
-                  {% if rule.requireKeyHolder %} | Schluessel erforderlich{% endif %}
-                </span>
-              </li>
-            {% endfor %}
-          </ul>
-        {% endif %}
-      </section>
-
-      <section class="card" aria-labelledby="studio-facility-fairness-heading">
-        <div class="card-header">
-          <div>
-            <h2 id="studio-facility-fairness-heading">Fairness- &amp; Zeitgrenzen</h2>
-            <p class="text-muted">Rollierende Grenzen in Tagen, Wochen oder Monaten.</p>
-          </div>
-          <a class="btn btn-secondary" href="#fairness-policy">Bearbeiten</a>
-        </div>
-
-        {% set effectiveEarlyLimit = policy.effectiveEarlyShiftRollingLimit %}
-        {% set effectiveLateLimit = policy.effectiveLateShiftRollingLimit %}
-        <ul class="rule-studio-facility-list">
-          <li class="rule-studio-facility-item">
-            <div class="rule-studio-facility-item-head">
-              <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
-              <strong>Spaetdienste pro Woche: max. {{ policy.defaultMaxLateShiftsPerWeek }}x</strong>
-            </div>
-            <span class="rule-template-chip-summary">
-              Richtwert (Soll/Kann): {{ policy.defaultTargetLateShiftsPerWeek }} Spaetdienst(e) pro Woche.
-            </span>
-          </li>
-          <li class="rule-studio-facility-item">
-            <div class="rule-studio-facility-item-head">
-              <span class="rule-priority-badge rule-priority-badge--should">Soll/Kann</span>
-              <strong>Freitags-Spaetdienst: max. {{ policy.maxFridayLateShiftsPerRollingWeeks }}x in {{ policy.effectiveFridayLatePeriod.formatGerman }}</strong>
-            </div>
-            <span class="rule-template-chip-summary">
-              Rollierendes Zeitfenster auch ueber den Jahreswechsel hinweg.
-            </span>
-          </li>
-          {% if effectiveLateLimit is not null %}
-            <li class="rule-studio-facility-item">
-              <div class="rule-studio-facility-item-head">
-                <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
-                <strong>Spaetdienste im Zeitraum: max. {{ effectiveLateLimit.max }}x in {{ effectiveLateLimit.period.formatGerman }}</strong>
-              </div>
-            </li>
-          {% endif %}
-          {% if effectiveEarlyLimit is not null %}
-            <li class="rule-studio-facility-item">
-              <div class="rule-studio-facility-item-head">
-                <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
-                <strong>Fruehdienste im Zeitraum: max. {{ effectiveEarlyLimit.max }}x in {{ effectiveEarlyLimit.period.formatGerman }}</strong>
-              </div>
-            </li>
-          {% endif %}
-          <li class="rule-studio-facility-item">
-            <div class="rule-studio-facility-item-head">
-              <span class="rule-priority-badge rule-priority-badge--must">Muss</span>
-              <strong>ArbZG / JArbSchG Schutzgrenzen</strong>
-            </div>
-            <span class="rule-template-chip-summary">
-              Ruhezeit (11h/12h): {{ policy.enforceMinRestPeriod ? 'aktiv' : 'aus' }} |
-              Hoechstarbeitszeit (10h/8h): {{ policy.enforceMaxDailyWorkTime ? 'aktiv' : 'aus' }}
-            </span>
-          </li>
-        </ul>
-      </section>
     </div>
 
     {# ===================================================================== #}
@@ -635,7 +536,7 @@
           <div class="checkbox-grid">
             {% for dayNum, dayLabel in weekdayLabels %}
               <label class="checkbox-field">
-                <input type="checkbox" name="allowed_weekdays[]" value="{{ dayNum }}" checked>
+                <input type="checkbox" name="allowed_weekdays[]" value="{{ dayNum }}" {% if dayNum <= 5 %}checked{% endif %}>
                 <span>{{ dayLabel }}</span>
               </label>
             {% endfor %}
@@ -667,15 +568,15 @@
                     <div class="form-row">
                       <div class="form-field">
                         <label for="studio-al-min-{{ st.id }}">Min/Woche</label>
-                        <input id="studio-al-min-{{ st.id }}" name="allowance_min[{{ st.id }}]" type="number" min="0" max="5" value="0">
+                        <input id="studio-al-min-{{ st.id }}" name="allowance_min[{{ st.id }}]" type="number" min="0" max="7" value="0">
                       </div>
                       <div class="form-field">
                         <label for="studio-al-target-{{ st.id }}">Ziel/Woche</label>
-                        <input id="studio-al-target-{{ st.id }}" name="allowance_target[{{ st.id }}]" type="number" min="0" max="5" value="0">
+                        <input id="studio-al-target-{{ st.id }}" name="allowance_target[{{ st.id }}]" type="number" min="0" max="7" value="0">
                       </div>
                       <div class="form-field">
                         <label for="studio-al-max-{{ st.id }}">Max/Woche</label>
-                        <input id="studio-al-max-{{ st.id }}" name="allowance_max[{{ st.id }}]" type="number" min="0" max="5" value="2">
+                        <input id="studio-al-max-{{ st.id }}" name="allowance_max[{{ st.id }}]" type="number" min="0" max="7" value="2">
                       </div>
                       <div class="form-field">
                         <label for="studio-al-max-month-{{ st.id }}">Max/Monat</label>

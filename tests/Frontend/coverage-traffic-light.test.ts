@@ -397,4 +397,62 @@ describe('coverage-traffic-light pure engine', () => {
       ['F', 'K', 'S']
     );
   });
+
+  it('evaluates expanded each_area rules independently per area with area-scoped eligible staff', () => {
+    const expandedEachAreaRules: CoverageRuleConfig[] = [
+      {
+        id: 'rule-each:area-krippe',
+        name: 'Kernzeit je Gruppe',
+        shortLabel: 'KrK',
+        areaId: 'area-krippe',
+        areaName: 'Krippe',
+        scopeLabel: 'Krippe',
+        weekdays: [1],
+        startMinutes: 540,
+        endMinutes: 840,
+        minStaff: 1,
+        idealStaff: 1,
+        maxStaff: null,
+        minQualifiedAdults: 0,
+        requireKeyHolder: false,
+        slotKey: 'core',
+      },
+      {
+        id: 'rule-each:area-hort',
+        name: 'Kernzeit je Gruppe',
+        shortLabel: 'HoK',
+        areaId: 'area-hort',
+        areaName: 'Hort',
+        scopeLabel: 'Hort',
+        weekdays: [1],
+        startMinutes: 540,
+        endMinutes: 840,
+        minStaff: 1,
+        idealStaff: 1,
+        maxStaff: null,
+        minQualifiedAdults: 0,
+        requireKeyHolder: false,
+        slotKey: 'core',
+      },
+    ];
+
+    const rows: CoverageCellInput[] = [
+      makeCellInput({ staffId: 'krippe-staff', areaId: 'area-krippe', blocks: [{ start: 540, end: 840 }] }),
+      makeCellInput({ staffId: 'hort-free', areaId: 'area-hort', blocks: [] }),
+    ];
+
+    const evals = evaluateCoverageRulesForDay(1, expandedEachAreaRules, rows, false);
+    assert.equal(evals.length, 2);
+    assert.equal(evals[0]?.state, 'ok');
+    assert.equal(evals[0]?.rule.shortLabel, 'KrK');
+    assert.equal(evals[1]?.state, 'under');
+    assert.equal(evals[1]?.rule.shortLabel, 'HoK');
+
+    const hortRule = expandedEachAreaRules[1];
+    assert.ok(hortRule);
+    const hortEligible = evaluateEligibleStaffForRule(1, hortRule, rows);
+    const byId = new Map(hortEligible.map((e) => [e.staffId, e]));
+    assert.equal(byId.get('hort-free')?.eligible, true);
+    assert.equal(byId.get('krippe-staff')?.eligible, false);
+  });
 });

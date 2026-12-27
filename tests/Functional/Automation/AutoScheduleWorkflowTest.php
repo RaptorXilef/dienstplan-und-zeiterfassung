@@ -99,14 +99,33 @@ final class AutoScheduleWorkflowTest extends DatabaseWebTestCase
         $facilityId = $facility->getIdString();
         $baseUrl = sprintf('/facilities/%s/automation', $facilityId);
 
-        // 1. Save Fairness Policy
+        // 1. Save Fairness Policy (unified shift-limit rules + ArbZG/JArbSchG protection)
         $crawler = $this->client->request('GET', $baseUrl);
         self::assertResponseIsSuccessful();
         $fairnessForm = $crawler->selectButton('Fairness-Regeln speichern')->form([
-            'default_target_late_shifts_per_week' => '1',
-            'default_max_late_shifts_per_week' => '2',
-            'max_friday_late_shifts_per_rolling_weeks' => '1',
-            'friday_late_shift_rolling_window_weeks' => '4',
+            'limit_rules_submitted' => '1',
+            'limit_rules_json' => json_encode([
+                [
+                    'id' => 'fl-late-week',
+                    'label' => 'Spaetdienste pro Woche',
+                    'target_mode' => 'shift_type',
+                    'shift_type_code' => 'spaetdienst',
+                    'weekdays' => [],
+                    'max_must' => 2,
+                    'max_should' => 1,
+                    'period' => ['value' => 1, 'unit' => 'weeks'],
+                ],
+                [
+                    'id' => 'fl-friday-late',
+                    'label' => 'Freitags-Spaetdienst',
+                    'target_mode' => 'shift_type',
+                    'shift_type_code' => 'spaetdienst',
+                    'weekdays' => [5],
+                    'max_must' => null,
+                    'max_should' => 1,
+                    'period' => ['value' => 4, 'unit' => 'weeks'],
+                ],
+            ], JSON_THROW_ON_ERROR),
             'early_shift_type_code' => 'fruehdienst',
             'late_shift_type_code' => 'spaetdienst',
             'late_gap_shift_type_code' => 'spaetschicht',

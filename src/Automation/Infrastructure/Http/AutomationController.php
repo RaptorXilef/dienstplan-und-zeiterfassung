@@ -21,9 +21,13 @@ use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\FairnessLimitTargetMode;
 use App\Contracts\Workspace\RollingRulePeriodUnit;
 use App\Contracts\Workspace\RulePriority;
 use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\ShiftTimeTemplateMode;
+use App\Contracts\Workspace\ShiftTimeTemplateRecord;
+use App\Contracts\Workspace\StaffingRuleScopeMode;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
@@ -40,6 +44,17 @@ final class AutomationController extends AbstractController
 {
     /** @var array<int, string> */
     private const array WEEKDAY_LABELS = [
+        1 => 'Mo',
+        2 => 'Di',
+        3 => 'Mi',
+        4 => 'Do',
+        5 => 'Fr',
+        6 => 'Sa',
+        7 => 'So',
+    ];
+
+    /** @var array<int, string> */
+    private const array WORKDAY_LABELS = [
         1 => 'Mo',
         2 => 'Di',
         3 => 'Mi',
@@ -74,14 +89,27 @@ final class AutomationController extends AbstractController
             requestedFocusedStaffId: $rawStaff !== '' ? $rawStaff : null,
         );
 
+        if (strtolower(trim($request->query->getString('tab'))) === 'abdeckung') {
+            return $this->redirectToRoute('app_schedule_week', [
+                'facilityId' => $facility->id->toString(),
+                'year' => $hub->facility->planningYear,
+                'week' => $hub->previewWeek,
+            ]);
+        }
+
         return $this->render('automation/index.html.twig', [
             'hub' => $hub,
             'weekdayLabels' => self::WEEKDAY_LABELS,
+            'workdayLabels' => self::WORKDAY_LABELS,
             'conflictModes' => ApplyConflictMode::cases(),
             'planningModes' => AutoPlanningMode::cases(),
             'rollingPeriodUnits' => RollingRulePeriodUnit::cases(),
             'rulePriorities' => RulePriority::cases(),
+            'staffingRuleScopeModes' => StaffingRuleScopeMode::cases(),
+            'fairnessLimitTargetModes' => FairnessLimitTargetMode::cases(),
+            'shiftTimeTemplateModes' => ShiftTimeTemplateMode::cases(),
             'ruleStudioCsrfTokenId' => RuleStudioController::csrfTokenId($facility->id),
+            'shiftTimeTemplateCsrfTokenId' => ShiftTimeTemplateRecord::csrfTokenId($facility->id),
             'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
         ]);
@@ -246,8 +274,18 @@ final class AutomationController extends AbstractController
 
         try {
             $id = trim($request->request->getString('rule_id'));
+            $rawScopeMode = trim($request->request->getString('scope_mode'));
+            $scopeMode = null;
+            if ($rawScopeMode !== '') {
+                $scopeMode = StaffingRuleScopeMode::tryFrom($rawScopeMode);
+                if ($scopeMode === null) {
+                    throw new \InvalidArgumentException(sprintf('Ungueltiger Geltungsbereich "%s".', $rawScopeMode));
+                }
+            }
             $rawAreaId = trim($request->request->getString('area_id'));
-            $areaId = $rawAreaId !== '' ? AreaId::fromString($rawAreaId) : null;
+            $areaId = ($scopeMode === null || $scopeMode === StaffingRuleScopeMode::Area) && $rawAreaId !== ''
+                ? AreaId::fromString($rawAreaId)
+                : null;
             $weekdays = $this->parseIntList($request->request->all('weekdays'));
             $shiftTypeId = trim($request->request->getString('shift_type_id'));
             $startTime = trim($request->request->getString('start_time'));
@@ -268,6 +306,7 @@ final class AutomationController extends AbstractController
                 minQualifiedAdults: $this->parseRequiredNonNegativeInt($request->request->getString('min_qualified_adults', '0'), 'Mind. Fach-/Ergaenzungskraefte'),
                 requireKeyHolder: $request->request->getBoolean('require_key_holder', false),
                 isActive: $request->request->getBoolean('is_active', true),
+                scopeMode: $scopeMode,
             );
             $this->addFlash('success', 'Besetzungsregel wurde gespeichert.');
         } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
@@ -284,8 +323,18 @@ final class AutomationController extends AbstractController
         $this->assertValidCsrfToken('automation_rule_update_'.$ruleId, $request->request->getString('_token'));
 
         try {
+            $rawScopeMode = trim($request->request->getString('scope_mode'));
+            $scopeMode = null;
+            if ($rawScopeMode !== '') {
+                $scopeMode = StaffingRuleScopeMode::tryFrom($rawScopeMode);
+                if ($scopeMode === null) {
+                    throw new \InvalidArgumentException(sprintf('Ungueltiger Geltungsbereich "%s".', $rawScopeMode));
+                }
+            }
             $rawAreaId = trim($request->request->getString('area_id'));
-            $areaId = $rawAreaId !== '' ? AreaId::fromString($rawAreaId) : null;
+            $areaId = ($scopeMode === null || $scopeMode === StaffingRuleScopeMode::Area) && $rawAreaId !== ''
+                ? AreaId::fromString($rawAreaId)
+                : null;
             $weekdays = $this->parseIntList($request->request->all('weekdays'));
             $shiftTypeId = trim($request->request->getString('shift_type_id'));
             $startTime = trim($request->request->getString('start_time'));
@@ -306,6 +355,7 @@ final class AutomationController extends AbstractController
                 minQualifiedAdults: $this->parseRequiredNonNegativeInt($request->request->getString('min_qualified_adults', '0'), 'Mind. Fach-/Ergaenzungskraefte'),
                 requireKeyHolder: $request->request->getBoolean('require_key_holder', false),
                 isActive: $request->request->getBoolean('is_active', false),
+                scopeMode: $scopeMode,
             );
             $this->addFlash('success', 'Besetzungsregel aktualisiert.');
         } catch (StaffingRuleNotFoundException $exception) {

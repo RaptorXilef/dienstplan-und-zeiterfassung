@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Automation\Application\AutoSchedule;
 
+use App\Contracts\Workspace\FairnessLimitRuleRecord;
 use App\Contracts\Workspace\RollingRulePeriod;
 use App\SharedKernel\Domain\FacilityId;
 
 final readonly class SaveFairnessPolicyCommand
 {
     /**
-     * @param array<int, int> $defaultMaxLateShiftsPerWeekdayInMonth
+     * @param array<int, int>                $defaultMaxLateShiftsPerWeekdayInMonth
+     * @param ?list<FairnessLimitRuleRecord> $limitRules
      */
     public function __construct(
         public FacilityId $facilityId,
@@ -30,6 +32,7 @@ final readonly class SaveFairnessPolicyCommand
         public ?int $defaultMaxLateShiftsLimit = null,
         public ?RollingRulePeriod $defaultLateShiftPeriod = null,
         public ?RollingRulePeriod $fridayLateShiftPeriod = null,
+        public ?array $limitRules = null,
     ) {
     }
 }

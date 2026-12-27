@@ -6,6 +6,7 @@ namespace App\Automation\Domain\Rules;
 
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\RollingRulePeriod;
+use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\SharedKernel\Domain\IsoWeek;
 
@@ -28,6 +29,13 @@ final class RollingShiftCountEvaluator
      * @var array<string, array<string, true>>
      */
     private array $fridayLateDatesByStaff = [];
+
+    /**
+     * Indexed as [$staffKey][$ymdDate] = list<array{start: int, end: int}>.
+     *
+     * @var array<string, array<string, list<array{start: int, end: int}>>>
+     */
+    private array $shiftBlocksByStaffDate = [];
 
     /**
      * Builds a cross-year rolling shift date index from weeks keyed by [isoYear][weekNumber].
@@ -66,7 +74,7 @@ final class RollingShiftCountEvaluator
                 $isoWeek = new IsoWeek($year, $weekNum);
                 foreach ($week->employeeRows as $row) {
                     $staffKey = $row->staffId->toString();
-                    for ($d = 1; $d <= 5; ++$d) {
+                    for ($d = 1; $d <= 7; ++$d) {
                         $dayEntry = $row->days[$d] ?? null;
                         if ($dayEntry === null || !self::hasShiftBlock($dayEntry)) {
                             continue;
@@ -82,6 +90,7 @@ final class RollingShiftCountEvaluator
                         }
 
                         $dateYmd = $isoWeek->weekday($d)->format('Y-m-d');
+                        $evaluator->recordDayEntryBlocks($staffKey, $dateYmd, $dayEntry);
                         if (self::entryCoversWindow($dayEntry, $lateWindowStart, $lateWindowEnd)) {
                             $evaluator->recordShift($staffKey, 'late', $dateYmd, $d === 5);
                         }
@@ -108,6 +117,78 @@ final class RollingShiftCountEvaluator
         if ($phase === 'late' && $isFriday) {
             $this->fridayLateDatesByStaff[$staffKey][$dateYmd] = true;
         }
+    }
+
+    public function recordShiftBlock(string $staffKey, string $dateYmd, int $startMinutes, int $endMinutes): void
+    {
+        $this->shiftBlocksByStaffDate[$staffKey][$dateYmd][] = [
+            'start' => $startMinutes,
+            'end' => $endMinutes,
+        ];
+    }
+
+    public function recordDayEntryBlocks(string $staffKey, string $dateYmd, DayEntryRecord $entry): void
+    {
+        $blocks = [];
+        foreach (self::extractBlocks($entry) as $block) {
+            $blocks[] = [
+                'start' => ($block->startHour * 60) + $block->startMinute,
+                'end' => ($block->endHour * 60) + $block->endMinute,
+            ];
+        }
+
+        if ($blocks !== []) {
+            $this->shiftBlocksByStaffDate[$staffKey][$dateYmd] = $blocks;
+        }
+    }
+
+    /**
+     * Counts shifts for $staffKey inside the rolling window ending on $referenceDate whose
+     * blocks cover [$windowStart, $windowEnd] and match $weekdays (empty = all 1..7).
+     *
+     * @param list<int> $weekdays
+     */
+    public function countMatchingWindow(
+        string $staffKey,
+        \DateTimeImmutable $referenceDate,
+        RollingRulePeriod $period,
+        int $windowStart,
+        int $windowEnd,
+        array $weekdays = [],
+        bool $excludeReferenceDate = false,
+    ): int {
+        $dates = $this->shiftBlocksByStaffDate[$staffKey] ?? [];
+        if ($dates === []) {
+            return 0;
+        }
+
+        $window = $period->resolveWindowEndingOn($referenceDate);
+        $startYmd = $window['start']->format('Y-m-d');
+        $endYmd = $window['end']->format('Y-m-d');
+
+        $count = 0;
+        foreach ($dates as $dateYmd => $blocks) {
+            if ($dateYmd < $startYmd) {
+                continue;
+            }
+            if ($excludeReferenceDate ? $dateYmd >= $endYmd : $dateYmd > $endYmd) {
+                continue;
+            }
+            if ($weekdays !== []) {
+                $dow = (int) (new \DateTimeImmutable($dateYmd))->format('N');
+                if (!in_array($dow, $weekdays, true)) {
+                    continue;
+                }
+            }
+            foreach ($blocks as $block) {
+                if ($block['start'] <= $windowStart && $block['end'] >= $windowEnd) {
+                    ++$count;
+                    break;
+                }
+            }
+        }
+
+        return $count;
     }
 
     /**
@@ -179,7 +260,10 @@ final class RollingShiftCountEvaluator
         return $entry->block1 !== null || $entry->block2 !== null || $entry->additionalBlocks !== [];
     }
 
-    private static function entryCoversWindow(DayEntryRecord $entry, int $windowStart, int $windowEnd): bool
+    /**
+     * @return list<ShiftBlockRecord>
+     */
+    private static function extractBlocks(DayEntryRecord $entry): array
     {
         $blocks = [];
         if ($entry->block1 !== null) {
@@ -192,7 +276,12 @@ final class RollingShiftCountEvaluator
             $blocks[] = $additional;
         }
 
-        foreach ($blocks as $block) {
+        return $blocks;
+    }
+
+    private static function entryCoversWindow(DayEntryRecord $entry, int $windowStart, int $windowEnd): bool
+    {
+        foreach (self::extractBlocks($entry) as $block) {
             $blockStart = ($block->startHour * 60) + $block->startMinute;
             $blockEnd = ($block->endHour * 60) + $block->endMinute;
             if ($blockStart <= $windowStart && $blockEnd >= $windowEnd) {

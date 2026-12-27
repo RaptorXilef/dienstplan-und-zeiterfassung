@@ -10,6 +10,8 @@ final readonly class StaffingRuleRecord
 {
     public string $id;
     public string $name;
+    public ?AreaId $areaId;
+    public StaffingRuleScopeMode $scopeMode;
     public ?string $shiftTypeId;
 
     /**
@@ -23,7 +25,7 @@ final readonly class StaffingRuleRecord
     public function __construct(
         string $id,
         string $name,
-        public ?AreaId $areaId,
+        ?AreaId $areaId,
         array $weekdays,
         ?string $shiftTypeId,
         public int $startHour,
@@ -36,7 +38,13 @@ final readonly class StaffingRuleRecord
         public int $minQualifiedAdults = 0,
         public bool $requireKeyHolder = false,
         public bool $isActive = true,
+        ?StaffingRuleScopeMode $scopeMode = null,
     ) {
+        $resolvedScope = $scopeMode ?? ($areaId !== null ? StaffingRuleScopeMode::Area : StaffingRuleScopeMode::Facility);
+        if ($resolvedScope === StaffingRuleScopeMode::Area && $areaId === null) {
+            throw new \InvalidArgumentException('Fuer den Geltungsbereich "Ein bestimmter Bereich" muss ein Bereich ausgewaehlt werden.');
+        }
+
         $trimmedId = trim($id);
         if ($trimmedId === '' || strlen($trimmedId) > 36) {
             throw new \InvalidArgumentException('Regel-ID muss zwischen 1 und 36 Zeichen lang sein.');
@@ -100,6 +108,8 @@ final readonly class StaffingRuleRecord
 
         $this->id = $trimmedId;
         $this->name = $trimmedName;
+        $this->scopeMode = $resolvedScope;
+        $this->areaId = $resolvedScope === StaffingRuleScopeMode::Area ? $areaId : null;
         $this->shiftTypeId = $trimmedShiftTypeId;
         $this->weekdays = array_values($normalizedWeekdays);
     }

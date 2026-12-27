@@ -55,6 +55,24 @@ describe('rule-studio-model pure logic', () => {
     assert.match(summary, /Mittwoch frei \(nicht einplanen\)/);
     assert.match(summary, /Arbeitszeit 08:00-16:00 Uhr/);
     assert.match(summary, /Keine Ausleihe in Zweitbereiche/);
+
+    const weekendSummary = summarizeRuleTemplateGerman(
+      {
+        priority: 'must',
+        blockedWeekdays: [6, 7],
+        excludedShiftTypeIds: [],
+        preferredShiftTypeIds: [],
+        preferredWeekdays: [],
+        earliestStartTime: null,
+        latestEndTime: null,
+        maxShiftTypeId: null,
+        maxShiftCount: null,
+        maxShiftPeriod: null,
+        allowSecondaryAreas: null,
+      },
+      {}
+    );
+    assert.match(weekendSummary, /Sa, So nicht einplanen/);
   });
 
   it('filters employee cards by search query, area, priority, and custom-only flag', () => {

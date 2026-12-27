@@ -9,10 +9,12 @@ use App\Contracts\Facility\FacilityType;
 use App\Contracts\Identity\KioskSessionKeys;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\AutomationConfigRecord;
+use App\Contracts\Workspace\FairnessLimitTargetMode;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\RollingRulePeriod;
 use App\Contracts\Workspace\RulePriority;
 use App\Contracts\Workspace\RuleTemplateRecord;
+use App\Contracts\Workspace\StaffingRuleScopeMode;
 use App\Facility\Application\ManageAreas\CreateAreaCommand;
 use App\Facility\Application\ManageAreas\CreateAreaHandler;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
@@ -386,6 +388,163 @@ final class RuleStudioWorkflowTest extends DatabaseWebTestCase
             in_array($kioskStatus, [Response::HTTP_FORBIDDEN, Response::HTTP_FOUND], true),
             sprintf('Expected Kiosk session to be blocked (403 or redirect to kiosk punch), got %d.', $kioskStatus),
         );
+    }
+
+    public function testPhase25bFiveCalmTabsEachAreaUnifiedFairnessAndTagesvorlagen(): void
+    {
+        $facility = $this->createFacility('Kita Phase 25B', FacilityType::Kita, 2026);
+
+        /** @var CreateAreaHandler $createArea */
+        $createArea = static::getContainer()->get(CreateAreaHandler::class);
+        $createArea->handle(new CreateAreaCommand($facility->getId(), 'Krippe'));
+        $createArea->handle(new CreateAreaCommand($facility->getId(), 'Hort'));
+
+        /** @var CreateStaffMemberHandler $createStaff */
+        $createStaff = static::getContainer()->get(CreateStaffMemberHandler::class);
+        $createStaff->handle(new CreateStaffMemberCommand($facility->getId(), 'Clara 25B'));
+
+        $leitung = $this->createUser(
+            email: 'leitung-25b@example.test',
+            displayName: 'Leitung 25B',
+            plainPassword: 'Password25b123!',
+            role: UserRole::Leitung,
+            facilityId: $facility->getId(),
+        );
+        $this->loginUserWithMfa($leitung);
+
+        // 1. Legacy ?tab=abdeckung redirects cleanly to the weekly schedule
+        $this->client->request('GET', sprintf('/facilities/%s/automation?tab=abdeckung', $facility->getIdString()));
+        self::assertResponseRedirects();
+        $location = (string) $this->client->getResponse()->headers->get('Location');
+        self::assertStringContainsString('/schedule/2026/', $location);
+
+        // 2. Verify 5 calm flat configuration tabs (NO obsolete "Live-Abdeckung" tab!)
+        $crawler = $this->client->request('GET', sprintf('/facilities/%s/automation', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+
+        $tabs = $crawler->filter('[data-section-tabs="automation-hub"] [role="tab"]');
+        self::assertCount(5, $tabs);
+        $tabKeys = $tabs->each(static fn ($node): string => (string) $node->attr('data-tab-key'));
+        self::assertSame(
+            ['mitarbeiter-regeln', 'besetzungsregeln', 'fairness-grenzen', 'schichten', 'vorlagen'],
+            $tabKeys,
+        );
+        self::assertCount(0, $crawler->filter('#automation-tab-coverage, #live-coverage'));
+        self::assertCount(1, $crawler->filter('#automation-unsaved-dialog'));
+
+        // 3. Verify 3 separate (i) tooltips for Min/Ideal/Max & Sa/So checkboxes (Mo-Fr checked, Sa/So unchecked)
+        self::assertCount(1, $crawler->filter('#info-tip-automation-rule-min-tip'));
+        self::assertCount(1, $crawler->filter('#info-tip-automation-rule-ideal-tip'));
+        self::assertCount(1, $crawler->filter('#info-tip-automation-rule-max-tip'));
+        $checkedCreateDays = $crawler->filter('#staffing-rules form[data-track-unsaved] input[name="weekdays[]"][checked]');
+        self::assertCount(5, $checkedCreateDays);
+        $allCreateDays = $crawler->filter('#staffing-rules form[data-track-unsaved] input[name="weekdays[]"]');
+        self::assertCount(7, $allCreateDays);
+
+        // 4. Save an "each_area" staffing rule with Saturday enabled
+        $staffingCsrf = (string) $crawler->filter('#staffing-rules form[data-track-unsaved] input[name="_token"]')->attr('value');
+        $this->client->request('POST', sprintf('/facilities/%s/automation/staffing-rules/save', $facility->getIdString()), [
+            '_token' => $staffingCsrf,
+            'name' => 'Kernzeit je Gruppe',
+            'scope_mode' => StaffingRuleScopeMode::EachArea->value,
+            'area_id' => '',
+            'start_time' => '09:00',
+            'end_time' => '14:00',
+            'weekdays' => ['1', '2', '3', '4', '5', '6'],
+            'min_staff' => '2',
+            'ideal_staff' => '3',
+            'min_qualified_adults' => '1',
+            'is_active' => '1',
+        ]);
+        self::assertResponseRedirects();
+
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
+        $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+        $afterStaffing = $workspaceRepo->load($facility->getId(), 2026);
+        self::assertNotNull($afterStaffing?->automationConfig);
+        $savedRule = $afterStaffing->automationConfig->staffingRules[0] ?? null;
+        self::assertNotNull($savedRule);
+        self::assertSame(StaffingRuleScopeMode::EachArea, $savedRule->scopeMode);
+        self::assertNull($savedRule->areaId);
+        self::assertSame([1, 2, 3, 4, 5, 6], $savedRule->weekdays);
+
+        // 5. Save unified fairness shift-limit rules (shift_type + manual_range) and verify 422 on invalid bounds
+        $fairnessCsrf = (string) $crawler->filter('#fairness-policy form input[name="_token"]')->attr('value');
+        $fairnessUrl = sprintf('/facilities/%s/automation/fairness-policy/save', $facility->getIdString());
+
+        $this->client->request('POST', $fairnessUrl, [
+            '_token' => $fairnessCsrf,
+            'limit_rules_submitted' => '1',
+            'limit_rules_json' => json_encode([
+                [
+                    'id' => 'fl-st-late',
+                    'label' => 'Spaetdienst Woche',
+                    'target_mode' => FairnessLimitTargetMode::ShiftType->value,
+                    'shift_type_code' => 'spaetdienst',
+                    'weekdays' => [1, 2, 3, 4, 5],
+                    'max_must' => 2,
+                    'max_should' => 1,
+                    'period' => ['value' => 1, 'unit' => 'weeks'],
+                ],
+                [
+                    'id' => 'fl-manual-sat',
+                    'label' => 'Samstag Nachmittag',
+                    'target_mode' => FairnessLimitTargetMode::ManualRange->value,
+                    'start_time' => '14:00',
+                    'end_time' => '17:00',
+                    'weekdays' => [6],
+                    'max_must' => 1,
+                    'max_should' => null,
+                    'period' => ['value' => 4, 'unit' => 'weeks'],
+                ],
+            ], JSON_THROW_ON_ERROR),
+            'enforce_min_rest_period' => '1',
+            'enforce_max_daily_work_time' => '1',
+        ], [], ['HTTP_ACCEPT' => 'application/json']);
+        self::assertResponseIsSuccessful();
+
+        $afterFairness = $workspaceRepo->load($facility->getId(), 2026);
+        $savedLimits = $afterFairness?->automationConfig?->fairnessPolicy?->effectiveLimitRules() ?? [];
+        self::assertCount(2, $savedLimits);
+        self::assertSame(FairnessLimitTargetMode::ManualRange, $savedLimits[1]->targetMode);
+        self::assertSame([6], $savedLimits[1]->weekdays);
+
+        // Invalid unified rule (maxShould > maxMust) -> 422
+        $this->client->request('POST', $fairnessUrl, [
+            '_token' => $fairnessCsrf,
+            'limit_rules_submitted' => '1',
+            'limit_rules_json' => json_encode([
+                [
+                    'id' => 'fl-bad',
+                    'label' => 'Ungueltig',
+                    'target_mode' => FairnessLimitTargetMode::ShiftType->value,
+                    'shift_type_code' => 'spaetdienst',
+                    'weekdays' => [],
+                    'max_must' => 1,
+                    'max_should' => 3,
+                    'period' => ['value' => 1, 'unit' => 'weeks'],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ], [], ['HTTP_ACCEPT' => 'application/json']);
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+
+        // 6. Tagesvorlagen in Tab 5 reuse 24B-1 endpoint & immediately appear in weekly schedule
+        $dayTplRoot = $crawler->filter('[data-automation-day-templates]');
+        self::assertCount(1, $dayTplRoot);
+        $dayTplCsrf = (string) $dayTplRoot->attr('data-csrf-token');
+        $dayTplSaveUrl = (string) $dayTplRoot->attr('data-facility-save-url');
+
+        $this->postJson($dayTplSaveUrl, $dayTplCsrf, [
+            'label' => 'Frueh 25B',
+            'mode' => 'start_only',
+            'startTime' => '06:30',
+            'endTime' => null,
+        ]);
+        self::assertResponseIsSuccessful();
+
+        $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/1', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Frueh 25B', (string) $this->client->getResponse()->getContent());
     }
 
     /**

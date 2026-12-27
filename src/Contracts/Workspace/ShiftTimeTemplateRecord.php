@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Contracts\Workspace;
 
+use App\SharedKernel\Domain\FacilityId;
+
 final readonly class ShiftTimeTemplateRecord
 {
     public const int MAX_TEMPLATES_PER_SCOPE = 12;
@@ -51,6 +53,11 @@ final readonly class ShiftTimeTemplateRecord
         $this->label = $trimmedLabel;
         $this->startTime = $normalizedStart;
         $this->endTime = $normalizedEnd;
+    }
+
+    public static function csrfTokenId(FacilityId $facilityId): string
+    {
+        return 'schedule_time_templates_'.$facilityId->toString();
     }
 
     /**

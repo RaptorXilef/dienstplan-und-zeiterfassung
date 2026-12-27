@@ -107,7 +107,7 @@ export function createLiveCoverageDialog(options: LiveCoverageDialogOptions): Li
     return map;
   }
 
-  function findServerFinding(day: number, ruleId: string): DayRuleCoverageFindingDto | null {
+  function findServerFinding(day: number, rule: CoverageRuleConfig): DayRuleCoverageFindingDto | null {
     if (options.isDraftLive()) {
       return null;
     }
@@ -115,8 +115,11 @@ export function createLiveCoverageDialog(options: LiveCoverageDialogOptions): Li
     if (!report) {
       return null;
     }
+    const colonIdx = rule.id.indexOf(':');
+    const baseRuleId = colonIdx > 0 ? rule.id.slice(0, colonIdx) : rule.id;
+    const expectedAreaId = rule.areaId ?? null;
     for (const finding of report.findings) {
-      if (finding.dayOfWeek === day && finding.ruleId === ruleId) {
+      if (finding.dayOfWeek === day && finding.ruleId === baseRuleId && (finding.areaId ?? null) === expectedAreaId) {
         return finding;
       }
     }
@@ -242,7 +245,7 @@ export function createLiveCoverageDialog(options: LiveCoverageDialogOptions): Li
     const cards: HTMLElement[] = [];
 
     for (const ev of dayEvals) {
-      const serverFinding = findServerFinding(selectedDay, ev.rule.id);
+      const serverFinding = findServerFinding(selectedDay, ev.rule);
 
       const card = document.createElement('article');
       card.className = `live-coverage-rule-card live-coverage-rule-card--${ev.state}`;

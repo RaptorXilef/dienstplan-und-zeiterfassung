@@ -7,11 +7,16 @@ namespace App\Tests\Unit\Automation\Domain\Rules;
 use App\Automation\Domain\AutoSchedule\AutoScheduleRequest;
 use App\Automation\Domain\AutoSchedule\AutoScheduleSolver;
 use App\Automation\Domain\Rules\RollingShiftCountEvaluator;
+use App\Automation\Domain\StaffingCoverageEvaluator;
+use App\Contracts\Automation\CoverageStatus;
 use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\FairnessLimitRuleRecord;
+use App\Contracts\Workspace\FairnessLimitTargetMode;
 use App\Contracts\Workspace\FairnessPolicyRecord;
 use App\Contracts\Workspace\PlanningCellState;
 use App\Contracts\Workspace\RollingRulePeriod;
@@ -20,10 +25,12 @@ use App\Contracts\Workspace\RuleTemplateRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\ShiftTypeRecord;
 use App\Contracts\Workspace\StaffingRuleRecord;
+use App\Contracts\Workspace\StaffingRuleScopeMode;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualification;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use PHPUnit\Framework\TestCase;
@@ -239,7 +246,7 @@ final class RollingShiftCountEvaluatorTest extends TestCase
                         4 => new DayEntryRecord(4, dayNote: 'Urlaub'),
                         // Fri: late shift (Friday!)
                         5 => new DayEntryRecord(5, block1: new ShiftBlockRecord(16, 30, 17, 30)),
-                        // Sat (day 6): weekend late shift -> MUST be ignored (only Mo-Fr counted)
+                        // Sat (day 6): weekend late shift -> counted in 1..7 rolling window!
                         6 => new DayEntryRecord(6, block1: new ShiftBlockRecord(16, 30, 17, 30)),
                     ]),
                 ]),
@@ -271,8 +278,10 @@ final class RollingShiftCountEvaluatorTest extends TestCase
         self::assertSame(4, $full->countInPeriod($staffKey, 'early', $refMar13, RollingRulePeriod::days(30)));
         // Late_gap: Tue KW10 + Fri KW11 (09:00-17:30 covers 16:00-16:30 too!) = 2
         self::assertSame(2, $full->countInPeriod($staffKey, 'late_gap', $refMar13, RollingRulePeriod::days(30)));
-        // Late: Wed KW10 (additionalBlocks) + Fri KW10 + Fri KW11 = 3 (Sat KW10 ignored!)
-        self::assertSame(3, $full->countInPeriod($staffKey, 'late', $refMar13, RollingRulePeriod::days(30)));
+        // Late: Wed KW10 (additionalBlocks) + Fri KW10 + Sat KW10 + Fri KW11 = 4
+        self::assertSame(4, $full->countInPeriod($staffKey, 'late', $refMar13, RollingRulePeriod::days(30)));
+        // Window + weekday-aware count for Saturday only (day 6) -> 1
+        self::assertSame(1, $full->countMatchingWindow($staffKey, $refMar13, RollingRulePeriod::days(30), 16 * 60 + 30, 17 * 60 + 30, [6]));
 
         // Unknown staff returns 0
         self::assertSame(0, $full->countInPeriod($otherKey, 'late', $refMar13, RollingRulePeriod::days(30)));
@@ -321,5 +330,226 @@ final class RollingShiftCountEvaluatorTest extends TestCase
             skipReplaceableAutoInTargetRange: true,
         );
         self::assertSame(3, $skipAutoKw11->countInPeriod($staffKey, 'early', $refMar13, RollingRulePeriod::days(30)));
+    }
+
+    public function testEachAreaCoverageAndUnifiedFairnessManualRangeEnforcement(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-00000000b300');
+        $areaA = AreaId::fromString('0195b6a0-0000-7000-8000-00000000b311');
+        $areaB = AreaId::fromString('0195b6a0-0000-7000-8000-00000000b312');
+        $areaC = AreaId::fromString('0195b6a0-0000-7000-8000-00000000b313');
+
+        $staffA1 = StaffId::fromString('0195b6a0-0000-7000-8000-00000000b321');
+        $staffA2 = StaffId::fromString('0195b6a0-0000-7000-8000-00000000b322');
+        $staffB1 = StaffId::fromString('0195b6a0-0000-7000-8000-00000000b323');
+
+        $makeStaff = static fn (StaffId $id, string $name, AreaId $areaId, int $sort): StaffMemberRecord => new StaffMemberRecord(
+            id: $id,
+            displayName: $name,
+            personnelNumber: null,
+            areaId: $areaId,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 40.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: $sort,
+            isActive: true,
+            qualification: StaffQualification::Fachkraft,
+            isKeyHolder: true,
+        );
+
+        $members = [
+            $makeStaff($staffA1, 'Anna A1', $areaA, 1),
+            $makeStaff($staffA2, 'Berta A2', $areaA, 2),
+            $makeStaff($staffB1, 'Clara B1', $areaB, 3),
+        ];
+
+        $eachAreaLateRule = new StaffingRuleRecord(
+            id: 'rule-each-late',
+            name: 'Spaetdienst je Bereich',
+            areaId: null,
+            weekdays: [1],
+            shiftTypeId: null,
+            startHour: 15,
+            startMinute: 0,
+            endHour: 17,
+            endMinute: 30,
+            minStaff: 1,
+            minQualifiedAdults: 1,
+            scopeMode: StaffingRuleScopeMode::EachArea,
+        );
+
+        // 1. StaffingCoverageEvaluator expands 1 each_area rule across 3 active areas independently
+        $weekWithOnlyAreaA = new WeekScheduleRecord(10, [], [
+            new EmployeeWeekRecord($staffA1, [1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(9, 0, 17, 30))]),
+        ]);
+        $evaluator = new StaffingCoverageEvaluator();
+        $report = $evaluator->evaluate(
+            weekSchedule: $weekWithOnlyAreaA,
+            staffMembers: $members,
+            rules: [$eachAreaLateRule],
+            areaNamesById: [
+                $areaA->toString() => 'Alpha',
+                $areaB->toString() => 'Beta',
+                $areaC->toString() => 'Gamma',
+            ],
+            planningYear: 2026,
+        );
+
+        self::assertCount(3, $report->findings);
+        self::assertSame(1, $report->optimalCount);
+        self::assertSame(2, $report->violationCount);
+        self::assertSame(CoverageStatus::Optimal, $report->findings[0]->status);
+        self::assertSame('Alpha', $report->findings[0]->areaName);
+        self::assertSame(CoverageStatus::Violation, $report->findings[1]->status);
+        self::assertSame('Beta', $report->findings[1]->areaName);
+        self::assertSame(CoverageStatus::Violation, $report->findings[2]->status);
+        self::assertSame('Gamma', $report->findings[2]->areaName);
+
+        // 2. AutoScheduleSolver enforces unified manual_range maxMust cap across prior weeks AND expands each_area
+        $unifiedManualRule = new FairnessLimitRuleRecord(
+            id: 'fl-manual-afternoon',
+            targetMode: FairnessLimitTargetMode::ManualRange,
+            period: RollingRulePeriod::days(30),
+            startTime: '15:00',
+            endTime: '17:30',
+            weekdays: [1],
+            maxMust: 1,
+            maxShould: 1,
+            label: 'Montag Nachmittag',
+        );
+
+        $config = new AutomationConfigRecord(
+            shiftTypes: [
+                new ShiftTypeRecord('st-fd', 'FD', 'Fruehdienst', 6, 15, 7, 30),
+                new ShiftTypeRecord('st-sd', 'SD', 'Spaetdienst', 15, 0, 17, 30),
+            ],
+            staffingRules: [$eachAreaLateRule],
+            fairnessPolicy: new FairnessPolicyRecord(
+                lateShiftTypeCode: 'sd',
+                limitRules: [$unifiedManualRule],
+            ),
+        );
+
+        // Anna A1 already covered Monday 15:00-17:30 in KW 9 -> must be blocked by unified manual_range maxMust=1 in KW 10!
+        $kw9 = new WeekScheduleRecord(9, [], [
+            new EmployeeWeekRecord($staffA1, [1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(9, 0, 17, 30))]),
+        ]);
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Unified Fairness',
+            facilityType: 'kita',
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [
+                new FacilityAreaSummary($areaA, $facilityId, 'Alpha', 0),
+                new FacilityAreaSummary($areaB, $facilityId, 'Beta', 1),
+            ],
+            staffMembers: $members,
+            weeks: [$kw9],
+            automationConfig: $config,
+        );
+
+        $solver = new AutoScheduleSolver();
+        $result = $solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 10,
+            toWeek: 10,
+        ));
+
+        $kw10 = $result->weeks[0]->schedule;
+        $byStaff = [];
+        foreach ($kw10->employeeRows as $row) {
+            $byStaff[$row->staffId->toString()] = $row->days[1]->block1 ?? null;
+        }
+
+        // In Area Alpha, Berta A2 MUST get the late shift (Anna A1 is blocked by manual_range maxMust=1)
+        self::assertNotNull($byStaff[$staffA2->toString()]);
+        self::assertSame(17, $byStaff[$staffA2->toString()]->endHour);
+        self::assertSame(30, $byStaff[$staffA2->toString()]->endMinute);
+        if ($byStaff[$staffA1->toString()] !== null) {
+            self::assertLessThan(17 * 60 + 30, ($byStaff[$staffA1->toString()]->endHour * 60) + $byStaff[$staffA1->toString()]->endMinute);
+        }
+
+        // In Area Beta, Clara B1 MUST ALSO get a late shift because each_area expanded independently to Beta!
+        self::assertNotNull($byStaff[$staffB1->toString()]);
+        self::assertSame(17, $byStaff[$staffB1->toString()]->endHour);
+        self::assertSame(30, $byStaff[$staffB1->toString()]->endMinute);
+    }
+
+    public function testCountMatchingWindowExactBoundariesBlocksAndSunday(): void
+    {
+        $staffId = StaffId::fromString('0195b6a0-0000-7000-8000-00000000b401');
+        $staffKey = $staffId->toString();
+
+        // 2026 KW 14: Mon 2026-03-30, Tue 2026-03-31, Sun 2026-04-05
+        $weeksByYear = [
+            2026 => [
+                14 => new WeekScheduleRecord(14, [], [
+                    new EmployeeWeekRecord($staffId, [
+                        1 => new DayEntryRecord(
+                            dayOfWeek: 1,
+                            block1: new ShiftBlockRecord(8, 15, 11, 45),
+                            block2: new ShiftBlockRecord(13, 20, 15, 40),
+                            additionalBlocks: [
+                                new ShiftBlockRecord(16, 10, 17, 35),
+                                new ShiftBlockRecord(16, 0, 17, 45), // second overlapping block covering 16:10-17:35
+                            ],
+                        ),
+                        // Sunday (day 7 = 2026-04-05)
+                        7 => new DayEntryRecord(7, block1: new ShiftBlockRecord(9, 30, 13, 15)),
+                    ]),
+                ]),
+            ],
+        ];
+
+        $evaluator = RollingShiftCountEvaluator::fromWeeksByYear(
+            weeksByYear: $weeksByYear,
+            lateWindowStart: 960,
+            lateWindowEnd: 1050,
+            earlyWindow: null,
+            lateGapWindow: null,
+        );
+
+        // Unknown staff -> 0
+        $monRef = new \DateTimeImmutable('2026-03-30', new \DateTimeZone('UTC'));
+        $sunRef = new \DateTimeImmutable('2026-04-05', new \DateTimeZone('UTC'));
+        self::assertSame(0, $evaluator->countMatchingWindow('unknown-staff', $sunRef, RollingRulePeriod::days(7), 570, 795));
+
+        // Exact block1 boundaries (08:15 = 495 .. 11:45 = 705)
+        self::assertSame(1, $evaluator->countMatchingWindow($staffKey, $monRef, RollingRulePeriod::days(1), 495, 705));
+        self::assertSame(0, $evaluator->countMatchingWindow($staffKey, $monRef, RollingRulePeriod::days(1), 494, 705));
+        self::assertSame(0, $evaluator->countMatchingWindow($staffKey, $monRef, RollingRulePeriod::days(1), 495, 706));
+
+        // Exact block2 boundaries (13:20 = 800 .. 15:40 = 940)
+        self::assertSame(1, $evaluator->countMatchingWindow($staffKey, $monRef, RollingRulePeriod::days(1), 800, 940));
+        self::assertSame(0, $evaluator->countMatchingWindow($staffKey, $monRef, RollingRulePeriod::days(1), 799, 940));
+        self::assertSame(0, $evaluator->countMatchingWindow($staffKey, $monRef, RollingRulePeriod::days(1), 800, 941));
+
+        // Exact additionalBlocks boundaries & deduplication (two blocks cover 16:10-17:35 on same day -> count is 1, NOT 2!)
+        self::assertSame(1, $evaluator->countMatchingWindow($staffKey, $monRef, RollingRulePeriod::days(1), 970, 1055));
+
+        // Sunday (day 7) counted via weekday filter [7], excluded via [6]
+        self::assertSame(1, $evaluator->countMatchingWindow($staffKey, $sunRef, RollingRulePeriod::days(7), 570, 795, [7]));
+        self::assertSame(0, $evaluator->countMatchingWindow($staffKey, $sunRef, RollingRulePeriod::days(7), 570, 795, [6]));
+
+        // Exact inclusive start & end boundaries + excludeReferenceDate flag
+        // 7-day window ending Sun 2026-04-05 starts on Mon 2026-03-30 (exact start boundary!)
+        self::assertSame(1, $evaluator->countMatchingWindow($staffKey, $sunRef, RollingRulePeriod::days(7), 495, 705, [1]));
+        self::assertSame(0, $evaluator->countMatchingWindow($staffKey, $sunRef, RollingRulePeriod::days(6), 495, 705, [1]));
+        self::assertSame(1, $evaluator->countMatchingWindow($staffKey, $sunRef, RollingRulePeriod::days(1), 570, 795, [7], excludeReferenceDate: false));
+        self::assertSame(0, $evaluator->countMatchingWindow($staffKey, $sunRef, RollingRulePeriod::days(1), 570, 795, [7], excludeReferenceDate: true));
+
+        // Direct recordShiftBlock exact boundary check (14:00 = 840 .. 17:30 = 1050)
+        $evaluator->recordShiftBlock($staffKey, '2026-04-06', 840, 1050);
+        $nextMonRef = new \DateTimeImmutable('2026-04-06', new \DateTimeZone('UTC'));
+        self::assertSame(1, $evaluator->countMatchingWindow($staffKey, $nextMonRef, RollingRulePeriod::days(1), 840, 1050));
+        self::assertSame(0, $evaluator->countMatchingWindow($staffKey, $nextMonRef, RollingRulePeriod::days(1), 839, 1050));
+        self::assertSame(0, $evaluator->countMatchingWindow($staffKey, $nextMonRef, RollingRulePeriod::days(1), 840, 1051));
     }
 }

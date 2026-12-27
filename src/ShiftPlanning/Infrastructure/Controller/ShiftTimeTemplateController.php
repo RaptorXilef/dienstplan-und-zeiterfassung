@@ -36,7 +36,7 @@ final class ShiftTimeTemplateController extends AbstractController
 
     public static function csrfTokenId(FacilityId $facilityId): string
     {
-        return 'schedule_time_templates_'.$facilityId->toString();
+        return ShiftTimeTemplateRecord::csrfTokenId($facilityId);
     }
 
     #[Route(

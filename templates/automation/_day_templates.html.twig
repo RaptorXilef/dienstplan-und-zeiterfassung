@@ -1,0 +1,130 @@
+{% set facilityId = hub.facility.id.toString %}
+{% set canEditFacilityDayTemplates = hub.canManageFacilityRules or canManageSettings %}
+
+{% set serializedFacilityTemplates = [] %}
+{% for tpl in hub.facility.shiftTimeTemplates %}
+  {% set serializedFacilityTemplates = serializedFacilityTemplates|merge([tpl.toArray]) %}
+{% endfor %}
+
+{% set serializedStaffTemplates = {} %}
+{% for member in hub.editableStaff %}
+  {% set memberTemplates = [] %}
+  {% for tpl in member.shiftTimeTemplates %}
+    {% set memberTemplates = memberTemplates|merge([tpl.toArray]) %}
+  {% endfor %}
+  {% set serializedStaffTemplates = serializedStaffTemplates|merge({
+    (member.id.toString): {
+      name: member.displayName,
+      templates: memberTemplates,
+      saveUrl: path('app_schedule_time_templates_staff_save', {facilityId: facilityId, staffId: member.id.toString}),
+      deleteUrl: path('app_schedule_time_templates_staff_delete', {facilityId: facilityId, staffId: member.id.toString}),
+    },
+  }) %}
+{% endfor %}
+
+<section
+  id="day-templates"
+  class="card"
+  data-automation-day-templates
+  data-csrf-token="{{ csrf_token(shiftTimeTemplateCsrfTokenId) }}"
+  data-planning-year="{{ hub.facility.planningYear }}"
+  data-can-manage-facility="{{ canEditFacilityDayTemplates ? 'true' : 'false' }}"
+  data-facility-save-url="{{ path('app_schedule_time_templates_facility_save', {facilityId: facilityId}) }}"
+  data-facility-delete-url="{{ path('app_schedule_time_templates_facility_delete', {facilityId: facilityId}) }}"
+  data-facility-templates="{{ serializedFacilityTemplates|json_encode }}"
+  data-staff-templates="{{ serializedStaffTemplates|json_encode }}"
+>
+  <div class="card-header">
+    <div>
+      <h2 class="label-with-tip">
+        <span>Tagesvorlagen (sofort im Dienstplan per Drag &amp; Drop und Stempel nutzbar)</span>
+        {{ include('_partials/_info_tip.html.twig', {
+          id: 'automation-day-templates-tip',
+          label: 'Tagesvorlagen fuer Dienstplan',
+          text: 'Einrichtungs- und Mitarbeiter-Zeitvorlagen nutzen dieselbe Datenquelle wie die Zeitvorlagen-Leiste im Wochenplan. Aenderungen sind sofort im Dienstplan per Drag & Drop und Klick-Stempel verfuegbar.',
+        }, with_context: false) }}
+      </h2>
+      <p class="setting-effect">
+        <strong>Auswirkung:</strong> Speichert sofort per Direkt-Aktion (ohne Tab-Warnung) und stellt die Zeitbausteine unmittelbar im Wochenplan bereit.
+      </p>
+    </div>
+    <span class="day-templates-status-toast" role="status" aria-live="polite" data-day-tpl-toast hidden></span>
+  </div>
+
+  <div class="form-row day-templates-scope-bar">
+    <div class="form-field">
+      <label for="day-tpl-scope">Geltungsbereich anzeigen &amp; bearbeiten</label>
+      <select id="day-tpl-scope" data-day-tpl-scope>
+        <option value="facility">Einrichtungs-Standard (fuer alle Mitarbeitenden)</option>
+        {% for member in hub.editableStaff %}
+          <option value="{{ member.id.toString }}">Persoenlich: {{ member.displayName }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <div class="day-templates-list" data-day-tpl-list>
+    {% if hub.facility.shiftTimeTemplates is empty %}
+      <p class="text-muted">Noch keine Einrichtungs-Tagesvorlagen angelegt.</p>
+    {% else %}
+      {% for tpl in hub.facility.shiftTimeTemplates %}
+        <article class="day-template-chip" data-day-tpl-id="{{ tpl.id }}">
+          <div class="day-template-chip-main">
+            <strong>{{ tpl.label }}</strong>
+            <span class="text-muted">
+              {% if tpl.mode.value == 'start_only' %}
+                ab {{ tpl.startTime }} Uhr (Endzeit automatisch)
+              {% elseif tpl.mode.value == 'end_only' %}
+                bis {{ tpl.endTime }} Uhr (Startzeit automatisch)
+              {% else %}
+                {{ tpl.startTime }}-{{ tpl.endTime }} Uhr (fest)
+              {% endif %}
+            </span>
+          </div>
+          {% if canEditFacilityDayTemplates %}
+            <div class="day-template-chip-actions">
+              <button type="button" class="btn btn-secondary" data-day-tpl-edit="{{ tpl.id }}">Bearbeiten</button>
+              <button type="button" class="btn btn-danger" data-day-tpl-delete="{{ tpl.id }}">Entfernen</button>
+            </div>
+          {% endif %}
+        </article>
+      {% endfor %}
+    {% endif %}
+  </div>
+
+  {% if canEditFacilityDayTemplates or hub.editableStaff is not empty %}
+    <div class="automation-form-block" data-day-tpl-editor-block{% if not canEditFacilityDayTemplates %} hidden{% endif %}>
+      <h3 data-day-tpl-form-title>Neue Tagesvorlage anlegen</h3>
+      <div class="flash flash-error" role="alert" data-day-tpl-error hidden></div>
+      <div class="form-stack" data-day-tpl-form>
+        <input type="hidden" value="" data-day-tpl-id-input>
+        <div class="form-row">
+          <div class="form-field">
+            <label for="day-tpl-label">Bezeichnung</label>
+            <input id="day-tpl-label" type="text" maxlength="32" placeholder="z. B. Frueh ab 06:30" data-day-tpl-label>
+          </div>
+          <div class="form-field">
+            <label for="day-tpl-mode">Zeitmodus</label>
+            <select id="day-tpl-mode" data-day-tpl-mode>
+              {% for mode in shiftTimeTemplateModes %}
+                <option value="{{ mode.value }}">{{ mode.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-field" data-day-tpl-start-wrap>
+            <label for="day-tpl-start">Startzeit (HH:MM)</label>
+            <input id="day-tpl-start" type="text" placeholder="06:30" data-day-tpl-start>
+          </div>
+          <div class="form-field" data-day-tpl-end-wrap hidden>
+            <label for="day-tpl-end">Endzeit (HH:MM)</label>
+            <input id="day-tpl-end" type="text" placeholder="17:30" data-day-tpl-end disabled>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-primary" data-day-tpl-save>Tagesvorlage speichern</button>
+          <button type="button" class="btn btn-secondary" data-day-tpl-cancel hidden>Abbrechen</button>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+</section>

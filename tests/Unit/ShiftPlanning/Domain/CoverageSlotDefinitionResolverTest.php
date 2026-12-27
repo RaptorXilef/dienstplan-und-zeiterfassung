@@ -10,6 +10,7 @@ use App\Contracts\Workspace\EmployeeShiftAllowanceRecord;
 use App\Contracts\Workspace\FairnessPolicyRecord;
 use App\Contracts\Workspace\ShiftTypeRecord;
 use App\Contracts\Workspace\StaffingRuleRecord;
+use App\Contracts\Workspace\StaffingRuleScopeMode;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\StaffId;
@@ -347,5 +348,59 @@ final class CoverageSlotDefinitionResolverTest extends TestCase
         $scopedRules = $resolver->resolveRuleDefinitions($config, $areaNames, $areaA);
         self::assertCount(2, $scopedRules);
         self::assertSame(['r-fac-early', 'r-area-a'], array_column($scopedRules, 'id'));
+    }
+
+    public function testExpandsEachAreaStaffingRuleAcrossAllActiveAreasAndRespectsAreaFilter(): void
+    {
+        $areaKrippe = AreaId::fromString('01950000-0000-7000-8000-000000000301');
+        $areaElementar = AreaId::fromString('01950000-0000-7000-8000-000000000302');
+        $areaHort = AreaId::fromString('01950000-0000-7000-8000-000000000303');
+        $areaNames = [
+            $areaKrippe->toString() => 'Krippe',
+            $areaElementar->toString() => 'Elementar',
+            $areaHort->toString() => 'Hort',
+        ];
+
+        $config = new AutomationConfigRecord(
+            shiftTypes: AutomationConfigRecord::defaultShiftTypes(),
+            staffingRules: [
+                new StaffingRuleRecord(
+                    id: 'r-each-core',
+                    name: 'Kernzeit je Bereich',
+                    areaId: null,
+                    weekdays: [1, 2, 3, 4, 5],
+                    shiftTypeId: null,
+                    startHour: 9,
+                    startMinute: 0,
+                    endHour: 14,
+                    endMinute: 0,
+                    minStaff: 2,
+                    idealStaff: 3,
+                    scopeMode: StaffingRuleScopeMode::EachArea,
+                ),
+            ],
+        );
+
+        $resolver = new CoverageSlotDefinitionResolver();
+        $expandedAll = $resolver->resolveRuleDefinitions($config, $areaNames, null);
+        self::assertCount(3, $expandedAll);
+
+        // Sorted alphabetically by area name: Elementar, Hort, Krippe
+        self::assertSame(['Elementar', 'Hort', 'Krippe'], array_column($expandedAll, 'scopeLabel'));
+        self::assertSame(
+            [
+                'r-each-core:'.$areaElementar->toString(),
+                'r-each-core:'.$areaHort->toString(),
+                'r-each-core:'.$areaKrippe->toString(),
+            ],
+            array_column($expandedAll, 'id'),
+        );
+        self::assertSame(['ElK', 'HoK', 'KrK'], array_column($expandedAll, 'shortLabel'));
+
+        // Area filter restricts expansion to the selected area only
+        $filtered = $resolver->resolveRuleDefinitions($config, $areaNames, $areaHort);
+        self::assertCount(1, $filtered);
+        self::assertSame('Hort', $filtered[0]['scopeLabel']);
+        self::assertSame($areaHort->toString(), $filtered[0]['areaId']);
     }
 }

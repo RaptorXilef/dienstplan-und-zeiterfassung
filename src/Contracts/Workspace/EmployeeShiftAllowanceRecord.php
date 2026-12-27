@@ -47,16 +47,16 @@ final readonly class EmployeeShiftAllowanceRecord
             throw new \InvalidArgumentException('Schichttyp-ID fuer Schichtfreigabe darf nicht leer sein.');
         }
 
-        if ($this->minPerWeek < 0 || $this->minPerWeek > 5) {
-            throw new \InvalidArgumentException('Mindestanzahl pro Woche muss zwischen 0 und 5 liegen.');
+        if ($this->minPerWeek < 0 || $this->minPerWeek > 7) {
+            throw new \InvalidArgumentException('Mindestanzahl pro Woche muss zwischen 0 und 7 liegen.');
         }
 
-        if ($this->targetPerWeek < 0 || $this->targetPerWeek > 5) {
-            throw new \InvalidArgumentException('Zielanzahl pro Woche muss zwischen 0 und 5 liegen.');
+        if ($this->targetPerWeek < 0 || $this->targetPerWeek > 7) {
+            throw new \InvalidArgumentException('Zielanzahl pro Woche muss zwischen 0 und 7 liegen.');
         }
 
-        if ($this->maxPerWeek < 0 || $this->maxPerWeek > 5) {
-            throw new \InvalidArgumentException('Maximalanzahl pro Woche muss zwischen 0 und 5 liegen.');
+        if ($this->maxPerWeek < 0 || $this->maxPerWeek > 7) {
+            throw new \InvalidArgumentException('Maximalanzahl pro Woche muss zwischen 0 und 7 liegen.');
         }
 
         if ($this->minPerWeek > $this->maxPerWeek) {
@@ -92,7 +92,7 @@ final readonly class EmployeeShiftAllowanceRecord
         }
 
         if ($this->allowedWeekdays === []) {
-            return $dayOfWeek >= 1 && $dayOfWeek <= 5;
+            return $dayOfWeek >= 1 && $dayOfWeek <= 7;
         }
 
         return in_array($dayOfWeek, $this->allowedWeekdays, true);
@@ -139,8 +139,8 @@ final readonly class EmployeeShiftAllowanceRecord
     {
         $normalized = [];
         foreach ($weekdays as $day) {
-            if ($day < 1 || $day > 5) {
-                throw new \InvalidArgumentException(sprintf('Wochentag "%d" muss zwischen 1 (Mo) und 5 (Fr) liegen.', $day));
+            if ($day < 1 || $day > 7) {
+                throw new \InvalidArgumentException(sprintf('Wochentag "%d" muss zwischen 1 (Mo) und 7 (So) liegen.', $day));
             }
             $normalized[$day] = $day;
         }
@@ -159,8 +159,8 @@ final readonly class EmployeeShiftAllowanceRecord
     {
         $normalized = [];
         foreach ($caps as $day => $maxCount) {
-            if ($day < 1 || $day > 5) {
-                throw new \InvalidArgumentException(sprintf('Wochentag "%d" fuer Monatslimit muss zwischen 1 (Mo) und 5 (Fr) liegen.', $day));
+            if ($day < 1 || $day > 7) {
+                throw new \InvalidArgumentException(sprintf('Wochentag "%d" fuer Monatslimit muss zwischen 1 (Mo) und 7 (So) liegen.', $day));
             }
             if ($maxCount < 0 || $maxCount > 5) {
                 throw new \InvalidArgumentException(sprintf('Wochentags-Monatslimit "%d" muss zwischen 0 und 5 liegen.', $maxCount));

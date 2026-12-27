@@ -17,6 +17,7 @@ use App\Contracts\Workspace\DayEventTemplateRecord;
 use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
 use App\Contracts\Workspace\EmployeeShiftAllowanceRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\FairnessLimitRuleRecord;
 use App\Contracts\Workspace\FairnessPolicyRecord;
 use App\Contracts\Workspace\InvalidWorkspaceArchiveException;
 use App\Contracts\Workspace\OvertimeCreditRecord;
@@ -28,6 +29,7 @@ use App\Contracts\Workspace\RollingRulePeriod;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\ShiftTypeRecord;
 use App\Contracts\Workspace\StaffingRuleRecord;
+use App\Contracts\Workspace\StaffingRuleScopeMode;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualification;
 use App\Contracts\Workspace\WeekScheduleRecord;
@@ -530,6 +532,7 @@ final readonly class WorkspaceSnapshotSerializer
                 static fn (StaffingRuleRecord $rule): array => [
                     'id' => $rule->id,
                     'name' => $rule->name,
+                    'scope_mode' => $rule->scopeMode->value,
                     'area_id' => $rule->areaId?->toString(),
                     'weekdays' => $rule->weekdays,
                     'shift_type_id' => $rule->shiftTypeId,
@@ -643,6 +646,12 @@ final readonly class WorkspaceSnapshotSerializer
                 'default_max_late_shifts_limit' => $config->fairnessPolicy->defaultMaxLateShiftsLimit,
                 'default_late_shift_period' => $config->fairnessPolicy->defaultLateShiftPeriod?->toArray(),
                 'friday_late_shift_period' => $config->fairnessPolicy->fridayLateShiftPeriod?->toArray(),
+                'limit_rules' => $config->fairnessPolicy->limitRules !== null
+                    ? array_map(
+                        static fn (FairnessLimitRuleRecord $rule): array => $rule->toArray(),
+                        $config->fairnessPolicy->limitRules,
+                    )
+                    : null,
             ] : null,
             'day_event_templates' => array_map(
                 static fn (DayEventTemplateRecord $template): array => [
@@ -690,6 +699,14 @@ final readonly class WorkspaceSnapshotSerializer
                 throw new InvalidWorkspaceArchiveException(sprintf('Besetzungsregel #%d ist ungueltig.', $index));
             }
             $areaIdRaw = $this->optionalString($raw, 'area_id');
+            $scopeModeRaw = $this->optionalString($raw, 'scope_mode');
+            $scopeMode = null;
+            if ($scopeModeRaw !== null) {
+                $scopeMode = StaffingRuleScopeMode::tryFrom($scopeModeRaw);
+                if ($scopeMode === null) {
+                    throw new InvalidWorkspaceArchiveException(sprintf('Ungueltiger Geltungsbereich "%s" in Besetzungsregel #%d.', $scopeModeRaw, $index));
+                }
+            }
             $weekdays = $this->requireIntList($raw, 'weekdays');
             $staffingRules[] = new StaffingRuleRecord(
                 id: $this->requireString($raw, 'id'),
@@ -707,6 +724,7 @@ final readonly class WorkspaceSnapshotSerializer
                 minQualifiedAdults: $this->optionalInt($raw, 'min_qualified_adults') ?? 0,
                 requireKeyHolder: $this->optionalBool($raw, 'require_key_holder', false),
                 isActive: $this->optionalBool($raw, 'is_active', true),
+                scopeMode: $scopeMode,
             );
         }
 
@@ -830,6 +848,13 @@ final readonly class WorkspaceSnapshotSerializer
                 throw new InvalidWorkspaceArchiveException('Feld "fairness_policy" muss ein Objekt oder null sein.');
             }
             $fpRaw = $data['fairness_policy'];
+            $limitRules = null;
+            if (array_key_exists('limit_rules', $fpRaw) && $fpRaw['limit_rules'] !== null) {
+                if (!is_array($fpRaw['limit_rules'])) {
+                    throw new InvalidWorkspaceArchiveException('Feld "limit_rules" in "fairness_policy" muss eine Liste sein.');
+                }
+                $limitRules = FairnessLimitRuleRecord::fromArrayList($fpRaw['limit_rules']);
+            }
             $fairnessPolicy = new FairnessPolicyRecord(
                 defaultTargetLateShiftsPerWeek: $this->optionalInt($fpRaw, 'default_target_late_shifts_per_week') ?? 1,
                 defaultMaxLateShiftsPerWeek: $this->optionalInt($fpRaw, 'default_max_late_shifts_per_week') ?? 2,
@@ -847,6 +872,7 @@ final readonly class WorkspaceSnapshotSerializer
                 defaultMaxLateShiftsLimit: $this->optionalInt($fpRaw, 'default_max_late_shifts_limit'),
                 defaultLateShiftPeriod: $this->optionalRollingRulePeriod($fpRaw, 'default_late_shift_period'),
                 fridayLateShiftPeriod: $this->optionalRollingRulePeriod($fpRaw, 'friday_late_shift_period'),
+                limitRules: $limitRules,
             );
         }
 

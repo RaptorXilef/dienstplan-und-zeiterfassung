@@ -3,1039 +3,1006 @@
 {% block title %}Automatisierung: {{ hub.facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
-    {% set facilityId = hub.facility.id.toString %}
+  {% set facilityId = hub.facility.id.toString %}
+  {% set policy = hub.config.effectiveFairnessPolicy %}
 
-    <section class="page-header">
-        <div>
-            <h1>Regel-Studio &amp; Automatisierung: {{ hub.facility.name }}</h1>
-            <p class="text-muted">
-                Planungsjahr {{ hub.facility.planningYear }} - Einrichtungsregeln, wiederverwendbare Regelvorlagen und Mitarbeiterregeln auf einen Blick
-            </p>
-        </div>
-        {% if hub.canApplyAutomation or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
-            <div class="card-actions">
-                {% if hub.canApplyAutomation %}
-                    <a class="btn btn-primary" href="{{ path('app_automation_auto_schedule', {facilityId: facilityId, week: hub.previewWeek}) }}">Auto-Planer</a>
-                {% endif %}
-                {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
-                    <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
-                {% endif %}
-            </div>
+  <section class="page-header">
+    <div>
+      <h1>Regel-Studio &amp; Automatisierung: {{ hub.facility.name }}</h1>
+      <p class="text-muted">
+        Planungsjahr {{ hub.facility.planningYear }} - Einrichtungsregeln, wiederverwendbare Regelvorlagen und Mitarbeiterregeln auf einen Blick
+      </p>
+      <p class="automation-live-hint text-muted">
+        Live-Besetzungspruefung finden Sie direkt im
+        <a href="{{ path('app_schedule_week', {facilityId: facilityId, year: hub.facility.planningYear, week: hub.previewWeek}) }}">Wochenplan (KW {{ hub.previewWeek }})</a>.
+      </p>
+    </div>
+    {% if hub.canApplyAutomation or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
+      <div class="card-actions">
+        {% if hub.canApplyAutomation %}
+          <a class="btn btn-primary" href="{{ path('app_automation_auto_schedule', {facilityId: facilityId, week: hub.previewWeek}) }}">Auto-Planer</a>
         {% endif %}
+        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
+          <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
+
+  {% if not hub.workspaceLoaded %}
+    <section class="card empty-state">
+      <h2>Kein Planungsstand verfuegbar</h2>
+      <p class="text-muted">
+        Fuer das Planungsjahr {{ hub.facility.planningYear }} konnte aktuell kein Planungsstand geladen werden.
+      </p>
     </section>
+  {% else %}
+    <div class="section-tabs-root" data-section-tabs="automation-hub" data-automation-unsaved-root>
+      <div class="section-tabs" role="tablist" aria-label="Automatisierungs-Bereiche">
+        <button
+          type="button"
+          id="automation-tab-btn-staff-rules"
+          class="section-tab"
+          role="tab"
+          aria-selected="true"
+          aria-controls="automation-tab-staff-rules"
+          data-tab-target="automation-tab-staff-rules"
+          data-tab-key="mitarbeiter-regeln"
+          tabindex="0"
+        >
+          <span>Mitarbeiter-Regeln</span>
+          <span class="section-tab-count">{{ hub.ruleTemplates|length }}</span>
+        </button>
+        <button
+          type="button"
+          id="automation-tab-btn-staffing"
+          class="section-tab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="automation-tab-staffing"
+          data-tab-target="automation-tab-staffing"
+          data-tab-key="besetzungsregeln"
+          tabindex="-1"
+        >
+          <span>Besetzungsregeln</span>
+          <span class="section-tab-count">{{ hub.config.staffingRules|length }}</span>
+        </button>
+        <button
+          type="button"
+          id="automation-tab-btn-fairness"
+          class="section-tab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="automation-tab-fairness"
+          data-tab-target="automation-tab-fairness"
+          data-tab-key="fairness-grenzen"
+          tabindex="-1"
+        >
+          <span>Fairness &amp; Grenzen</span>
+          <span class="section-tab-count">{{ policy.effectiveLimitRules|length }}</span>
+        </button>
+        <button
+          type="button"
+          id="automation-tab-btn-shifts"
+          class="section-tab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="automation-tab-shifts"
+          data-tab-target="automation-tab-shifts"
+          data-tab-key="schichten"
+          tabindex="-1"
+        >
+          <span>Schichttypen &amp; Ereignisse</span>
+          <span class="section-tab-count">{{ hub.config.shiftTypes|length + hub.config.effectiveDayEventTemplates|length }}</span>
+        </button>
+        <button
+          type="button"
+          id="automation-tab-btn-templates"
+          class="section-tab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="automation-tab-templates"
+          data-tab-target="automation-tab-templates"
+          data-tab-key="vorlagen"
+          tabindex="-1"
+        >
+          <span>Vorlagen &amp; Rotationen</span>
+          <span class="section-tab-count">{{ hub.facility.shiftTimeTemplates|length + hub.config.weekTemplates|length + hub.config.recurringPatterns|length + hub.config.rollingRotations|length }}</span>
+        </button>
+      </div>
 
-    {% if not hub.workspaceLoaded %}
-        <section class="card empty-state">
-            <h2>Kein Planungsstand verfuegbar</h2>
-            <p class="text-muted">
-                Fuer das Planungsjahr {{ hub.facility.planningYear }} konnte aktuell kein Planungsstand geladen werden.
-            </p>
-        </section>
-    {% else %}
-        <div class="section-tabs-root" data-section-tabs="automation-hub">
-            <div class="section-tabs" role="tablist" aria-label="Automatisierungs-Bereiche">
-                <button
-                    type="button"
-                    id="automation-tab-btn-studio"
-                    class="section-tab"
-                    role="tab"
-                    aria-selected="true"
-                    aria-controls="automation-tab-studio"
-                    data-tab-target="automation-tab-studio"
-                    data-tab-key="regel-studio"
-                    tabindex="0"
-                >
-                    <span>Regel-Studio</span>
-                    <span class="section-tab-count">{{ hub.ruleTemplates|length + hub.config.staffingRules|length }}</span>
-                </button>
-                <button
-                    type="button"
-                    id="automation-tab-btn-coverage"
-                    class="section-tab"
-                    role="tab"
-                    aria-selected="false"
-                    aria-controls="automation-tab-coverage"
-                    data-tab-target="automation-tab-coverage"
-                    data-tab-key="abdeckung"
-                    tabindex="-1"
-                >
-                    Live-Abdeckung
-                </button>
-                <button
-                    type="button"
-                    id="automation-tab-btn-shifts"
-                    class="section-tab"
-                    role="tab"
-                    aria-selected="false"
-                    aria-controls="automation-tab-shifts"
-                    data-tab-target="automation-tab-shifts"
-                    data-tab-key="schichten"
-                    tabindex="-1"
-                >
-                    <span>Schichten &amp; Ereignisse</span>
-                    <span class="section-tab-count">{{ hub.config.shiftTypes|length + hub.config.effectiveDayEventTemplates|length }}</span>
-                </button>
-                <button
-                    type="button"
-                    id="automation-tab-btn-templates"
-                    class="section-tab"
-                    role="tab"
-                    aria-selected="false"
-                    aria-controls="automation-tab-templates"
-                    data-tab-target="automation-tab-templates"
-                    data-tab-key="vorlagen"
-                    tabindex="-1"
-                >
-                    <span>Vorlagen &amp; Rotationen</span>
-                    <span class="section-tab-count">{{ hub.config.weekTemplates|length + hub.config.recurringPatterns|length + hub.config.rollingRotations|length }}</span>
-                </button>
-            </div>
+      {# =================================================================== #}
+      {# TAB 1: Mitarbeiter-Regeln (Full-Width Regel-Studio + Einzelregeln) #}
+      {# =================================================================== #}
+      <section
+        id="automation-tab-staff-rules"
+        class="section-tab-panel"
+        role="tabpanel"
+        aria-labelledby="automation-tab-btn-staff-rules"
+      >
+        {{ include('automation/_rule_studio.html.twig', {
+          hub: hub,
+          weekdayLabels: weekdayLabels,
+          rollingPeriodUnits: rollingPeriodUnits,
+          rulePriorities: rulePriorities,
+          ruleStudioCsrfTokenId: ruleStudioCsrfTokenId,
+        }, with_context: false) }}
+        {{ include('automation/_employee_profiles.html.twig', {
+          hub: hub,
+          weekdayLabels: weekdayLabels,
+          rollingPeriodUnits: rollingPeriodUnits,
+        }, with_context: false) }}
+      </section>
 
-            <section
-                id="automation-tab-studio"
-                class="section-tab-panel"
-                role="tabpanel"
-                aria-labelledby="automation-tab-btn-studio"
-            >
-                {{ include('automation/_rule_studio.html.twig', {
-                    hub: hub,
-                    weekdayLabels: weekdayLabels,
-                    rollingPeriodUnits: rollingPeriodUnits,
-                    rulePriorities: rulePriorities,
-                    ruleStudioCsrfTokenId: ruleStudioCsrfTokenId,
+      {# =================================================================== #}
+      {# TAB 2: Besetzungsregeln #}
+      {# =================================================================== #}
+      <section
+        id="automation-tab-staffing"
+        class="section-tab-panel"
+        role="tabpanel"
+        aria-labelledby="automation-tab-btn-staffing"
+        hidden
+      >
+        {{ include('automation/_staffing_rules.html.twig', {
+          hub: hub,
+          weekdayLabels: weekdayLabels,
+          staffingRuleScopeModes: staffingRuleScopeModes,
+        }, with_context: false) }}
+      </section>
+
+      {# =================================================================== #}
+      {# TAB 3: Fairness & Grenzen #}
+      {# =================================================================== #}
+      <section
+        id="automation-tab-fairness"
+        class="section-tab-panel"
+        role="tabpanel"
+        aria-labelledby="automation-tab-btn-fairness"
+        hidden
+      >
+        {{ include('automation/_fairness_policy.html.twig', {
+          hub: hub,
+          weekdayLabels: weekdayLabels,
+          rollingPeriodUnits: rollingPeriodUnits,
+          fairnessLimitTargetModes: fairnessLimitTargetModes,
+        }, with_context: false) }}
+      </section>
+
+      {# =================================================================== #}
+      {# TAB 4: Schichttypen & Ereignisse #}
+      {# =================================================================== #}
+      <section
+        id="automation-tab-shifts"
+        class="section-tab-panel"
+        role="tabpanel"
+        aria-labelledby="automation-tab-btn-shifts"
+        hidden
+      >
+        <section id="shift-types" class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="label-with-tip">
+                <span>Einrichtungs-Schichttypen</span>
+                {{ include('_partials/_info_tip.html.twig', {
+                  id: 'automation-shift-types-tip',
+                  label: 'Einrichtungs-Schichttypen',
+                  text: 'Kita-Beispiel: Schichttypen sind feste Zeitfenster wie Fruehdienst (FD 06:15-07:30) oder Spaetdienst (SD 15:00-17:30). Sie dienen als Vorlage fuer Besetzungsregeln, Fairness-Grenzen, Rotationen und den Auto-Planer.',
                 }, with_context: false) }}
-                {{ include('automation/_staffing_rules.html.twig', {
-                    hub: hub,
-                    weekdayLabels: weekdayLabels,
-                }, with_context: false) }}
-                {{ include('automation/_fairness_and_profiles.html.twig', {
-                    hub: hub,
-                    weekdayLabels: weekdayLabels,
-                    rollingPeriodUnits: rollingPeriodUnits,
-                }, with_context: false) }}
-            </section>
-
-            <section
-                id="automation-tab-coverage"
-                class="section-tab-panel"
-                role="tabpanel"
-                aria-labelledby="automation-tab-btn-coverage"
-                hidden
-            >
-                {# ----------------------------------------------------------------- #}
-                {# 0. Live-Besetzungspruefung #}
-                {# ----------------------------------------------------------------- #}
-                <section id="live-coverage" class="card">
-            <div class="card-header">
-                <div>
-                    <h2 class="label-with-tip">
-                        <span>Live-Besetzungspruefung (KW {{ hub.previewWeek }} / {{ hub.facility.planningYear }})</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'automation-coverage-tip',
-                            label: 'Ampel-Erklaerung der Live-Abdeckung',
-                            text: 'Ampel-Erklaerung: Optimal = alles abgedeckt; Unter Ideal = Mindestbesetzung erfuellt, Wunschbesetzung fehlt; Verstoss = zu wenig Personal oder fehlende Fachkraft bzw. Schluesselkraft (z. B. 06:30 Uhr ohne Hausschluessel).',
-                        }, false) }}
-                    </h2>
-                    <p class="setting-effect">
-                        <strong>Auswirkung:</strong> Zeigt auf einen Blick, ob in der gewaehlten Woche genug Personal (und genug Fachkraefte / Schluesselkraefte) im Haus ist. Veraendert keinen Dienstplan.
-                    </p>
-                </div>
-                <form method="get" action="{{ path('app_automation_index', {facilityId: facilityId}) }}" class="inline-form">
-                    <label for="preview-week-select">Kalenderwoche</label>
-                    <select id="preview-week-select" name="week">
-                        {% for w in 1..hub.weeksInYear %}
-                            <option value="{{ w }}" {% if w == hub.previewWeek %}selected{% endif %}>KW {{ w }}</option>
-                        {% endfor %}
-                    </select>
-                    <button type="submit" class="btn btn-secondary">Pruefen</button>
-                </form>
+              </h2>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Stellt wiederkehrende Zeitfenster fuer Besetzungsregeln, Fairness-Grenzen, rollende Dienste und den Auto-Planer bereit.
+              </p>
             </div>
-
-            {% if hub.coverageReport is not null and hub.coverageReport.hasActiveRules %}
-                {% set report = hub.coverageReport %}
-                <div class="coverage-summary-bar">
-                    <span class="coverage-pill coverage-pill-{{ report.overallStatus.value }}">
-                        Gesamtstatus: {{ report.overallStatus.label }}
-                    </span>
-                    <span class="badge badge-danger-soft">Verstoesse: {{ report.violationCount }}</span>
-                    <span class="badge badge-warning">Unter Ideal: {{ report.belowIdealCount }}</span>
-                    <span class="badge badge-success-soft">Optimal: {{ report.optimalCount }}</span>
-                    {% if report.holidaySkippedCount > 0 %}
-                        <span class="badge badge-muted">Feiertag/Frei: {{ report.holidaySkippedCount }}</span>
-                    {% endif %}
-                </div>
-
-                <div class="coverage-days-grid">
-                    {% for dayNum, dayLabel in weekdayLabels %}
-                        {% set dayFindings = report.findingsByDay[dayNum] ?? [] %}
-                        {% set dayStatus = report.dayStatus(dayNum) %}
-                        <div class="coverage-day-card coverage-day-{{ dayStatus.value }}">
-                            <div class="coverage-day-header">
-                                <strong>{{ dayLabel }}</strong>
-                                <span class="coverage-pill coverage-pill-{{ dayStatus.value }}">{{ dayStatus.label }}</span>
-                            </div>
-                            {% if dayFindings is empty %}
-                                <p class="text-muted">Keine aktiven Regeln.</p>
-                            {% else %}
-                                <ul class="coverage-findings-list">
-                                    {% for finding in dayFindings %}
-                                        <li class="coverage-finding coverage-finding-{{ finding.status.value }}">
-                                            <div>
-                                                <strong>{{ finding.ruleName }}</strong>
-                                                <span class="text-muted">({{ finding.scopeLabel }}, {{ finding.timeRangeLabel }})</span>
-                                            </div>
-                                            {% if finding.status.value == 'holiday_skipped' %}
-                                                <div class="text-muted">Feiertag / Frei - Regel uebersprungen</div>
-                                            {% elseif finding.issues is not empty %}
-                                                <ul class="coverage-issue-list">
-                                                    {% for issue in finding.issues %}
-                                                        <li>{{ issue.formatSummary }}</li>
-                                                    {% endfor %}
-                                                </ul>
-                                            {% else %}
-                                                <div class="text-muted">Besetzung erfuellt (min. {{ finding.minObservedStaff }} anwesend)</div>
-                                            {% endif %}
-                                        </li>
-                                    {% endfor %}
-                                </ul>
-                            {% endif %}
-                        </div>
-                    {% endfor %}
-                </div>
-            {% else %}
-                <p class="text-muted">
-                    Noch keine aktiven Besetzungsregeln konfiguriert. Legen Sie im Reiter "Besetzungsregeln" eigene Regeln an oder laden Sie das Kita/Hort Standard-Regelwerk.
-                </p>
-            {% endif %}
-                </section>
-            </section>
-
-            <section
-                id="automation-tab-shifts"
-                class="section-tab-panel"
-                role="tabpanel"
-                aria-labelledby="automation-tab-btn-shifts"
-                hidden
-            >
-                {# ----------------------------------------------------------------- #}
-                {# 1. Einrichtungs-Schichttypen #}
-                {# ----------------------------------------------------------------- #}
-                <section id="shift-types" class="card">
-            <div class="card-header">
-                <div>
-                    <h2 class="label-with-tip">
-                        <span>1. Einrichtungs-Schichttypen</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'automation-shift-types-tip',
-                            label: 'Einrichtungs-Schichttypen',
-                            text: 'Kita-Beispiel: Schichttypen sind feste Zeitfenster wie Fruehdienst (FD 06:15-07:30) oder Spaetdienst (SD 15:00-17:30). Sie dienen als Vorlage fuer Besetzungsregeln, Rotationen und den Auto-Planer.',
-                        }, false) }}
-                    </h2>
-                    <p class="setting-effect">
-                        <strong>Auswirkung:</strong> Stellt wiederkehrende Zeitfenster fuer Besetzungsregeln, rollende Dienste und den Auto-Planer bereit.
-                    </p>
-                </div>
-                {% if hub.canManageFacilityRules %}
-                    <form method="post" action="{{ path('app_automation_shift_type_restore_defaults', {facilityId: facilityId}) }}">
-                        <input type="hidden" name="_token" value="{{ csrf_token('automation_shift_type_restore_' ~ facilityId) }}">
-                        <button type="submit" class="btn btn-secondary">Standard-Vorlagen wiederherstellen</button>
-                    </form>
-                {% endif %}
-            </div>
-
-            {% if hub.config.shiftTypes is empty %}
-                <p class="text-muted">Keine Schichttypen hinterlegt.</p>
-            {% else %}
-                <div class="table-wrap">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Kuerzel</th>
-                                <th>Bezeichnung</th>
-                                <th>Zeitfenster</th>
-                                <th>Sortierung</th>
-                                {% if hub.canManageFacilityRules %}
-                                    <th>Aktionen</th>
-                                {% endif %}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for st in hub.config.shiftTypes %}
-                                <tr>
-                                    <td><span class="badge">{{ st.code }}</span></td>
-                                    <td><strong>{{ st.name }}</strong></td>
-                                    <td>{{ st.timeRangeLabel }}</td>
-                                    <td>{{ st.sortOrder }}</td>
-                                    {% if hub.canManageFacilityRules %}
-                                        <td>
-                                            <button type="button" class="btn btn-danger" data-dialog-open="delete-shift-type-{{ st.id }}">Entfernen</button>
-                                            <dialog id="delete-shift-type-{{ st.id }}" class="app-dialog" aria-labelledby="delete-st-title-{{ st.id }}">
-                                                <h3 id="delete-st-title-{{ st.id }}">Schichttyp entfernen?</h3>
-                                                <p>Soll der Schichttyp <strong>{{ st.name }}</strong> ({{ st.timeRangeLabel }}) entfernt werden?</p>
-                                                <div class="form-actions">
-                                                    <form method="post" action="{{ path('app_automation_shift_type_delete', {facilityId: facilityId, shiftTypeId: st.id}) }}">
-                                                        <input type="hidden" name="_token" value="{{ csrf_token('automation_shift_type_delete_' ~ st.id) }}">
-                                                        <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
-                                                    </form>
-                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                                </div>
-                                            </dialog>
-                                        </td>
-                                    {% endif %}
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            {% endif %}
-
             {% if hub.canManageFacilityRules %}
-                <div class="automation-form-block">
-                    <h3>Schichttyp hinzufuegen</h3>
-                    <form method="post" action="{{ path('app_automation_shift_type_save', {facilityId: facilityId}) }}" class="form-stack">
-                        <input type="hidden" name="_token" value="{{ csrf_token('automation_shift_type_save_' ~ facilityId) }}">
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="st-code">Kuerzel</label>
-                                <input id="st-code" name="code" type="text" required maxlength="32" placeholder="z. B. FD">
-                            </div>
-                            <div class="form-field">
-                                <label for="st-name">Name</label>
-                                <input id="st-name" name="name" type="text" required maxlength="120" placeholder="z. B. Fruehdienst">
-                            </div>
-                            <div class="form-field">
-                                <label for="st-start">Beginn (HH:MM)</label>
-                                <input id="st-start" name="start_time" type="text" required placeholder="06:15">
-                            </div>
-                            <div class="form-field">
-                                <label for="st-end">Ende (HH:MM)</label>
-                                <input id="st-end" name="end_time" type="text" required placeholder="07:30">
-                            </div>
-                        </div>
-                        <details class="settings-advanced">
-                            <summary>Erweiterte Optionen (Sortierreihenfolge)</summary>
-                            <div class="settings-advanced-body">
-                                <div class="form-row">
-                                    <div class="form-field">
-                                        <label for="st-sort">Sortierung</label>
-                                        <input id="st-sort" name="sort_order" type="number" min="0" value="{{ hub.config.shiftTypes|length }}">
-                                    </div>
-                                </div>
-                            </div>
-                        </details>
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-primary">Schichttyp speichern</button>
-                        </div>
-                    </form>
-                </div>
-            {% else %}
-                <p class="text-muted">Nur einrichtungsweite Planer und Leitung koennen Schichttypen bearbeiten.</p>
+              <form method="post" action="{{ path('app_automation_shift_type_restore_defaults', {facilityId: facilityId}) }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('automation_shift_type_restore_' ~ facilityId) }}">
+                <button type="submit" class="btn btn-secondary">Standard-Vorlagen wiederherstellen</button>
+              </form>
             {% endif %}
-        </section>
+          </div>
 
-        {# ----------------------------------------------------------------- #}
-        {# 1b. Tagesereignis-Vorlagen #}
-        {# ----------------------------------------------------------------- #}
-        <section id="event-templates" class="card">
-            <div class="card-header">
-                <div>
-                    <h2 class="label-with-tip">
-                        <span>Tagesereignis-Vorlagen (Springen, MPA, Homeoffice, Elterngespraech)</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'automation-event-templates-tip',
-                            label: 'Tagesereignis-Vorlagen',
-                            text: 'Kita-Beispiele: "Springen in andere Gruppe" zaehlt in der Zielgruppe mit; "Elterngespraech" oder "MPA" zaehlt nicht in der Gruppenbetreuung; "Vertrauliche Notiz" blendet Details fuer Kolleginnen und Kollegen aus.',
-                        }, false) }}
-                    </h2>
-                    <p class="setting-effect">
-                        <strong>Auswirkung:</strong> Steuert, welche strukturierten Ereignisse im Wochenplan und fuer die Mitarbeiter-Selbst-Eintragung verfuegbar sind und ob sie fuer die Gruppenabdeckung zaehlen.
-                    </p>
-                </div>
-                {% if hub.canManageFacilityRules %}
-                    <form method="post" action="{{ path('app_automation_event_template_restore_defaults', {facilityId: facilityId}) }}">
-                        <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_restore_' ~ facilityId) }}">
-                        <button type="submit" class="btn btn-secondary">Standard-Vorlagen wiederherstellen</button>
-                    </form>
-                {% endif %}
-            </div>
-
-            {% set eventTemplates = hub.config.effectiveDayEventTemplates %}
+          {% if hub.config.shiftTypes is empty %}
+            <p class="text-muted">Keine Schichttypen hinterlegt.</p>
+          {% else %}
             <div class="table-wrap">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Vorlage</th>
-                            <th>Eigenschaften</th>
-                            <th>Status</th>
-                            {% if hub.canManageFacilityRules %}
-                                <th>Aktionen</th>
-                            {% endif %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for tpl in eventTemplates %}
-                            <tr>
-                                <td>
-                                    <strong>{{ tpl.name }}</strong>
-                                    <div class="text-muted"><code>{{ tpl.code }}</code></div>
-                                </td>
-                                <td>
-                                    <div class="badge-group">
-                                        {% if tpl.countsInGroupCoverage %}
-                                            <span class="badge badge-success-soft">Zaehlt fuer Gruppenabdeckung: Ja</span>
-                                        {% else %}
-                                            <span class="badge badge-warning">Zaehlt fuer Gruppenabdeckung: Nein</span>
-                                        {% endif %}
-                                        {% if tpl.requiresTargetArea %}
-                                            <span class="badge">Zielgruppe erforderlich</span>
-                                        {% endif %}
-                                        {% if tpl.allowEmployeeSelfEntry %}
-                                            <span class="badge badge-success-soft">Mitarbeiter-Selbst-Eintragung: Erlaubt</span>
-                                        {% else %}
-                                            <span class="badge badge-muted">Mitarbeiter-Selbst-Eintragung: Gesperrt</span>
-                                        {% endif %}
-                                        {% if tpl.supportsPrivateNote %}
-                                            <span class="badge badge-muted">Vertrauliche Notiz</span>
-                                        {% endif %}
-                                    </div>
-                                </td>
-                                <td>
-                                    {% if tpl.isActive %}
-                                        <span class="badge badge-success-soft">Aktiv</span>
-                                    {% else %}
-                                        <span class="badge badge-muted">Inaktiv</span>
-                                    {% endif %}
-                                </td>
-                                {% if hub.canManageFacilityRules %}
-                                    <td>
-                                        <div class="inline-form">
-                                            <form method="post" action="{{ path('app_automation_event_template_toggle_self_entry', {facilityId: facilityId, templateId: tpl.id}) }}">
-                                                <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_self_entry_' ~ tpl.id) }}">
-                                                <button type="submit" class="btn btn-secondary">
-                                                    {% if tpl.allowEmployeeSelfEntry %}Selbst-Eintrag sperren{% else %}Selbst-Eintrag erlauben{% endif %}
-                                                </button>
-                                            </form>
-                                            <form method="post" action="{{ path('app_automation_event_template_toggle_active', {facilityId: facilityId, templateId: tpl.id}) }}">
-                                                <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_active_' ~ tpl.id) }}">
-                                                <button type="submit" class="btn btn-secondary">
-                                                    {% if tpl.isActive %}Deaktivieren{% else %}Aktivieren{% endif %}
-                                                </button>
-                                            </form>
-                                            <button type="button" class="btn btn-danger" data-dialog-open="delete-event-tpl-{{ tpl.id }}">Entfernen</button>
-                                            <dialog id="delete-event-tpl-{{ tpl.id }}" class="app-dialog" aria-labelledby="delete-et-title-{{ tpl.id }}">
-                                                <h3 id="delete-et-title-{{ tpl.id }}">Tagesereignis-Vorlage entfernen?</h3>
-                                                <p>Soll die Vorlage <strong>{{ tpl.name }}</strong> entfernt werden? Bereits eingetragene Ereignisse im Dienstplan bleiben erhalten.</p>
-                                                <div class="form-actions">
-                                                    <form method="post" action="{{ path('app_automation_event_template_delete', {facilityId: facilityId, templateId: tpl.id}) }}">
-                                                        <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_delete_' ~ tpl.id) }}">
-                                                        <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
-                                                    </form>
-                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                                </div>
-                                            </dialog>
-                                        </div>
-                                    </td>
-                                {% endif %}
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Kuerzel</th>
+                    <th>Bezeichnung</th>
+                    <th>Zeitfenster</th>
+                    <th>Sortierung</th>
+                    {% if hub.canManageFacilityRules %}
+                      <th>Aktionen</th>
+                    {% endif %}
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for st in hub.config.shiftTypes %}
+                    <tr>
+                      <td><span class="badge">{{ st.code }}</span></td>
+                      <td><strong>{{ st.name }}</strong></td>
+                      <td>{{ st.timeRangeLabel }}</td>
+                      <td>{{ st.sortOrder }}</td>
+                      {% if hub.canManageFacilityRules %}
+                        <td>
+                          <button type="button" class="btn btn-danger" data-dialog-open="delete-shift-type-{{ st.id }}">Entfernen</button>
+                          <dialog id="delete-shift-type-{{ st.id }}" class="app-dialog" aria-labelledby="delete-st-title-{{ st.id }}">
+                            <h3 id="delete-st-title-{{ st.id }}">Schichttyp entfernen?</h3>
+                            <p>Soll der Schichttyp <strong>{{ st.name }}</strong> ({{ st.timeRangeLabel }}) entfernt werden?</p>
+                            <div class="form-actions">
+                              <form method="post" action="{{ path('app_automation_shift_type_delete', {facilityId: facilityId, shiftTypeId: st.id}) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('automation_shift_type_delete_' ~ st.id) }}">
+                                <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                              </form>
+                              <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                            </div>
+                          </dialog>
+                        </td>
+                      {% endif %}
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
             </div>
+          {% endif %}
 
+          {% if hub.canManageFacilityRules %}
+            <div class="automation-form-block">
+              <h3>Schichttyp hinzufuegen</h3>
+              <form method="post" action="{{ path('app_automation_shift_type_save', {facilityId: facilityId}) }}" class="form-stack" data-track-unsaved>
+                <input type="hidden" name="_token" value="{{ csrf_token('automation_shift_type_save_' ~ facilityId) }}">
+                <div class="form-row">
+                  <div class="form-field">
+                    <label for="st-code">Kuerzel</label>
+                    <input id="st-code" name="code" type="text" required maxlength="32" placeholder="z. B. FD">
+                  </div>
+                  <div class="form-field">
+                    <label for="st-name">Name</label>
+                    <input id="st-name" name="name" type="text" required maxlength="120" placeholder="z. B. Fruehdienst">
+                  </div>
+                  <div class="form-field">
+                    <label for="st-start">Beginn (HH:MM)</label>
+                    <input id="st-start" name="start_time" type="text" required placeholder="06:15">
+                  </div>
+                  <div class="form-field">
+                    <label for="st-end">Ende (HH:MM)</label>
+                    <input id="st-end" name="end_time" type="text" required placeholder="07:30">
+                  </div>
+                </div>
+                <details class="settings-advanced">
+                  <summary>Erweiterte Optionen (Sortierreihenfolge)</summary>
+                  <div class="settings-advanced-body">
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label for="st-sort">Sortierung</label>
+                        <input id="st-sort" name="sort_order" type="number" min="0" value="{{ hub.config.shiftTypes|length }}">
+                      </div>
+                    </div>
+                  </div>
+                </details>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary">Schichttyp speichern</button>
+                </div>
+              </form>
+            </div>
+          {% else %}
+            <p class="text-muted">Nur einrichtungsweite Planer und Leitung koennen Schichttypen bearbeiten.</p>
+          {% endif %}
+        </section>
+
+        <section id="event-templates" class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="label-with-tip">
+                <span>Tagesereignis-Vorlagen (Springen, MPA, Homeoffice, Elterngespraech)</span>
+                {{ include('_partials/_info_tip.html.twig', {
+                  id: 'automation-event-templates-tip',
+                  label: 'Tagesereignis-Vorlagen',
+                  text: 'Kita-Beispiele: "Springen in andere Gruppe" zaehlt in der Zielgruppe mit; "Elterngespraech" oder "MPA" zaehlt nicht in der Gruppenbetreuung; "Vertrauliche Notiz" blendet Details fuer Kolleginnen und Kollegen aus.',
+                }, with_context: false) }}
+              </h2>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Steuert, welche strukturierten Ereignisse im Wochenplan und fuer die Mitarbeiter-Selbst-Eintragung verfuegbar sind und ob sie fuer die Gruppenabdeckung zaehlen.
+              </p>
+            </div>
             {% if hub.canManageFacilityRules %}
-                <div class="automation-form-block">
-                    <h3>Neue Tagesereignis-Vorlage anlegen</h3>
-                    <form method="post" action="{{ path('app_automation_event_template_save', {facilityId: facilityId}) }}" class="form-stack">
-                        <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_save_' ~ facilityId) }}">
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="et-name">Bezeichnung</label>
-                                <input id="et-name" name="name" type="text" required maxlength="120" placeholder="z. B. Konzepttag / Arbeitskreis">
-                            </div>
-                        </div>
-                        <div class="form-row">
-                            <label class="checkbox-label label-with-tip">
-                                <input type="checkbox" name="counts_in_group_coverage" value="1">
-                                <span>Zaehlt fuer Gruppenabdeckung</span>
-                                {{ include('_partials/_info_tip.html.twig', {
-                                    id: 'automation-event-coverage-tip',
-                                    label: 'Zaehlt fuer Gruppenabdeckung',
-                                    text: 'Aktivieren fuer Einsaetze direkt bei den Kindern (z. B. Springen). Deaktivieren fuer Buerozeit, MPA oder Elterngespraeche, damit die Gruppe nicht faelschlich als besetzt gilt.',
-                                }, false) }}
-                            </label>
-                            <label class="checkbox-label">
-                                <input type="checkbox" name="requires_target_area" value="1">
-                                Zielgruppe erforderlich (z. B. Springen)
-                            </label>
-                            <label class="checkbox-label">
-                                <input type="checkbox" name="allow_employee_self_entry" value="1">
-                                Mitarbeiter-Selbst-Eintragung erlauben
-                            </label>
-                            <label class="checkbox-label label-with-tip">
-                                <input type="checkbox" name="supports_private_note" value="1">
-                                <span>Vertrauliche Notiz (maskiert fuer Kollegium)</span>
-                                {{ include('_partials/_info_tip.html.twig', {
-                                    id: 'automation-event-private-tip',
-                                    label: 'Vertrauliche Notiz',
-                                    text: 'Beispiel: Bei einem vertraulichen Elterngespraech sieht das Team nur den Zeitraum als geblockt, waehrend die Notiz nur fuer die Person selbst und die Leitung sichtbar bleibt.',
-                                }, false) }}
-                            </label>
-                            <label class="checkbox-label">
-                                <input type="checkbox" name="is_active" value="1" checked>
-                                Aktiv
-                            </label>
-                        </div>
-                        <details class="settings-advanced">
-                            <summary>Erweiterte Optionen (Kurzcode &amp; Sortierreihenfolge)</summary>
-                            <div class="settings-advanced-body">
-                                <div class="form-row">
-                                    <div class="form-field">
-                                        <label for="et-code">Kurzcode (optional)</label>
-                                        <input id="et-code" name="code" type="text" maxlength="48" placeholder="z. B. arbeitskreis">
-                                    </div>
-                                    <div class="form-field">
-                                        <label for="et-sort">Sortierung</label>
-                                        <input id="et-sort" name="sort_order" type="number" min="0" value="{{ (eventTemplates|length + 1) * 10 }}">
-                                    </div>
-                                </div>
-                            </div>
-                        </details>
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-primary">Vorlage speichern</button>
-                        </div>
-                    </form>
-                </div>
-            {% else %}
-                <p class="text-muted">Nur einrichtungsweite Planer und Leitung koennen Tagesereignis-Vorlagen verwalten.</p>
+              <form method="post" action="{{ path('app_automation_event_template_restore_defaults', {facilityId: facilityId}) }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_restore_' ~ facilityId) }}">
+                <button type="submit" class="btn btn-secondary">Standard-Vorlagen wiederherstellen</button>
+              </form>
             {% endif %}
-                </section>
-            </section>
+          </div>
 
-            <section
-                id="automation-tab-templates"
-                class="section-tab-panel"
-                role="tabpanel"
-                aria-labelledby="automation-tab-btn-templates"
-                hidden
-            >
-                {# ----------------------------------------------------------------- #}
-                {# 3. Wochenvorlagen #}
-                {# ----------------------------------------------------------------- #}
-                <section id="week-templates" class="card">
-            <div class="card-header">
-                <div>
-                    <h2 class="label-with-tip">
-                        <span>3. Wochenvorlagen</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'automation-week-templates-tip',
-                            label: 'Wochenvorlagen',
-                            text: 'Kita-Beispiel: Speichern Sie eine gute Regelwoche ausserhalb der Ferien als Vorlage und uebertragen Sie sie per Klick auf die naechsten 4 Wochen. Bereits eingetragener Urlaub und Krankheit bleiben auf Wunsch geschuetzt.',
-                        }, false) }}
-                    </h2>
-                    <p class="setting-effect">
-                        <strong>Auswirkung:</strong> Uebertraegt gespeicherte Wochenplaene auf gewaehlte Ziel-Kalenderwochen gemaess gewaehltem Konfliktverhalten.
-                    </p>
+          {% set eventTemplates = hub.config.effectiveDayEventTemplates %}
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Vorlage</th>
+                  <th>Eigenschaften</th>
+                  <th>Status</th>
+                  {% if hub.canManageFacilityRules %}
+                    <th>Aktionen</th>
+                  {% endif %}
+                </tr>
+              </thead>
+              <tbody>
+                {% for tpl in eventTemplates %}
+                  <tr>
+                    <td>
+                      <strong>{{ tpl.name }}</strong>
+                      <div class="text-muted"><code>{{ tpl.code }}</code></div>
+                    </td>
+                    <td>
+                      <div class="badge-group">
+                        {% if tpl.countsInGroupCoverage %}
+                          <span class="badge badge-success-soft">Zaehlt fuer Gruppenabdeckung: Ja</span>
+                        {% else %}
+                          <span class="badge badge-warning">Zaehlt fuer Gruppenabdeckung: Nein</span>
+                        {% endif %}
+                        {% if tpl.requiresTargetArea %}
+                          <span class="badge">Zielgruppe erforderlich</span>
+                        {% endif %}
+                        {% if tpl.allowEmployeeSelfEntry %}
+                          <span class="badge badge-success-soft">Mitarbeiter-Selbst-Eintragung: Erlaubt</span>
+                        {% else %}
+                          <span class="badge badge-muted">Mitarbeiter-Selbst-Eintragung: Gesperrt</span>
+                        {% endif %}
+                        {% if tpl.supportsPrivateNote %}
+                          <span class="badge badge-muted">Vertrauliche Notiz</span>
+                        {% endif %}
+                      </div>
+                    </td>
+                    <td>
+                      {% if tpl.isActive %}
+                        <span class="badge badge-success-soft">Aktiv</span>
+                      {% else %}
+                        <span class="badge badge-muted">Inaktiv</span>
+                      {% endif %}
+                    </td>
+                    {% if hub.canManageFacilityRules %}
+                      <td>
+                        <div class="inline-form">
+                          <form method="post" action="{{ path('app_automation_event_template_toggle_self_entry', {facilityId: facilityId, templateId: tpl.id}) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_self_entry_' ~ tpl.id) }}">
+                            <button type="submit" class="btn btn-secondary">
+                              {% if tpl.allowEmployeeSelfEntry %}Selbst-Eintrag sperren{% else %}Selbst-Eintrag erlauben{% endif %}
+                            </button>
+                          </form>
+                          <form method="post" action="{{ path('app_automation_event_template_toggle_active', {facilityId: facilityId, templateId: tpl.id}) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_active_' ~ tpl.id) }}">
+                            <button type="submit" class="btn btn-secondary">
+                              {% if tpl.isActive %}Deaktivieren{% else %}Aktivieren{% endif %}
+                            </button>
+                          </form>
+                          <button type="button" class="btn btn-danger" data-dialog-open="delete-event-tpl-{{ tpl.id }}">Entfernen</button>
+                          <dialog id="delete-event-tpl-{{ tpl.id }}" class="app-dialog" aria-labelledby="delete-et-title-{{ tpl.id }}">
+                            <h3 id="delete-et-title-{{ tpl.id }}">Tagesereignis-Vorlage entfernen?</h3>
+                            <p>Soll die Vorlage <strong>{{ tpl.name }}</strong> entfernt werden? Bereits eingetragene Ereignisse im Dienstplan bleiben erhalten.</p>
+                            <div class="form-actions">
+                              <form method="post" action="{{ path('app_automation_event_template_delete', {facilityId: facilityId, templateId: tpl.id}) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_delete_' ~ tpl.id) }}">
+                                <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                              </form>
+                              <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                            </div>
+                          </dialog>
+                        </div>
+                      </td>
+                    {% endif %}
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+
+          {% if hub.canManageFacilityRules %}
+            <div class="automation-form-block">
+              <h3>Neue Tagesereignis-Vorlage anlegen</h3>
+              <form method="post" action="{{ path('app_automation_event_template_save', {facilityId: facilityId}) }}" class="form-stack" data-track-unsaved>
+                <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_save_' ~ facilityId) }}">
+                <div class="form-row">
+                  <div class="form-field">
+                    <label for="et-name">Bezeichnung</label>
+                    <input id="et-name" name="name" type="text" required maxlength="120" placeholder="z. B. Konzepttag / Arbeitskreis">
+                  </div>
                 </div>
+                <div class="form-row">
+                  <label class="checkbox-label label-with-tip">
+                    <input type="checkbox" name="counts_in_group_coverage" value="1">
+                    <span>Zaehlt fuer Gruppenabdeckung</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'automation-event-coverage-tip',
+                      label: 'Zaehlt fuer Gruppenabdeckung',
+                      text: 'Aktivieren fuer Einsaetze direkt bei den Kindern (z. B. Springen). Deaktivieren fuer Buerozeit, MPA oder Elterngespraeche, damit die Gruppe nicht faelschlich als besetzt gilt.',
+                    }, with_context: false) }}
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" name="requires_target_area" value="1">
+                    Zielgruppe erforderlich (z. B. Springen)
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" name="allow_employee_self_entry" value="1">
+                    Mitarbeiter-Selbst-Eintragung erlauben
+                  </label>
+                  <label class="checkbox-label label-with-tip">
+                    <input type="checkbox" name="supports_private_note" value="1">
+                    <span>Vertrauliche Notiz (maskiert fuer Kollegium)</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'automation-event-private-tip',
+                      label: 'Vertrauliche Notiz',
+                      text: 'Beispiel: Bei einem vertraulichen Elterngespraech sieht das Team nur den Zeitraum als geblockt, waehrend die Notiz nur fuer die Person selbst und die Leitung sichtbar bleibt.',
+                    }, with_context: false) }}
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" name="is_active" value="1" checked>
+                    Aktiv
+                  </label>
+                </div>
+                <details class="settings-advanced">
+                  <summary>Erweiterte Optionen (Kurzcode &amp; Sortierreihenfolge)</summary>
+                  <div class="settings-advanced-body">
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label for="et-code">Kurzcode (optional)</label>
+                        <input id="et-code" name="code" type="text" maxlength="48" placeholder="z. B. arbeitskreis">
+                      </div>
+                      <div class="form-field">
+                        <label for="et-sort">Sortierung</label>
+                        <input id="et-sort" name="sort_order" type="number" min="0" value="{{ (eventTemplates|length + 1) * 10 }}">
+                      </div>
+                    </div>
+                  </div>
+                </details>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary">Vorlage speichern</button>
+                </div>
+              </form>
             </div>
+          {% else %}
+            <p class="text-muted">Nur einrichtungsweite Planer und Leitung koennen Tagesereignis-Vorlagen verwalten.</p>
+          {% endif %}
+        </section>
+      </section>
 
-            {% if hub.isAreaScopedPlaner %}
-                <p class="text-muted">Bereichs-Planer-Modus: Vorlagen erfassen und aktualisieren ausschliesslich Mitarbeitende Ihrer freigegebenen Bereiche.</p>
-            {% endif %}
+      {# =================================================================== #}
+      {# TAB 5: Vorlagen & Rotationen (Tagesvorlagen + Wochen/Muster/Roll.) #}
+      {# =================================================================== #}
+      <section
+        id="automation-tab-templates"
+        class="section-tab-panel"
+        role="tabpanel"
+        aria-labelledby="automation-tab-btn-templates"
+        hidden
+      >
+        {{ include('automation/_day_templates.html.twig', {
+          hub: hub,
+          shiftTimeTemplateModes: shiftTimeTemplateModes,
+          shiftTimeTemplateCsrfTokenId: shiftTimeTemplateCsrfTokenId,
+          canManageSettings: canManageSettings,
+        }, with_context: false) }}
 
-            {% if hub.config.weekTemplates is empty %}
-                <p class="text-muted">Noch keine Wochenvorlagen gespeichert.</p>
-            {% else %}
-                <div class="automation-item-list">
-                    {% for template in hub.config.weekTemplates %}
-                        <article class="automation-item-card">
-                            <div class="card-header">
-                                <div>
-                                    <h3>{{ template.name }}</h3>
-                                    {% if template.description != '' %}
-                                        <p class="text-muted">{{ template.description }}</p>
-                                    {% endif %}
-                                    <span class="badge badge-muted">{{ template.rows|length }} Mitarbeiterzeilen</span>
-                                </div>
-                                {% if hub.canApplyAutomation %}
-                                    <button type="button" class="btn btn-danger" data-dialog-open="delete-template-{{ template.id }}">Entfernen</button>
-                                {% endif %}
-                            </div>
+        <section id="week-templates" class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="label-with-tip">
+                <span>Wochenvorlagen</span>
+                {{ include('_partials/_info_tip.html.twig', {
+                  id: 'automation-week-templates-tip',
+                  label: 'Wochenvorlagen',
+                  text: 'Kita-Beispiel: Speichern Sie eine gute Regelwoche ausserhalb der Ferien als Vorlage und uebertragen Sie sie per Klick auf die naechsten 4 Wochen. Bereits eingetragener Urlaub und Krankheit bleiben auf Wunsch geschuetzt.',
+                }, with_context: false) }}
+              </h2>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Uebertraegt gespeicherte Wochenplaene auf gewaehlte Ziel-Kalenderwochen gemaess gewaehltem Konfliktverhalten.
+              </p>
+            </div>
+          </div>
 
-                            {% if hub.canApplyAutomation %}
-                                <form method="post" action="{{ path('app_automation_template_apply', {facilityId: facilityId, templateId: template.id}) }}" class="form-stack">
-                                    <input type="hidden" name="_token" value="{{ csrf_token('automation_template_apply_' ~ template.id) }}">
-                                    <div class="form-row">
-                                        <div class="form-field">
-                                            <label for="tpl-from-{{ template.id }}">Von KW</label>
-                                            <input id="tpl-from-{{ template.id }}" name="from_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="{{ hub.previewWeek }}">
-                                        </div>
-                                        <div class="form-field">
-                                            <label for="tpl-to-{{ template.id }}">Bis KW</label>
-                                            <input id="tpl-to-{{ template.id }}" name="to_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="{{ hub.previewWeek }}">
-                                        </div>
-                                        <div class="form-field">
-                                            <label for="tpl-mode-{{ template.id }}" class="label-with-tip">
-                                                <span>Konfliktverhalten</span>
-                                                {{ include('_partials/_info_tip.html.twig', {
-                                                    id: 'automation-tpl-conflict-tip-' ~ template.id,
-                                                    label: 'Konfliktverhalten beim Anwenden',
-                                                    text: 'Steuert, wie bestehende Eintraege in den Zielwochen behandelt werden - z. B. "Nur leere Tage fuellen" laesst bestehende Schichten und Abwesenheiten unangetastet.',
-                                                }, false) }}
-                                            </label>
-                                            <select id="tpl-mode-{{ template.id }}" name="conflict_mode">
-                                                {% for mode in conflictModes %}
-                                                    <option value="{{ mode.value }}">{{ mode.label }}</option>
-                                                {% endfor %}
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <div class="form-actions">
-                                        <button type="submit" class="btn btn-primary">Vorlage anwenden</button>
-                                    </div>
-                                </form>
+          {% if hub.isAreaScopedPlaner %}
+            <p class="text-muted">Bereichs-Planer-Modus: Vorlagen erfassen und aktualisieren ausschliesslich Mitarbeitende Ihrer freigegebenen Bereiche.</p>
+          {% endif %}
 
-                                <dialog id="delete-template-{{ template.id }}" class="app-dialog" aria-labelledby="delete-tpl-title-{{ template.id }}">
-                                    <h3 id="delete-tpl-title-{{ template.id }}">Wochenvorlage entfernen?</h3>
-                                    <p>Soll die Wochenvorlage <strong>{{ template.name }}</strong> entfernt werden?</p>
-                                    <div class="form-actions">
-                                        <form method="post" action="{{ path('app_automation_template_delete', {facilityId: facilityId, templateId: template.id}) }}">
-                                            <input type="hidden" name="_token" value="{{ csrf_token('automation_template_delete_' ~ template.id) }}">
-                                            <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
-                                        </form>
-                                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                    </div>
-                                </dialog>
-                            {% endif %}
-                        </article>
-                    {% endfor %}
+          {% if hub.config.weekTemplates is empty %}
+            <p class="text-muted">Noch keine Wochenvorlagen gespeichert.</p>
+          {% else %}
+            <div class="automation-item-list">
+              {% for template in hub.config.weekTemplates %}
+                <article class="automation-item-card">
+                  <div class="card-header">
+                    <div>
+                      <h3>{{ template.name }}</h3>
+                      {% if template.description != '' %}
+                        <p class="text-muted">{{ template.description }}</p>
+                      {% endif %}
+                      <span class="badge badge-muted">{{ template.rows|length }} Mitarbeiterzeilen</span>
+                    </div>
+                    {% if hub.canApplyAutomation %}
+                      <button type="button" class="btn btn-danger" data-dialog-open="delete-template-{{ template.id }}">Entfernen</button>
+                    {% endif %}
+                  </div>
+
+                  {% if hub.canApplyAutomation %}
+                    <form method="post" action="{{ path('app_automation_template_apply', {facilityId: facilityId, templateId: template.id}) }}" class="form-stack">
+                      <input type="hidden" name="_token" value="{{ csrf_token('automation_template_apply_' ~ template.id) }}">
+                      <div class="form-row">
+                        <div class="form-field">
+                          <label for="tpl-from-{{ template.id }}">Von KW</label>
+                          <input id="tpl-from-{{ template.id }}" name="from_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="{{ hub.previewWeek }}">
+                        </div>
+                        <div class="form-field">
+                          <label for="tpl-to-{{ template.id }}">Bis KW</label>
+                          <input id="tpl-to-{{ template.id }}" name="to_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="{{ hub.previewWeek }}">
+                        </div>
+                        <div class="form-field">
+                          <label for="tpl-mode-{{ template.id }}" class="label-with-tip">
+                            <span>Konfliktverhalten</span>
+                            {{ include('_partials/_info_tip.html.twig', {
+                              id: 'automation-tpl-conflict-tip-' ~ template.id,
+                              label: 'Konfliktverhalten beim Anwenden',
+                              text: 'Steuert, wie bestehende Eintraege in den Zielwochen behandelt werden - z. B. "Nur leere Tage fuellen" laesst bestehende Schichten und Abwesenheiten unangetastet.',
+                            }, with_context: false) }}
+                          </label>
+                          <select id="tpl-mode-{{ template.id }}" name="conflict_mode">
+                            {% for mode in conflictModes %}
+                              <option value="{{ mode.value }}">{{ mode.label }}</option>
+                            {% endfor %}
+                          </select>
+                        </div>
+                      </div>
+                      <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Vorlage anwenden</button>
+                      </div>
+                    </form>
+
+                    <dialog id="delete-template-{{ template.id }}" class="app-dialog" aria-labelledby="delete-tpl-title-{{ template.id }}">
+                      <h3 id="delete-tpl-title-{{ template.id }}">Wochenvorlage entfernen?</h3>
+                      <p>Soll die Wochenvorlage <strong>{{ template.name }}</strong> entfernt werden?</p>
+                      <div class="form-actions">
+                        <form method="post" action="{{ path('app_automation_template_delete', {facilityId: facilityId, templateId: template.id}) }}">
+                          <input type="hidden" name="_token" value="{{ csrf_token('automation_template_delete_' ~ template.id) }}">
+                          <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                        </form>
+                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                      </div>
+                    </dialog>
+                  {% endif %}
+                </article>
+              {% endfor %}
+            </div>
+          {% endif %}
+
+          {% if hub.canApplyAutomation %}
+            <div class="automation-form-block">
+              <h3>Bestehende Woche als Vorlage speichern</h3>
+              <form method="post" action="{{ path('app_automation_template_save_week', {facilityId: facilityId}) }}" class="form-stack" data-track-unsaved>
+                <input type="hidden" name="_token" value="{{ csrf_token('automation_template_save_' ~ facilityId) }}">
+                <div class="form-row">
+                  <div class="form-field">
+                    <label for="tpl-source-week">Quell-Kalenderwoche</label>
+                    <select id="tpl-source-week" name="source_week">
+                      {% for w in 1..hub.weeksInYear %}
+                        <option value="{{ w }}" {% if w == hub.previewWeek %}selected{% endif %}>KW {{ w }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="tpl-name">Vorlagenname</label>
+                    <input id="tpl-name" name="name" type="text" required maxlength="120" placeholder="z. B. Regelwoche Schulzeit">
+                  </div>
+                  <div class="form-field">
+                    <label for="tpl-description">Beschreibung (optional)</label>
+                    <input id="tpl-description" name="description" type="text" maxlength="500" placeholder="z. B. Standardplan ausserhalb der Ferien">
+                  </div>
                 </div>
-            {% endif %}
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary">Als Wochenvorlage speichern</button>
+                </div>
+              </form>
+            </div>
+          {% endif %}
+        </section>
+
+        <section id="recurring-patterns" class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="label-with-tip">
+                <span>Wiederkehrende Mitarbeiter-Muster</span>
+                {{ include('_partials/_info_tip.html.twig', {
+                  id: 'automation-recurring-patterns-tip',
+                  label: 'Wiederkehrende Mitarbeiter-Muster',
+                  text: 'Kita-Beispiel: Eine Teilzeitkraft arbeitet immer Mo-Mi 08:00-14:00. Einmal als Muster anlegen, dann fuer mehrere Wochen uebernehmen - Urlaub und Krankheit werden automatisch respektiert.',
+                }, with_context: false) }}
+              </h2>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Traegt feste Wochentags-Dienstzeiten einzelner Mitarbeitender auf Knopfdruck in einen Wochenbereich ein.
+              </p>
+            </div>
+          </div>
+
+          {% if hub.config.recurringPatterns is empty %}
+            <p class="text-muted">Noch keine wiederkehrenden Muster definiert.</p>
+          {% else %}
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Muster</th>
+                    <th>Mitarbeitende</th>
+                    <th>Tageseintraege</th>
+                    <th>Status</th>
+                    {% if hub.canApplyAutomation %}
+                      <th>Aktionen</th>
+                    {% endif %}
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for pattern in hub.config.recurringPatterns %}
+                    <tr>
+                      <td><strong>{{ pattern.name }}</strong></td>
+                      <td>{{ hub.staffNamesById[pattern.staffId.toString] ?? 'Unbekannt' }}</td>
+                      <td>
+                        {% for dayNum, entry in pattern.days %}
+                          <div>
+                            <strong>{{ weekdayLabels[dayNum] }}:</strong>
+                            {% if entry.block1 %}
+                              {{ '%02d:%02d-%02d:%02d'|format(entry.block1.startHour, entry.block1.startMinute, entry.block1.endHour, entry.block1.endMinute) }}
+                            {% endif %}
+                            {% if entry.dayNote %}
+                              ({{ entry.dayNote }})
+                            {% endif %}
+                          </div>
+                        {% endfor %}
+                      </td>
+                      <td>
+                        {% if pattern.isActive %}
+                          <span class="badge">Aktiv</span>
+                        {% else %}
+                          <span class="badge badge-muted">Inaktiv</span>
+                        {% endif %}
+                      </td>
+                      {% if hub.canApplyAutomation %}
+                        <td>
+                          <div class="inline-form">
+                            <form method="post" action="{{ path('app_automation_pattern_toggle', {facilityId: facilityId, patternId: pattern.id}) }}">
+                              <input type="hidden" name="_token" value="{{ csrf_token('automation_pattern_toggle_' ~ pattern.id) }}">
+                              <button type="submit" class="btn btn-secondary">{{ pattern.isActive ? 'Deaktivieren' : 'Aktivieren' }}</button>
+                            </form>
+                            <button type="button" class="btn btn-danger" data-dialog-open="delete-pattern-{{ pattern.id }}">Entfernen</button>
+                          </div>
+                          <dialog id="delete-pattern-{{ pattern.id }}" class="app-dialog" aria-labelledby="delete-pattern-title-{{ pattern.id }}">
+                            <h3 id="delete-pattern-title-{{ pattern.id }}">Muster entfernen?</h3>
+                            <p>Soll das wiederkehrende Muster <strong>{{ pattern.name }}</strong> entfernt werden?</p>
+                            <div class="form-actions">
+                              <form method="post" action="{{ path('app_automation_pattern_delete', {facilityId: facilityId, patternId: pattern.id}) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('automation_pattern_delete_' ~ pattern.id) }}">
+                                <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                              </form>
+                              <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                            </div>
+                          </dialog>
+                        </td>
+                      {% endif %}
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
 
             {% if hub.canApplyAutomation %}
-                <div class="automation-form-block">
-                    <h3>Bestehende Woche als Vorlage speichern</h3>
-                    <form method="post" action="{{ path('app_automation_template_save_week', {facilityId: facilityId}) }}" class="form-stack">
-                        <input type="hidden" name="_token" value="{{ csrf_token('automation_template_save_' ~ facilityId) }}">
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="tpl-source-week">Quell-Kalenderwoche</label>
-                                <select id="tpl-source-week" name="source_week">
-                                    {% for w in 1..hub.weeksInYear %}
-                                        <option value="{{ w }}" {% if w == hub.previewWeek %}selected{% endif %}>KW {{ w }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="form-field">
-                                <label for="tpl-name">Vorlagenname</label>
-                                <input id="tpl-name" name="name" type="text" required maxlength="120" placeholder="z. B. Regelwoche Schulzeit">
-                            </div>
-                            <div class="form-field">
-                                <label for="tpl-description">Beschreibung (optional)</label>
-                                <input id="tpl-description" name="description" type="text" maxlength="500" placeholder="z. B. Standardplan ausserhalb der Ferien">
-                            </div>
-                        </div>
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-primary">Als Wochenvorlage speichern</button>
-                        </div>
-                    </form>
-                </div>
-            {% endif %}
-        </section>
-
-        {# ----------------------------------------------------------------- #}
-        {# 4. Wiederkehrende Mitarbeiter-Muster #}
-        {# ----------------------------------------------------------------- #}
-        <section id="recurring-patterns" class="card">
-            <div class="card-header">
-                <div>
-                    <h2 class="label-with-tip">
-                        <span>4. Wiederkehrende Mitarbeiter-Muster</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'automation-recurring-patterns-tip',
-                            label: 'Wiederkehrende Mitarbeiter-Muster',
-                            text: 'Kita-Beispiel: Eine Teilzeitkraft arbeitet immer Mo-Mi 08:00-14:00. Einmal als Muster anlegen, dann fuer mehrere Wochen uebernehmen - Urlaub und Krankheit werden automatisch respektiert.',
-                        }, false) }}
-                    </h2>
-                    <p class="setting-effect">
-                        <strong>Auswirkung:</strong> Traegt feste Wochentags-Dienstzeiten einzelner Mitarbeitender auf Knopfdruck in einen Wochenbereich ein.
-                    </p>
-                </div>
-            </div>
-
-            {% if hub.config.recurringPatterns is empty %}
-                <p class="text-muted">Noch keine wiederkehrenden Muster definiert.</p>
-            {% else %}
-                <div class="table-wrap">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Muster</th>
-                                <th>Mitarbeitende</th>
-                                <th>Tageseintraege</th>
-                                <th>Status</th>
-                                {% if hub.canApplyAutomation %}
-                                    <th>Aktionen</th>
-                                {% endif %}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for pattern in hub.config.recurringPatterns %}
-                                <tr>
-                                    <td><strong>{{ pattern.name }}</strong></td>
-                                    <td>{{ hub.staffNamesById[pattern.staffId.toString] ?? 'Unbekannt' }}</td>
-                                    <td>
-                                        {% for dayNum, entry in pattern.days %}
-                                            <div>
-                                                <strong>{{ weekdayLabels[dayNum] }}:</strong>
-                                                {% if entry.block1 %}
-                                                    {{ '%02d:%02d-%02d:%02d'|format(entry.block1.startHour, entry.block1.startMinute, entry.block1.endHour, entry.block1.endMinute) }}
-                                                {% endif %}
-                                                {% if entry.dayNote %}
-                                                    ({{ entry.dayNote }})
-                                                {% endif %}
-                                            </div>
-                                        {% endfor %}
-                                    </td>
-                                    <td>
-                                        {% if pattern.isActive %}
-                                            <span class="badge">Aktiv</span>
-                                        {% else %}
-                                            <span class="badge badge-muted">Inaktiv</span>
-                                        {% endif %}
-                                    </td>
-                                    {% if hub.canApplyAutomation %}
-                                        <td>
-                                            <div class="inline-form">
-                                                <form method="post" action="{{ path('app_automation_pattern_toggle', {facilityId: facilityId, patternId: pattern.id}) }}">
-                                                    <input type="hidden" name="_token" value="{{ csrf_token('automation_pattern_toggle_' ~ pattern.id) }}">
-                                                    <button type="submit" class="btn btn-secondary">{{ pattern.isActive ? 'Deaktivieren' : 'Aktivieren' }}</button>
-                                                </form>
-                                                <button type="button" class="btn btn-danger" data-dialog-open="delete-pattern-{{ pattern.id }}">Entfernen</button>
-                                            </div>
-                                            <dialog id="delete-pattern-{{ pattern.id }}" class="app-dialog" aria-labelledby="delete-pattern-title-{{ pattern.id }}">
-                                                <h3 id="delete-pattern-title-{{ pattern.id }}">Muster entfernen?</h3>
-                                                <p>Soll das wiederkehrende Muster <strong>{{ pattern.name }}</strong> entfernt werden?</p>
-                                                <div class="form-actions">
-                                                    <form method="post" action="{{ path('app_automation_pattern_delete', {facilityId: facilityId, patternId: pattern.id}) }}">
-                                                        <input type="hidden" name="_token" value="{{ csrf_token('automation_pattern_delete_' ~ pattern.id) }}">
-                                                        <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
-                                                    </form>
-                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                                </div>
-                                            </dialog>
-                                        </td>
-                                    {% endif %}
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-
-                {% if hub.canApplyAutomation %}
-                    <div class="automation-form-block">
-                        <h3>Aktive Muster auf Wochenbereich anwenden</h3>
-                        <form method="post" action="{{ path('app_automation_pattern_apply', {facilityId: facilityId}) }}" class="form-stack">
-                            <input type="hidden" name="_token" value="{{ csrf_token('automation_pattern_apply_' ~ facilityId) }}">
-                            <div class="form-row">
-                                <div class="form-field">
-                                    <label for="pat-apply-select">Auswahl</label>
-                                    <select id="pat-apply-select" name="pattern_id">
-                                        <option value="">Alle aktiven Muster</option>
-                                        {% for pattern in hub.config.recurringPatterns %}
-                                            <option value="{{ pattern.id }}">{{ pattern.name }} ({{ hub.staffNamesById[pattern.staffId.toString] ?? 'Unbekannt' }})</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-                                <div class="form-field">
-                                    <label for="pat-from-week">Von KW</label>
-                                    <input id="pat-from-week" name="from_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="{{ hub.previewWeek }}">
-                                </div>
-                                <div class="form-field">
-                                    <label for="pat-to-week">Bis KW</label>
-                                    <input id="pat-to-week" name="to_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="{{ hub.previewWeek }}">
-                                </div>
-                                <div class="form-field">
-                                    <label for="pat-mode">Konfliktverhalten</label>
-                                    <select id="pat-mode" name="conflict_mode">
-                                        {% for mode in conflictModes %}
-                                            <option value="{{ mode.value }}">{{ mode.label }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="form-actions">
-                                <button type="submit" class="btn btn-primary">Muster anwenden</button>
-                            </div>
-                        </form>
-                    </div>
-                {% endif %}
-            {% endif %}
-
-            {% if hub.canApplyAutomation and hub.editableStaff is not empty %}
-                <div class="automation-form-block">
-                    <h3>Neues wiederkehrendes Muster anlegen</h3>
-                    <form method="post" action="{{ path('app_automation_pattern_save', {facilityId: facilityId}) }}" class="form-stack">
-                        <input type="hidden" name="_token" value="{{ csrf_token('automation_pattern_save_' ~ facilityId) }}">
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="pat-name">Mustername</label>
-                                <input id="pat-name" name="name" type="text" required maxlength="120" placeholder="z. B. Teilzeit Mo-Mi">
-                            </div>
-                            <div class="form-field">
-                                <label for="pat-staff">Mitarbeitende</label>
-                                <select id="pat-staff" name="staff_id" required>
-                                    {% for member in hub.editableStaff %}
-                                        <option value="{{ member.id.toString }}">{{ member.displayName }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                        </div>
-
-                        <div class="automation-pattern-grid">
-                            {% for dayNum, dayLabel in weekdayLabels %}
-                                <div class="automation-pattern-day">
-                                    <strong>{{ dayLabel }}</strong>
-                                    <div class="form-field">
-                                        <label for="pat-day-{{ dayNum }}-start">Von</label>
-                                        <input id="pat-day-{{ dayNum }}-start" name="day_{{ dayNum }}_start" type="text" placeholder="08:00">
-                                    </div>
-                                    <div class="form-field">
-                                        <label for="pat-day-{{ dayNum }}-end">Bis</label>
-                                        <input id="pat-day-{{ dayNum }}-end" name="day_{{ dayNum }}_end" type="text" placeholder="14:00">
-                                    </div>
-                                    <div class="form-field">
-                                        <label for="pat-day-{{ dayNum }}-note">Notiz</label>
-                                        <input id="pat-day-{{ dayNum }}-note" name="day_{{ dayNum }}_note" type="text" placeholder="z. B. Schule">
-                                    </div>
-                                </div>
-                            {% endfor %}
-                        </div>
-
-                        <label class="checkbox-field">
-                            <input type="checkbox" name="is_active" value="1" checked>
-                            <span>Muster aktiv</span>
-                        </label>
-
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-primary">Muster speichern</button>
-                        </div>
-                    </form>
-                </div>
-            {% endif %}
-        </section>
-
-        {# ----------------------------------------------------------------- #}
-        {# 5. Rollende Dienste #}
-        {# ----------------------------------------------------------------- #}
-        <section id="rolling-rotations" class="card">
-            <div class="card-header">
-                <div>
-                    <h2 class="label-with-tip">
-                        <span>5. Rollende Dienste</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'automation-rolling-rotations-tip',
-                            label: 'Rollende Dienste',
-                            text: 'Kita-Beispiel: Der Fruehdienst rotiert woechentlich zwischen Anna, Ben und Clara. Mit "Start-KW" und "Wechsel alle X Wochen" plant das System automatisch reihum.',
-                        }, with_context: false) }}
-                    </h2>
-                    <p class="setting-effect">
-                        <strong>Auswirkung:</strong> Verteilt wiederkehrende Frueh- oder Spaetdienste fair im festen Rhythmus auf die ausgewaehlten Mitarbeitenden und schuetzt Abwesenheiten.
-                    </p>
-                </div>
-            </div>
-
-            {% if hub.canManageFacilityRules %}
-                <form method="post" action="{{ path('app_automation_planning_mode_save', {facilityId: facilityId}) }}" class="form-row">
-                    <input type="hidden" name="_token" value="{{ csrf_token('automation_planning_mode_save_' ~ facilityId) }}">
+              <div class="automation-form-block">
+                <h3>Aktive Muster auf Wochenbereich anwenden</h3>
+                <form method="post" action="{{ path('app_automation_pattern_apply', {facilityId: facilityId}) }}" class="form-stack">
+                  <input type="hidden" name="_token" value="{{ csrf_token('automation_pattern_apply_' ~ facilityId) }}">
+                  <div class="form-row">
                     <div class="form-field">
-                        <label for="default-planning-mode">Standard-Planungsmodus fuer Auto-Planer &amp; Wochenplan</label>
-                        <select id="default-planning-mode" name="default_planning_mode">
-                            {% for mode in planningModes %}
-                                <option value="{{ mode.value }}" {% if hub.config.defaultPlanningMode == mode %}selected{% endif %}>{{ mode.label }}</option>
-                            {% endfor %}
-                        </select>
+                      <label for="pat-apply-select">Auswahl</label>
+                      <select id="pat-apply-select" name="pattern_id">
+                        <option value="">Alle aktiven Muster</option>
+                        {% for pattern in hub.config.recurringPatterns %}
+                          <option value="{{ pattern.id }}">{{ pattern.name }} ({{ hub.staffNamesById[pattern.staffId.toString] ?? 'Unbekannt' }})</option>
+                        {% endfor %}
+                      </select>
                     </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-secondary">Standardmodus speichern</button>
+                    <div class="form-field">
+                      <label for="pat-from-week">Von KW</label>
+                      <input id="pat-from-week" name="from_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="{{ hub.previewWeek }}">
                     </div>
+                    <div class="form-field">
+                      <label for="pat-to-week">Bis KW</label>
+                      <input id="pat-to-week" name="to_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="{{ hub.previewWeek }}">
+                    </div>
+                    <div class="form-field">
+                      <label for="pat-mode">Konfliktverhalten</label>
+                      <select id="pat-mode" name="conflict_mode">
+                        {% for mode in conflictModes %}
+                          <option value="{{ mode.value }}">{{ mode.label }}</option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                  </div>
+                  <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Muster anwenden</button>
+                  </div>
                 </form>
+              </div>
             {% endif %}
+          {% endif %}
 
-            {% if hub.config.rollingRotations is empty %}
-                <p class="text-muted">Noch keine rollenden Dienste angelegt.</p>
-            {% else %}
-                <div class="automation-item-list">
-                    {% for rotation in hub.config.rollingRotations %}
-                        <article class="automation-item-card">
-                            <div class="card-header">
-                                <div>
-                                    <h3>{{ rotation.name }}</h3>
-                                    <p class="text-muted">
-                                        {% for day in rotation.weekdays %}{{ weekdayLabels[day] }}{% if not loop.last %}, {% endif %}{% endfor %}
-                                        | {{ rotation.timeRangeLabel }}
-                                        | Start-KW {{ rotation.anchorWeek }}{% if rotation.anchorYear > 0 %}/{{ rotation.anchorYear }}{% endif %}, alle {{ rotation.rotationIntervalWeeks }} Woche(n)
-                                        {% if rotation.dayNote != '' %} | Notiz: {{ rotation.dayNote }}{% endif %}
-                                    </p>
-                                    <div class="badge-group">
-                                        {% if rotation.isActive %}
-                                            <span class="badge">Aktiv</span>
-                                        {% else %}
-                                            <span class="badge badge-muted">Inaktiv</span>
-                                        {% endif %}
-                                        {% for staffId in rotation.participantStaffIds %}
-                                            <span class="badge badge-muted">{{ loop.index }}. {{ hub.staffNamesById[staffId.toString] ?? 'Unbekannt' }}</span>
-                                        {% endfor %}
-                                    </div>
-                                </div>
-                                {% if hub.canApplyAutomation %}
-                                    <div class="inline-form">
-                                        <form method="post" action="{{ path('app_automation_rotation_toggle', {facilityId: facilityId, rotationId: rotation.id}) }}">
-                                            <input type="hidden" name="_token" value="{{ csrf_token('automation_rotation_toggle_' ~ rotation.id) }}">
-                                            <button type="submit" class="btn btn-secondary">{{ rotation.isActive ? 'Deaktivieren' : 'Aktivieren' }}</button>
-                                        </form>
-                                        <button type="button" class="btn btn-danger" data-dialog-open="delete-rotation-{{ rotation.id }}">Entfernen</button>
-                                    </div>
-                                {% endif %}
-                            </div>
-
-                            {% if hub.rotationPreviews[rotation.id] is defined and hub.rotationPreviews[rotation.id] is not empty %}
-                                <div class="automation-rotation-preview">
-                                    <strong>Vorschau:</strong>
-                                    {% for item in hub.rotationPreviews[rotation.id] %}
-                                        <span class="badge badge-muted">KW {{ item.week }}: {{ item.staffName }}</span>
-                                    {% endfor %}
-                                </div>
-                            {% endif %}
-
-                            {% if hub.canApplyAutomation %}
-                                <form method="post" action="{{ path('app_automation_rotation_apply', {facilityId: facilityId, rotationId: rotation.id}) }}" class="form-stack">
-                                    <input type="hidden" name="_token" value="{{ csrf_token('automation_rotation_apply_' ~ rotation.id) }}">
-                                    <div class="form-row">
-                                        <div class="form-field">
-                                            <label for="rot-from-{{ rotation.id }}">Von KW</label>
-                                            <input id="rot-from-{{ rotation.id }}" name="from_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="{{ hub.previewWeek }}">
-                                        </div>
-                                        <div class="form-field">
-                                            <label for="rot-to-{{ rotation.id }}">Bis KW</label>
-                                            <input id="rot-to-{{ rotation.id }}" name="to_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="{{ min(hub.weeksInYear, hub.previewWeek + 3) }}">
-                                        </div>
-                                        <div class="form-field">
-                                            <label for="rot-mode-{{ rotation.id }}">Konfliktverhalten</label>
-                                            <select id="rot-mode-{{ rotation.id }}" name="conflict_mode">
-                                                {% for mode in conflictModes %}
-                                                    <option value="{{ mode.value }}">{{ mode.label }}</option>
-                                                {% endfor %}
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <div class="form-actions">
-                                        <button type="submit" class="btn btn-primary">Rotation anwenden</button>
-                                    </div>
-                                </form>
-
-                                <dialog id="delete-rotation-{{ rotation.id }}" class="app-dialog" aria-labelledby="delete-rot-title-{{ rotation.id }}">
-                                    <h3 id="delete-rot-title-{{ rotation.id }}">Rollenden Dienst entfernen?</h3>
-                                    <p>Soll der rollende Dienst <strong>{{ rotation.name }}</strong> entfernt werden?</p>
-                                    <div class="form-actions">
-                                        <form method="post" action="{{ path('app_automation_rotation_delete', {facilityId: facilityId, rotationId: rotation.id}) }}">
-                                            <input type="hidden" name="_token" value="{{ csrf_token('automation_rotation_delete_' ~ rotation.id) }}">
-                                            <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
-                                        </form>
-                                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                    </div>
-                                </dialog>
-                            {% endif %}
-                        </article>
-                    {% endfor %}
+          {% if hub.canApplyAutomation and hub.editableStaff is not empty %}
+            <div class="automation-form-block">
+              <h3>Neues wiederkehrendes Muster anlegen</h3>
+              <form method="post" action="{{ path('app_automation_pattern_save', {facilityId: facilityId}) }}" class="form-stack" data-track-unsaved>
+                <input type="hidden" name="_token" value="{{ csrf_token('automation_pattern_save_' ~ facilityId) }}">
+                <div class="form-row">
+                  <div class="form-field">
+                    <label for="pat-name">Mustername</label>
+                    <input id="pat-name" name="name" type="text" required maxlength="120" placeholder="z. B. Teilzeit Mo-Mi">
+                  </div>
+                  <div class="form-field">
+                    <label for="pat-staff">Mitarbeitende</label>
+                    <select id="pat-staff" name="staff_id" required>
+                      {% for member in hub.editableStaff %}
+                        <option value="{{ member.id.toString }}">{{ member.displayName }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
                 </div>
-            {% endif %}
 
-            {% if hub.canApplyAutomation and hub.editableStaff is not empty %}
-                <div class="automation-form-block">
-                    <h3>Neuen rollenden Dienst anlegen</h3>
-                    <form method="post" action="{{ path('app_automation_rotation_save', {facilityId: facilityId}) }}" class="form-stack">
-                        <input type="hidden" name="_token" value="{{ csrf_token('automation_rotation_save_' ~ facilityId) }}">
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="rot-name">Name</label>
-                                <input id="rot-name" name="name" type="text" required maxlength="120" placeholder="z. B. Fruehdienst-Rotation">
-                            </div>
-                            <div class="form-field">
-                                <label for="rot-shift-type">Schichttyp (optional)</label>
-                                <select id="rot-shift-type" name="shift_type_id">
-                                    <option value="">Freies Zeitfenster</option>
-                                    {% for st in hub.config.shiftTypes %}
-                                        <option value="{{ st.id }}">{{ st.name }} ({{ st.timeRangeLabel }})</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="form-field">
-                                <label for="rot-note">Tagesnotiz (optional)</label>
-                                <input id="rot-note" name="day_note" type="text" maxlength="120" placeholder="z. B. Schluessel">
-                            </div>
+                <div class="automation-pattern-grid">
+                  {% for dayNum, dayLabel in workdayLabels %}
+                    <div class="automation-pattern-day">
+                      <strong>{{ dayLabel }}</strong>
+                      <div class="form-field">
+                        <label for="pat-day-{{ dayNum }}-start">Von</label>
+                        <input id="pat-day-{{ dayNum }}-start" name="day_{{ dayNum }}_start" type="text" placeholder="08:00">
+                      </div>
+                      <div class="form-field">
+                        <label for="pat-day-{{ dayNum }}-end">Bis</label>
+                        <input id="pat-day-{{ dayNum }}-end" name="day_{{ dayNum }}_end" type="text" placeholder="14:00">
+                      </div>
+                      <div class="form-field">
+                        <label for="pat-day-{{ dayNum }}-note">Notiz</label>
+                        <input id="pat-day-{{ dayNum }}-note" name="day_{{ dayNum }}_note" type="text" placeholder="z. B. Schule">
+                      </div>
+                    </div>
+                  {% endfor %}
+                </div>
+
+                <label class="checkbox-field">
+                  <input type="checkbox" name="is_active" value="1" checked>
+                  <span>Muster aktiv</span>
+                </label>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary">Muster speichern</button>
+                </div>
+              </form>
+            </div>
+          {% endif %}
+        </section>
+
+        <section id="rolling-rotations" class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="label-with-tip">
+                <span>Rollende Dienste</span>
+                {{ include('_partials/_info_tip.html.twig', {
+                  id: 'automation-rolling-rotations-tip',
+                  label: 'Rollende Dienste',
+                  text: 'Kita-Beispiel: Der Fruehdienst rotiert woechentlich zwischen Anna, Ben und Clara. Mit "Start-KW" und "Wechsel alle X Wochen" plant das System automatisch reihum.',
+                }, with_context: false) }}
+              </h2>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Verteilt wiederkehrende Frueh- oder Spaetdienste fair im festen Rhythmus auf die ausgewaehlten Mitarbeitenden und schuetzt Abwesenheiten.
+              </p>
+            </div>
+          </div>
+
+          {% if hub.canManageFacilityRules %}
+            <form method="post" action="{{ path('app_automation_planning_mode_save', {facilityId: facilityId}) }}" class="form-row" data-track-unsaved>
+              <input type="hidden" name="_token" value="{{ csrf_token('automation_planning_mode_save_' ~ facilityId) }}">
+              <div class="form-field">
+                <label for="default-planning-mode">Standard-Planungsmodus fuer Auto-Planer &amp; Wochenplan</label>
+                <select id="default-planning-mode" name="default_planning_mode">
+                  {% for mode in planningModes %}
+                    <option value="{{ mode.value }}" {% if hub.config.defaultPlanningMode == mode %}selected{% endif %}>{{ mode.label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-secondary">Standardmodus speichern</button>
+              </div>
+            </form>
+          {% endif %}
+
+          {% if hub.config.rollingRotations is empty %}
+            <p class="text-muted">Noch keine rollenden Dienste angelegt.</p>
+          {% else %}
+            <div class="automation-item-list">
+              {% for rotation in hub.config.rollingRotations %}
+                <article class="automation-item-card">
+                  <div class="card-header">
+                    <div>
+                      <h3>{{ rotation.name }}</h3>
+                      <p class="text-muted">
+                        {% for day in rotation.weekdays %}{{ weekdayLabels[day] }}{% if not loop.last %}, {% endif %}{% endfor %}
+                        | {{ rotation.timeRangeLabel }}
+                        | Start-KW {{ rotation.anchorWeek }}{% if rotation.anchorYear > 0 %}/{{ rotation.anchorYear }}{% endif %}, alle {{ rotation.rotationIntervalWeeks }} Woche(n)
+                        {% if rotation.dayNote != '' %} | Notiz: {{ rotation.dayNote }}{% endif %}
+                      </p>
+                      <div class="badge-group">
+                        {% if rotation.isActive %}
+                          <span class="badge">Aktiv</span>
+                        {% else %}
+                          <span class="badge badge-muted">Inaktiv</span>
+                        {% endif %}
+                        {% for staffId in rotation.participantStaffIds %}
+                          <span class="badge badge-muted">{{ loop.index }}. {{ hub.staffNamesById[staffId.toString] ?? 'Unbekannt' }}</span>
+                        {% endfor %}
+                      </div>
+                    </div>
+                    {% if hub.canApplyAutomation %}
+                      <div class="inline-form">
+                        <form method="post" action="{{ path('app_automation_rotation_toggle', {facilityId: facilityId, rotationId: rotation.id}) }}">
+                          <input type="hidden" name="_token" value="{{ csrf_token('automation_rotation_toggle_' ~ rotation.id) }}">
+                          <button type="submit" class="btn btn-secondary">{{ rotation.isActive ? 'Deaktivieren' : 'Aktivieren' }}</button>
+                        </form>
+                        <button type="button" class="btn btn-danger" data-dialog-open="delete-rotation-{{ rotation.id }}">Entfernen</button>
+                      </div>
+                    {% endif %}
+                  </div>
+
+                  {% if hub.rotationPreviews[rotation.id] is defined and hub.rotationPreviews[rotation.id] is not empty %}
+                    <div class="automation-rotation-preview">
+                      <strong>Vorschau:</strong>
+                      {% for item in hub.rotationPreviews[rotation.id] %}
+                        <span class="badge badge-muted">KW {{ item.week }}: {{ item.staffName }}</span>
+                      {% endfor %}
+                    </div>
+                  {% endif %}
+
+                  {% if hub.canApplyAutomation %}
+                    <form method="post" action="{{ path('app_automation_rotation_apply', {facilityId: facilityId, rotationId: rotation.id}) }}" class="form-stack">
+                      <input type="hidden" name="_token" value="{{ csrf_token('automation_rotation_apply_' ~ rotation.id) }}">
+                      <div class="form-row">
+                        <div class="form-field">
+                          <label for="rot-from-{{ rotation.id }}">Von KW</label>
+                          <input id="rot-from-{{ rotation.id }}" name="from_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="{{ hub.previewWeek }}">
                         </div>
-
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="rot-start">Von (HH:MM, optional bei Schichttyp)</label>
-                                <input id="rot-start" name="start_time" type="text" placeholder="06:15">
-                            </div>
-                            <div class="form-field">
-                                <label for="rot-end">Bis (HH:MM, optional bei Schichttyp)</label>
-                                <input id="rot-end" name="end_time" type="text" placeholder="07:30">
-                            </div>
-                            <div class="form-field">
-                                <label for="rot-anchor">Start-KW</label>
-                                <input id="rot-anchor" name="anchor_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="1">
-                            </div>
-                            <div class="form-field">
-                                <label for="rot-anchor-year">Start-Jahr</label>
-                                <input id="rot-anchor-year" name="anchor_year" type="number" min="2000" max="2100" required value="{{ hub.facility.planningYear }}">
-                            </div>
-                            <div class="form-field">
-                                <label for="rot-interval">Wechsel alle X Wochen</label>
-                                <input id="rot-interval" name="rotation_interval_weeks" type="number" min="1" max="52" required value="1">
-                            </div>
+                        <div class="form-field">
+                          <label for="rot-to-{{ rotation.id }}">Bis KW</label>
+                          <input id="rot-to-{{ rotation.id }}" name="to_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="{{ min(hub.weeksInYear, hub.previewWeek + 3) }}">
                         </div>
-
-                        <fieldset class="form-field automation-fieldset">
-                            <legend>Wochentage</legend>
-                            <div class="checkbox-grid">
-                                {% for dayNum, dayLabel in weekdayLabels %}
-                                    <label class="checkbox-field">
-                                        <input type="checkbox" name="weekdays[]" value="{{ dayNum }}" checked>
-                                        <span>{{ dayLabel }}</span>
-                                    </label>
-                                {% endfor %}
-                            </div>
-                        </fieldset>
-
-                        <fieldset class="form-field automation-fieldset">
-                            <legend>Teilnehmende Mitarbeitende (Reihenfolge der Rotation)</legend>
-                            <div class="checkbox-grid">
-                                {% for member in hub.editableStaff %}
-                                    <label class="checkbox-field">
-                                        <input type="checkbox" name="participant_staff_ids[]" value="{{ member.id.toString }}">
-                                        <span>{{ member.displayName }}</span>
-                                    </label>
-                                {% endfor %}
-                            </div>
-                        </fieldset>
-
-                        <label class="checkbox-field">
-                            <input type="checkbox" name="is_active" value="1" checked>
-                            <span>Rotation aktiv</span>
-                        </label>
-
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-primary">Rollenden Dienst speichern</button>
+                        <div class="form-field">
+                          <label for="rot-mode-{{ rotation.id }}">Konfliktverhalten</label>
+                          <select id="rot-mode-{{ rotation.id }}" name="conflict_mode">
+                            {% for mode in conflictModes %}
+                              <option value="{{ mode.value }}">{{ mode.label }}</option>
+                            {% endfor %}
+                          </select>
                         </div>
+                      </div>
+                      <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Rotation anwenden</button>
+                      </div>
                     </form>
-                </div>
-            {% endif %}
-                </section>
-            </section>
 
+                    <dialog id="delete-rotation-{{ rotation.id }}" class="app-dialog" aria-labelledby="delete-rot-title-{{ rotation.id }}">
+                      <h3 id="delete-rot-title-{{ rotation.id }}">Rollenden Dienst entfernen?</h3>
+                      <p>Soll der rollende Dienst <strong>{{ rotation.name }}</strong> entfernt werden?</p>
+                      <div class="form-actions">
+                        <form method="post" action="{{ path('app_automation_rotation_delete', {facilityId: facilityId, rotationId: rotation.id}) }}">
+                          <input type="hidden" name="_token" value="{{ csrf_token('automation_rotation_delete_' ~ rotation.id) }}">
+                          <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                        </form>
+                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                      </div>
+                    </dialog>
+                  {% endif %}
+                </article>
+              {% endfor %}
+            </div>
+          {% endif %}
+
+          {% if hub.canApplyAutomation and hub.editableStaff is not empty %}
+            <div class="automation-form-block">
+              <h3>Neuen rollenden Dienst anlegen</h3>
+              <form method="post" action="{{ path('app_automation_rotation_save', {facilityId: facilityId}) }}" class="form-stack" data-track-unsaved>
+                <input type="hidden" name="_token" value="{{ csrf_token('automation_rotation_save_' ~ facilityId) }}">
+                <div class="form-row">
+                  <div class="form-field">
+                    <label for="rot-name">Name</label>
+                    <input id="rot-name" name="name" type="text" required maxlength="120" placeholder="z. B. Fruehdienst-Rotation">
+                  </div>
+                  <div class="form-field">
+                    <label for="rot-shift-type">Schichttyp (optional)</label>
+                    <select id="rot-shift-type" name="shift_type_id">
+                      <option value="">Freies Zeitfenster</option>
+                      {% for st in hub.config.shiftTypes %}
+                        <option value="{{ st.id }}">{{ st.name }} ({{ st.timeRangeLabel }})</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="rot-note">Tagesnotiz (optional)</label>
+                    <input id="rot-note" name="day_note" type="text" maxlength="120" placeholder="z. B. Schluessel">
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-field">
+                    <label for="rot-start">Von (HH:MM, optional bei Schichttyp)</label>
+                    <input id="rot-start" name="start_time" type="text" placeholder="06:15">
+                  </div>
+                  <div class="form-field">
+                    <label for="rot-end">Bis (HH:MM, optional bei Schichttyp)</label>
+                    <input id="rot-end" name="end_time" type="text" placeholder="07:30">
+                  </div>
+                  <div class="form-field">
+                    <label for="rot-anchor">Start-KW</label>
+                    <input id="rot-anchor" name="anchor_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="1">
+                  </div>
+                  <div class="form-field">
+                    <label for="rot-anchor-year">Start-Jahr</label>
+                    <input id="rot-anchor-year" name="anchor_year" type="number" min="2000" max="2100" required value="{{ hub.facility.planningYear }}">
+                  </div>
+                  <div class="form-field">
+                    <label for="rot-interval">Wechsel alle X Wochen</label>
+                    <input id="rot-interval" name="rotation_interval_weeks" type="number" min="1" max="52" required value="1">
+                  </div>
+                </div>
+
+                <fieldset class="form-field automation-fieldset">
+                  <legend>Wochentage</legend>
+                  <div class="checkbox-grid">
+                    {% for dayNum, dayLabel in workdayLabels %}
+                      <label class="checkbox-field">
+                        <input type="checkbox" name="weekdays[]" value="{{ dayNum }}" checked>
+                        <span>{{ dayLabel }}</span>
+                      </label>
+                    {% endfor %}
+                  </div>
+                </fieldset>
+
+                <fieldset class="form-field automation-fieldset">
+                  <legend>Teilnehmende Mitarbeitende (Reihenfolge der Rotation)</legend>
+                  <div class="checkbox-grid">
+                    {% for member in hub.editableStaff %}
+                      <label class="checkbox-field">
+                        <input type="checkbox" name="participant_staff_ids[]" value="{{ member.id.toString }}">
+                        <span>{{ member.displayName }}</span>
+                      </label>
+                    {% endfor %}
+                  </div>
+                </fieldset>
+
+                <label class="checkbox-field">
+                  <input type="checkbox" name="is_active" value="1" checked>
+                  <span>Rotation aktiv</span>
+                </label>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary">Rollenden Dienst speichern</button>
+                </div>
+              </form>
+            </div>
+          {% endif %}
+        </section>
+      </section>
+
+      <dialog id="automation-unsaved-dialog" class="app-dialog" aria-labelledby="automation-unsaved-title">
+        <h3 id="automation-unsaved-title">Ungespeicherte Aenderungen im aktuellen Tab</h3>
+        <p class="text-muted">
+          Sie haben im aktuellen Tab Aenderungen vorgenommen, die noch nicht gespeichert wurden. Moechten Sie hier bleiben oder die Aenderungen verwerfen?
+        </p>
+        <div class="form-actions">
+          <button type="button" class="btn btn-primary" data-unsaved-stay>Hier bleiben</button>
+          <button type="button" class="btn btn-danger" data-unsaved-discard>Aenderungen verwerfen &amp; wechseln</button>
         </div>
-    {% endif %}
+      </dialog>
+    </div>
+  {% endif %}
 {% endblock %}

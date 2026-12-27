@@ -155,6 +155,37 @@ export function initSectionTabs(): void {
       return { entry: preselected ?? firstEntry, scrollTarget: null };
     };
 
+    const getActiveEntry = (): TabEntry => {
+      return entries.find((entry) => entry.button.getAttribute('aria-selected') === 'true') ?? firstEntry;
+    };
+
+    const requestActivate = (target: TabEntry, options: { syncHash: boolean; focusTab: boolean }): void => {
+      const current = getActiveEntry();
+      if (current === target) {
+        activate(target, options);
+        return;
+      }
+
+      const beforeChangeEvent = new CustomEvent('section-tab:before-change', {
+        bubbles: true,
+        cancelable: true,
+        detail: {
+          fromKey: current.key,
+          toKey: target.key,
+          fromPanel: current.panel,
+          toPanel: target.panel,
+          proceed: () => {
+            activate(target, options);
+          },
+        },
+      });
+
+      const allowed = root.dispatchEvent(beforeChangeEvent);
+      if (allowed) {
+        activate(target, options);
+      }
+    };
+
     const initial = resolveInitial();
     activate(initial.entry, { syncHash: false, focusTab: false });
     if (initial.scrollTarget) {
@@ -167,7 +198,7 @@ export function initSectionTabs(): void {
         continue;
       }
       entry.button.addEventListener('click', () => {
-        activate(entry, { syncHash: true, focusTab: false });
+        requestActivate(entry, { syncHash: true, focusTab: false });
       });
 
       entry.button.addEventListener('keydown', (event: KeyboardEvent) => {
@@ -186,7 +217,7 @@ export function initSectionTabs(): void {
           const nextEntry = entries[nextIndex];
           if (nextEntry) {
             event.preventDefault();
-            activate(nextEntry, { syncHash: true, focusTab: true });
+            requestActivate(nextEntry, { syncHash: true, focusTab: true });
           }
         }
       });

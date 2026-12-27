@@ -10,7 +10,6 @@ use App\Automation\Domain\DefaultStaffingRulesFactory;
 use App\Automation\Domain\Rules\EffectiveEmployeeRulesResolver;
 use App\Automation\Domain\ScheduleApplicationEngine;
 use App\Contracts\Automation\AutoPlanningMode;
-use App\Contracts\Automation\StaffingCoverageEvaluatorInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
@@ -23,6 +22,7 @@ use App\Contracts\Workspace\RecurringPatternRecord;
 use App\Contracts\Workspace\RollingRotationRecord;
 use App\Contracts\Workspace\ShiftTypeRecord;
 use App\Contracts\Workspace\StaffingRuleRecord;
+use App\Contracts\Workspace\StaffingRuleScopeMode;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WeekTemplateRecord;
@@ -41,7 +41,6 @@ final readonly class AutomationConfigService
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private IdGeneratorInterface $idGenerator,
-        private StaffingCoverageEvaluatorInterface $coverageEvaluator,
         private ScheduleApplicationEngine $applicationEngine = new ScheduleApplicationEngine(),
         private AutomationAccessPolicy $accessPolicy = new AutomationAccessPolicy(),
         private EffectiveEmployeeRulesResolver $employeeRulesResolver = new EffectiveEmployeeRulesResolver(),
@@ -86,7 +85,6 @@ final readonly class AutomationConfigService
                 activeStaff: [],
                 editableStaff: [],
                 staffNamesById: [],
-                coverageReport: null,
                 rotationPreviews: [],
                 canManageFacilityRules: $canManageFacilityRules,
                 canApplyAutomation: $canApplyAutomation,
@@ -113,15 +111,6 @@ final readonly class AutomationConfigService
         foreach ($snapshot->staffMembers as $member) {
             $staffNamesById[$member->id->toString()] = $member->displayName;
         }
-
-        $previewSchedule = $this->findWeekSchedule($snapshot, $previewWeek);
-        $coverageReport = $this->coverageEvaluator->evaluate(
-            weekSchedule: $previewSchedule,
-            staffMembers: $snapshot->staffMembers,
-            rules: $config->staffingRules,
-            areaNamesById: $areaNamesById,
-            planningYear: $facility->planningYear,
-        );
 
         $rotationPreviews = [];
         $previewEndWeek = min($weeksInYear, $previewWeek + 5);
@@ -183,7 +172,6 @@ final readonly class AutomationConfigService
             activeStaff: $activeStaff,
             editableStaff: $editableStaff,
             staffNamesById: $staffNamesById,
-            coverageReport: $coverageReport,
             rotationPreviews: $rotationPreviews,
             canManageFacilityRules: $canManageFacilityRules,
             canApplyAutomation: $canApplyAutomation,
@@ -280,11 +268,15 @@ final readonly class AutomationConfigService
         int $minQualifiedAdults,
         bool $requireKeyHolder,
         bool $isActive = true,
+        ?StaffingRuleScopeMode $scopeMode = null,
     ): StaffingRuleRecord {
         [$facility, $snapshot, $config] = $this->loadMutableContext($facilityId);
 
-        if ($areaId !== null) {
-            $this->assertAreaBelongsToFacility($facility->id, $areaId);
+        $resolvedScope = $scopeMode ?? ($areaId !== null ? StaffingRuleScopeMode::Area : StaffingRuleScopeMode::Facility);
+        $effectiveAreaId = $resolvedScope === StaffingRuleScopeMode::Area ? $areaId : null;
+
+        if ($effectiveAreaId !== null) {
+            $this->assertAreaBelongsToFacility($facility->id, $effectiveAreaId);
         }
 
         $resolvedShiftTypeId = ($shiftTypeId !== null && trim($shiftTypeId) !== '') ? trim($shiftTypeId) : null;
@@ -313,7 +305,7 @@ final readonly class AutomationConfigService
         $record = new StaffingRuleRecord(
             id: $recordId,
             name: $name,
-            areaId: $areaId,
+            areaId: $effectiveAreaId,
             weekdays: $weekdays,
             shiftTypeId: $resolvedShiftTypeId,
             startHour: $start->hour,
@@ -326,6 +318,7 @@ final readonly class AutomationConfigService
             minQualifiedAdults: $minQualifiedAdults,
             requireKeyHolder: $requireKeyHolder,
             isActive: $isActive,
+            scopeMode: $resolvedScope,
         );
 
         $updated = [];
@@ -365,6 +358,7 @@ final readonly class AutomationConfigService
         int $minQualifiedAdults,
         bool $requireKeyHolder,
         bool $isActive = true,
+        ?StaffingRuleScopeMode $scopeMode = null,
     ): StaffingRuleRecord {
         [$facility, $snapshot, $config] = $this->loadMutableContext($facilityId);
 
@@ -380,8 +374,11 @@ final readonly class AutomationConfigService
             throw StaffingRuleNotFoundException::forId($ruleId);
         }
 
-        if ($areaId !== null) {
-            $this->assertAreaBelongsToFacility($facility->id, $areaId);
+        $resolvedScope = $scopeMode ?? ($areaId !== null ? StaffingRuleScopeMode::Area : StaffingRuleScopeMode::Facility);
+        $effectiveAreaId = $resolvedScope === StaffingRuleScopeMode::Area ? $areaId : null;
+
+        if ($effectiveAreaId !== null) {
+            $this->assertAreaBelongsToFacility($facility->id, $effectiveAreaId);
         }
 
         $resolvedShiftTypeId = ($shiftTypeId !== null && trim($shiftTypeId) !== '') ? trim($shiftTypeId) : null;
@@ -407,7 +404,7 @@ final readonly class AutomationConfigService
         $record = new StaffingRuleRecord(
             id: $trimmedRuleId,
             name: $name,
-            areaId: $areaId,
+            areaId: $effectiveAreaId,
             weekdays: $weekdays,
             shiftTypeId: $resolvedShiftTypeId,
             startHour: $start->hour,
@@ -420,6 +417,7 @@ final readonly class AutomationConfigService
             minQualifiedAdults: $minQualifiedAdults,
             requireKeyHolder: $requireKeyHolder,
             isActive: $isActive,
+            scopeMode: $resolvedScope,
         );
 
         $updated = [];
@@ -456,6 +454,7 @@ final readonly class AutomationConfigService
                     minQualifiedAdults: $rule->minQualifiedAdults,
                     requireKeyHolder: $rule->requireKeyHolder,
                     isActive: !$rule->isActive,
+                    scopeMode: $rule->scopeMode,
                 );
                 $updated[] = $toggled;
             } else {

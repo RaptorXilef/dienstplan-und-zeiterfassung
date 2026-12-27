@@ -631,11 +631,11 @@ export function initRuleStudio(): void {
     const blockedWeekdays = fd
       .getAll('blockedWeekdays[]')
       .map((val) => Number(val))
-      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 5);
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 7);
     const preferredWeekdays = fd
       .getAll('preferredWeekdays[]')
       .map((val) => Number(val))
-      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 5);
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 7);
     const excludedShiftTypeIds = fd
       .getAll('excludedShiftTypeIds[]')
       .map((val) => String(val).trim())

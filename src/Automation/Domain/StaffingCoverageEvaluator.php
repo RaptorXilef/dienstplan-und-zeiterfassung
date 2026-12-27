@@ -12,8 +12,10 @@ use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffingRuleRecord;
+use App\Contracts\Workspace\StaffingRuleScopeMode;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
+use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 
@@ -68,31 +70,31 @@ final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvalua
                 continue;
             }
 
-            $areaIdString = $rule->areaId?->toString();
-            $areaName = $areaIdString !== null ? ($areaNamesById[$areaIdString] ?? null) : null;
+            foreach ($this->resolveRuleTargets($rule, $areaNamesById) as $target) {
+                foreach ($rule->weekdays as $dayOfWeek) {
+                    $dayDate = $isoWeek?->weekday($dayOfWeek);
 
-            foreach ($rule->weekdays as $dayOfWeek) {
-                $dayDate = $isoWeek?->weekday($dayOfWeek);
+                    $finding = $this->evaluateRuleForDay(
+                        rule: $rule,
+                        effectiveAreaId: $target['areaId'],
+                        areaIdString: $target['areaIdString'],
+                        areaName: $target['areaName'],
+                        dayOfWeek: $dayOfWeek,
+                        dayDate: $dayDate,
+                        facilityDayNotice: $weekSchedule->facilityDayNotices[$dayOfWeek] ?? null,
+                        activeStaffById: $activeStaffById,
+                        rowsByStaffId: $rowsByStaffId,
+                    );
 
-                $finding = $this->evaluateRuleForDay(
-                    rule: $rule,
-                    areaIdString: $areaIdString,
-                    areaName: $areaName,
-                    dayOfWeek: $dayOfWeek,
-                    dayDate: $dayDate,
-                    facilityDayNotice: $weekSchedule->facilityDayNotices[$dayOfWeek] ?? null,
-                    activeStaffById: $activeStaffById,
-                    rowsByStaffId: $rowsByStaffId,
-                );
+                    $findings[] = $finding;
 
-                $findings[] = $finding;
-
-                match ($finding->status) {
-                    CoverageStatus::Violation => ++$violationCount,
-                    CoverageStatus::BelowIdeal => ++$belowIdealCount,
-                    CoverageStatus::Optimal => ++$optimalCount,
-                    CoverageStatus::HolidaySkipped => ++$holidaySkippedCount,
-                };
+                    match ($finding->status) {
+                        CoverageStatus::Violation => ++$violationCount,
+                        CoverageStatus::BelowIdeal => ++$belowIdealCount,
+                        CoverageStatus::Optimal => ++$optimalCount,
+                        CoverageStatus::HolidaySkipped => ++$holidaySkippedCount,
+                    };
+                }
             }
         }
 
@@ -107,11 +109,47 @@ final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvalua
     }
 
     /**
+     * @param array<string, string> $areaNamesById
+     *
+     * @return list<array{areaId: ?AreaId, areaIdString: ?string, areaName: ?string}>
+     */
+    private function resolveRuleTargets(StaffingRuleRecord $rule, array $areaNamesById): array
+    {
+        if ($rule->scopeMode === StaffingRuleScopeMode::EachArea) {
+            $sortedAreas = $areaNamesById;
+            uksort(
+                $sortedAreas,
+                static fn (string $a, string $b): int => [mb_strtolower($areaNamesById[$a]), $a] <=> [mb_strtolower($areaNamesById[$b]), $b],
+            );
+
+            $targets = [];
+            foreach ($sortedAreas as $id => $name) {
+                $targets[] = [
+                    'areaId' => AreaId::fromString($id),
+                    'areaIdString' => $id,
+                    'areaName' => $name,
+                ];
+            }
+
+            return $targets;
+        }
+
+        $areaIdString = $rule->areaId?->toString();
+
+        return [[
+            'areaId' => $rule->areaId,
+            'areaIdString' => $areaIdString,
+            'areaName' => $areaIdString !== null ? ($areaNamesById[$areaIdString] ?? null) : null,
+        ]];
+    }
+
+    /**
      * @param array<string, StaffMemberRecord>  $activeStaffById
      * @param array<string, EmployeeWeekRecord> $rowsByStaffId
      */
     private function evaluateRuleForDay(
         StaffingRuleRecord $rule,
+        ?AreaId $effectiveAreaId,
         ?string $areaIdString,
         ?string $areaName,
         int $dayOfWeek,
@@ -162,7 +200,7 @@ final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvalua
             }
 
             $dayCoverage = $this->intervalSplitter->splitDay($staff, $dayEntry, $dayDate);
-            $scopedIntervals = $dayCoverage->intervalsForScope($rule->areaId);
+            $scopedIntervals = $dayCoverage->intervalsForScope($effectiveAreaId);
             if ($scopedIntervals === []) {
                 continue;
             }
