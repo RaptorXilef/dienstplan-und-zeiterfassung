@@ -432,4 +432,110 @@ final class AutomationModeAndLiveRecalcWorkflowTest extends DatabaseWebTestCase
         );
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
     }
+
+    public function testSickLeaveWaveReturns200WithGermanShortfallInfoNotesOnFillRemainingAndLiveRecalculate(): void
+    {
+        $facility = $this->createFacility('Kita Krankheitswelle HTTP', FacilityType::Kita, 2026);
+
+        /** @var CreateAreaHandler $createArea */
+        $createArea = static::getContainer()->get(CreateAreaHandler::class);
+        $area = $createArea->handle(new CreateAreaCommand($facility->getId(), 'Gruppe Ost'));
+
+        /** @var CreateStaffMemberHandler $createStaff */
+        $createStaff = static::getContainer()->get(CreateStaffMemberHandler::class);
+        $staffA = $createStaff->handle(new CreateStaffMemberCommand(
+            facilityId: $facility->getId(),
+            displayName: 'Anna Ost',
+            areaId: $area->getId(),
+            weeklyWorkDays: 5,
+            weeklyHours: 40.0,
+            qualification: StaffQualification::Fachkraft,
+            isKeyHolder: true,
+        ));
+        $staffB = $createStaff->handle(new CreateStaffMemberCommand(
+            facilityId: $facility->getId(),
+            displayName: 'Berta Ost',
+            areaId: $area->getId(),
+            weeklyWorkDays: 5,
+            weeklyHours: 40.0,
+            qualification: StaffQualification::Fachkraft,
+            isKeyHolder: true,
+        ));
+
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
+        $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+        $snapshot = $workspaceRepo->load($facility->getId(), 2026);
+        self::assertNotNull($snapshot);
+
+        $baseConfig = AutomationConfigRecord::withDefaultShiftTypes();
+        $config = $baseConfig->withStaffingRules([
+            new StaffingRuleRecord('rule-wave-fd', 'Fruehdienst', null, [2, 3], $baseConfig->shiftTypes[0]->id, 6, 15, 7, 30, 2, null, 2, 1, true),
+        ]);
+        $workspaceRepo->save($snapshot->withAutomationConfig($config));
+
+        $leitung = $this->createUser('leitung-wave@example.test', 'Leitung Welle', 'PasswordWave1!', UserRole::Leitung, $facility->getId());
+        $this->client->loginUser($leitung);
+
+        $facilityId = $facility->getIdString();
+        $weekCrawler = $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/18', $facilityId));
+        self::assertResponseIsSuccessful();
+        $csrf = (string) $weekCrawler->filter('[data-schedule-matrix]')->attr('data-csrf-token');
+
+        // Tue: Anna sick (Krank | Grippe), Berta available -> 1/2 besetzt; Wed: both sick -> 0/2 besetzt
+        $payload = json_encode([
+            'planningMode' => 'rules',
+            'variationSeed' => 0,
+            'rows' => [
+                [
+                    'staffId' => $staffA->id->toString(),
+                    'days' => [
+                        '2' => ['dayOfWeek' => 2, 'dayNote' => 'Krank | Grippe', 'planningStatus' => 'manual'],
+                        '3' => ['dayOfWeek' => 3, 'dayNote' => 'Krank', 'planningStatus' => 'manual'],
+                    ],
+                ],
+                [
+                    'staffId' => $staffB->id->toString(),
+                    'days' => [
+                        '3' => ['dayOfWeek' => 3, 'dayNote' => 'Kindkrank', 'planningStatus' => 'manual'],
+                    ],
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR);
+
+        foreach (['fill-remaining', 'live-recalculate'] as $endpoint) {
+            $this->client->request(
+                'POST',
+                sprintf('/facilities/%s/schedule/2026/18/%s', $facilityId, $endpoint),
+                server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => $csrf],
+                content: $payload,
+            );
+            self::assertResponseIsSuccessful();
+
+            $response = $this->client->getResponse();
+            self::assertStringContainsString('no-store', strtolower((string) $response->headers->get('Cache-Control')));
+
+            /** @var array{ok: bool, infoNotes: list<string>, schedule: array{rows: list<array<string, mixed>>}} $data */
+            $data = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+            self::assertTrue($data['ok']);
+            self::assertContains(
+                'Di Fruehdienst (1/2 besetzt): Muss-Besetzung nicht vollstaendig erfuellbar - keine weiteren konfliktfreien Mitarbeitenden verfuegbar (1 abwesend/gesperrt).',
+                $data['infoNotes'],
+            );
+            self::assertContains(
+                'Mi Fruehdienst (0/2 besetzt): Muss-Besetzung nicht vollstaendig erfuellbar - keine weiteren konfliktfreien Mitarbeitenden verfuegbar (2 abwesend/gesperrt).',
+                $data['infoNotes'],
+            );
+
+            $joined = implode("\n", $data['infoNotes']);
+            self::assertStringNotContainsString('Krank', $joined);
+            self::assertStringNotContainsString('Grippe', $joined);
+            self::assertStringNotContainsString('Kindkrank', $joined);
+        }
+
+        // In-memory only: DB stays untouched before explicit Save
+        $this->entityManager->clear();
+        $reloaded = $workspaceRepo->load($facility->getId(), 2026);
+        self::assertNotNull($reloaded);
+        self::assertCount(0, $reloaded->weeks);
+    }
 }

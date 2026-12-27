@@ -55,7 +55,7 @@ final readonly class DoctrineSupportTagRepository implements SupportTagRepositor
             ->createQueryBuilder()
             ->select('t')
             ->from(SupportTagEntity::class, 't')
-            ->orderBy('t.name', 'ASC')
+            ->orderBy('t.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -75,7 +75,7 @@ final readonly class DoctrineSupportTagRepository implements SupportTagRepositor
             ->from(SupportTagEntity::class, 't')
             ->where('t.id IN (:ids)')
             ->setParameter('ids', array_values(array_unique($ids)))
-            ->orderBy('t.name', 'ASC')
+            ->orderBy('t.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

@@ -29,8 +29,8 @@ final readonly class DoctrineAbsenceQuotaRuleRepository implements AbsenceQuotaR
             ->from(AbsenceQuotaRuleEntity::class, 'r')
             ->where('r.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityId->toString())
-            ->orderBy('r.startDate', 'ASC')
-            ->addOrderBy('r.name', 'ASC')
+            ->orderBy('r.startDate', \SortDirection::Ascending)
+            ->addOrderBy('r.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

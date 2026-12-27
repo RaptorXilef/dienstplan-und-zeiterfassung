@@ -85,8 +85,8 @@ final readonly class DoctrineStaffSecondmentRepository implements StaffSecondmen
             ->setParameter('facilityId', $sourceFacilityId->toString())
             ->setParameter('fromDate', new \DateTimeImmutable($fromIso.' 00:00:00', $utc))
             ->setParameter('toDate', new \DateTimeImmutable($toIso.' 00:00:00', $utc))
-            ->orderBy('s.startDate', 'ASC')
-            ->addOrderBy('s.createdAt', 'ASC')
+            ->orderBy('s.startDate', \SortDirection::Ascending)
+            ->addOrderBy('s.createdAt', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -114,8 +114,8 @@ final readonly class DoctrineStaffSecondmentRepository implements StaffSecondmen
             ->setParameter('facilityId', $targetFacilityId->toString())
             ->setParameter('fromDate', new \DateTimeImmutable($fromIso.' 00:00:00', $utc))
             ->setParameter('toDate', new \DateTimeImmutable($toIso.' 00:00:00', $utc))
-            ->orderBy('s.startDate', 'ASC')
-            ->addOrderBy('s.createdAt', 'ASC')
+            ->orderBy('s.startDate', \SortDirection::Ascending)
+            ->addOrderBy('s.createdAt', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -140,7 +140,7 @@ final readonly class DoctrineStaffSecondmentRepository implements StaffSecondmen
             ->setParameter('staffId', $staffId->toString())
             ->setParameter('fromDate', new \DateTimeImmutable($fromIso.' 00:00:00', $utc))
             ->setParameter('toDate', new \DateTimeImmutable($toIso.' 00:00:00', $utc))
-            ->orderBy('s.startDate', 'ASC')
+            ->orderBy('s.startDate', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -158,8 +158,8 @@ final readonly class DoctrineStaffSecondmentRepository implements StaffSecondmen
             ->from(StaffSecondmentEntity::class, 's')
             ->where('s.sourceFacilityId = :facilityId OR s.targetFacilityId = :facilityId')
             ->setParameter('facilityId', $facilityId->toString())
-            ->orderBy('s.startDate', 'DESC')
-            ->addOrderBy('s.createdAt', 'DESC')
+            ->orderBy('s.startDate', \SortDirection::Descending)
+            ->addOrderBy('s.createdAt', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 

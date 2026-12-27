@@ -59,7 +59,7 @@ final readonly class DoctrineMailConfigurationRepository implements MailConfigur
             ->from(MailConfigurationEntity::class, 'mc')
             ->where('mc.isActive = :active')
             ->setParameter('active', true)
-            ->orderBy('mc.scopeKey', 'ASC')
+            ->orderBy('mc.scopeKey', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -76,7 +76,7 @@ final readonly class DoctrineMailConfigurationRepository implements MailConfigur
             ->andWhere('mc.customCronEnabled = :customCron')
             ->setParameter('active', true)
             ->setParameter('customCron', false)
-            ->orderBy('mc.scopeKey', 'ASC')
+            ->orderBy('mc.scopeKey', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -90,7 +90,7 @@ final readonly class DoctrineMailConfigurationRepository implements MailConfigur
             ->select('mc')
             ->from(MailConfigurationEntity::class, 'mc')
             ->where('mc.encryptedSecretsJson IS NOT NULL')
-            ->orderBy('mc.scopeKey', 'ASC')
+            ->orderBy('mc.scopeKey', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

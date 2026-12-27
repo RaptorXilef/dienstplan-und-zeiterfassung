@@ -95,8 +95,8 @@ final readonly class DoctrineTerminologyPresetRepository implements TerminologyP
             ->createQueryBuilder()
             ->select('tp')
             ->from(TerminologyPresetEntity::class, 'tp')
-            ->orderBy('tp.sortOrder', 'ASC')
-            ->addOrderBy('tp.label', 'ASC')
+            ->orderBy('tp.sortOrder', \SortDirection::Ascending)
+            ->addOrderBy('tp.label', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

@@ -48,7 +48,7 @@ final readonly class DoctrineCarrierRepository implements CarrierRepositoryInter
             ->createQueryBuilder()
             ->select('c')
             ->from(CarrierEntity::class, 'c')
-            ->orderBy('c.name', 'ASC')
+            ->orderBy('c.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

@@ -12,7 +12,9 @@ use App\Automation\Domain\Rules\RollingShiftCountEvaluator;
 use App\Automation\Domain\StaffingCoverageEvaluator;
 use App\Contracts\Automation\AutoPlanningMode;
 use App\Contracts\Automation\CoverageStatus;
+use App\Contracts\Automation\DayRuleCoverageFinding;
 use App\Contracts\Automation\StaffingCoverageEvaluatorInterface;
+use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DailyDistributionMode;
@@ -239,6 +241,7 @@ final readonly class AutoScheduleSolver
                 activeRollingTracks: $activeRollingTracks,
                 shiftTypesById: $shiftTypesById,
                 resolvedUnifiedFairnessRules: $resolvedUnifiedFairnessRules,
+                isMultiWeek: $request->fromWeek !== $request->toWeek,
             );
 
             $draftWeeks[] = $weekResult['draftWeek'];
@@ -353,6 +356,7 @@ final readonly class AutoScheduleSolver
         array $activeRollingTracks = [],
         array $shiftTypesById = [],
         array $resolvedUnifiedFairnessRules = [],
+        bool $isMultiWeek = false,
     ): array {
         /** @var array<string, EmployeeWeekRecord> $existingRowsByStaff */
         $existingRowsByStaff = [];
@@ -973,17 +977,31 @@ final readonly class AutoScheduleSolver
                 $bestBlock = $this->chooseBestCoreShiftBlock(
                     weekNumber: $weekNumber,
                     dayOfWeek: $dayOfWeek,
+                    referenceDate: $targetIsoWeek->weekday($dayOfWeek),
+                    monthKey: $weekMonthKeys[$dayOfWeek],
                     staff: $staff,
                     profile: $profile,
+                    resolvedRules: $resolvedRulesByStaff[$staffKey],
                     grossMinutes: $duration->grossMinutes,
                     isQualified: $dailyQualifiedByStaff[$staffKey][$dayOfWeek],
                     isMinor: $dailyMinorByStaff[$staffKey][$dayOfWeek],
                     activeStaff: $activeStaff,
                     dailyQualifiedByStaff: $dailyQualifiedByStaff,
                     activeRules: $activeRules,
+                    shiftTypesById: $shiftTypesById,
+                    earlyShiftType: $earlyShiftType,
+                    lateShiftType: $lateShiftType,
+                    lateGapShiftType: $lateGapShiftType,
                     policy: $policy,
                     workingDaysByStaff: $workingDaysByStaff,
+                    earlyCountByStaff: $earlyCountByStaff,
+                    lateCountByStaff: $lateCountByStaff,
+                    lateGapCountByStaff: $lateGapCountByStaff,
+                    monthlyPhaseCounts: $monthlyPhaseCounts,
+                    monthlyWeekdayPhaseCounts: $monthlyWeekdayPhaseCounts,
+                    rollingEvaluator: $rollingEvaluator,
                     prevWeekLastEnds: $prevWeekLastEnds,
+                    resolvedUnifiedFairnessRules: $resolvedUnifiedFairnessRules,
                     variationSeed: $variationSeed,
                 );
 
@@ -1186,6 +1204,44 @@ final readonly class AutoScheduleSolver
             );
             $coverageExplanations[] = $message;
             $weekNotes[] = $message;
+        }
+
+        foreach ($this->collectHardShortfallInfoNotes(
+            weekNumber: $weekNumber,
+            isMultiWeek: $isMultiWeek,
+            includeWeekend: $includeWeekend,
+            targetIsoWeek: $targetIsoWeek,
+            weekMonthKeys: $weekMonthKeys,
+            coverageReport: $coverageReport,
+            activeRules: $activeRules,
+            earlyRules: $earlyRules,
+            lateRules: $lateRules,
+            lateGapRules: $lateGapRules,
+            earlyShiftType: $earlyShiftType,
+            lateShiftType: $lateShiftType,
+            lateGapShiftType: $lateGapShiftType,
+            shiftTypesById: $shiftTypesById,
+            activeStaff: $activeStaff,
+            allowedAreaIds: $allowedAreaIds,
+            profilesByStaff: $profilesByStaff,
+            resolvedRulesByStaff: $resolvedRulesByStaff,
+            resolvedWeeksByStaff: $resolvedWeeksByStaff,
+            durationsByStaffDay: $durationsByStaffDay,
+            dailyQualifiedByStaff: $dailyQualifiedByStaff,
+            dailyMinorByStaff: $dailyMinorByStaff,
+            policy: $policy,
+            workingDaysByStaff: $workingDaysByStaff,
+            earlyCountByStaff: $earlyCountByStaff,
+            lateCountByStaff: $lateCountByStaff,
+            lateGapCountByStaff: $lateGapCountByStaff,
+            monthlyPhaseCounts: $monthlyPhaseCounts,
+            monthlyWeekdayPhaseCounts: $monthlyWeekdayPhaseCounts,
+            rollingEvaluator: $rollingEvaluator,
+            prevWeekLastEnds: $prevWeekLastEnds,
+            existingEventsByStaffDay: $existingEventsByStaffDay,
+            resolvedUnifiedFairnessRules: $resolvedUnifiedFairnessRules,
+        ) as $shortfallNote) {
+            $infoNotes[] = $shortfallNote;
         }
 
         return [
@@ -1877,9 +1933,7 @@ final readonly class AutoScheduleSolver
                         }
 
                         if ($existingEntry !== null && $this->isProtectedAbsence($existingEntry)) {
-                            $absNote = trim((string) ($existingEntry->dayNote ?? ''));
-
-                            return ['status' => 'skip', 'reason' => $absNote !== '' ? $absNote : 'abwesend'];
+                            return ['status' => 'skip', 'reason' => $this->neutralizeRollingAbsenceReason($existingEntry->dayNote)];
                         }
 
                         $resolvedWeek = $resolvedWeeksByStaff[$staffKey];
@@ -2766,26 +2820,47 @@ final readonly class AutoScheduleSolver
     }
 
     /**
-     * @param list<StaffMemberRecord>                               $activeStaff
-     * @param array<string, array<int, bool>>                       $dailyQualifiedByStaff
-     * @param list<StaffingRuleRecord>                              $activeRules
-     * @param array<string, array<int, DayEntryRecord>>             $workingDaysByStaff
-     * @param array<string, array{dayOfWeek: int, endMinutes: int}> $prevWeekLastEnds
+     * @param list<StaffMemberRecord>                                                         $activeStaff
+     * @param array<string, array<int, bool>>                                                 $dailyQualifiedByStaff
+     * @param list<StaffingRuleRecord>                                                        $activeRules
+     * @param array<string, ShiftTypeRecord>                                                  $shiftTypesById
+     * @param array<string, array<int, DayEntryRecord>>                                       $workingDaysByStaff
+     * @param array<string, int>                                                              $earlyCountByStaff
+     * @param array<string, int>                                                              $lateCountByStaff
+     * @param array<string, int>                                                              $lateGapCountByStaff
+     * @param array<'early'|'late'|'late_gap', array<string, array<string, int>>>             $monthlyPhaseCounts
+     * @param array<'early'|'late'|'late_gap', array<string, array<int, array<string, int>>>> $monthlyWeekdayPhaseCounts
+     * @param array<string, array{dayOfWeek: int, endMinutes: int}>                           $prevWeekLastEnds
+     * @param list<array{rule: FairnessLimitRuleRecord, start: int, end: int}>                $resolvedUnifiedFairnessRules
      */
     private function chooseBestCoreShiftBlock(
         int $weekNumber,
         int $dayOfWeek,
+        \DateTimeImmutable $referenceDate,
+        string $monthKey,
         StaffMemberRecord $staff,
         EmployeeSchedulingProfileRecord $profile,
+        ResolvedEmployeeRules $resolvedRules,
         int $grossMinutes,
         bool $isQualified,
         bool $isMinor,
         array $activeStaff,
         array $dailyQualifiedByStaff,
         array $activeRules,
+        array $shiftTypesById,
+        ?ShiftTypeRecord $earlyShiftType,
+        ?ShiftTypeRecord $lateShiftType,
+        ?ShiftTypeRecord $lateGapShiftType,
         FairnessPolicyRecord $policy,
         array $workingDaysByStaff,
+        array $earlyCountByStaff,
+        array $lateCountByStaff,
+        array $lateGapCountByStaff,
+        array $monthlyPhaseCounts,
+        array $monthlyWeekdayPhaseCounts,
+        RollingShiftCountEvaluator $rollingEvaluator,
         array $prevWeekLastEnds,
+        array $resolvedUnifiedFairnessRules,
         int $variationSeed = 0,
     ): ?ShiftBlockRecord {
         $earliest = $profile->earliestStartMinutes();
@@ -2848,6 +2923,31 @@ final readonly class AutoScheduleSolver
                 policy: $policy,
                 staffDays: $workingDaysByStaff[$staffKey],
                 prevWeekLastEnd: $prevWeekLastEnds[$staffKey] ?? null,
+            )) {
+                continue;
+            }
+
+            if ($this->violatesCoreShiftMustRules(
+                dayOfWeek: $dayOfWeek,
+                referenceDate: $referenceDate,
+                monthKey: $monthKey,
+                staffKey: $staffKey,
+                candidateStart: $start,
+                candidateEnd: $end,
+                profile: $profile,
+                resolvedRules: $resolvedRules,
+                shiftTypesById: $shiftTypesById,
+                earlyShiftType: $earlyShiftType,
+                lateShiftType: $lateShiftType,
+                lateGapShiftType: $lateGapShiftType,
+                policy: $policy,
+                earlyCountByStaff: $earlyCountByStaff,
+                lateCountByStaff: $lateCountByStaff,
+                lateGapCountByStaff: $lateGapCountByStaff,
+                monthlyPhaseCounts: $monthlyPhaseCounts,
+                monthlyWeekdayPhaseCounts: $monthlyWeekdayPhaseCounts,
+                rollingEvaluator: $rollingEvaluator,
+                resolvedUnifiedFairnessRules: $resolvedUnifiedFairnessRules,
             )) {
                 continue;
             }
@@ -4204,5 +4304,718 @@ final readonly class AutoScheduleSolver
         }
 
         return $resolved;
+    }
+
+    /**
+     * Neutralizes sensitive sick-leave reasons or personal multi-token free text in rolling-roster skip notes
+     * so infoNotes never leak DSGVO-sensitive diagnoses or private remarks.
+     */
+    private function neutralizeRollingAbsenceReason(?string $dayNote): string
+    {
+        $trimmed = trim((string) $dayNote);
+        if ($trimmed === '') {
+            return 'abwesend';
+        }
+
+        if ($this->absenceCatalog->isSensitiveAbsenceNote($trimmed) || $this->absenceCatalog->isSickLeaveNote($trimmed)) {
+            return 'abwesend/gesperrt';
+        }
+
+        $tokens = $this->absenceCatalog->splitTokens($trimmed);
+        if (count($tokens) !== 1) {
+            return 'abwesend/gesperrt';
+        }
+
+        $normalized = $this->absenceCatalog->normalize($tokens[0]);
+        $safeLabels = [
+            'urlaub' => true,
+            'u' => true,
+            'azv' => true,
+            'regenerationstag' => true,
+            'rt' => true,
+            'bildungsurlaub' => true,
+            'bu' => true,
+            'fortbildung' => true,
+            'fobi' => true,
+            'homeoffice' => true,
+            'ho' => true,
+            'frei' => true,
+            'schule' => true,
+            's' => true,
+            'blockschule' => true,
+            'bs' => true,
+        ];
+
+        return isset($safeLabels[$normalized]) ? $trimmed : 'abwesend/gesperrt';
+    }
+
+    /**
+     * Emits concise, deduplicated, DSGVO-safe German shortfall diagnostics whenever a hard MUSS
+     * staffing rule remains genuinely understaffed after solving (in both rules and rolling modes).
+     *
+     * @param array<int, string>                                                              $weekMonthKeys
+     * @param list<StaffingRuleRecord>                                                        $activeRules
+     * @param list<StaffingRuleRecord>                                                        $earlyRules
+     * @param list<StaffingRuleRecord>                                                        $lateRules
+     * @param list<StaffingRuleRecord>                                                        $lateGapRules
+     * @param array<string, ShiftTypeRecord>                                                  $shiftTypesById
+     * @param list<StaffMemberRecord>                                                         $activeStaff
+     * @param list<AreaId>                                                                    $allowedAreaIds
+     * @param array<string, EmployeeSchedulingProfileRecord>                                  $profilesByStaff
+     * @param array<string, ResolvedEmployeeRules>                                            $resolvedRulesByStaff
+     * @param array<string, ResolvedWeekContract>                                             $resolvedWeeksByStaff
+     * @param array<string, array<int, DailyShiftDuration>>                                   $durationsByStaffDay
+     * @param array<string, array<int, bool>>                                                 $dailyQualifiedByStaff
+     * @param array<string, array<int, bool>>                                                 $dailyMinorByStaff
+     * @param array<string, array<int, DayEntryRecord>>                                       $workingDaysByStaff
+     * @param array<string, int>                                                              $earlyCountByStaff
+     * @param array<string, int>                                                              $lateCountByStaff
+     * @param array<string, int>                                                              $lateGapCountByStaff
+     * @param array<'early'|'late'|'late_gap', array<string, array<string, int>>>             $monthlyPhaseCounts
+     * @param array<'early'|'late'|'late_gap', array<string, array<int, array<string, int>>>> $monthlyWeekdayPhaseCounts
+     * @param array<string, array{dayOfWeek: int, endMinutes: int}>                           $prevWeekLastEnds
+     * @param array<string, array<int, list<DayEventRecord>>>                                 $existingEventsByStaffDay
+     * @param list<array{rule: FairnessLimitRuleRecord, start: int, end: int}>                $resolvedUnifiedFairnessRules
+     *
+     * @return list<string>
+     */
+    private function collectHardShortfallInfoNotes(
+        int $weekNumber,
+        bool $isMultiWeek,
+        bool $includeWeekend,
+        IsoWeek $targetIsoWeek,
+        array $weekMonthKeys,
+        WeekCoverageReport $coverageReport,
+        array $activeRules,
+        array $earlyRules,
+        array $lateRules,
+        array $lateGapRules,
+        ?ShiftTypeRecord $earlyShiftType,
+        ?ShiftTypeRecord $lateShiftType,
+        ?ShiftTypeRecord $lateGapShiftType,
+        array $shiftTypesById,
+        array $activeStaff,
+        array $allowedAreaIds,
+        array $profilesByStaff,
+        array $resolvedRulesByStaff,
+        array $resolvedWeeksByStaff,
+        array $durationsByStaffDay,
+        array $dailyQualifiedByStaff,
+        array $dailyMinorByStaff,
+        FairnessPolicyRecord $policy,
+        array $workingDaysByStaff,
+        array $earlyCountByStaff,
+        array $lateCountByStaff,
+        array $lateGapCountByStaff,
+        array $monthlyPhaseCounts,
+        array $monthlyWeekdayPhaseCounts,
+        RollingShiftCountEvaluator $rollingEvaluator,
+        array $prevWeekLastEnds,
+        array $existingEventsByStaffDay,
+        array $resolvedUnifiedFairnessRules,
+    ): array {
+        /** @var array<string, StaffingRuleRecord> $rulesByKey */
+        $rulesByKey = [];
+        foreach ($activeRules as $rule) {
+            $rulesByKey[$this->ruleFindingKey($rule->id, $rule->areaId?->toString())] = $rule;
+        }
+
+        /** @var array<string, 'early'|'late'|'late_gap'> $phaseByRuleKey */
+        $phaseByRuleKey = [];
+        foreach ($earlyRules as $rule) {
+            $phaseByRuleKey[$this->ruleFindingKey($rule->id, $rule->areaId?->toString())] = 'early';
+        }
+        foreach ($lateRules as $rule) {
+            $phaseByRuleKey[$this->ruleFindingKey($rule->id, $rule->areaId?->toString())] = 'late';
+        }
+        foreach ($lateGapRules as $rule) {
+            $phaseByRuleKey[$this->ruleFindingKey($rule->id, $rule->areaId?->toString())] = 'late_gap';
+        }
+
+        $notes = [];
+        /** @var array<string, true> $emittedKeys */
+        $emittedKeys = [];
+        $weekPrefix = $isMultiWeek ? sprintf('KW %d ', $weekNumber) : '';
+
+        foreach ($coverageReport->findings as $finding) {
+            if ($finding->status !== CoverageStatus::Violation) {
+                continue;
+            }
+            if ($finding->dayOfWeek >= 6 && !$includeWeekend) {
+                continue;
+            }
+
+            $isHeadcountShortfall = $finding->minObservedStaff < $finding->minStaff;
+            $isQualifiedShortfall = $finding->minObservedQualifiedAdults < $finding->minQualifiedAdults;
+            $isKeyHolderShortfall = $finding->requireKeyHolder && !$finding->keyHolderCovered;
+            if (!$isHeadcountShortfall && !$isQualifiedShortfall && !$isKeyHolderShortfall) {
+                continue;
+            }
+
+            $ruleKey = $this->ruleFindingKey($finding->ruleId, $finding->areaId);
+            $dedupKey = sprintf('%d|%s', $finding->dayOfWeek, $ruleKey);
+            if (isset($emittedKeys[$dedupKey])) {
+                continue;
+            }
+            $emittedKeys[$dedupKey] = true;
+
+            $rule = $rulesByKey[$ruleKey] ?? null;
+            $counts = [
+                'absent_locked' => 0,
+                'already_scheduled' => 0,
+                'rest_11h' => 0,
+                'rest_12h' => 0,
+                'must_rule_limit' => 0,
+                'area_qualification' => 0,
+            ];
+
+            if ($rule !== null) {
+                $phase = $phaseByRuleKey[$ruleKey] ?? null;
+                $shiftType = match ($phase) {
+                    'early' => $earlyShiftType,
+                    'late' => $lateShiftType,
+                    'late_gap' => $lateGapShiftType,
+                    default => $rule->shiftTypeId !== null ? ($shiftTypesById[$rule->shiftTypeId] ?? null) : null,
+                };
+                $referenceDate = $targetIsoWeek->weekday($finding->dayOfWeek);
+                $monthKey = $weekMonthKeys[$finding->dayOfWeek];
+
+                foreach ($activeStaff as $staff) {
+                    $category = $this->classifyStaffShortfallReason(
+                        staff: $staff,
+                        finding: $finding,
+                        rule: $rule,
+                        phase: $phase,
+                        shiftType: $shiftType,
+                        referenceDate: $referenceDate,
+                        monthKey: $monthKey,
+                        activeStaff: $activeStaff,
+                        allowedAreaIds: $allowedAreaIds,
+                        profilesByStaff: $profilesByStaff,
+                        resolvedRulesByStaff: $resolvedRulesByStaff,
+                        resolvedWeeksByStaff: $resolvedWeeksByStaff,
+                        durationsByStaffDay: $durationsByStaffDay,
+                        dailyQualifiedByStaff: $dailyQualifiedByStaff,
+                        dailyMinorByStaff: $dailyMinorByStaff,
+                        activeRules: $activeRules,
+                        policy: $policy,
+                        workingDaysByStaff: $workingDaysByStaff,
+                        earlyCountByStaff: $earlyCountByStaff,
+                        lateCountByStaff: $lateCountByStaff,
+                        lateGapCountByStaff: $lateGapCountByStaff,
+                        monthlyPhaseCounts: $monthlyPhaseCounts,
+                        monthlyWeekdayPhaseCounts: $monthlyWeekdayPhaseCounts,
+                        rollingEvaluator: $rollingEvaluator,
+                        prevWeekLastEnds: $prevWeekLastEnds,
+                        existingEventsByStaffDay: $existingEventsByStaffDay,
+                        resolvedUnifiedFairnessRules: $resolvedUnifiedFairnessRules,
+                    );
+                    if ($category !== null) {
+                        ++$counts[$category];
+                    }
+                }
+            }
+
+            $causeParts = [];
+            if ($counts['absent_locked'] > 0) {
+                $causeParts[] = sprintf('%d abwesend/gesperrt', $counts['absent_locked']);
+            }
+            if ($counts['already_scheduled'] > 0) {
+                $causeParts[] = sprintf('%d bereits eingeteilt', $counts['already_scheduled']);
+            }
+            if ($counts['rest_11h'] > 0) {
+                $causeParts[] = sprintf('%d Ruhezeit < 11 h', $counts['rest_11h']);
+            }
+            if ($counts['rest_12h'] > 0) {
+                $causeParts[] = sprintf('%d Ruhezeit < 12 h', $counts['rest_12h']);
+            }
+            if ($counts['must_rule_limit'] > 0) {
+                $causeParts[] = sprintf('%d Muss-Regel/Limit', $counts['must_rule_limit']);
+            }
+            if ($counts['area_qualification'] > 0) {
+                $causeParts[] = sprintf('%d Bereich/Qualifikation', $counts['area_qualification']);
+            }
+
+            $dayLabel = self::WEEKDAY_LABELS[$finding->dayOfWeek] ?? sprintf('Tag %d', $finding->dayOfWeek);
+            $ruleLabel = ($finding->areaName !== null && $finding->areaName !== '')
+                ? sprintf('%s - %s', $finding->ruleName, $finding->areaName)
+                : $finding->ruleName;
+
+            if ($isHeadcountShortfall) {
+                $deficitLabel = sprintf('%d/%d besetzt', $finding->minObservedStaff, $finding->minStaff);
+            } elseif ($isQualifiedShortfall) {
+                $deficitLabel = sprintf('%d/%d Fachkraefte', $finding->minObservedQualifiedAdults, $finding->minQualifiedAdults);
+            } else {
+                $deficitLabel = 'kein Schluesseltraeger';
+            }
+
+            $reasonSuffix = $causeParts !== [] ? sprintf(' (%s)', implode(', ', $causeParts)) : '';
+            $notes[] = sprintf(
+                '%s%s %s (%s): Muss-Besetzung nicht vollstaendig erfuellbar - keine weiteren konfliktfreien Mitarbeitenden verfuegbar%s.',
+                $weekPrefix,
+                $dayLabel,
+                $ruleLabel,
+                $deficitLabel,
+                $reasonSuffix,
+            );
+        }
+
+        return $notes;
+    }
+
+    /**
+     * Classifies why a single active employee could not fill an understaffed hard MUSS staffing rule
+     * into a strictly neutral, DSGVO-safe category (or returns null when the employee already covers it).
+     *
+     * @param 'early'|'late'|'late_gap'|null                                                  $phase
+     * @param list<StaffMemberRecord>                                                         $activeStaff
+     * @param list<AreaId>                                                                    $allowedAreaIds
+     * @param array<string, EmployeeSchedulingProfileRecord>                                  $profilesByStaff
+     * @param array<string, ResolvedEmployeeRules>                                            $resolvedRulesByStaff
+     * @param array<string, ResolvedWeekContract>                                             $resolvedWeeksByStaff
+     * @param array<string, array<int, DailyShiftDuration>>                                   $durationsByStaffDay
+     * @param array<string, array<int, bool>>                                                 $dailyQualifiedByStaff
+     * @param array<string, array<int, bool>>                                                 $dailyMinorByStaff
+     * @param list<StaffingRuleRecord>                                                        $activeRules
+     * @param array<string, array<int, DayEntryRecord>>                                       $workingDaysByStaff
+     * @param array<string, int>                                                              $earlyCountByStaff
+     * @param array<string, int>                                                              $lateCountByStaff
+     * @param array<string, int>                                                              $lateGapCountByStaff
+     * @param array<'early'|'late'|'late_gap', array<string, array<string, int>>>             $monthlyPhaseCounts
+     * @param array<'early'|'late'|'late_gap', array<string, array<int, array<string, int>>>> $monthlyWeekdayPhaseCounts
+     * @param array<string, array{dayOfWeek: int, endMinutes: int}>                           $prevWeekLastEnds
+     * @param array<string, array<int, list<DayEventRecord>>>                                 $existingEventsByStaffDay
+     * @param list<array{rule: FairnessLimitRuleRecord, start: int, end: int}>                $resolvedUnifiedFairnessRules
+     *
+     * @return 'absent_locked'|'already_scheduled'|'rest_11h'|'rest_12h'|'must_rule_limit'|'area_qualification'|null
+     */
+    private function classifyStaffShortfallReason(
+        StaffMemberRecord $staff,
+        DayRuleCoverageFinding $finding,
+        StaffingRuleRecord $rule,
+        ?string $phase,
+        ?ShiftTypeRecord $shiftType,
+        \DateTimeImmutable $referenceDate,
+        string $monthKey,
+        array $activeStaff,
+        array $allowedAreaIds,
+        array $profilesByStaff,
+        array $resolvedRulesByStaff,
+        array $resolvedWeeksByStaff,
+        array $durationsByStaffDay,
+        array $dailyQualifiedByStaff,
+        array $dailyMinorByStaff,
+        array $activeRules,
+        FairnessPolicyRecord $policy,
+        array $workingDaysByStaff,
+        array $earlyCountByStaff,
+        array $lateCountByStaff,
+        array $lateGapCountByStaff,
+        array $monthlyPhaseCounts,
+        array $monthlyWeekdayPhaseCounts,
+        RollingShiftCountEvaluator $rollingEvaluator,
+        array $prevWeekLastEnds,
+        array $existingEventsByStaffDay,
+        array $resolvedUnifiedFairnessRules,
+    ): ?string {
+        $dayOfWeek = $finding->dayOfWeek;
+        $staffKey = $staff->id->toString();
+        $ruleStart = ($rule->startHour * 60) + $rule->startMinute;
+        $ruleEnd = ($rule->endHour * 60) + $rule->endMinute;
+        $finalEntry = $workingDaysByStaff[$staffKey][$dayOfWeek] ?? null;
+
+        // Already covering the entire rule window in the required scope
+        if ($finalEntry !== null) {
+            $dayCoverage = $this->intervalSplitter->splitDay($staff, $finalEntry, $referenceDate);
+            $scoped = $dayCoverage->intervalsForScope($rule->areaId);
+            $clipped = $this->intervalSplitter->clipIntervals($scoped, $ruleStart, $ruleEnd);
+            if ($this->coversSlice($clipped, $ruleStart, $ruleEnd)) {
+                return null;
+            }
+        }
+
+        // 1. Area scope or planner scope mismatch
+        if (!$this->staffMatchesRuleScope($staff, $rule) || !$this->isStaffInScope($staff, $allowedAreaIds)) {
+            return 'area_qualification';
+        }
+
+        // 2. Inactive, outgoing secondment, protected absence, full-flextime, or auto-schedule disabled
+        if (!$resolvedWeeksByStaff[$staffKey]->dailyActive[$dayOfWeek]) {
+            return 'absent_locked';
+        }
+        if ($finalEntry !== null && ($this->isProtectedAbsence($finalEntry) || $this->employmentResolver->matchesExternalWorkDay($staff, $finalEntry->dayNote))) {
+            return 'absent_locked';
+        }
+        $profile = $profilesByStaff[$staffKey];
+        if ($staff->flextimeConfig->isFullFlextime() || !$profile->autoScheduleEnabled) {
+            return 'absent_locked';
+        }
+
+        // 3. Locked pre-existing shift (manual/pinned) or non-coverage day-event conflict
+        $isProtectedExistingShift = $finalEntry !== null
+            && ($this->hasExistingShift($finalEntry) || $finalEntry->isFlextimeDay)
+            && (!$finalEntry->autoGenerated || $finalEntry->planningState->isProtectedFromAutoSchedule());
+        if ($isProtectedExistingShift) {
+            return 'already_scheduled';
+        }
+        if ($this->hasNonCoverageConflictWithWindow($existingEventsByStaffDay[$staffKey][$dayOfWeek] ?? [], $ruleStart, $ruleEnd)) {
+            return 'already_scheduled';
+        }
+
+        // 4. Qualification or key-holder requirement
+        $needQualified = $finding->minObservedQualifiedAdults < $finding->minQualifiedAdults;
+        $needKeyHolder = $finding->requireKeyHolder && !$finding->keyHolderCovered;
+        if ($finding->minObservedStaff < $finding->minStaff) {
+            $remainingSlotsBeforeMin = max(1, $finding->minStaff - $finding->minObservedStaff);
+            $mustBeQualified = $needQualified && ($finding->minQualifiedAdults - $finding->minObservedQualifiedAdults) >= $remainingSlotsBeforeMin;
+            $mustBeKeyHolder = $needKeyHolder && $remainingSlotsBeforeMin <= 1;
+        } else {
+            $mustBeQualified = $needQualified;
+            $mustBeKeyHolder = $needKeyHolder;
+        }
+        if (($mustBeQualified && !$dailyQualifiedByStaff[$staffKey][$dayOfWeek]) || ($mustBeKeyHolder && !$staff->isKeyHolder)) {
+            return 'area_qualification';
+        }
+
+        // 5. Must rules, weekday blocks, shift allowances, time windows, rolling limits, and rest periods
+        $dayContract = $resolvedWeeksByStaff[$staffKey]->dailyContracts[$dayOfWeek];
+        if ($dayOfWeek <= 5 && $dayContract->distributionMode === DailyDistributionMode::CustomFixed && ($dayContract->fixedWeekdayHours[$dayOfWeek] ?? 0.0) <= 0.0) {
+            return 'must_rule_limit';
+        }
+        if ($dayOfWeek <= 5 && !$profile->allowsWeekday($dayOfWeek)) {
+            return 'must_rule_limit';
+        }
+
+        $duration = $durationsByStaffDay[$staffKey][$dayOfWeek];
+        if ($duration->grossMinutes <= 0) {
+            return 'must_rule_limit';
+        }
+
+        $isMinor = $dailyMinorByStaff[$staffKey][$dayOfWeek];
+
+        if ($phase !== null) {
+            if ($phase === 'early') {
+                $candidateStart = $ruleStart;
+                $candidateEnd = $candidateStart + $duration->grossMinutes;
+                if ($candidateEnd < $ruleEnd || $candidateStart < 0 || $candidateEnd > self::MINUTES_PER_DAY) {
+                    return 'must_rule_limit';
+                }
+            } else {
+                $candidateEnd = $ruleEnd;
+                $candidateStart = $candidateEnd - $duration->grossMinutes;
+                if ($candidateStart > $ruleStart || $candidateStart < 0 || $candidateEnd > self::MINUTES_PER_DAY) {
+                    return 'must_rule_limit';
+                }
+            }
+
+            $allowance = $shiftType !== null ? $profile->findShiftAllowance($shiftType->id) : null;
+            $currentPhaseCount = match ($phase) {
+                'late' => $lateCountByStaff[$staffKey],
+                'early' => $earlyCountByStaff[$staffKey],
+                'late_gap' => $lateGapCountByStaff[$staffKey],
+            };
+
+            if ($allowance !== null) {
+                if (!$allowance->allowsWeekday($dayOfWeek) || $currentPhaseCount >= $allowance->maxPerWeek) {
+                    return 'must_rule_limit';
+                }
+            } else {
+                if ($policy->limitRules === null && $phase === 'late' && $currentPhaseCount >= $policy->defaultMaxLateShiftsPerWeek) {
+                    return 'must_rule_limit';
+                }
+                if ($candidateStart < $profile->earliestStartMinutes() || $candidateEnd > $profile->latestEndMinutes()) {
+                    return 'must_rule_limit';
+                }
+            }
+
+            $effectiveMaxPerMonth = ($allowance !== null && $allowance->maxPerMonth !== null)
+                ? $allowance->maxPerMonth
+                : ($policy->limitRules === null && $phase === 'late' ? $policy->defaultMaxLateShiftsPerMonth : null);
+            $effectiveMaxWeekdayInMonth = ($allowance !== null && $allowance->maxForWeekdayInMonth($dayOfWeek) !== null)
+                ? $allowance->maxForWeekdayInMonth($dayOfWeek)
+                : ($policy->limitRules === null && $phase === 'late' ? $policy->defaultMaxLateShiftsForWeekdayInMonth($dayOfWeek) : null);
+
+            if ($effectiveMaxPerMonth !== null && ($monthlyPhaseCounts[$phase][$monthKey][$staffKey] ?? 0) >= $effectiveMaxPerMonth) {
+                return 'must_rule_limit';
+            }
+            if ($effectiveMaxWeekdayInMonth !== null && ($monthlyWeekdayPhaseCounts[$phase][$monthKey][$dayOfWeek][$staffKey] ?? 0) >= $effectiveMaxWeekdayInMonth) {
+                return 'must_rule_limit';
+            }
+
+            $resolvedRules = $resolvedRulesByStaff[$staffKey];
+            if ($shiftType !== null) {
+                foreach ($resolvedRules->hardRollingLimits as $hardLimit) {
+                    if ($hardLimit->shiftTypeId !== $shiftType->id) {
+                        continue;
+                    }
+                    if ($rollingEvaluator->countInPeriod($staffKey, $phase, $referenceDate, $hardLimit->period) >= $hardLimit->maxCount) {
+                        return 'must_rule_limit';
+                    }
+                }
+            }
+
+            if ($policy->limitRules !== null) {
+                foreach ($resolvedUnifiedFairnessRules as $unified) {
+                    $uRule = $unified['rule'];
+                    if (!$uRule->matchesWeekday($dayOfWeek)) {
+                        continue;
+                    }
+                    if ($candidateStart > $unified['start'] || $candidateEnd < $unified['end']) {
+                        continue;
+                    }
+                    $uCount = $rollingEvaluator->countMatchingWindow(
+                        staffKey: $staffKey,
+                        referenceDate: $referenceDate,
+                        period: $uRule->period,
+                        windowStart: $unified['start'],
+                        windowEnd: $unified['end'],
+                        weekdays: $uRule->weekdays,
+                    );
+                    if ($uRule->maxMust !== null && $uCount >= $uRule->maxMust) {
+                        return 'must_rule_limit';
+                    }
+                }
+            } else {
+                if ($phase === 'early' && $allowance?->rollingLimitCount === null) {
+                    $facilityEarlyLimit = $policy->effectiveEarlyShiftRollingLimit();
+                    if ($facilityEarlyLimit !== null && $rollingEvaluator->countInPeriod($staffKey, 'early', $referenceDate, $facilityEarlyLimit['period']) >= $facilityEarlyLimit['max']) {
+                        return 'must_rule_limit';
+                    }
+                }
+                if ($phase === 'late' && $allowance?->rollingLimitCount === null && $allowance?->maxPerMonth === null && $policy->defaultMaxLateShiftsLimit !== null && $policy->defaultLateShiftPeriod !== null) {
+                    if ($rollingEvaluator->countInPeriod($staffKey, 'late', $referenceDate, $policy->defaultLateShiftPeriod) >= $policy->defaultMaxLateShiftsLimit) {
+                        return 'must_rule_limit';
+                    }
+                }
+            }
+
+            if (!$this->satisfiesRestPeriod(
+                dayOfWeek: $dayOfWeek,
+                candidateStart: $candidateStart,
+                candidateEnd: $candidateEnd,
+                isMinor: $isMinor,
+                policy: $policy,
+                staffDays: $workingDaysByStaff[$staffKey],
+                prevWeekLastEnd: $prevWeekLastEnds[$staffKey] ?? null,
+            )) {
+                return $isMinor ? 'rest_12h' : 'rest_11h';
+            }
+
+            if ($finalEntry === null && $this->wouldViolateAnyMaxStaff(
+                dayOfWeek: $dayOfWeek,
+                staff: $staff,
+                candidateStart: $candidateStart,
+                candidateEnd: $candidateEnd,
+                activeStaff: $activeStaff,
+                dailyQualifiedByStaff: $dailyQualifiedByStaff,
+                activeRules: $activeRules,
+                workingDaysByStaff: $workingDaysByStaff,
+            )) {
+                return 'must_rule_limit';
+            }
+        } elseif ($dayOfWeek >= 6) {
+            if (!$this->satisfiesRestPeriod(
+                dayOfWeek: $dayOfWeek,
+                candidateStart: $ruleStart,
+                candidateEnd: $ruleEnd,
+                isMinor: $isMinor,
+                policy: $policy,
+                staffDays: $workingDaysByStaff[$staffKey],
+                prevWeekLastEnd: $prevWeekLastEnds[$staffKey] ?? null,
+            )) {
+                return $isMinor ? 'rest_12h' : 'rest_11h';
+            }
+        } else {
+            if ($shiftType !== null) {
+                $allowance = $profile->findShiftAllowance($shiftType->id);
+                if ($allowance !== null && (!$allowance->allowsWeekday($dayOfWeek) || $allowance->maxPerWeek === 0)) {
+                    return 'must_rule_limit';
+                }
+            }
+
+            $earliest = $profile->earliestStartMinutes();
+            $latestStart = $profile->latestEndMinutes() - $duration->grossMinutes;
+            if ($latestStart < $earliest || $profile->latestEndMinutes() <= $ruleStart || $earliest >= $ruleEnd) {
+                return 'must_rule_limit';
+            }
+
+            $hasRestCompliantOverlap = false;
+            $candidateStarts = [$earliest, $latestStart];
+            for ($t = $earliest; $t <= $latestStart; $t += self::START_TIME_STEP_MINUTES) {
+                $candidateStarts[] = $t;
+            }
+            if ($ruleStart >= $earliest && $ruleStart <= $latestStart) {
+                $candidateStarts[] = $ruleStart;
+            }
+            $ruleEndAligned = $ruleEnd - $duration->grossMinutes;
+            if ($ruleEndAligned >= $earliest && $ruleEndAligned <= $latestStart) {
+                $candidateStarts[] = $ruleEndAligned;
+            }
+            foreach (array_unique($candidateStarts) as $t) {
+                $end = $t + $duration->grossMinutes;
+                if ($end <= $ruleStart || $t >= $ruleEnd || $end > self::MINUTES_PER_DAY) {
+                    continue;
+                }
+                if ($this->satisfiesRestPeriod(
+                    dayOfWeek: $dayOfWeek,
+                    candidateStart: $t,
+                    candidateEnd: $end,
+                    isMinor: $isMinor,
+                    policy: $policy,
+                    staffDays: $workingDaysByStaff[$staffKey],
+                    prevWeekLastEnd: $prevWeekLastEnds[$staffKey] ?? null,
+                )) {
+                    $hasRestCompliantOverlap = true;
+                    break;
+                }
+            }
+            if (!$hasRestCompliantOverlap) {
+                return $isMinor ? 'rest_12h' : 'rest_11h';
+            }
+        }
+
+        // 6. Auto-assigned to a different shift/flextime day on this weekday
+        if ($finalEntry !== null && ($this->hasExistingShift($finalEntry) || $finalEntry->isFlextimeDay)) {
+            return 'already_scheduled';
+        }
+
+        // 7. Weekly workday quota exhausted or other scheduling limit
+        return 'must_rule_limit';
+    }
+
+    private function ruleFindingKey(string $ruleId, ?string $areaId): string
+    {
+        return sprintf('%s|%s', $ruleId, $areaId ?? '');
+    }
+
+    /**
+     * Prevents Phase 2 core scheduling from accidentally assigning an employee to a shift window
+     * that violates explicit shift-type Must exclusions, hard rolling limits, or unified maxMust caps.
+     *
+     * @param array<string, ShiftTypeRecord>                                                  $shiftTypesById
+     * @param array<string, int>                                                              $earlyCountByStaff
+     * @param array<string, int>                                                              $lateCountByStaff
+     * @param array<string, int>                                                              $lateGapCountByStaff
+     * @param array<'early'|'late'|'late_gap', array<string, array<string, int>>>             $monthlyPhaseCounts
+     * @param array<'early'|'late'|'late_gap', array<string, array<int, array<string, int>>>> $monthlyWeekdayPhaseCounts
+     * @param list<array{rule: FairnessLimitRuleRecord, start: int, end: int}>                $resolvedUnifiedFairnessRules
+     */
+    private function violatesCoreShiftMustRules(
+        int $dayOfWeek,
+        \DateTimeImmutable $referenceDate,
+        string $monthKey,
+        string $staffKey,
+        int $candidateStart,
+        int $candidateEnd,
+        EmployeeSchedulingProfileRecord $profile,
+        ResolvedEmployeeRules $resolvedRules,
+        array $shiftTypesById,
+        ?ShiftTypeRecord $earlyShiftType,
+        ?ShiftTypeRecord $lateShiftType,
+        ?ShiftTypeRecord $lateGapShiftType,
+        FairnessPolicyRecord $policy,
+        array $earlyCountByStaff,
+        array $lateCountByStaff,
+        array $lateGapCountByStaff,
+        array $monthlyPhaseCounts,
+        array $monthlyWeekdayPhaseCounts,
+        RollingShiftCountEvaluator $rollingEvaluator,
+        array $resolvedUnifiedFairnessRules,
+    ): bool {
+        foreach ($profile->shiftAllowances as $allowance) {
+            $shiftType = $shiftTypesById[$allowance->shiftTypeId] ?? null;
+            if ($shiftType === null) {
+                continue;
+            }
+            if ($candidateStart > $this->shiftTypeStart($shiftType) || $candidateEnd < $this->shiftTypeEnd($shiftType)) {
+                continue;
+            }
+            if (!$allowance->allowsWeekday($dayOfWeek) || $allowance->maxPerWeek === 0) {
+                return true;
+            }
+
+            $phaseKey = $this->resolvePhaseKeyForShiftType($shiftType->id, $earlyShiftType, $lateShiftType, $lateGapShiftType);
+            if ($phaseKey === null) {
+                continue;
+            }
+
+            $currentPhaseCount = match ($phaseKey) {
+                'early' => $earlyCountByStaff[$staffKey] ?? 0,
+                'late' => $lateCountByStaff[$staffKey] ?? 0,
+                'late_gap' => $lateGapCountByStaff[$staffKey] ?? 0,
+            };
+            if ($currentPhaseCount >= $allowance->maxPerWeek) {
+                return true;
+            }
+            if ($allowance->maxPerMonth !== null && ($monthlyPhaseCounts[$phaseKey][$monthKey][$staffKey] ?? 0) >= $allowance->maxPerMonth) {
+                return true;
+            }
+            $maxWeekdayMonth = $allowance->maxForWeekdayInMonth($dayOfWeek);
+            if ($maxWeekdayMonth !== null && ($monthlyWeekdayPhaseCounts[$phaseKey][$monthKey][$dayOfWeek][$staffKey] ?? 0) >= $maxWeekdayMonth) {
+                return true;
+            }
+        }
+
+        foreach ($resolvedRules->hardRollingLimits as $hardLimit) {
+            $shiftType = $shiftTypesById[$hardLimit->shiftTypeId] ?? null;
+            if ($shiftType === null) {
+                continue;
+            }
+            if ($candidateStart > $this->shiftTypeStart($shiftType) || $candidateEnd < $this->shiftTypeEnd($shiftType)) {
+                continue;
+            }
+
+            $phaseKey = $this->resolvePhaseKeyForShiftType($shiftType->id, $earlyShiftType, $lateShiftType, $lateGapShiftType);
+            if ($phaseKey !== null && $rollingEvaluator->countInPeriod($staffKey, $phaseKey, $referenceDate, $hardLimit->period) >= $hardLimit->maxCount) {
+                return true;
+            }
+        }
+
+        if ($policy->limitRules !== null) {
+            foreach ($resolvedUnifiedFairnessRules as $unified) {
+                $uRule = $unified['rule'];
+                if ($uRule->maxMust === null || !$uRule->matchesWeekday($dayOfWeek)) {
+                    continue;
+                }
+                if ($candidateStart > $unified['start'] || $candidateEnd < $unified['end']) {
+                    continue;
+                }
+                $uCount = $rollingEvaluator->countMatchingWindow(
+                    staffKey: $staffKey,
+                    referenceDate: $referenceDate,
+                    period: $uRule->period,
+                    windowStart: $unified['start'],
+                    windowEnd: $unified['end'],
+                    weekdays: $uRule->weekdays,
+                );
+                if ($uCount >= $uRule->maxMust) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return 'early'|'late'|'late_gap'|null
+     */
+    private function resolvePhaseKeyForShiftType(
+        string $shiftTypeId,
+        ?ShiftTypeRecord $earlyShiftType,
+        ?ShiftTypeRecord $lateShiftType,
+        ?ShiftTypeRecord $lateGapShiftType,
+    ): ?string {
+        if ($earlyShiftType !== null && $shiftTypeId === $earlyShiftType->id) {
+            return 'early';
+        }
+        if ($lateShiftType !== null && $shiftTypeId === $lateShiftType->id) {
+            return 'late';
+        }
+        if ($lateGapShiftType !== null && $shiftTypeId === $lateGapShiftType->id) {
+            return 'late_gap';
+        }
+
+        return null;
     }
 }

@@ -48,7 +48,7 @@ final readonly class DoctrineNotificationRepository implements NotificationRepos
             ->from(NotificationEntity::class, 'n')
             ->where('n.recipientUserId = :recipientUserId')
             ->setParameter('recipientUserId', $recipientUserId->toString())
-            ->orderBy('n.createdAt', 'DESC')
+            ->orderBy('n.createdAt', \SortDirection::Descending)
             ->setMaxResults(max(1, min(200, $limit)));
 
         if ($onlyUnread) {

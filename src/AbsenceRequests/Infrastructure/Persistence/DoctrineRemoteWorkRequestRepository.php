@@ -34,7 +34,7 @@ final readonly class DoctrineRemoteWorkRequestRepository implements RemoteWorkRe
             ->from(RemoteWorkAuthorizationRequestEntity::class, 'r')
             ->where('r.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityId->toString())
-            ->orderBy('r.createdAt', 'DESC')
+            ->orderBy('r.createdAt', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 
@@ -51,7 +51,7 @@ final readonly class DoctrineRemoteWorkRequestRepository implements RemoteWorkRe
             ->andWhere('r.staffId = :staffId')
             ->setParameter('facilityId', $facilityId->toString())
             ->setParameter('staffId', $staffId->toString())
-            ->orderBy('r.createdAt', 'DESC')
+            ->orderBy('r.createdAt', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 

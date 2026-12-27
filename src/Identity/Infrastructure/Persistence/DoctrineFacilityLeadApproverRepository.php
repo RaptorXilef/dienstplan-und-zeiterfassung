@@ -35,8 +35,8 @@ final readonly class DoctrineFacilityLeadApproverRepository implements LeadAppro
             ->from(FacilityLeadApproverEntity::class, 'a')
             ->where('a.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityId->toString())
-            ->orderBy('a.createdAt', 'ASC')
-            ->addOrderBy('a.userId', 'ASC')
+            ->orderBy('a.createdAt', \SortDirection::Ascending)
+            ->addOrderBy('a.userId', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

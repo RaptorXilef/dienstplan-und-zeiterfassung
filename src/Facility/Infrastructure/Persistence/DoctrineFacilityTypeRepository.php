@@ -79,8 +79,8 @@ final readonly class DoctrineFacilityTypeRepository implements FacilityTypeRepos
             ->from(FacilityTypeEntity::class, 'ft')
             ->where('ft.isDefault = :isDefault')
             ->setParameter('isDefault', true)
-            ->orderBy('ft.sortOrder', 'ASC')
-            ->addOrderBy('ft.name', 'ASC')
+            ->orderBy('ft.sortOrder', \SortDirection::Ascending)
+            ->addOrderBy('ft.name', \SortDirection::Ascending)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
@@ -103,8 +103,8 @@ final readonly class DoctrineFacilityTypeRepository implements FacilityTypeRepos
             ->createQueryBuilder()
             ->select('ft')
             ->from(FacilityTypeEntity::class, 'ft')
-            ->orderBy('ft.sortOrder', 'ASC')
-            ->addOrderBy('ft.name', 'ASC')
+            ->orderBy('ft.sortOrder', \SortDirection::Ascending)
+            ->addOrderBy('ft.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

@@ -16,6 +16,8 @@ return (new Configuration())
     ->ignoreErrorsOnExtension('ext-dom', [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV])
     // Required runtime extension for Symfony transliteration and shared hosting compatibility.
     ->ignoreErrorsOnExtension('ext-iconv', [ErrorType::UNUSED_DEPENDENCY])
+    // Transitive polyfill required by doctrine/orm >= 3.7 for PHP 8.6 \SortDirection enum on PHP 8.3-8.5.
+    ->ignoreErrorsOnPackage('symfony/polyfill-php86', [ErrorType::SHADOW_DEPENDENCY])
     // Runtime .env loader (bin/console, public/index.php); direct class import only in tests/bootstrap.php.
     ->ignoreErrorsOnPackage('symfony/dotenv', [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV])
     // Symfony DI runtime provider for HttpClientInterface; direct imports only in MailDriversUnitTest.

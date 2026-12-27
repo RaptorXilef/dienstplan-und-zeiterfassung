@@ -34,8 +34,8 @@ final readonly class DoctrineSickLeaveRecordRepository implements SickLeaveRecor
             ->andWhere('s.staffId = :staffId')
             ->setParameter('facilityId', $facilityId->toString())
             ->setParameter('staffId', $staffId->toString())
-            ->orderBy('s.startDate', 'DESC')
-            ->addOrderBy('s.createdAt', 'DESC')
+            ->orderBy('s.startDate', \SortDirection::Descending)
+            ->addOrderBy('s.createdAt', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 
@@ -52,8 +52,8 @@ final readonly class DoctrineSickLeaveRecordRepository implements SickLeaveRecor
             ->andWhere('s.sickLeaveType = :karenzType')
             ->setParameter('facilityId', $facilityId->toString())
             ->setParameter('karenzType', SickLeaveType::Karenztag)
-            ->orderBy('s.startDate', 'DESC')
-            ->addOrderBy('s.createdAt', 'DESC')
+            ->orderBy('s.startDate', \SortDirection::Descending)
+            ->addOrderBy('s.createdAt', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 
@@ -75,7 +75,7 @@ final readonly class DoctrineSickLeaveRecordRepository implements SickLeaveRecor
             ->setParameter('facilityId', $facilityId->toString())
             ->setParameter('fromDate', $fromDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
             ->setParameter('toDate', $toDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
-            ->orderBy('s.createdAt', 'ASC')
+            ->orderBy('s.createdAt', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -100,8 +100,8 @@ final readonly class DoctrineSickLeaveRecordRepository implements SickLeaveRecor
             ->setParameter('staffId', $staffId->toString())
             ->setParameter('fromDate', $fromDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
             ->setParameter('toDate', $toDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
-            ->orderBy('s.startDate', 'ASC')
-            ->addOrderBy('s.createdAt', 'ASC')
+            ->orderBy('s.startDate', \SortDirection::Ascending)
+            ->addOrderBy('s.createdAt', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -116,7 +116,7 @@ final readonly class DoctrineSickLeaveRecordRepository implements SickLeaveRecor
             ->from(SickLeaveRecordEntity::class, 's')
             ->where('s.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityId->toString())
-            ->orderBy('s.createdAt', 'DESC')
+            ->orderBy('s.createdAt', \SortDirection::Descending)
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();

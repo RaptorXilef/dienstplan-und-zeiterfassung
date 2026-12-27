@@ -33,8 +33,8 @@ final readonly class DoctrineShiftChangeExportProvider implements ShiftChangeExp
             ->from(ShiftChangeProposalEntity::class, 'p')
             ->where('p.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityIdString)
-            ->orderBy('p.workDate', 'ASC')
-            ->addOrderBy('p.createdAt', 'ASC');
+            ->orderBy('p.workDate', \SortDirection::Ascending)
+            ->addOrderBy('p.createdAt', \SortDirection::Ascending);
 
         if ($staffId !== null) {
             $qb->andWhere('p.initiatorStaffId = :staffId OR p.partnerStaffId = :staffId')

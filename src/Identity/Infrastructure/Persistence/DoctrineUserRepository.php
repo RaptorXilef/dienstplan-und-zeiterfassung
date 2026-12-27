@@ -98,7 +98,7 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
             ->from(UserEntity::class, 'u')
             ->where('u.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityId->toString())
-            ->orderBy('u.displayName', 'ASC')
+            ->orderBy('u.displayName', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -123,7 +123,7 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
             ->from(UserEntity::class, 'u')
             ->where('u.facilityId IN (:facilityIds)')
             ->setParameter('facilityIds', $idStrings)
-            ->orderBy('u.displayName', 'ASC')
+            ->orderBy('u.displayName', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -139,7 +139,7 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
             ->from(UserEntity::class, 'u')
             ->where('u.carrierId = :carrierId')
             ->setParameter('carrierId', $carrierId->toString())
-            ->orderBy('u.displayName', 'ASC')
+            ->orderBy('u.displayName', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -153,7 +153,7 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
             ->createQueryBuilder()
             ->select('u')
             ->from(UserEntity::class, 'u')
-            ->orderBy('u.displayName', 'ASC')
+            ->orderBy('u.displayName', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -168,7 +168,7 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
             ->select('u')
             ->from(UserEntity::class, 'u')
             ->where('u.totpSecretEncrypted IS NOT NULL')
-            ->orderBy('u.id', 'ASC')
+            ->orderBy('u.id', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

@@ -31,8 +31,8 @@ final readonly class DoctrineStaffTransferRepository implements StaffTransferRep
             ->from(StaffTransferEntity::class, 't')
             ->where('t.sourceStaffId = :staffId OR t.targetStaffId = :staffId')
             ->setParameter('staffId', $staffId->toString())
-            ->orderBy('t.effectiveDate', 'DESC')
-            ->addOrderBy('t.createdAt', 'DESC')
+            ->orderBy('t.effectiveDate', \SortDirection::Descending)
+            ->addOrderBy('t.createdAt', \SortDirection::Descending)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
@@ -52,8 +52,8 @@ final readonly class DoctrineStaffTransferRepository implements StaffTransferRep
             ->andWhere('t.userRelinkedAt IS NULL')
             ->andWhere('t.effectiveDate <= :asOfDate')
             ->setParameter('asOfDate', $utcDate)
-            ->orderBy('t.effectiveDate', 'ASC')
-            ->addOrderBy('t.createdAt', 'ASC')
+            ->orderBy('t.effectiveDate', \SortDirection::Ascending)
+            ->addOrderBy('t.createdAt', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

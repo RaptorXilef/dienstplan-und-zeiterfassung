@@ -36,8 +36,8 @@ final readonly class DoctrineTimeTrackingExportProvider implements TimeTrackingE
             ->from(TimeRecordEntity::class, 'r')
             ->where('r.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityIdString)
-            ->orderBy('r.workDate', 'ASC')
-            ->addOrderBy('r.staffId', 'ASC');
+            ->orderBy('r.workDate', \SortDirection::Ascending)
+            ->addOrderBy('r.staffId', \SortDirection::Ascending);
 
         if ($staffId !== null) {
             $recordsQb->andWhere('r.staffId = :staffId')->setParameter('staffId', $staffId->toString());
@@ -131,8 +131,8 @@ final readonly class DoctrineTimeTrackingExportProvider implements TimeTrackingE
             ->from(TimeRecordRevisionEntity::class, 'rev')
             ->where('rev.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityIdString)
-            ->orderBy('rev.workDate', 'ASC')
-            ->addOrderBy('rev.editedAt', 'ASC');
+            ->orderBy('rev.workDate', \SortDirection::Ascending)
+            ->addOrderBy('rev.editedAt', \SortDirection::Ascending);
 
         if ($staffId !== null) {
             $revisionsQb->andWhere('rev.staffId = :staffId')->setParameter('staffId', $staffId->toString());

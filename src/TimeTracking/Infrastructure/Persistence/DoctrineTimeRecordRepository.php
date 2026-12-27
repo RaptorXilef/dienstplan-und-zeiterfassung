@@ -66,7 +66,7 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
             ->setParameter('staffId', $staffId->toString())
             ->setParameter('fromDate', $fromDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
             ->setParameter('toDate', $toDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
-            ->orderBy('r.workDate', 'DESC')
+            ->orderBy('r.workDate', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 
@@ -90,7 +90,7 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
                 TimeEntryConfirmationStatus::PendingEmployeeConfirmation,
                 TimeEntryConfirmationStatus::DisputedByEmployee,
             ])
-            ->orderBy('r.workDate', 'DESC')
+            ->orderBy('r.workDate', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 
@@ -113,7 +113,7 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
                 TimeEntryConfirmationStatus::PendingEmployeeConfirmation,
                 TimeEntryConfirmationStatus::DisputedByEmployee,
             ])
-            ->orderBy('r.workDate', 'DESC')
+            ->orderBy('r.workDate', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 
@@ -135,8 +135,8 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
             ->setParameter('facilityId', $facilityId->toString())
             ->setParameter('fromDate', $fromDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
             ->setParameter('toDate', $toDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
-            ->orderBy('r.workDate', 'DESC')
-            ->addOrderBy('r.staffId', 'ASC')
+            ->orderBy('r.workDate', \SortDirection::Descending)
+            ->addOrderBy('r.staffId', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -164,7 +164,7 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
             ->setParameter('status', PunchSessionStatus::CheckedOut)
             ->setParameter('fromDate', $fromDate, Types::DATE_IMMUTABLE)
             ->setParameter('toDate', $toDate, Types::DATE_IMMUTABLE)
-            ->orderBy('r.workDate', 'ASC')
+            ->orderBy('r.workDate', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -191,7 +191,7 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
                 PunchSessionStatus::Working,
                 PunchSessionStatus::OnBreak,
             ])
-            ->orderBy('r.workDate', 'ASC')
+            ->orderBy('r.workDate', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -215,8 +215,8 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
                 PunchSessionStatus::Working,
                 PunchSessionStatus::OnBreak,
             ])
-            ->orderBy('r.workDate', 'ASC')
-            ->addOrderBy('r.staffId', 'ASC')
+            ->orderBy('r.workDate', \SortDirection::Ascending)
+            ->addOrderBy('r.staffId', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

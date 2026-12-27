@@ -29,7 +29,7 @@ final readonly class DoctrineUserPasskeyRepository implements UserPasskeyReposit
             ->from(UserPasskeyEntity::class, 'p')
             ->where('p.userId = :userId')
             ->setParameter('userId', $userId->toString())
-            ->orderBy('p.createdAt', 'DESC')
+            ->orderBy('p.createdAt', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 

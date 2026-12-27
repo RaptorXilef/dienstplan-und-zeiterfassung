@@ -30,8 +30,8 @@ final readonly class DoctrineTimeCorrectionRequestRepository implements TimeCorr
             ->from(TimeCorrectionRequestEntity::class, 't')
             ->where('t.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityId->toString())
-            ->orderBy('t.createdAt', 'DESC')
-            ->addOrderBy('t.id', 'DESC')
+            ->orderBy('t.createdAt', \SortDirection::Descending)
+            ->addOrderBy('t.id', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 
@@ -48,8 +48,8 @@ final readonly class DoctrineTimeCorrectionRequestRepository implements TimeCorr
             ->andWhere('t.staffId = :staffId')
             ->setParameter('facilityId', $facilityId->toString())
             ->setParameter('staffId', $staffId->toString())
-            ->orderBy('t.createdAt', 'DESC')
-            ->addOrderBy('t.id', 'DESC')
+            ->orderBy('t.createdAt', \SortDirection::Descending)
+            ->addOrderBy('t.id', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 

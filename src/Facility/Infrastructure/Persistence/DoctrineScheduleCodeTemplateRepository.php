@@ -62,8 +62,8 @@ final readonly class DoctrineScheduleCodeTemplateRepository implements ScheduleC
             ->from(ScheduleCodeTemplateEntity::class, 't')
             ->where('t.carrierId IN (:carrierIds)')
             ->setParameter('carrierIds', $idStrings)
-            ->orderBy('t.sortOrder', 'ASC')
-            ->addOrderBy('t.code', 'ASC')
+            ->orderBy('t.sortOrder', \SortDirection::Ascending)
+            ->addOrderBy('t.code', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -99,8 +99,8 @@ final readonly class DoctrineScheduleCodeTemplateRepository implements ScheduleC
             ->from(ScheduleCodeTemplateEntity::class, 't')
             ->where('t.facilityId IN (:facilityIds)')
             ->setParameter('facilityIds', $idStrings)
-            ->orderBy('t.sortOrder', 'ASC')
-            ->addOrderBy('t.code', 'ASC')
+            ->orderBy('t.sortOrder', \SortDirection::Ascending)
+            ->addOrderBy('t.code', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

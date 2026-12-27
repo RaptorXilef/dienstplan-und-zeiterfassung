@@ -37,8 +37,8 @@ final readonly class DoctrineAbsenceRequestsExportProvider implements AbsenceReq
             ->from(AbsenceRequestEntity::class, 'a')
             ->where('a.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityIdString)
-            ->orderBy('a.startDate', 'ASC')
-            ->addOrderBy('a.createdAt', 'ASC');
+            ->orderBy('a.startDate', \SortDirection::Ascending)
+            ->addOrderBy('a.createdAt', \SortDirection::Ascending);
 
         if ($staffId !== null) {
             $absenceQb->andWhere('a.staffId = :staffId')->setParameter('staffId', $staffId->toString());
@@ -85,8 +85,8 @@ final readonly class DoctrineAbsenceRequestsExportProvider implements AbsenceReq
             ->from(SickLeaveRecordEntity::class, 's')
             ->where('s.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityIdString)
-            ->orderBy('s.startDate', 'ASC')
-            ->addOrderBy('s.createdAt', 'ASC');
+            ->orderBy('s.startDate', \SortDirection::Ascending)
+            ->addOrderBy('s.createdAt', \SortDirection::Ascending);
 
         if ($staffId !== null) {
             $sickQb->andWhere('s.staffId = :staffId')->setParameter('staffId', $staffId->toString());
@@ -123,8 +123,8 @@ final readonly class DoctrineAbsenceRequestsExportProvider implements AbsenceReq
             ->from(TimeCorrectionRequestEntity::class, 'c')
             ->where('c.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityIdString)
-            ->orderBy('c.workDate', 'ASC')
-            ->addOrderBy('c.createdAt', 'ASC');
+            ->orderBy('c.workDate', \SortDirection::Ascending)
+            ->addOrderBy('c.createdAt', \SortDirection::Ascending);
 
         if ($staffId !== null) {
             $correctionQb->andWhere('c.staffId = :staffId')->setParameter('staffId', $staffId->toString());
@@ -162,7 +162,7 @@ final readonly class DoctrineAbsenceRequestsExportProvider implements AbsenceReq
             ->from(RemoteWorkAuthorizationRequestEntity::class, 'rw')
             ->where('rw.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityIdString)
-            ->orderBy('rw.createdAt', 'ASC');
+            ->orderBy('rw.createdAt', \SortDirection::Ascending);
 
         if ($staffId !== null) {
             $remoteWorkQb->andWhere('rw.staffId = :staffId')->setParameter('staffId', $staffId->toString());

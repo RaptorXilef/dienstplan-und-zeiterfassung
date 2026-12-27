@@ -81,9 +81,9 @@ final readonly class DoctrineTerminologyTermRepository implements TerminologyTer
             ->createQueryBuilder()
             ->select('tt')
             ->from(TerminologyTermEntity::class, 'tt')
-            ->orderBy('tt.level', 'ASC')
-            ->addOrderBy('tt.sortOrder', 'ASC')
-            ->addOrderBy('tt.singular', 'ASC')
+            ->orderBy('tt.level', \SortDirection::Ascending)
+            ->addOrderBy('tt.sortOrder', \SortDirection::Ascending)
+            ->addOrderBy('tt.singular', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

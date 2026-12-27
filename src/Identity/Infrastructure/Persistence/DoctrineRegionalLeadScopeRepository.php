@@ -29,8 +29,8 @@ final readonly class DoctrineRegionalLeadScopeRepository implements RegionalLead
             ->from(UserRegionalFacilityEntity::class, 'r')
             ->where('r.userId = :userId')
             ->setParameter('userId', $userId->toString())
-            ->orderBy('r.createdAt', 'ASC')
-            ->addOrderBy('r.facilityId', 'ASC')
+            ->orderBy('r.createdAt', \SortDirection::Ascending)
+            ->addOrderBy('r.facilityId', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -68,8 +68,8 @@ final readonly class DoctrineRegionalLeadScopeRepository implements RegionalLead
             ->from(UserRegionalFacilityEntity::class, 'r')
             ->where('r.userId IN (:userIds)')
             ->setParameter('userIds', $idStrings)
-            ->orderBy('r.createdAt', 'ASC')
-            ->addOrderBy('r.facilityId', 'ASC')
+            ->orderBy('r.createdAt', \SortDirection::Ascending)
+            ->addOrderBy('r.facilityId', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

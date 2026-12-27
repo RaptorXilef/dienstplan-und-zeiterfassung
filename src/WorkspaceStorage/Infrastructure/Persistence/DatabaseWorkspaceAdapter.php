@@ -471,8 +471,8 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             ->setParameter('facilityId', $facilityIdString)
             ->setParameter('yearStart', $yearStart)
             ->setParameter('yearEnd', $yearEnd)
-            ->orderBy('c.creditDate', 'DESC')
-            ->addOrderBy('c.grantedAt', 'DESC')
+            ->orderBy('c.creditDate', \SortDirection::Descending)
+            ->addOrderBy('c.grantedAt', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 

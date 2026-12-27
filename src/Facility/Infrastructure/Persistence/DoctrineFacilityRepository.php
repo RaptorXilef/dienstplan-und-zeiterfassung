@@ -50,8 +50,8 @@ final readonly class DoctrineFacilityRepository implements FacilityRepositoryInt
             ->select('f', 'a')
             ->from(FacilityEntity::class, 'f')
             ->leftJoin('f.areas', 'a')
-            ->orderBy('f.name', 'ASC')
-            ->addOrderBy('a.sortOrder', 'ASC')
+            ->orderBy('f.name', \SortDirection::Ascending)
+            ->addOrderBy('a.sortOrder', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -68,8 +68,8 @@ final readonly class DoctrineFacilityRepository implements FacilityRepositoryInt
             ->leftJoin('f.areas', 'a')
             ->where('f.carrierId = :carrierId')
             ->setParameter('carrierId', $carrierId->toString())
-            ->orderBy('f.name', 'ASC')
-            ->addOrderBy('a.sortOrder', 'ASC')
+            ->orderBy('f.name', \SortDirection::Ascending)
+            ->addOrderBy('a.sortOrder', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -95,8 +95,8 @@ final readonly class DoctrineFacilityRepository implements FacilityRepositoryInt
             ->leftJoin('f.areas', 'a')
             ->where('f.id IN (:ids)')
             ->setParameter('ids', $idStrings)
-            ->orderBy('f.name', 'ASC')
-            ->addOrderBy('a.sortOrder', 'ASC')
+            ->orderBy('f.name', \SortDirection::Ascending)
+            ->addOrderBy('a.sortOrder', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

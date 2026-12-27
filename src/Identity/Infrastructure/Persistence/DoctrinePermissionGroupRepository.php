@@ -47,8 +47,8 @@ final readonly class DoctrinePermissionGroupRepository implements PermissionGrou
             ->createQueryBuilder()
             ->select('g')
             ->from(PermissionGroupEntity::class, 'g')
-            ->orderBy('g.targetRole', 'ASC')
-            ->addOrderBy('g.name', 'ASC')
+            ->orderBy('g.targetRole', \SortDirection::Ascending)
+            ->addOrderBy('g.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

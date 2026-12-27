@@ -104,7 +104,7 @@ final readonly class DoctrineSupportTicketRepository implements SupportTicketRep
 
         /** @var list<SupportTicketEntity> $tickets */
         $tickets = $qb
-            ->orderBy('t.createdAt', 'DESC')
+            ->orderBy('t.createdAt', \SortDirection::Descending)
             ->setMaxResults(max(1, min(200, $limit)))
             ->getQuery()
             ->getResult();
@@ -170,8 +170,8 @@ final readonly class DoctrineSupportTicketRepository implements SupportTicketRep
             ->from(SupportTicketMessageEntity::class, 'm')
             ->where('m.ticketId IN (:ticketIds)')
             ->setParameter('ticketIds', array_values(array_unique($ticketIds)))
-            ->orderBy('m.createdAt', 'ASC')
-            ->addOrderBy('m.id', 'ASC')
+            ->orderBy('m.createdAt', \SortDirection::Ascending)
+            ->addOrderBy('m.id', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -196,8 +196,8 @@ final readonly class DoctrineSupportTicketRepository implements SupportTicketRep
             ->from(SupportTicketMessageEntity::class, 'm')
             ->where('m.ticketId IN (:ticketIds)')
             ->setParameter('ticketIds', array_values(array_unique($ticketIds)))
-            ->orderBy('m.createdAt', 'ASC')
-            ->addOrderBy('m.id', 'ASC')
+            ->orderBy('m.createdAt', \SortDirection::Ascending)
+            ->addOrderBy('m.id', \SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();
 
@@ -283,11 +283,11 @@ final readonly class DoctrineSupportTicketRepository implements SupportTicketRep
         }
 
         if ($filter->status === SupportTicketStatus::Resolved->value) {
-            $qb->orderBy('t.resolvedAt', 'DESC')
-                ->addOrderBy('t.updatedAt', 'DESC');
+            $qb->orderBy('t.resolvedAt', \SortDirection::Descending)
+                ->addOrderBy('t.updatedAt', \SortDirection::Descending);
         } else {
-            $qb->orderBy('t.urgencyRank', 'DESC')
-                ->addOrderBy('t.createdAt', 'ASC');
+            $qb->orderBy('t.urgencyRank', \SortDirection::Descending)
+                ->addOrderBy('t.createdAt', \SortDirection::Ascending);
         }
 
         $qb->setMaxResults(max(1, min(300, $limit)));
@@ -400,8 +400,8 @@ final readonly class DoctrineSupportTicketRepository implements SupportTicketRep
                 SupportTicketStatus::Open->value,
                 SupportTicketStatus::InProgress->value,
             ])
-            ->orderBy('t.urgencyRank', 'DESC')
-            ->addOrderBy('t.createdAt', 'ASC')
+            ->orderBy('t.urgencyRank', \SortDirection::Descending)
+            ->addOrderBy('t.createdAt', \SortDirection::Ascending)
             ->setMaxResults(max(1, min(100, $limit)))
             ->getQuery()
             ->getResult();

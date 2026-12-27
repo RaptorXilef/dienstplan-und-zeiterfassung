@@ -27,8 +27,8 @@ final readonly class DoctrineSecurityAuditLogRepository implements SecurityAudit
             ->createQueryBuilder()
             ->select('a')
             ->from(SecurityAuditLogEntity::class, 'a')
-            ->orderBy('a.occurredAt', 'DESC')
-            ->addOrderBy('a.id', 'DESC')
+            ->orderBy('a.occurredAt', \SortDirection::Descending)
+            ->addOrderBy('a.id', \SortDirection::Descending)
             ->setMaxResults(max(1, min(500, $limit)));
 
         if ($actionFilter !== null && trim($actionFilter) !== '') {

@@ -27,8 +27,8 @@ final readonly class DoctrineTimeRecordRevisionRepository implements TimeRecordR
             ->from(TimeRecordRevisionEntity::class, 'rev')
             ->where('rev.timeRecordId IN (:recordIds)')
             ->setParameter('recordIds', $timeRecordIds)
-            ->orderBy('rev.editedAt', 'DESC')
-            ->addOrderBy('rev.id', 'DESC')
+            ->orderBy('rev.editedAt', \SortDirection::Descending)
+            ->addOrderBy('rev.id', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 
@@ -49,8 +49,8 @@ final readonly class DoctrineTimeRecordRevisionRepository implements TimeRecordR
             ->from(TimeRecordRevisionEntity::class, 'rev')
             ->where('rev.timeRecordId = :recordId')
             ->setParameter('recordId', $timeRecordId)
-            ->orderBy('rev.editedAt', 'DESC')
-            ->addOrderBy('rev.id', 'DESC')
+            ->orderBy('rev.editedAt', \SortDirection::Descending)
+            ->addOrderBy('rev.id', \SortDirection::Descending)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();

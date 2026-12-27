@@ -31,7 +31,7 @@ final readonly class DoctrineKioskDeviceEnrollmentRepository implements KioskDev
             ->andWhere('e.expiresAt IS NULL OR e.expiresAt > :now')
             ->setParameter('deviceTokenHash', $deviceTokenHash)
             ->setParameter('now', $nowUtc)
-            ->orderBy('e.facilityId', 'ASC')
+            ->orderBy('e.facilityId', \SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();
 
@@ -60,7 +60,7 @@ final readonly class DoctrineKioskDeviceEnrollmentRepository implements KioskDev
             ->setParameter('deviceTokenHash', $deviceTokenHash)
             ->setParameter('facilityId', $facilityId->toString())
             ->setParameter('now', $nowUtc)
-            ->orderBy('e.createdAt', 'ASC')
+            ->orderBy('e.createdAt', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

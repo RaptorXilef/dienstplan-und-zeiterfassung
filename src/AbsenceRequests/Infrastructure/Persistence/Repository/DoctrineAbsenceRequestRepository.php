@@ -32,8 +32,8 @@ final readonly class DoctrineAbsenceRequestRepository implements AbsenceRequestR
             ->from(AbsenceRequestEntity::class, 'r')
             ->where('r.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityId->toString())
-            ->orderBy('r.createdAt', 'DESC')
-            ->addOrderBy('r.id', 'DESC')
+            ->orderBy('r.createdAt', \SortDirection::Descending)
+            ->addOrderBy('r.id', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 
@@ -50,8 +50,8 @@ final readonly class DoctrineAbsenceRequestRepository implements AbsenceRequestR
             ->andWhere('r.staffId = :staffId')
             ->setParameter('facilityId', $facilityId->toString())
             ->setParameter('staffId', $staffId->toString())
-            ->orderBy('r.createdAt', 'DESC')
-            ->addOrderBy('r.id', 'DESC')
+            ->orderBy('r.createdAt', \SortDirection::Descending)
+            ->addOrderBy('r.id', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
 
@@ -75,8 +75,8 @@ final readonly class DoctrineAbsenceRequestRepository implements AbsenceRequestR
             ->setParameter('statuses', [AbsenceRequestStatus::Approved, AbsenceRequestStatus::CancellationRequested])
             ->setParameter('fromDate', $fromDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
             ->setParameter('toDate', $toDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
-            ->orderBy('r.startDate', 'ASC')
-            ->addOrderBy('r.createdAt', 'ASC')
+            ->orderBy('r.startDate', \SortDirection::Ascending)
+            ->addOrderBy('r.createdAt', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -107,8 +107,8 @@ final readonly class DoctrineAbsenceRequestRepository implements AbsenceRequestR
             ])
             ->setParameter('fromDate', $fromDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
             ->setParameter('toDate', $toDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
-            ->orderBy('r.startDate', 'ASC')
-            ->addOrderBy('r.createdAt', 'ASC')
+            ->orderBy('r.startDate', \SortDirection::Ascending)
+            ->addOrderBy('r.createdAt', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 

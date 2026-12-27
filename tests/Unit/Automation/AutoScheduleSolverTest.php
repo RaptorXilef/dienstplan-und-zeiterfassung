@@ -2055,6 +2055,346 @@ final class AutoScheduleSolverTest extends TestCase
         );
     }
 
+    public function testTotalSickLeaveWaveEmitsClearDsgvoSafeShortfallDiagnosticWithoutIllegalAssignments(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000009701');
+        $areaId = AreaId::fromString('0195b6a0-0000-7000-8000-000000009711');
+        $staffA = $this->makeStaff('0195b6a0-0000-7000-8000-000000009721', 'Anna Beispiel', $areaId, false, 40.0, 1);
+        $staffB = $this->makeStaff('0195b6a0-0000-7000-8000-000000009722', 'Berta Muster', $areaId, false, 40.0, 2);
+        $staffC = $this->makeStaff('0195b6a0-0000-7000-8000-000000009723', 'Clara Test', $areaId, false, 40.0, 3);
+
+        $baseConfig = AutomationConfigRecord::withDefaultShiftTypes();
+        $config = $baseConfig->withStaffingRules([
+            new StaffingRuleRecord('r-sick-fd', 'Fruehdienst', null, [2], $baseConfig->shiftTypes[0]->id, 6, 15, 7, 30, 1, null, 2, 1, true),
+        ]);
+
+        // All 3 staff are sick on Tuesday (including sensitive free-text note after '|')
+        $existingWeek = new WeekScheduleRecord(
+            weekNumber: 14,
+            employeeRows: [
+                new EmployeeWeekRecord($staffA->id, [2 => new DayEntryRecord(2, dayNote: 'Krank')]),
+                new EmployeeWeekRecord($staffB->id, [2 => new DayEntryRecord(2, dayNote: 'Krank | Grippe')]),
+                new EmployeeWeekRecord($staffC->id, [2 => new DayEntryRecord(2, dayNote: 'Kindkrank')]),
+            ],
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Krankheitswelle',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [new FacilityAreaSummary($areaId, $facilityId, 'Gruppe 1', 0)],
+            staffMembers: [$staffA, $staffB, $staffC],
+            weeks: [$existingWeek],
+            automationConfig: $config,
+        );
+
+        $result = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 14,
+            toWeek: 14,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+        ));
+
+        self::assertCount(1, $result->weeks);
+        $draftWeek = $result->weeks[0];
+        self::assertSame(1, $draftWeek->coverageReport->violationCount);
+        self::assertSame(0, $draftWeek->coverageReport->findings[0]->minObservedStaff);
+
+        // Zero illegal Tuesday assignments; all sick-leave notes untouched
+        $rowsById = [];
+        foreach ($draftWeek->schedule->employeeRows as $row) {
+            $rowsById[$row->staffId->toString()] = $row;
+        }
+        self::assertNull($rowsById[$staffA->id->toString()]->days[2]->block1);
+        self::assertSame('Krank', $rowsById[$staffA->id->toString()]->days[2]->dayNote);
+        self::assertNull($rowsById[$staffB->id->toString()]->days[2]->block1);
+        self::assertSame('Krank | Grippe', $rowsById[$staffB->id->toString()]->days[2]->dayNote);
+        self::assertNull($rowsById[$staffC->id->toString()]->days[2]->block1);
+        self::assertSame('Kindkrank', $rowsById[$staffC->id->toString()]->days[2]->dayNote);
+
+        // Concise, DSGVO-safe German shortfall diagnostic in infoNotes
+        self::assertContains(
+            'Di Fruehdienst (0/1 besetzt): Muss-Besetzung nicht vollstaendig erfuellbar - keine weiteren konfliktfreien Mitarbeitenden verfuegbar (3 abwesend/gesperrt).',
+            $result->diagnostics->infoNotes,
+        );
+        $joined = implode("\n", $result->diagnostics->infoNotes);
+        self::assertStringNotContainsString('Krank', $joined);
+        self::assertStringNotContainsString('Grippe', $joined);
+        self::assertStringNotContainsString('Kindkrank', $joined);
+        self::assertStringNotContainsString('Anna Beispiel', $joined);
+    }
+
+    public function testPartialShortageWithMixedBlockersSchedulesEligibleStaffAndEmitsAccurateBreakdown(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000009731');
+        $areaId = AreaId::fromString('0195b6a0-0000-7000-8000-000000009741');
+        $staffEligible = $this->makeStaff('0195b6a0-0000-7000-8000-000000009751', 'Anna Frei', $areaId, false, 40.0, 1);
+        $staffSick = $this->makeStaff('0195b6a0-0000-7000-8000-000000009752', 'Berta Krank', $areaId, false, 40.0, 2);
+        $staffRest = $this->makeStaff('0195b6a0-0000-7000-8000-000000009753', 'Clara Ruhe', $areaId, false, 40.0, 3);
+        $staffMust = $this->makeStaff('0195b6a0-0000-7000-8000-000000009754', 'Dora Regel', $areaId, false, 40.0, 4);
+
+        $baseConfig = AutomationConfigRecord::withDefaultShiftTypes();
+        $earlyShiftTypeId = $baseConfig->shiftTypes[0]->id;
+
+        $mustExcludedProfile = new EmployeeSchedulingProfileRecord(
+            staffId: $staffMust->id,
+            earliestStartHour: 6,
+            earliestStartMinute: 15,
+            latestEndHour: 17,
+            latestEndMinute: 30,
+            shiftAllowances: [
+                new EmployeeShiftAllowanceRecord(
+                    shiftTypeId: $earlyShiftTypeId,
+                    minPerWeek: 0,
+                    targetPerWeek: 0,
+                    maxPerWeek: 0,
+                    allowedWeekdays: [],
+                ),
+            ],
+        );
+
+        $config = $baseConfig
+            ->withStaffingRules([
+                new StaffingRuleRecord('r-mixed-fd', 'Fruehdienst', null, [2], $earlyShiftTypeId, 6, 15, 7, 30, 2, null, 3, 1, true),
+            ])
+            ->withEmployeeProfiles([$mustExcludedProfile]);
+
+        // Berta is sick on Tue; Clara ended Mon at 19:30 -> Tue 06:15 has only 10h45 (< 11h rest!)
+        $existingWeek = new WeekScheduleRecord(
+            weekNumber: 15,
+            employeeRows: [
+                new EmployeeWeekRecord($staffSick->id, [
+                    2 => new DayEntryRecord(2, dayNote: 'Krank | Diagnose Geheim'),
+                ]),
+                new EmployeeWeekRecord($staffRest->id, [
+                    1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(11, 0, 19, 30), autoGenerated: false, planningState: PlanningCellState::Manual),
+                ]),
+            ],
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Mischkonflikt',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [new FacilityAreaSummary($areaId, $facilityId, 'Gruppe 1', 0)],
+            staffMembers: [$staffEligible, $staffSick, $staffRest, $staffMust],
+            weeks: [$existingWeek],
+            automationConfig: $config,
+        );
+
+        $result = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 15,
+            toWeek: 15,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+        ));
+
+        $draftWeek = $result->weeks[0];
+        $rowsById = [];
+        foreach ($draftWeek->schedule->employeeRows as $row) {
+            $rowsById[$row->staffId->toString()] = $row;
+        }
+
+        // Best-effort: the 1 eligible employee IS scheduled for Tuesday Fruehdienst (06:15)
+        $eligibleTue = $rowsById[$staffEligible->id->toString()]->days[2] ?? null;
+        self::assertNotNull($eligibleTue?->block1);
+        self::assertSame(6, $eligibleTue->block1->startHour);
+        self::assertSame(15, $eligibleTue->block1->startMinute);
+
+        // Sick employee untouched; rest-blocked employee never starts before 06:30; Must-excluded never gets Fruehdienst
+        self::assertNull($rowsById[$staffSick->id->toString()]->days[2]->block1);
+        $restTue = $rowsById[$staffRest->id->toString()]->days[2] ?? null;
+        if ($restTue?->block1 !== null) {
+            self::assertGreaterThanOrEqual(390, ($restTue->block1->startHour * 60) + $restTue->block1->startMinute, 'Rest-blocked staff must never start before 06:30 (11h rest).');
+        }
+        $mustTue = $rowsById[$staffMust->id->toString()]->days[2] ?? null;
+        if ($mustTue?->block1 !== null) {
+            self::assertGreaterThan(375, ($mustTue->block1->startHour * 60) + $mustTue->block1->startMinute, 'Must-excluded staff must never cover Fruehdienst 06:15.');
+        }
+
+        // Exact 1/2 shortfall and neutral DSGVO-safe cause breakdown
+        self::assertSame(1, $draftWeek->coverageReport->findings[0]->minObservedStaff);
+        self::assertContains(
+            'Di Fruehdienst (1/2 besetzt): Muss-Besetzung nicht vollstaendig erfuellbar - keine weiteren konfliktfreien Mitarbeitenden verfuegbar (1 abwesend/gesperrt, 1 Ruhezeit < 11 h, 1 Muss-Regel/Limit).',
+            $result->diagnostics->infoNotes,
+        );
+        $joined = implode("\n", $result->diagnostics->infoNotes);
+        self::assertStringNotContainsString('Diagnose', $joined);
+        self::assertStringNotContainsString('Geheim', $joined);
+        self::assertStringNotContainsString('Krank', $joined);
+    }
+
+    public function testManualAndPinnedShiftsPreservedDuringShortageWithAccurateDiagnostic(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000009761');
+        $areaId = AreaId::fromString('0195b6a0-0000-7000-8000-000000009771');
+        $staffManual = $this->makeStaff('0195b6a0-0000-7000-8000-000000009781', 'Anna Manual', $areaId, false, 40.0, 1);
+        $staffPinned = $this->makeStaff('0195b6a0-0000-7000-8000-000000009782', 'Berta Pinned', $areaId, false, 40.0, 2);
+        $staffSick = $this->makeStaff('0195b6a0-0000-7000-8000-000000009783', 'Clara Krank', $areaId, false, 40.0, 3);
+
+        $baseConfig = AutomationConfigRecord::withDefaultShiftTypes();
+        $config = $baseConfig->withStaffingRules([
+            new StaffingRuleRecord('r-prot-fd', 'Fruehdienst', null, [2], $baseConfig->shiftTypes[0]->id, 6, 15, 7, 30, 1, null, 2, 1, true),
+        ]);
+
+        $existingWeek = new WeekScheduleRecord(
+            weekNumber: 16,
+            employeeRows: [
+                new EmployeeWeekRecord($staffManual->id, [
+                    2 => new DayEntryRecord(2, block1: new ShiftBlockRecord(9, 0, 17, 30), autoGenerated: false, planningState: PlanningCellState::Manual),
+                ]),
+                new EmployeeWeekRecord($staffPinned->id, [
+                    2 => new DayEntryRecord(2, block1: new ShiftBlockRecord(9, 30, 18, 0), autoGenerated: false, planningState: PlanningCellState::Pinned),
+                ]),
+                new EmployeeWeekRecord($staffSick->id, [
+                    2 => new DayEntryRecord(2, dayNote: 'Krank'),
+                ]),
+            ],
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Schutztest',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [new FacilityAreaSummary($areaId, $facilityId, 'Gruppe 1', 0)],
+            staffMembers: [$staffManual, $staffPinned, $staffSick],
+            weeks: [$existingWeek],
+            automationConfig: $config,
+        );
+
+        $result = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 16,
+            toWeek: 16,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+            replaceAutoGenerated: true,
+        ));
+
+        $rowsById = [];
+        foreach ($result->weeks[0]->schedule->employeeRows as $row) {
+            $rowsById[$row->staffId->toString()] = $row;
+        }
+
+        // Manual & Pinned cells remained 100% untouched even though Fruehdienst is 0/1!
+        self::assertSame(9, $rowsById[$staffManual->id->toString()]->days[2]->block1?->startHour);
+        self::assertSame(0, $rowsById[$staffManual->id->toString()]->days[2]->block1->startMinute);
+        self::assertSame(PlanningCellState::Manual, $rowsById[$staffManual->id->toString()]->days[2]->planningState);
+
+        self::assertSame(9, $rowsById[$staffPinned->id->toString()]->days[2]->block1?->startHour);
+        self::assertSame(30, $rowsById[$staffPinned->id->toString()]->days[2]->block1->startMinute);
+        self::assertSame(PlanningCellState::Pinned, $rowsById[$staffPinned->id->toString()]->days[2]->planningState);
+
+        self::assertNull($rowsById[$staffSick->id->toString()]->days[2]->block1);
+        self::assertSame('Krank', $rowsById[$staffSick->id->toString()]->days[2]->dayNote);
+
+        self::assertContains(
+            'Di Fruehdienst (0/1 besetzt): Muss-Besetzung nicht vollstaendig erfuellbar - keine weiteren konfliktfreien Mitarbeitenden verfuegbar (1 abwesend/gesperrt, 2 bereits eingeteilt).',
+            $result->diagnostics->infoNotes,
+        );
+    }
+
+    public function testRollingRosterTotalUnavailabilityTerminatesCleanlyWithDsgvoSafeDiagnostics(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000009791');
+        $areaId = AreaId::fromString('0195b6a0-0000-7000-8000-000000009801');
+        $staffA = $this->makeStaff('0195b6a0-0000-7000-8000-000000009811', 'Anna Nord', $areaId, false, 40.0, 1);
+        $staffB = new StaffMemberRecord(
+            id: StaffId::fromString('0195b6a0-0000-7000-8000-000000009812'),
+            displayName: 'Berta Abordnung',
+            personnelNumber: null,
+            areaId: $areaId,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 40.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 2,
+            isActive: true,
+            qualification: StaffQualification::Fachkraft,
+            isKeyHolder: true,
+            inactivePeriods: [
+                new InactivePeriodRecord(InactivePeriodType::Elternzeit, '2026-05-11', '2026-05-17', 'Abordnung'),
+            ],
+        );
+
+        $baseConfig = AutomationConfigRecord::withDefaultShiftTypes();
+        $track = new RollingRotationRecord(
+            id: 'rot-unavail-fd',
+            name: 'Fruehdienst-Rotation',
+            shiftTypeId: $baseConfig->shiftTypes[0]->id,
+            weekdays: [1],
+            startHour: 6,
+            startMinute: 15,
+            endHour: 7,
+            endMinute: 30,
+            dayNote: 'FD-Track',
+            participantStaffIds: [$staffA->id, $staffB->id],
+            anchorWeek: 20,
+            rotationIntervalWeeks: 1,
+            isActive: true,
+            anchorYear: 2026,
+        );
+
+        $config = $baseConfig
+            ->withStaffingRules([
+                new StaffingRuleRecord('r-roll-unavail-fd', 'Fruehdienst', null, [1], $baseConfig->shiftTypes[0]->id, 6, 15, 7, 30, 1, null, 2, 1, true),
+            ])
+            ->withRollingRotations([$track]);
+
+        // KW 20 (2026-05-11..17): Anna sick with sensitive note, Berta inactive/seconded
+        $existingWeek = new WeekScheduleRecord(
+            weekNumber: 20,
+            employeeRows: [
+                new EmployeeWeekRecord($staffA->id, [
+                    1 => new DayEntryRecord(1, dayNote: 'Krank | Magen-Darm'),
+                ]),
+            ],
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Rolling Ausfall',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [new FacilityAreaSummary($areaId, $facilityId, 'Gruppe 1', 0)],
+            staffMembers: [$staffA, $staffB],
+            weeks: [$existingWeek],
+            automationConfig: $config,
+        );
+
+        $result = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 20,
+            toWeek: 20,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+            planningMode: AutoPlanningMode::Rolling,
+        ));
+
+        self::assertCount(1, $result->weeks);
+        self::assertSame(1, $result->weeks[0]->coverageReport->violationCount);
+        self::assertSame(0, $result->weeks[0]->coverageReport->findings[0]->minObservedStaff);
+
+        $joined = implode("\n", $result->diagnostics->infoNotes);
+        self::assertStringContainsString('Fruehdienst-Rotation (KW 20 Mo): Keine geeignete Person verfuegbar', $joined);
+        self::assertContains(
+            'Mo Fruehdienst (0/1 besetzt): Muss-Besetzung nicht vollstaendig erfuellbar - keine weiteren konfliktfreien Mitarbeitenden verfuegbar (2 abwesend/gesperrt).',
+            $result->diagnostics->infoNotes,
+        );
+        // Strict DSGVO check: neither rolling notes nor shortfall notes leak sick reasons
+        self::assertStringNotContainsString('Krank', $joined);
+        self::assertStringNotContainsString('Magen-Darm', $joined);
+    }
+
     private function makeStaff(
         string $id,
         string $displayName,

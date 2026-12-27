@@ -30,8 +30,8 @@ final readonly class DoctrineOvertimeCreditRepository implements OvertimeCreditR
             ->from(OvertimeCreditEntity::class, 'c')
             ->where('c.facilityId = :facilityId')
             ->setParameter('facilityId', $facilityId->toString())
-            ->orderBy('c.creditDate', 'DESC')
-            ->addOrderBy('c.grantedAt', 'DESC');
+            ->orderBy('c.creditDate', \SortDirection::Descending)
+            ->addOrderBy('c.grantedAt', \SortDirection::Descending);
 
         if ($fromDateIso !== null && OvertimeCreditRecord::isValidIsoDate($fromDateIso)) {
             $qb->andWhere('c.creditDate >= :fromDate')
