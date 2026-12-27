@@ -124,6 +124,18 @@ final readonly class MultiYearScheduleWorkspaceResolver
             }
         }
 
+        // O(1) cross-year rolling 4-week fairness window load (W-3) for ISO weeks 2-3
+        $fairnessWindowStartYear = $isoWeek->previous()->previous()->previous()->year;
+        if (
+            !isset($snapshotsByYear[$fairnessWindowStartYear])
+            && $fairnessWindowStartYear >= WorkspaceSnapshot::MIN_PLANNING_YEAR
+        ) {
+            $fairnessYearSnapshot = $this->workspaceRepository->load($facility->id, $fairnessWindowStartYear);
+            if ($fairnessYearSnapshot !== null) {
+                $snapshotsByYear[$fairnessWindowStartYear] = $fairnessYearSnapshot;
+            }
+        }
+
         $isDirty = $this->workspaceRepository->isDirty($facility->id, $targetYear);
 
         return [

@@ -65,6 +65,10 @@
             data-time-templates-facility-delete-url="{{ path('app_schedule_time_templates_facility_delete', {facilityId: schedule.facilityId}) }}"
             data-time-templates-staff-save-url-template="{{ path('app_schedule_time_templates_staff_save', {facilityId: schedule.facilityId, staffId: '__STAFF_ID__'}) }}"
             data-time-templates-staff-delete-url-template="{{ path('app_schedule_time_templates_staff_delete', {facilityId: schedule.facilityId, staffId: '__STAFF_ID__'}) }}"
+            data-coverage-slots="{{ schedule.coverageSlots|json_encode }}"
+            data-fairness-window-label="{{ schedule.fairnessWindowLabel }}"
+            data-facility-free-keywords="{{ schedule.facilityFreeKeywords|json_encode }}"
+            data-ghost-hints="0"
         {% endif %}
         data-day-event-templates="{{ schedule.dayEventTemplates|json_encode }}"
         data-areas="{{ schedule.areas|json_encode }}"
@@ -594,6 +598,24 @@
                         >Wiederholen</button>
                     </div>
 
+                    <div class="schedule-planning-tool-group" role="group" aria-label="Vorwoche">
+                        <button
+                            type="button"
+                            class="btn btn-secondary schedule-tool-btn"
+                            data-ghost-hints-toggle
+                            aria-pressed="false"
+                            title="Dienstzeiten der Vorwoche als dezente Hinweise in leeren Zellen anzeigen"
+                        >Vorwoche einblenden</button>
+                        <button
+                            type="button"
+                            class="btn btn-secondary schedule-tool-btn"
+                            data-ghost-copy-week
+                            hidden
+                            disabled
+                            title="Alle leeren, entsperrten Zellen dieser Woche aus der Vorwoche fuellen"
+                        >Vorwoche uebernehmen</button>
+                    </div>
+
                     <span class="schedule-planning-tool-hint text-muted" data-planning-tool-hint aria-live="polite" hidden></span>
                 </section>
 
@@ -825,6 +847,34 @@
                                                     <span class="schedule-today-badge">Heute</span>
                                                 {% endif %}
                                             </span>
+                                            {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer and schedule.coverageSlots is not null %}
+                                                <div
+                                                    class="schedule-header-traffic-light no-print"
+                                                    data-coverage-slots-bar
+                                                    data-day="{{ day.dayOfWeek }}"
+                                                    role="group"
+                                                    aria-label="Besetzungs-Ampel {{ day.shortLabel }} {{ day.dateLabel }}"
+                                                >
+                                                    {% for slotKey in ['early', 'core', 'late'] %}
+                                                        {% set slotCfg = schedule.coverageSlots[slotKey] %}
+                                                        {% set dayRule = slotCfg.byDay[day.dayOfWeek ~ ''] ?? null %}
+                                                        {% set isSlotInactive = dayRule is null or (not dayRule.hasRule and dayRule.minStaff <= 0) %}
+                                                        <button
+                                                            type="button"
+                                                            class="schedule-slot-pill"
+                                                            data-coverage-slot-btn
+                                                            data-day="{{ day.dayOfWeek }}"
+                                                            data-slot="{{ slotKey }}"
+                                                            data-state="{{ isSlotInactive ? 'inactive' : 'ok' }}"
+                                                            aria-pressed="false"
+                                                            {% if isSlotInactive %}hidden{% endif %}
+                                                        >
+                                                            <span class="schedule-slot-dot" aria-hidden="true"></span>
+                                                            <span class="schedule-slot-count tabular-nums" data-slot-count>{{ slotCfg.shortLabel }} 0/{{ dayRule ? dayRule.minStaff : 0 }}</span>
+                                                        </button>
+                                                    {% endfor %}
+                                                </div>
+                                            {% endif %}
                                         </th>
                                     {% endfor %}
                                     {% if showBreakCol %}
@@ -899,6 +949,17 @@
                                         {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer %}
                                             data-staff-time-templates="{{ row.staffTimeTemplates|json_encode }}"
                                             data-can-edit-staff-templates="{{ row.canEdit ? '1' : '0' }}"
+                                            data-area-id="{{ row.areaId ?? '' }}"
+                                            data-area-name="{{ row.areaName ?? '' }}"
+                                            data-secondary-area-ids="{{ row.secondaryAreaIds|json_encode }}"
+                                            data-is-qualified-adult="{{ row.isQualifiedAdult ? '1' : '0' }}"
+                                            data-is-key-holder="{{ row.isKeyHolder ? '1' : '0' }}"
+                                            data-is-whole-week-inactive="{{ row.isWholeWeekInactive ? '1' : '0' }}"
+                                            data-fairness-base-early="{{ row.fairnessBaseEarly }}"
+                                            data-fairness-base-late="{{ row.fairnessBaseLate }}"
+                                            data-prev-last-end-minutes="{{ row.prevWeekLastEndMinutes is not null ? row.prevWeekLastEndMinutes : '' }}"
+                                            data-prev-last-day="{{ row.prevWeekLastDayOfWeek is not null ? row.prevWeekLastDayOfWeek : '' }}"
+                                            data-scheduling-profile="{{ row.schedulingProfileMeta is not null ? row.schedulingProfileMeta|json_encode : '' }}"
                                         {% endif %}
                                         data-weekly-workdays-override="{{ row.weeklyWorkDaysOverride is not null ? row.weeklyWorkDaysOverride : '' }}"
                                         data-extra-row-visible="{{ row.extraRowVisible ? '1' : '0' }}"
@@ -958,6 +1019,25 @@
                                                         </span>
                                                     </div>
                                                 {% endif %}
+                                                {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer %}
+                                                    <div class="schedule-emp-intelligence-row no-print">
+                                                        <span
+                                                            class="schedule-fairness-badge tabular-nums"
+                                                            data-fairness-badge
+                                                            title="Rollierende Fairness ({{ schedule.fairnessWindowLabel }}): Fruehdienste / Spaetdienste"
+                                                            aria-label="Fairness ({{ schedule.fairnessWindowLabel }}): {{ row.fairnessBaseEarly }} Fruehdienste, {{ row.fairnessBaseLate }} Spaetdienste"
+                                                        >F: {{ row.fairnessBaseEarly }} / S: {{ row.fairnessBaseLate }}</span>
+                                                        {% if row.canEdit %}
+                                                            <button
+                                                                type="button"
+                                                                class="schedule-row-copy-prev-btn"
+                                                                data-ghost-copy-row
+                                                                hidden
+                                                                title="Leere, entsperrte Tage dieser Zeile aus der Vorwoche fuellen"
+                                                            >Vorwoche (Zeile)</button>
+                                                        {% endif %}
+                                                    </div>
+                                                {% endif %}
                                                 <div
                                                     class="schedule-validation-box"
                                                     data-validation-box
@@ -1010,6 +1090,13 @@
                                                 data-actual-reason="{{ day.actualCorrectionReason ?? '' }}"
                                                 data-timesheet-remark-override="{{ day.timesheetRemarkOverride ?? '' }}"
                                                 data-day-events="{{ day.dayEvents|map(e => e.toArray)|json_encode }}"
+                                                {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer and day.previousWeekBlock1 is not null %}
+                                                    data-prev-block1-start="{{ day.previousWeekBlock1.start ?? '' }}"
+                                                    data-prev-block1-end="{{ day.previousWeekBlock1.end ?? '' }}"
+                                                    data-prev-block2-start="{{ day.previousWeekBlock2 ? (day.previousWeekBlock2.start ?? '') : '' }}"
+                                                    data-prev-block2-end="{{ day.previousWeekBlock2 ? (day.previousWeekBlock2.end ?? '') : '' }}"
+                                                    data-prev-additional-blocks="{{ day.previousWeekAdditionalBlocks|map(b => b.toArray)|json_encode }}"
+                                                {% endif %}
                                             >
                                                 {% if canUseDirectShiftActions and day.block1 is not null and day.block1.start and day.block1.end %}
                                                     <label class="shift-select-label">
@@ -1100,6 +1187,15 @@
                                                         </span>
                                                         <span class="schedule-absence-text">{{ badge.label }}</span>
                                                     </div>
+                                                    {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer and isCellLocked and (day.block1 is not null or day.previousWeekBlock1 is not null) %}
+                                                        <button
+                                                            type="button"
+                                                            class="schedule-cell-replacement-btn schedule-cell-replacement-btn--locked no-print"
+                                                            data-cell-replacement-btn
+                                                            title="Passenden Ersatz fuer diesen Ausfall suchen"
+                                                            aria-label="Ersatz suchen fuer {{ row.displayName }} am {{ dayMeta.shortLabel }} {{ dayMeta.dateLabel }}"
+                                                        >Ersatz suchen</button>
+                                                    {% endif %}
                                                 {% endif %}
                                                 {% if row.canEdit %}
                                                     {% set isSecondmentBlockedDay = day.isSecondedOut or day.isOutsideSecondmentRange %}
@@ -1161,6 +1257,14 @@
                                                             {% endif %}
                                                         </div>
 
+                                                        {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer and not isCellLocked and day.previousWeekBlock1 is not null %}
+                                                            <div
+                                                                class="schedule-ghost-hint no-print tabular-nums"
+                                                                data-ghost-hint
+                                                                hidden
+                                                            >Vorw.: {{ day.previousWeekBlock1.start ?? '' }}-{{ day.previousWeekBlock1.end ?? '' }}{% if day.previousWeekBlock2 is not null or day.previousWeekAdditionalBlocks is not empty %} +{{ (day.previousWeekBlock2 is not null ? 1 : 0) + (day.previousWeekAdditionalBlocks|length) }}{% endif %}</div>
+                                                        {% endif %}
+
                                                         <div class="schedule-note-row">
                                                             <input
                                                                 class="schedule-note-input"
@@ -1185,6 +1289,16 @@
                                                                         title="Dienst tauschen oder verschieben (Klick fuer Tastatur-Tausch oder Ziehen)"
                                                                         aria-label="Dienst von {{ row.displayName }} am {{ dayMeta.shortLabel }} tauschen oder verschieben"
                                                                     >&harr;</button>
+                                                                    {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer %}
+                                                                        <button
+                                                                            type="button"
+                                                                            class="schedule-cell-replacement-btn no-print"
+                                                                            data-cell-replacement-btn
+                                                                            title="Ersatz fuer diesen Dienst suchen"
+                                                                            aria-label="Ersatz suchen fuer {{ row.displayName }} am {{ dayMeta.shortLabel }} {{ dayMeta.dateLabel }}"
+                                                                            {% if day.block1 is null or not day.block1.start or not day.block1.end %}hidden{% endif %}
+                                                                        >Ersatz</button>
+                                                                    {% endif %}
                                                                 {% endif %}
                                                                 <button
                                                                     type="button"
@@ -1490,6 +1604,10 @@
                                     <div><dt>MPA</dt><dd>Mittelbare paedagogische Arbeitszeit</dd></div>
                                     <div><dt>DB</dt><dd>Dienstberatung</dd></div>
                                     <div><dt>B2 / +1 / +2</dt><dd>Zweiter bzw. zusaetzliche Arbeitsbloecke am selben Tag</dd></div>
+                                    {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer %}
+                                        <div><dt>F / K / S</dt><dd>Besetzungs-Ampel im Tageskopf (Frueh / Kern / Spaet) - Klick hebt geeignete Mitarbeitende hervor</dd></div>
+                                        <div><dt>F: X / S: Y</dt><dd>Rollierender Fairness-Zaehler (Frueh-/Spaetdienste im 4-Wochen-Fenster inkl. Entwurf)</dd></div>
+                                    {% endif %}
                                 </dl>
                             </section>
 
@@ -1841,6 +1959,37 @@
                 <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
             </footer>
         </dialog>
+
+        {% if not isEmployeeViewer %}
+            <dialog id="schedule-replacement-dialog" class="app-dialog schedule-dialog" aria-labelledby="schedule-replacement-title">
+                <header class="schedule-dialog-header">
+                    <div class="schedule-dialog-header-text">
+                        <h2 id="schedule-replacement-title">Ersatz suchen</h2>
+                        <p class="text-muted schedule-dialog-subheading" data-replacement-summary></p>
+                    </div>
+                    <button
+                        type="button"
+                        class="schedule-dialog-close-btn"
+                        data-dialog-close
+                        aria-label="Dialog schliessen"
+                    >&times;</button>
+                </header>
+                <div class="schedule-dialog-body schedule-replacement-dialog-body">
+                    <label class="checkbox-field" data-replacement-clear-source-wrap hidden>
+                        <input type="checkbox" checked data-replacement-clear-source>
+                        <span>Urspruengliche Zelle nach Uebernahme leeren</span>
+                    </label>
+                    <div class="schedule-replacement-list" data-replacement-candidates></div>
+                    <div class="schedule-replacement-empty" data-replacement-empty hidden>
+                        <strong>Kein konfliktfreier Ersatz gefunden.</strong>
+                        <p class="text-muted" data-replacement-empty-reason></p>
+                    </div>
+                </div>
+                <footer class="schedule-dialog-footer">
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </footer>
+            </dialog>
+        {% endif %}
 
         <dialog id="schedule-templates-dialog" class="app-dialog schedule-dialog" aria-labelledby="schedule-templates-dialog-title">
             <header class="schedule-dialog-header">

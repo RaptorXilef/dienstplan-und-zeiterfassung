@@ -55,10 +55,12 @@ use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 use App\ShiftPlanning\Domain\AnnualCounters;
 use App\ShiftPlanning\Domain\AnnualCounterType;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
+use App\ShiftPlanning\Domain\CoverageSlotDefinitionResolver;
 use App\ShiftPlanning\Domain\CrossWeekRestPeriodChecker;
 use App\ShiftPlanning\Domain\DailyShiftDraft;
 use App\ShiftPlanning\Domain\DailyShiftEntry;
 use App\ShiftPlanning\Domain\EmployeeWeekDraft;
+use App\ShiftPlanning\Domain\FairnessCounterCalculator;
 use App\ShiftPlanning\Domain\RollingAccounts;
 use App\ShiftPlanning\Domain\RollingAccountType;
 use App\ShiftPlanning\Domain\ShiftBlockInput;
@@ -73,6 +75,8 @@ use App\ShiftPlanning\Domain\WeekPublicationStatus;
 
 /**
  * @phpstan-import-type KeywordColorGroup from FacilitySummary
+ * @phpstan-import-type CoverageSlotMap from CoverageSlotDefinitionResolver
+ * @phpstan-import-type SchedulingProfileMeta from CoverageSlotDefinitionResolver
  */
 final readonly class WeekScheduleCalculatorService
 {
@@ -101,6 +105,8 @@ final readonly class WeekScheduleCalculatorService
         private ?FacilityDirectoryInterface $facilityDirectory = null,
         private ?PlanningWorkspaceRepositoryInterface $workspaceRepository = null,
         private CrossWeekRestPeriodChecker $crossWeekRestChecker = new CrossWeekRestPeriodChecker(),
+        private CoverageSlotDefinitionResolver $coverageSlotResolver = new CoverageSlotDefinitionResolver(),
+        private FairnessCounterCalculator $fairnessCalculator = new FairnessCounterCalculator(),
     ) {
     }
 
@@ -179,6 +185,17 @@ final readonly class WeekScheduleCalculatorService
         }
 
         $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
+        $includePlanningIntelligence = !$isEmployeeViewer && $this->policy->canEditAny($actor);
+        $workspaceAutomationConfig = $snapshot->automationConfig ?? AutomationConfigRecord::empty();
+        $coverageSlots = $includePlanningIntelligence
+            ? $this->coverageSlotResolver->resolveSlotDefinitions($workspaceAutomationConfig, $selectedAreaId)
+            : null;
+        $fairnessWindowLabel = $includePlanningIntelligence
+            ? $this->fairnessCalculator->buildWindowLabel($isoWeek)
+            : '';
+        $historicalFairnessWeeks = $includePlanningIntelligence
+            ? $this->fairnessCalculator->historicalWeeksBefore($isoWeek)
+            : [];
 
         $effectiveSnapshotsByYear = $snapshotsByYear;
         $effectiveSnapshotsByYear[$snapshot->planningYear] = $snapshot;
@@ -428,8 +445,9 @@ final readonly class WeekScheduleCalculatorService
                 overtimeCreditMinutes: $creditMinutesByStaffAndIsoWeek[$staffIdString][$targetWeekKey] ?? 0,
             ));
 
+            $previousWeekRowForStaff = $rowsByYearWeekAndStaff[$previousIsoWeek->year][$previousIsoWeek->week][$staffIdString] ?? null;
             [$prevWeekLastDayEnd, $prevWeekLastDayOfWeek] = $this->extractPreviousWeekLastShiftEnd(
-                $rowsByYearWeekAndStaff[$previousIsoWeek->year][$previousIsoWeek->week][$staffIdString] ?? null,
+                $previousWeekRowForStaff,
                 $applyScheduleActualCorrections,
             );
 
@@ -440,6 +458,49 @@ final readonly class WeekScheduleCalculatorService
                 previousWeekLastDayEnd: $prevWeekLastDayEnd,
                 previousWeekLastDayOfWeek: $prevWeekLastDayOfWeek,
             );
+
+            $fairnessBaseEarly = 0;
+            $fairnessBaseLate = 0;
+            $schedulingProfileMeta = null;
+            /** @var array<int, array{block1: ShiftBlockView, block2: ?ShiftBlockView, additionalBlocks: list<ShiftBlockView>}> $previousWeekGhostShifts */
+            $previousWeekGhostShifts = [];
+            if ($coverageSlots !== null) {
+                $historicalRows = array_map(
+                    static fn (IsoWeek $histWeek): ?EmployeeWeekRecord => $rowsByYearWeekAndStaff[$histWeek->year][$histWeek->week][$staffIdString] ?? null,
+                    $historicalFairnessWeeks,
+                );
+                $fairnessCounts = $this->fairnessCalculator->countHistoricalBase(
+                    historicalWeekRows: $historicalRows,
+                    earlyStartMinutes: $coverageSlots['early']['startMinutes'],
+                    earlyEndMinutes: $coverageSlots['early']['endMinutes'],
+                    lateStartMinutes: $coverageSlots['late']['startMinutes'],
+                    lateEndMinutes: $coverageSlots['late']['endMinutes'],
+                    absenceCatalog: $activeAbsenceCatalog,
+                    applyScheduleActualCorrections: $applyScheduleActualCorrections,
+                );
+                $fairnessBaseEarly = $fairnessCounts['early'];
+                $fairnessBaseLate = $fairnessCounts['late'];
+                $schedulingProfileMeta = $this->coverageSlotResolver->resolveEmployeeProfileMeta($workspaceAutomationConfig, $staff);
+
+                for ($dayIdx = 1; $dayIdx <= 7; ++$dayIdx) {
+                    $ghost = $this->fairnessCalculator->extractPreviousWeekGhostShift(
+                        $previousWeekRowForStaff?->days[$dayIdx] ?? null,
+                        $activeAbsenceCatalog,
+                    );
+                    if ($ghost !== null) {
+                        $previousWeekGhostShifts[$dayIdx] = [
+                            'block1' => new ShiftBlockView($ghost['block1']['start'], $ghost['block1']['end']),
+                            'block2' => $ghost['block2'] !== null
+                                ? new ShiftBlockView($ghost['block2']['start'], $ghost['block2']['end'])
+                                : null,
+                            'additionalBlocks' => array_map(
+                                static fn (array $pair): ShiftBlockView => new ShiftBlockView($pair['start'], $pair['end']),
+                                $ghost['additionalBlocks'],
+                            ),
+                        ];
+                    }
+                }
+            }
 
             if (
                 !$hasWeekendEntries
@@ -472,6 +533,13 @@ final readonly class WeekScheduleCalculatorService
                 activeAbsenceCatalog: $activeAbsenceCatalog,
                 outgoingSecondments: $outgoingSecondmentsByStaff[$staffIdString] ?? [],
                 relatedFacilityNames: $relatedFacilityNames,
+                includePlanningIntelligence: $includePlanningIntelligence,
+                fairnessBaseEarly: $fairnessBaseEarly,
+                fairnessBaseLate: $fairnessBaseLate,
+                prevWeekLastEndMinutes: $includePlanningIntelligence ? $prevWeekLastDayEnd?->toMinutesSinceMidnight() : null,
+                prevWeekLastDayOfWeek: $includePlanningIntelligence ? $prevWeekLastDayOfWeek : null,
+                schedulingProfileMeta: $schedulingProfileMeta,
+                previousWeekGhostShifts: $previousWeekGhostShifts,
             );
         }
 
@@ -643,6 +711,8 @@ final readonly class WeekScheduleCalculatorService
             usedCodeBadges: $usedCodeBadges,
             autoGeneratedCellCount: $autoGeneratedCellCount,
             pinnedCellCount: $pinnedCellCount,
+            coverageSlots: $coverageSlots,
+            fairnessWindowLabel: $fairnessWindowLabel,
         );
     }
 
@@ -654,6 +724,7 @@ final readonly class WeekScheduleCalculatorService
      * @param list<int>                   $availableYears
      * @param list<int>                   $changedNoticeDays
      * @param list<ScheduleCodeBadgeView> $usedCodeBadges
+     * @param ?CoverageSlotMap            $coverageSlots
      */
     private function createWeekScheduleView(
         FacilitySummary $facility,
@@ -681,6 +752,8 @@ final readonly class WeekScheduleCalculatorService
         array $usedCodeBadges = [],
         int $autoGeneratedCellCount = 0,
         int $pinnedCellCount = 0,
+        ?array $coverageSlots = null,
+        string $fairnessWindowLabel = '',
     ): WeekScheduleView {
         $resolvedCodeCatalog = $scheduleCodeCatalog ?? $facility->effectiveScheduleCodeCatalog();
         $resolvedAbsenceCatalog = $activeAbsenceCatalog ?? $this->absenceCatalog;
@@ -811,6 +884,8 @@ final readonly class WeekScheduleCalculatorService
                 )
                 : [],
             canEditFacilityTemplates: $canEditAny && $workspaceLoaded && $this->policy->canEditFacilityTimeTemplates($actor),
+            coverageSlots: ($canEditAny && $workspaceLoaded) ? $coverageSlots : null,
+            fairnessWindowLabel: ($canEditAny && $workspaceLoaded) ? $fairnessWindowLabel : '',
         );
     }
 
@@ -1473,6 +1548,12 @@ final readonly class WeekScheduleCalculatorService
      * @param array<string, ApprovedAbsenceBadge> $staffAbsenceBadgesByDate
      * @param list<StaffSecondmentRecord>         $outgoingSecondments
      * @param array<string, string>               $relatedFacilityNames
+     * @param ?SchedulingProfileMeta              $schedulingProfileMeta
+     * @param array<int, array{
+     *     block1: ShiftBlockView,
+     *     block2: ?ShiftBlockView,
+     *     additionalBlocks: list<ShiftBlockView>,
+     * }> $previousWeekGhostShifts
      */
     private function buildEmployeeWeekView(
         StaffMemberRecord $staff,
@@ -1493,6 +1574,13 @@ final readonly class WeekScheduleCalculatorService
         ?AbsenceCodeCatalog $activeAbsenceCatalog = null,
         array $outgoingSecondments = [],
         array $relatedFacilityNames = [],
+        bool $includePlanningIntelligence = false,
+        int $fairnessBaseEarly = 0,
+        int $fairnessBaseLate = 0,
+        ?int $prevWeekLastEndMinutes = null,
+        ?int $prevWeekLastDayOfWeek = null,
+        ?array $schedulingProfileMeta = null,
+        array $previousWeekGhostShifts = [],
     ): EmployeeWeekView {
         $resolvedCodeCatalog = $scheduleCodeCatalog ?? $facility->effectiveScheduleCodeCatalog();
         $resolvedAbsenceCatalog = $activeAbsenceCatalog ?? $this->absenceCatalog;
@@ -1563,6 +1651,10 @@ final readonly class WeekScheduleCalculatorService
                 }
             }
 
+            $ghostForDay = ($includePlanningIntelligence && $canEdit && !$isInactiveDay)
+                ? ($previousWeekGhostShifts[$day] ?? null)
+                : null;
+
             $dayViews[$day] = new DayScheduleView(
                 dayOfWeek: $day,
                 dateIso: $dateIso,
@@ -1615,6 +1707,9 @@ final readonly class WeekScheduleCalculatorService
                 planningStatus: $actor->highestRole() === UserRole::Mitarbeiter
                     ? ($state['block1'] !== null ? PlanningCellState::Manual->value : PlanningCellState::Auto->value)
                     : $state['planningStatus'],
+                previousWeekBlock1: $ghostForDay !== null ? $ghostForDay['block1'] : null,
+                previousWeekBlock2: $ghostForDay !== null ? $ghostForDay['block2'] : null,
+                previousWeekAdditionalBlocks: $ghostForDay !== null ? $ghostForDay['additionalBlocks'] : [],
             );
         }
 
@@ -1708,6 +1803,17 @@ final readonly class WeekScheduleCalculatorService
             avgDailyNetMinutes: ($canViewPlanning && $resolvedWeek->baseWeeklyWorkDays > 0)
                 ? (int) round(($resolvedWeek->averageWeeklyHours / $resolvedWeek->baseWeeklyWorkDays) * 60.0)
                 : 0,
+            fairnessBaseEarly: $includePlanningIntelligence ? $fairnessBaseEarly : 0,
+            fairnessBaseLate: $includePlanningIntelligence ? $fairnessBaseLate : 0,
+            prevWeekLastEndMinutes: $includePlanningIntelligence ? $prevWeekLastEndMinutes : null,
+            prevWeekLastDayOfWeek: $includePlanningIntelligence ? $prevWeekLastDayOfWeek : null,
+            secondaryAreaIds: $includePlanningIntelligence
+                ? array_map(static fn (AreaId $id): string => $id->toString(), $staff->secondaryAreaIds)
+                : [],
+            isQualifiedAdult: $includePlanningIntelligence
+                && $this->employmentResolver->isQualifiedAdultOnDate($staff, $workdays[0]),
+            isKeyHolder: $includePlanningIntelligence && $staff->isKeyHolder,
+            schedulingProfileMeta: $includePlanningIntelligence ? $schedulingProfileMeta : null,
         );
     }
 
@@ -2287,6 +2393,9 @@ final readonly class WeekScheduleCalculatorService
             avgDailyNetMinutes: ($canViewPlanning && $staff->weeklyWorkDays > 0)
                 ? (int) round(($staff->weeklyHours / $staff->weeklyWorkDays) * 60.0)
                 : 0,
+            isQualifiedAdult: !$isEmployeeViewer && $this->policy->canEditAny($actor)
+                && $this->employmentResolver->isQualifiedAdultOnDate($staff, $workdays[0]),
+            isKeyHolder: !$isEmployeeViewer && $this->policy->canEditAny($actor) && $staff->isKeyHolder,
         );
     }
 

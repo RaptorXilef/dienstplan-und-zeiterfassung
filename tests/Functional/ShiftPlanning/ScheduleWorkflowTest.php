@@ -370,4 +370,135 @@ final class ScheduleWorkflowTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
         self::assertSame('manual', $afterPublish->filter('[data-day-cell][data-day="1"]')->attr('data-planning-status'));
     }
+
+    public function testPlanningIntelligenceCoverageFairnessGhostHintsAndRoleIsolation(): void
+    {
+        $facility = $this->createFacility('Kita Phase 24B-2', FacilityType::Kita, 2026);
+
+        /** @var CreateStaffMemberHandler $createStaffHandler */
+        $createStaffHandler = static::getContainer()->get(CreateStaffMemberHandler::class);
+        $staff = $createStaffHandler->handle(new CreateStaffMemberCommand(
+            facilityId: $facility->getId(),
+            displayName: 'Berta Intelligenz',
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 40.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+        ));
+
+        $leitung = $this->createUser(
+            email: 'leitung-24b2@example.test',
+            displayName: 'Leitung 24B-2',
+            plainPassword: 'Password24b2!',
+            role: UserRole::Leitung,
+            facilityId: $facility->getId(),
+        );
+        $employee = $this->createUser(
+            email: 'mitarbeiter-24b2@example.test',
+            displayName: 'Berta Intelligenz',
+            plainPassword: 'Password24b2!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            linkedStaffId: $staff->id,
+        );
+
+        $this->client->loginUser($leitung);
+
+        // Save KW 53/2026: Mon early shift (06:00-14:00), Tue sick leave (must NOT leak ghost), Wed late shift (09:30-17:30)
+        $kw53Crawler = $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/53?detail=6', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        $kw53Token = (string) $kw53Crawler->filter('[data-schedule-matrix]')->attr('data-csrf-token');
+
+        $this->client->request(
+            'POST',
+            sprintf('/facilities/%s/schedule/2026/53/save', $facility->getIdString()),
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CSRF_TOKEN' => $kw53Token],
+            content: json_encode([
+                'detailLevel' => 6,
+                'rows' => [
+                    [
+                        'staffId' => $staff->id->toString(),
+                        'days' => [
+                            '1' => ['dayOfWeek' => 1, 'block1Start' => '06:00', 'block1End' => '14:00'],
+                            '2' => ['dayOfWeek' => 2, 'block1Start' => '08:00', 'block1End' => '16:00', 'dayNote' => 'Krank'],
+                            '3' => ['dayOfWeek' => 3, 'block1Start' => '09:30', 'block1End' => '17:30'],
+                        ],
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        );
+        self::assertResponseIsSuccessful();
+
+        // Load KW 01/2027 in editable Planungsmodus
+        $this->entityManager->clear();
+        $kw1Crawler = $this->client->request('GET', sprintf('/facilities/%s/schedule/2027/1?detail=6', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+
+        $matrix = $kw1Crawler->filter('[data-schedule-matrix]');
+        self::assertNotSame('', (string) $matrix->attr('data-coverage-slots'));
+        self::assertStringContainsString('2026', (string) $matrix->attr('data-fairness-window-label'));
+        self::assertSelectorExists('[data-coverage-slots-bar][data-day="1"]');
+        self::assertSelectorExists('[data-coverage-slot-btn][data-day="1"][data-slot="early"]');
+        self::assertSelectorExists('[data-coverage-slot-btn][data-day="1"][data-slot="core"]');
+        self::assertSelectorExists('[data-coverage-slot-btn][data-day="1"][data-slot="late"]');
+        self::assertSelectorExists('[data-fairness-badge]');
+        self::assertSelectorExists('[data-ghost-hints-toggle]');
+        self::assertSelectorExists('[data-ghost-copy-week]');
+        self::assertSelectorExists('[data-ghost-copy-row]');
+        self::assertSelectorExists('#schedule-replacement-dialog');
+        self::assertSelectorExists('[data-cell-replacement-btn]');
+
+        // Historical fairness baseline across year boundary: 1 early + 1 late from KW 53/2026
+        $rowNode = $kw1Crawler->filter('[data-employee-row]');
+        self::assertSame('1', $rowNode->attr('data-fairness-base-early'));
+        self::assertSame('1', $rowNode->attr('data-fairness-base-late'));
+        self::assertNotSame('', (string) $rowNode->attr('data-scheduling-profile'));
+
+        // Cross-year previous-week ghost hints: Mon populated, Tue sick day strictly omitted
+        $monCell = $kw1Crawler->filter('[data-day-cell][data-day="1"]');
+        self::assertSame('06:00', $monCell->attr('data-prev-block1-start'));
+        self::assertSame('14:00', $monCell->attr('data-prev-block1-end'));
+        self::assertCount(1, $monCell->filter('[data-ghost-hint]'));
+
+        $tueCell = $kw1Crawler->filter('[data-day-cell][data-day="2"]');
+        self::assertNull($tueCell->attr('data-prev-block1-start'));
+        self::assertCount(0, $tueCell->filter('[data-ghost-hint]'));
+
+        // Publish KW 01/2027 so ROLE_MITARBEITER can view it
+        $publishToken = (string) $kw1Crawler->filter('#schedule-publish-dialog input[name="_token"]')->attr('value');
+        $this->client->request('POST', sprintf('/facilities/%s/schedule/2027/1/publish', $facility->getIdString()), [
+            '_token' => $publishToken,
+            'confirm_warnings' => '1',
+            'detail' => '6',
+        ]);
+        self::assertResponseRedirects();
+
+        // Aushangmodus (?view=simple) must strictly omit all 24B-2 planning intelligence controls
+        $this->client->request('GET', sprintf('/facilities/%s/schedule/2027/1?view=simple', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('[data-coverage-slots-bar]');
+        self::assertSelectorNotExists('[data-fairness-badge]');
+        self::assertSelectorNotExists('[data-ghost-hints-toggle]');
+        self::assertSelectorNotExists('[data-ghost-hint]');
+        self::assertSelectorNotExists('#schedule-replacement-dialog');
+        self::assertSelectorNotExists('[data-cell-replacement-btn]');
+
+        // ROLE_MITARBEITER standard view must strictly omit all 24B-2 controls and metadata
+        $this->client->loginUser($employee);
+        $empCrawler = $this->client->request('GET', sprintf('/facilities/%s/schedule/2027/1', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        self::assertNull($empCrawler->filter('[data-schedule-matrix]')->attr('data-coverage-slots'));
+        self::assertSelectorNotExists('[data-coverage-slots-bar]');
+        self::assertSelectorNotExists('[data-fairness-badge]');
+        self::assertSelectorNotExists('[data-ghost-hints-toggle]');
+        self::assertSelectorNotExists('[data-ghost-hint]');
+        self::assertSelectorNotExists('#schedule-replacement-dialog');
+        self::assertSelectorNotExists('[data-cell-replacement-btn]');
+        self::assertNull($empCrawler->filter('[data-employee-row]')->attr('data-scheduling-profile'));
+        self::assertNull($empCrawler->filter('[data-day-cell][data-day="1"]')->attr('data-prev-block1-start'));
+    }
 }

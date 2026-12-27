@@ -1,5 +1,25 @@
 import { type BreakMode, completeShiftPair, lookupStatutoryBreakMinutes } from './auto-duration.ts';
+import {
+  type CoverageCellInput,
+  type CoverageSlotKey,
+  doesBlocksCoverWindow,
+  evaluateCoverageSlotsForDay,
+  evaluateEligibleStaffForSlot,
+  isFacilityFreeDayNotice,
+  type MinuteInterval,
+  parseCoverageSlotConfigs,
+  parseSchedulingProfileMeta,
+} from './coverage-traffic-light.ts';
 import { DayDetailDialogController } from './day-detail-dialog.ts';
+import { computeEmployeeFairnessCounts } from './fairness-counter.ts';
+import {
+  formatGhostHintLabel,
+  GHOST_HINTS_STORAGE_KEY,
+  type GhostCopyCellCandidate,
+  type GhostCopyPlan,
+  type GhostShiftHint,
+  planGhostCopy,
+} from './ghost-hints.ts';
 import {
   activateBasePlanningTool,
   type CellPlanningStatus,
@@ -12,6 +32,13 @@ import {
   toggleKeyboardSwapSource,
   toggleStampTemplateTool,
 } from './planning-tools.ts';
+import { ReplacementDialogController } from './replacement-dialog.ts';
+import {
+  classifyShiftSlotKind,
+  findReplacementCandidates,
+  type ReplacementCandidateInput,
+  type ReplacementTargetShift,
+} from './replacement-finder.ts';
 import {
   type ComputedShiftPlacement,
   evaluateShiftSwap,
@@ -646,6 +673,43 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const swapModeDialogElement = document.getElementById('schedule-swap-mode-dialog');
   const swapModeDialogController =
     swapModeDialogElement instanceof HTMLDialogElement ? new SwapModeDialogController(swapModeDialogElement) : null;
+
+  const replacementDialogElement = document.getElementById('schedule-replacement-dialog');
+  const replacementDialogController =
+    replacementDialogElement instanceof HTMLDialogElement
+      ? new ReplacementDialogController(replacementDialogElement)
+      : null;
+
+  const coverageSlotConfigs = parseCoverageSlotConfigs(root.dataset.coverageSlots);
+  const fairnessWindowLabel = root.dataset.fairnessWindowLabel ?? '';
+  const facilityFreeKeywords: string[] = (() => {
+    const raw = root.dataset.facilityFreeKeywords;
+    if (!raw) {
+      return ['feiertag', 'frei'];
+    }
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const list = parsed.filter((item): item is string => typeof item === 'string' && item.trim() !== '');
+        if (list.length > 0) {
+          return list;
+        }
+      }
+    } catch {
+      // fallback below
+    }
+    return ['feiertag', 'frei'];
+  })();
+
+  const ghostHintsToggleButton = root.querySelector<HTMLButtonElement>('[data-ghost-hints-toggle]');
+  const ghostCopyWeekButton = root.querySelector<HTMLButtonElement>('[data-ghost-copy-week]');
+  let activeCoverageFilter: { day: number; slot: CoverageSlotKey } | null = null;
+  let ghostHintsEnabled = false;
+  try {
+    ghostHintsEnabled = window.localStorage.getItem(GHOST_HINTS_STORAGE_KEY) === '1';
+  } catch {
+    ghostHintsEnabled = false;
+  }
 
   const templateBarElement = root.querySelector<HTMLElement>('[data-time-template-bar]');
   const templatesDialogElement = document.getElementById('schedule-templates-dialog');
@@ -1736,6 +1800,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     renderLiveWarningPanel(schedule);
     syncWeekendVisibility();
     syncAutomationToolbar();
+    refreshLivePlanningIntelligence();
   }
 
   async function runPreview(): Promise<void> {
@@ -2302,6 +2367,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     syncAutomationToolbar();
     syncWeekendVisibility();
     syncUndoRedoButtons();
+    refreshLivePlanningIntelligence();
     markEditedAndSchedulePreview();
   }
 
@@ -2387,11 +2453,720 @@ export function initScheduleMatrix(root: HTMLElement): void {
         planningToolHint.textContent =
           'Radierer aktiv: Klick leert Dienstzeiten einer bearbeitbaren Zelle (Esc = Beenden).';
         planningToolHint.hidden = false;
+      } else if (activeCoverageFilter !== null) {
+        const dayShortLabels: Record<number, string> = {
+          1: 'Mo',
+          2: 'Di',
+          3: 'Mi',
+          4: 'Do',
+          5: 'Fr',
+          6: 'Sa',
+          7: 'So',
+        };
+        const slotLabel = coverageSlotConfigs?.[activeCoverageFilter.slot]?.label ?? activeCoverageFilter.slot;
+        const eligibleCount = root.querySelectorAll('[data-employee-row].is-coverage-eligible').length;
+        planningToolHint.textContent = `Filter aktiv: ${dayShortLabels[activeCoverageFilter.day] ?? `Tag ${activeCoverageFilter.day}`} ${slotLabel} - ${eligibleCount} geeignete Mitarbeitende hervorgehoben (Esc zum Beenden).`;
+        planningToolHint.hidden = false;
       } else {
         planningToolHint.textContent = '';
         planningToolHint.hidden = true;
       }
     }
+  }
+
+  const COVERAGE_EXCLUDING_NOTE_TOKENS = new Set([
+    'ae',
+    'azv',
+    'bildungsurlaub',
+    'bu',
+    'feiertag',
+    'frei',
+    'ka',
+    'karenztag',
+    'kindkrank',
+    'kk',
+    'ko',
+    'krank',
+    'k',
+    'krank kind',
+    'krank mit attest',
+    'krank ohne attest',
+    'regenerationstag',
+    'rt',
+    's',
+    'schule',
+    'u',
+    'urlaub',
+  ]);
+
+  function parseStringArrayJson(raw: string | undefined): string[] {
+    if (!raw) {
+      return [];
+    }
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((item): item is string => typeof item === 'string' && item !== '');
+      }
+    } catch {
+      // ignore invalid JSON
+    }
+    return [];
+  }
+
+  function extractCellMinuteIntervals(cell: HTMLElement): MinuteInterval[] {
+    const intervals: MinuteInterval[] = [];
+    const s1 = parseHhMmMinutes(cell.querySelector<HTMLInputElement>('[data-field="block1Start"]')?.value ?? '');
+    const e1 = parseHhMmMinutes(cell.querySelector<HTMLInputElement>('[data-field="block1End"]')?.value ?? '');
+    if (s1 !== null && e1 !== null && e1 > s1) {
+      intervals.push({ start: s1, end: e1 });
+    }
+    const detail = readCellDetailState(cell);
+    const s2 = parseHhMmMinutes(detail.block2Start);
+    const e2 = parseHhMmMinutes(detail.block2End);
+    if (s2 !== null && e2 !== null && e2 > s2) {
+      intervals.push({ start: s2, end: e2 });
+    }
+    for (const extra of detail.additionalBlocks) {
+      const se = parseHhMmMinutes(extra.start);
+      const ee = parseHhMmMinutes(extra.end);
+      if (se !== null && ee !== null && ee > se) {
+        intervals.push({ start: se, end: ee });
+      }
+    }
+    return intervals;
+  }
+
+  function hasCoverageBlockingAbsence(cell: HTMLElement): boolean {
+    if (cell.querySelector('[data-absence-badge]') !== null) {
+      return true;
+    }
+    if (cell.dataset.flextimeDay === '1') {
+      return true;
+    }
+    const detail = readCellDetailState(cell);
+    for (const ev of detail.dayEvents) {
+      if (ev.start === null && ev.end === null && !ev.countsInGroupCoverage) {
+        return true;
+      }
+    }
+    if (detail.dayNote !== '') {
+      for (const token of splitNoteTokens(detail.dayNote)) {
+        if (
+          COVERAGE_EXCLUDING_NOTE_TOKENS.has(token.normalized) ||
+          COVERAGE_EXCLUDING_NOTE_TOKENS.has(token.canonical)
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function readRowRemainingMinutes(row: HTMLTableRowElement): number {
+    const progress = row.querySelector<HTMLProgressElement>('[data-hours-progress]');
+    if (!progress) {
+      return 0;
+    }
+    return Math.round(progress.max - progress.value);
+  }
+
+  function readCellGhostHint(cell: HTMLElement): GhostShiftHint | null {
+    const block1Start = normalizeTimeInput(cell.dataset.prevBlock1Start ?? '');
+    const block1End = normalizeTimeInput(cell.dataset.prevBlock1End ?? '');
+    if (block1Start === '' || block1End === '') {
+      return null;
+    }
+    return {
+      block1Start,
+      block1End,
+      block2Start: normalizeTimeInput(cell.dataset.prevBlock2Start ?? ''),
+      block2End: normalizeTimeInput(cell.dataset.prevBlock2End ?? ''),
+      additionalBlocks: parseAdditionalBlocks(cell.dataset.prevAdditionalBlocks),
+    };
+  }
+
+  function countRowWeekEarlyLate(row: HTMLTableRowElement): { early: number; late: number } {
+    if (!coverageSlotConfigs) {
+      return { early: 0, late: 0 };
+    }
+    let early = 0;
+    let late = 0;
+    for (let d = 1; d <= 7; d += 1) {
+      const cell = row.querySelector<HTMLElement>(`[data-day-cell][data-day="${d}"]`);
+      if (!cell || hasCoverageBlockingAbsence(cell)) {
+        continue;
+      }
+      const blocks = extractCellMinuteIntervals(cell);
+      if (blocks.length === 0) {
+        continue;
+      }
+      if (doesBlocksCoverWindow(blocks, coverageSlotConfigs.early.startMinutes, coverageSlotConfigs.early.endMinutes)) {
+        early += 1;
+      }
+      if (doesBlocksCoverWindow(blocks, coverageSlotConfigs.late.startMinutes, coverageSlotConfigs.late.endMinutes)) {
+        late += 1;
+      }
+    }
+    return { early, late };
+  }
+
+  function buildCoverageCellInputsForDay(day: number): CoverageCellInput[] {
+    const rowElements = Array.from(root.querySelectorAll<HTMLTableRowElement>('[data-employee-row]'));
+    const inputs: CoverageCellInput[] = [];
+
+    for (const row of rowElements) {
+      const staffId = row.dataset.staffId ?? '';
+      if (staffId === '') {
+        continue;
+      }
+      const cell = row.querySelector<HTMLElement>(`[data-day-cell][data-day="${day}"]`);
+      if (!cell) {
+        continue;
+      }
+
+      const prevCell = day > 1 ? row.querySelector<HTMLElement>(`[data-day-cell][data-day="${day - 1}"]`) : null;
+      const nextCell = day < 7 ? row.querySelector<HTMLElement>(`[data-day-cell][data-day="${day + 1}"]`) : null;
+      const prevBlocks = prevCell ? extractCellMinuteIntervals(prevCell) : [];
+      const nextBlocks = nextCell ? extractCellMinuteIntervals(nextCell) : [];
+
+      let adjacentPrevEndMinutes: number | null = null;
+      for (const b of prevBlocks) {
+        if (adjacentPrevEndMinutes === null || b.end > adjacentPrevEndMinutes) {
+          adjacentPrevEndMinutes = b.end;
+        }
+      }
+      let adjacentNextStartMinutes: number | null = null;
+      for (const b of nextBlocks) {
+        if (adjacentNextStartMinutes === null || b.start < adjacentNextStartMinutes) {
+          adjacentNextStartMinutes = b.start;
+        }
+      }
+
+      const prevLastEndRaw = row.dataset.prevLastEndMinutes ?? '';
+      const prevLastDayRaw = row.dataset.prevLastDay ?? '';
+      const parsedPrevEnd = prevLastEndRaw !== '' ? Number.parseInt(prevLastEndRaw, 10) : Number.NaN;
+      const parsedPrevDay = prevLastDayRaw !== '' ? Number.parseInt(prevLastDayRaw, 10) : Number.NaN;
+      const weekEarlyLate = countRowWeekEarlyLate(row);
+
+      inputs.push({
+        staffId,
+        day,
+        isLocked: cell.dataset.cellLocked === '1' || row.dataset.canEdit !== '1',
+        canEdit: row.dataset.canEdit === '1',
+        isMinor: row.dataset.isMinor === '1',
+        isWholeWeekInactive: row.dataset.isWholeWeekInactive === '1',
+        isFlextimeDay: cell.dataset.flextimeDay === '1',
+        hasAbsenceNote: hasCoverageBlockingAbsence(cell),
+        isQualifiedAdult: row.dataset.isQualifiedAdult === '1',
+        isKeyHolder: row.dataset.isKeyHolder === '1',
+        blocks: extractCellMinuteIntervals(cell),
+        schedulingProfile: parseSchedulingProfileMeta(row.dataset.schedulingProfile),
+        remainingMinutes: readRowRemainingMinutes(row),
+        prevWeekLastEndMinutes: Number.isInteger(parsedPrevEnd) ? parsedPrevEnd : null,
+        prevWeekLastDayOfWeek: Number.isInteger(parsedPrevDay) ? parsedPrevDay : null,
+        adjacentPrevEndMinutes,
+        adjacentNextStartMinutes,
+        currentEarlyCountInWeek: weekEarlyLate.early,
+        currentLateCountInWeek: weekEarlyLate.late,
+      });
+    }
+
+    return inputs;
+  }
+
+  function applyCoverageFilterHighlights(): void {
+    const allRows = Array.from(root.querySelectorAll<HTMLTableRowElement>('[data-employee-row]'));
+    const allCells = Array.from(root.querySelectorAll<HTMLElement>('[data-day-cell]'));
+    for (const row of allRows) {
+      row.classList.remove('is-coverage-eligible', 'is-coverage-dimmed');
+    }
+    for (const cell of allCells) {
+      cell.classList.remove('is-coverage-eligible-cell');
+    }
+
+    const allSlotButtons = root.querySelectorAll<HTMLButtonElement>('[data-coverage-slot-btn]');
+    for (const btn of allSlotButtons) {
+      const btnDay = Number.parseInt(btn.dataset.day ?? '0', 10);
+      const btnSlot = btn.dataset.slot;
+      const isPressed =
+        activeCoverageFilter !== null && activeCoverageFilter.day === btnDay && activeCoverageFilter.slot === btnSlot;
+      btn.setAttribute('aria-pressed', isPressed ? 'true' : 'false');
+    }
+
+    if (activeCoverageFilter === null || !coverageSlotConfigs) {
+      delete root.dataset.coverageFilterDay;
+      delete root.dataset.coverageFilterSlot;
+      applyToolState(toolState);
+      return;
+    }
+
+    const { day, slot } = activeCoverageFilter;
+    root.dataset.coverageFilterDay = String(day);
+    root.dataset.coverageFilterSlot = slot;
+
+    const dayInputs = buildCoverageCellInputsForDay(day);
+    const eligibility = evaluateEligibleStaffForSlot(day, coverageSlotConfigs[slot], dayInputs);
+    const eligibleSet = new Set(eligibility.filter((item) => item.eligible).map((item) => item.staffId));
+
+    for (const row of allRows) {
+      const staffId = row.dataset.staffId ?? '';
+      if (eligibleSet.has(staffId)) {
+        row.classList.add('is-coverage-eligible');
+        const targetCell = row.querySelector<HTMLElement>(`[data-day-cell][data-day="${day}"]`);
+        if (targetCell) {
+          targetCell.classList.add('is-coverage-eligible-cell');
+        }
+      } else {
+        row.classList.add('is-coverage-dimmed');
+      }
+    }
+
+    applyToolState(toolState);
+  }
+
+  function updateCoverageTrafficLights(): void {
+    if (!coverageSlotConfigs) {
+      return;
+    }
+
+    for (let day = 1; day <= 7; day += 1) {
+      const bar = root.querySelector<HTMLElement>(`[data-coverage-slots-bar][data-day="${day}"]`);
+      if (!bar) {
+        continue;
+      }
+
+      const noticeInput = root.querySelector<HTMLInputElement>(`[data-facility-notice-day="${day}"]`);
+      const isHoliday = isFacilityFreeDayNotice(noticeInput?.value ?? '', facilityFreeKeywords);
+      const dayInputs = buildCoverageCellInputsForDay(day);
+      const evaluations = evaluateCoverageSlotsForDay(day, coverageSlotConfigs, dayInputs, isHoliday);
+
+      for (const evaluation of evaluations) {
+        const btn = bar.querySelector<HTMLButtonElement>(`[data-coverage-slot-btn][data-slot="${evaluation.slot}"]`);
+        if (!btn) {
+          continue;
+        }
+        btn.hidden = evaluation.state === 'inactive';
+        btn.dataset.state = evaluation.state;
+        btn.setAttribute('aria-label', evaluation.ariaLabel);
+        btn.title = evaluation.tooltip;
+        const countEl = btn.querySelector<HTMLElement>('[data-slot-count]');
+        if (countEl) {
+          countEl.textContent = evaluation.badgeText;
+        }
+      }
+    }
+
+    if (activeCoverageFilter !== null) {
+      applyCoverageFilterHighlights();
+    }
+  }
+
+  function updateFairnessCounters(): void {
+    const earlyWin = coverageSlotConfigs
+      ? { start: coverageSlotConfigs.early.startMinutes, end: coverageSlotConfigs.early.endMinutes }
+      : null;
+    const lateWin = coverageSlotConfigs
+      ? { start: coverageSlotConfigs.late.startMinutes, end: coverageSlotConfigs.late.endMinutes }
+      : null;
+
+    const rowElements = root.querySelectorAll<HTMLTableRowElement>('[data-employee-row]');
+    for (const row of rowElements) {
+      const baseEarly = Number.parseInt(row.dataset.fairnessBaseEarly ?? '0', 10) || 0;
+      const baseLate = Number.parseInt(row.dataset.fairnessBaseLate ?? '0', 10) || 0;
+
+      const weekDayBlocks: MinuteInterval[][] = [];
+      for (let d = 1; d <= 7; d += 1) {
+        const cell = row.querySelector<HTMLElement>(`[data-day-cell][data-day="${d}"]`);
+        if (!cell || hasCoverageBlockingAbsence(cell)) {
+          weekDayBlocks.push([]);
+        } else {
+          weekDayBlocks.push(extractCellMinuteIntervals(cell));
+        }
+      }
+
+      const counts = computeEmployeeFairnessCounts({
+        baseEarly,
+        baseLate,
+        weekDayBlocks,
+        earlyWindow: earlyWin,
+        lateWindow: lateWin,
+        windowLabel: fairnessWindowLabel,
+      });
+
+      row.dataset.liveFairnessEarly = String(counts.totalEarly);
+      row.dataset.liveFairnessLate = String(counts.totalLate);
+
+      const badge = row.querySelector<HTMLElement>('[data-fairness-badge]');
+      if (badge) {
+        badge.textContent = counts.label;
+        badge.setAttribute('aria-label', counts.ariaLabel);
+      }
+    }
+  }
+
+  function collectGhostCopyCandidates(filterStaffId?: string): GhostCopyCellCandidate[] {
+    const candidates: GhostCopyCellCandidate[] = [];
+    const rowElements = root.querySelectorAll<HTMLTableRowElement>('[data-employee-row]');
+    for (const row of rowElements) {
+      const staffId = row.dataset.staffId ?? '';
+      if (staffId === '' || (filterStaffId !== undefined && staffId !== filterStaffId)) {
+        continue;
+      }
+      const canEditRow = row.dataset.canEdit === '1';
+      const cells = row.querySelectorAll<HTMLElement>('[data-day-cell]');
+      for (const cell of cells) {
+        const day = Number.parseInt(cell.dataset.day ?? '0', 10);
+        if (day < 1 || day > 7) {
+          continue;
+        }
+        if (day >= 6 && !isWeekendVisible) {
+          continue;
+        }
+        candidates.push({
+          staffId,
+          day,
+          isLocked: cell.dataset.cellLocked === '1' || !canEditRow,
+          canEdit: canEditRow,
+          hasCurrentShiftContent: hasCellShiftContent(cell),
+          ghost: readCellGhostHint(cell),
+        });
+      }
+    }
+    return candidates;
+  }
+
+  function syncGhostHintsUi(): void {
+    root.dataset.ghostHints = ghostHintsEnabled ? '1' : '0';
+
+    if (ghostHintsToggleButton) {
+      ghostHintsToggleButton.setAttribute('aria-pressed', ghostHintsEnabled ? 'true' : 'false');
+      ghostHintsToggleButton.classList.toggle('is-active', ghostHintsEnabled);
+      ghostHintsToggleButton.textContent = ghostHintsEnabled ? 'Vorwoche ausblenden' : 'Vorwoche einblenden';
+    }
+
+    const weekPlan = planGhostCopy(collectGhostCopyCandidates());
+    if (ghostCopyWeekButton) {
+      ghostCopyWeekButton.hidden = !ghostHintsEnabled;
+      ghostCopyWeekButton.disabled = weekPlan.toCopy.length === 0;
+      ghostCopyWeekButton.textContent =
+        weekPlan.toCopy.length > 0 ? `Vorwoche uebernehmen (${weekPlan.toCopy.length})` : 'Vorwoche uebernehmen';
+    }
+
+    const rowElements = root.querySelectorAll<HTMLTableRowElement>('[data-employee-row]');
+    for (const row of rowElements) {
+      const staffId = row.dataset.staffId ?? '';
+      const rowCopyBtn = row.querySelector<HTMLButtonElement>('[data-ghost-copy-row]');
+      if (rowCopyBtn) {
+        const rowPlan = planGhostCopy(collectGhostCopyCandidates(staffId));
+        rowCopyBtn.hidden = !ghostHintsEnabled || rowPlan.toCopy.length === 0;
+      }
+
+      const cells = row.querySelectorAll<HTMLElement>('[data-day-cell]');
+      for (const cell of cells) {
+        const ghostHintEl = cell.querySelector<HTMLElement>('[data-ghost-hint]');
+        if (!ghostHintEl) {
+          continue;
+        }
+        const ghost = readCellGhostHint(cell);
+        const isLocked = cell.dataset.cellLocked === '1' || row.dataset.canEdit !== '1';
+        const showGhost = ghostHintsEnabled && !isLocked && !hasCellShiftContent(cell) && ghost !== null;
+        ghostHintEl.hidden = !showGhost;
+        if (ghost !== null) {
+          ghostHintEl.textContent = formatGhostHintLabel(ghost);
+        }
+      }
+    }
+  }
+
+  function syncReplacementButtonsVisibility(): void {
+    const cells = root.querySelectorAll<HTMLElement>('[data-day-cell]');
+    for (const cell of cells) {
+      const btn = cell.querySelector<HTMLButtonElement>('[data-cell-replacement-btn]');
+      if (!btn) {
+        continue;
+      }
+      const isLocked = cell.dataset.cellLocked === '1';
+      if (isLocked) {
+        const hasOwnOrPrev = extractCellMinuteIntervals(cell).length > 0 || readCellGhostHint(cell) !== null;
+        btn.hidden = !hasOwnOrPrev;
+      } else {
+        const s1 = parseHhMmMinutes(cell.querySelector<HTMLInputElement>('[data-field="block1Start"]')?.value ?? '');
+        const e1 = parseHhMmMinutes(cell.querySelector<HTMLInputElement>('[data-field="block1End"]')?.value ?? '');
+        btn.hidden = !(s1 !== null && e1 !== null && e1 > s1);
+      }
+    }
+  }
+
+  function refreshLivePlanningIntelligence(): void {
+    updateCoverageTrafficLights();
+    updateFairnessCounters();
+    syncGhostHintsUi();
+    syncReplacementButtonsVisibility();
+  }
+
+  function applyGhostCopyPlan(plan: GhostCopyPlan): void {
+    if (plan.toCopy.length === 0) {
+      showToast('Keine leeren, entsperrten Zellen mit Vorwochen-Dienst gefunden.', 'error');
+      return;
+    }
+
+    const touchedRows = new Set<HTMLTableRowElement>();
+    for (const item of plan.toCopy) {
+      const cell = findDayCellElement(item.staffId, item.day);
+      if (!cell) {
+        continue;
+      }
+      const row = cell.closest<HTMLTableRowElement>('[data-employee-row]');
+      const currentDetail = readCellDetailState(cell);
+      const nextDetail: DayDetailState = {
+        ...currentDetail,
+        block1Start: item.ghost.block1Start,
+        block1End: item.ghost.block1End,
+        block2Start: item.ghost.block2Start,
+        block2End: item.ghost.block2End,
+        additionalBlocks: item.ghost.additionalBlocks.map((b) => ({ start: b.start, end: b.end })),
+      };
+      writeCellDetailState(cell, nextDetail, keywordGroups);
+      setCellPlanningStatus(cell, 'manual');
+      if (row) {
+        touchedRows.add(row);
+      }
+    }
+
+    for (const row of touchedRows) {
+      updateLiveRowProgressFromDom(row);
+    }
+
+    syncAutomationToolbar();
+    refreshLivePlanningIntelligence();
+    pushUndoSnapshot();
+    markEditedAndSchedulePreview();
+
+    const skippedParts: string[] = [];
+    if (plan.skippedLocked > 0) {
+      skippedParts.push(`${plan.skippedLocked} gesperrt`);
+    }
+    if (plan.skippedFilled > 0) {
+      skippedParts.push(`${plan.skippedFilled} bereits belegt`);
+    }
+    const suffix = skippedParts.length > 0 ? ` (${skippedParts.join(', ')} uebersprungen)` : '';
+    showToast(`${plan.toCopy.length} Dienst(e) aus der Vorwoche uebernommen${suffix}.`, 'success');
+  }
+
+  function openReplacementFinderForCell(cell: HTMLElement): void {
+    if (!replacementDialogController || !coverageSlotConfigs) {
+      return;
+    }
+    const sourceRow = cell.closest<HTMLTableRowElement>('[data-employee-row]');
+    if (!sourceRow) {
+      return;
+    }
+
+    const staffId = cell.dataset.staffId ?? sourceRow.dataset.staffId ?? '';
+    const day = Number.parseInt(cell.dataset.day ?? '0', 10);
+    if (staffId === '' || day < 1 || day > 7) {
+      return;
+    }
+
+    const isSourceLocked = cell.dataset.cellLocked === '1' || sourceRow.dataset.canEdit !== '1';
+    const detail = readCellDetailState(cell);
+    let block1Start = normalizeTimeInput(detail.block1Start);
+    let block1End = normalizeTimeInput(detail.block1End);
+    let block2Start = normalizeTimeInput(detail.block2Start);
+    let block2End = normalizeTimeInput(detail.block2End);
+    let additionalBlocks = detail.additionalBlocks.map((b) => ({
+      start: normalizeTimeInput(b.start),
+      end: normalizeTimeInput(b.end),
+    }));
+
+    if (block1Start === '' || block1End === '') {
+      const prevGhost = readCellGhostHint(cell);
+      if (prevGhost !== null) {
+        block1Start = prevGhost.block1Start;
+        block1End = prevGhost.block1End;
+        block2Start = prevGhost.block2Start;
+        block2End = prevGhost.block2End;
+        additionalBlocks = prevGhost.additionalBlocks.map((b) => ({ start: b.start, end: b.end }));
+      }
+    }
+
+    const s1 = parseHhMmMinutes(block1Start);
+    const e1 = parseHhMmMinutes(block1End);
+    if (s1 === null || e1 === null || e1 <= s1) {
+      showToast('Bitte zuerst eine gueltige Dienstzeit fuer die Ersatzsuche eingeben.', 'error');
+      return;
+    }
+
+    let minStart = s1;
+    let maxEnd = e1;
+    let grossMinutes = e1 - s1;
+    const s2 = parseHhMmMinutes(block2Start);
+    const e2 = parseHhMmMinutes(block2End);
+    if (s2 !== null && e2 !== null && e2 > s2) {
+      minStart = Math.min(minStart, s2);
+      maxEnd = Math.max(maxEnd, e2);
+      grossMinutes += e2 - s2;
+    }
+    for (const extra of additionalBlocks) {
+      const se = parseHhMmMinutes(extra.start);
+      const ee = parseHhMmMinutes(extra.end);
+      if (se !== null && ee !== null && ee > se) {
+        minStart = Math.min(minStart, se);
+        maxEnd = Math.max(maxEnd, ee);
+        grossMinutes += ee - se;
+      }
+    }
+
+    const shiftNetMinutes = Math.max(
+      0,
+      grossMinutes - lookupStatutoryBreakMinutes(grossMinutes, sourceRow.dataset.isMinor === '1', breakMode)
+    );
+    const slotKind = classifyShiftSlotKind(minStart, maxEnd, coverageSlotConfigs);
+
+    const target: ReplacementTargetShift = {
+      staffId,
+      staffName: sourceRow.dataset.employeeName ?? '',
+      areaId:
+        sourceRow.dataset.areaId !== undefined && sourceRow.dataset.areaId !== '' ? sourceRow.dataset.areaId : null,
+      day,
+      dayLabel: cell.dataset.weekdayLabel ?? `Tag ${day}`,
+      isSourceLocked,
+      block1Start,
+      block1End,
+      block2Start,
+      block2End,
+      additionalBlocks,
+      startMinutes: minStart,
+      endMinutes: maxEnd,
+      shiftNetMinutes,
+      slotKind,
+    };
+
+    const rowElements = Array.from(root.querySelectorAll<HTMLTableRowElement>('[data-employee-row]'));
+    const candidateInputs: ReplacementCandidateInput[] = [];
+
+    for (const row of rowElements) {
+      const candStaffId = row.dataset.staffId ?? '';
+      if (candStaffId === '') {
+        continue;
+      }
+      const candCell = row.querySelector<HTMLElement>(`[data-day-cell][data-day="${day}"]`);
+      if (!candCell) {
+        continue;
+      }
+
+      const prevCell = day > 1 ? row.querySelector<HTMLElement>(`[data-day-cell][data-day="${day - 1}"]`) : null;
+      const nextCell = day < 7 ? row.querySelector<HTMLElement>(`[data-day-cell][data-day="${day + 1}"]`) : null;
+      const prevBlocks = prevCell ? extractCellMinuteIntervals(prevCell) : [];
+      const nextBlocks = nextCell ? extractCellMinuteIntervals(nextCell) : [];
+
+      let prevEndMinutes: number | null = null;
+      let prevDayGap = 1;
+      for (const b of prevBlocks) {
+        if (prevEndMinutes === null || b.end > prevEndMinutes) {
+          prevEndMinutes = b.end;
+        }
+      }
+      if (day === 1) {
+        const prevLastEndRaw = row.dataset.prevLastEndMinutes ?? '';
+        const prevLastDayRaw = row.dataset.prevLastDay ?? '';
+        const parsedPrevEnd = prevLastEndRaw !== '' ? Number.parseInt(prevLastEndRaw, 10) : Number.NaN;
+        const parsedPrevDay = prevLastDayRaw !== '' ? Number.parseInt(prevLastDayRaw, 10) : Number.NaN;
+        if (Number.isInteger(parsedPrevEnd) && Number.isInteger(parsedPrevDay)) {
+          prevEndMinutes = parsedPrevEnd;
+          prevDayGap = 8 - parsedPrevDay;
+        }
+      }
+
+      let nextStartMinutes: number | null = null;
+      for (const b of nextBlocks) {
+        if (nextStartMinutes === null || b.start < nextStartMinutes) {
+          nextStartMinutes = b.start;
+        }
+      }
+
+      const weekEarlyLate = countRowWeekEarlyLate(row);
+      const liveEarly = Number.parseInt(row.dataset.liveFairnessEarly ?? row.dataset.fairnessBaseEarly ?? '0', 10) || 0;
+      const liveLate = Number.parseInt(row.dataset.liveFairnessLate ?? row.dataset.fairnessBaseLate ?? '0', 10) || 0;
+
+      candidateInputs.push({
+        staffId: candStaffId,
+        displayName: row.dataset.employeeName ?? '',
+        areaId: row.dataset.areaId !== undefined && row.dataset.areaId !== '' ? row.dataset.areaId : null,
+        areaName: row.dataset.areaName !== undefined && row.dataset.areaName !== '' ? row.dataset.areaName : null,
+        secondaryAreaIds: parseStringArrayJson(row.dataset.secondaryAreaIds),
+        canEdit: row.dataset.canEdit === '1',
+        isLockedOnDay: candCell.dataset.cellLocked === '1' || hasCoverageBlockingAbsence(candCell),
+        isWholeWeekInactive: row.dataset.isWholeWeekInactive === '1',
+        isMinor: row.dataset.isMinor === '1',
+        isQualifiedAdult: row.dataset.isQualifiedAdult === '1',
+        isKeyHolder: row.dataset.isKeyHolder === '1',
+        hasShiftOnDay: extractCellMinuteIntervals(candCell).length > 0,
+        remainingMinutes: readRowRemainingMinutes(row),
+        fairnessEarly: liveEarly,
+        fairnessLate: liveLate,
+        schedulingProfile: parseSchedulingProfileMeta(row.dataset.schedulingProfile),
+        prevEndMinutes,
+        prevDayGap,
+        nextStartMinutes,
+        currentEarlyCountInWeek: weekEarlyLate.early,
+        currentLateCountInWeek: weekEarlyLate.late,
+      });
+    }
+
+    const searchResult = findReplacementCandidates(target, candidateInputs, 5);
+    replacementDialogController.open({
+      result: searchResult,
+      onAssign: (chosenCandidate, clearSourceCell) => {
+        const targetCell = findDayCellElement(chosenCandidate.staffId, target.day);
+        if (!targetCell) {
+          return;
+        }
+        const targetRow = targetCell.closest<HTMLTableRowElement>('[data-employee-row]');
+        const targetDetail = readCellDetailState(targetCell);
+        const updatedTargetDetail: DayDetailState = {
+          ...targetDetail,
+          block1Start: target.block1Start,
+          block1End: target.block1End,
+          block2Start: target.block2Start,
+          block2End: target.block2End,
+          additionalBlocks: target.additionalBlocks.map((b) => ({ start: b.start, end: b.end })),
+        };
+        writeCellDetailState(targetCell, updatedTargetDetail, keywordGroups);
+        setCellPlanningStatus(targetCell, 'manual');
+
+        if (!target.isSourceLocked && clearSourceCell) {
+          const currentSourceDetail = readCellDetailState(cell);
+          const clearedSourceDetail: DayDetailState = {
+            ...currentSourceDetail,
+            block1Start: '',
+            block1End: '',
+            block2Start: '',
+            block2End: '',
+            additionalBlocks: [],
+          };
+          writeCellDetailState(cell, clearedSourceDetail, keywordGroups);
+          setCellPlanningStatus(cell, hasCellShiftContent(cell) ? 'manual' : 'auto');
+        }
+
+        if (targetRow) {
+          updateLiveRowProgressFromDom(targetRow);
+        }
+        if (sourceRow && sourceRow !== targetRow) {
+          updateLiveRowProgressFromDom(sourceRow);
+        }
+
+        syncAutomationToolbar();
+        refreshLivePlanningIntelligence();
+        pushUndoSnapshot();
+        markEditedAndSchedulePreview();
+        showToast(
+          `Ersatz uebernommen: ${chosenCandidate.displayName} am ${target.dayLabel} (${target.block1Start}-${target.block1End}).`,
+          'success'
+        );
+      },
+    });
   }
 
   function buildSwapCellSnapshot(cell: HTMLElement): SwapCellSnapshot | null {
@@ -2488,6 +3263,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
 
     syncAutomationToolbar();
+    refreshLivePlanningIntelligence();
     pushUndoSnapshot();
     markEditedAndSchedulePreview();
 
@@ -2570,6 +3346,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     setCellPlanningStatus(cell, 'manual');
     updateLiveRowProgressFromDom(row);
     syncAutomationToolbar();
+    refreshLivePlanningIntelligence();
     pushUndoSnapshot();
     markEditedAndSchedulePreview();
   }
@@ -2696,6 +3473,73 @@ export function initScheduleMatrix(root: HTMLElement): void {
   }
   if (redoButton) {
     redoButton.addEventListener('click', performRedo);
+  }
+
+  // Clickable coverage slot traffic-light buttons in day headers
+  const coverageSlotButtons = root.querySelectorAll<HTMLButtonElement>('[data-coverage-slot-btn]');
+  for (const slotBtn of coverageSlotButtons) {
+    slotBtn.addEventListener('click', () => {
+      const day = Number.parseInt(slotBtn.dataset.day ?? '0', 10);
+      const slot = slotBtn.dataset.slot;
+      if (day < 1 || day > 7 || (slot !== 'early' && slot !== 'core' && slot !== 'late')) {
+        return;
+      }
+      if (activeCoverageFilter !== null && activeCoverageFilter.day === day && activeCoverageFilter.slot === slot) {
+        activeCoverageFilter = null;
+      } else {
+        activeCoverageFilter = { day, slot };
+      }
+      applyCoverageFilterHighlights();
+    });
+  }
+
+  // Previous-week ghost hints toggle + week/row 1-click copy triggers
+  if (ghostHintsToggleButton) {
+    ghostHintsToggleButton.addEventListener('click', () => {
+      ghostHintsEnabled = !ghostHintsEnabled;
+      try {
+        window.localStorage.setItem(GHOST_HINTS_STORAGE_KEY, ghostHintsEnabled ? '1' : '0');
+      } catch {
+        // Ignore private browsing storage restrictions
+      }
+      syncGhostHintsUi();
+    });
+  }
+
+  if (ghostCopyWeekButton) {
+    ghostCopyWeekButton.addEventListener('click', () => {
+      const plan = planGhostCopy(collectGhostCopyCandidates());
+      applyGhostCopyPlan(plan);
+    });
+  }
+
+  const rowGhostCopyButtons = root.querySelectorAll<HTMLButtonElement>('[data-ghost-copy-row]');
+  for (const rowCopyBtn of rowGhostCopyButtons) {
+    rowCopyBtn.addEventListener('click', (event: MouseEvent) => {
+      event.stopPropagation();
+      const row = rowCopyBtn.closest<HTMLTableRowElement>('[data-employee-row]');
+      const staffId = row?.dataset.staffId ?? '';
+      if (staffId === '') {
+        return;
+      }
+      const plan = planGhostCopy(collectGhostCopyCandidates(staffId));
+      applyGhostCopyPlan(plan);
+    });
+  }
+
+  // 1-click replacement finder triggers on shift & locked absence cells
+  const replacementButtons = root.querySelectorAll<HTMLButtonElement>('[data-cell-replacement-btn]');
+  for (const repBtn of replacementButtons) {
+    repBtn.addEventListener('click', (event: MouseEvent) => {
+      if (toolState.activeTool !== 'select' || toolState.swapSource !== null) {
+        return;
+      }
+      event.stopPropagation();
+      const cell = repBtn.closest<HTMLElement>('[data-day-cell]');
+      if (cell) {
+        openReplacementFinderForCell(cell);
+      }
+    });
   }
 
   // Row selection for Contextual Time Template Bar (click or keyboard focus on any editable employee row)
@@ -2982,6 +3826,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
           updateLiveRowProgressFromDom(row);
         }
         syncAutomationToolbar();
+        refreshLivePlanningIntelligence();
         pushUndoSnapshot();
         markEditedAndSchedulePreview();
       }
@@ -2989,19 +3834,24 @@ export function initScheduleMatrix(root: HTMLElement): void {
     true
   );
 
-  // Keyboard shortcuts: Esc resets tool/swap mode to select; Ctrl/Cmd+Z undo; Ctrl/Cmd+Y & Ctrl/Cmd+Shift+Z redo
+  // Keyboard shortcuts: Esc resets tool/swap/coverage-filter mode; Ctrl/Cmd+Z undo; Ctrl/Cmd+Y & Ctrl/Cmd+Shift+Z redo
   document.addEventListener('keydown', (event: KeyboardEvent) => {
     const hasOpenDialog = document.querySelector('dialog[open]') !== null;
     if (hasOpenDialog) {
       return;
     }
 
-    if (event.key === 'Escape' && (toolState.activeTool !== 'select' || toolState.swapSource !== null)) {
+    if (
+      event.key === 'Escape' &&
+      (toolState.activeTool !== 'select' || toolState.swapSource !== null || activeCoverageFilter !== null)
+    ) {
       const actionsMenu = root.querySelector<HTMLDetailsElement>('[data-schedule-actions-menu]');
       if (actionsMenu?.open) {
         return;
       }
       event.preventDefault();
+      activeCoverageFilter = null;
+      applyCoverageFilterHighlights();
       applyToolState(resetPlanningToolState());
       return;
     }
@@ -3032,14 +3882,23 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
   applyToolState(createInitialPlanningToolState());
   syncUndoRedoButtons();
+  refreshLivePlanningIntelligence();
+
+  if (weekendToggleButton) {
+    weekendToggleButton.addEventListener('click', () => {
+      refreshLivePlanningIntelligence();
+    });
+  }
 
   // Bind facility notice inputs
   const facilityNoticeInputs = root.querySelectorAll<HTMLInputElement>('[data-facility-notice-day]');
   for (const input of facilityNoticeInputs) {
     input.addEventListener('input', () => {
+      refreshLivePlanningIntelligence();
       markEditedAndSchedulePreview();
     });
     input.addEventListener('change', () => {
+      refreshLivePlanningIntelligence();
       pushUndoSnapshot();
     });
   }
@@ -3056,6 +3915,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
       if (row) {
         updateLiveRowProgressFromDom(row);
       }
+      refreshLivePlanningIntelligence();
       pushUndoSnapshot();
       markEditedAndSchedulePreview();
     });
@@ -3070,6 +3930,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
       if (row) {
         updateLiveRowProgressFromDom(row);
       }
+      refreshLivePlanningIntelligence();
       pushUndoSnapshot();
       markEditedAndSchedulePreview();
     });
@@ -3079,6 +3940,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
       if (row) {
         updateLiveRowProgressFromDom(row);
       }
+      refreshLivePlanningIntelligence();
       markEditedAndSchedulePreview();
     });
   }
@@ -3090,9 +3952,11 @@ export function initScheduleMatrix(root: HTMLElement): void {
       const matched = matchKeywordGroup(noteInput.value, keywordGroups);
       applyNoteTint(noteInput, matched?.key ?? null, matched?.color ?? null);
       clearCellAutoFlagOnManualEdit(noteInput);
+      refreshLivePlanningIntelligence();
       markEditedAndSchedulePreview();
     });
     noteInput.addEventListener('change', () => {
+      refreshLivePlanningIntelligence();
       pushUndoSnapshot();
     });
   }
@@ -3133,6 +3997,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
               nextWeeklyWorkDaysOverride !== null ? String(nextWeeklyWorkDaysOverride) : '';
             clearCellAutoFlagOnManualEdit(cell);
             updateLiveRowProgressFromDom(row);
+            refreshLivePlanningIntelligence();
             pushUndoSnapshot();
             markEditedAndSchedulePreview();
           },

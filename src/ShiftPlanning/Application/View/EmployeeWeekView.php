@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace App\ShiftPlanning\Application\View;
 
+use App\ShiftPlanning\Domain\CoverageSlotDefinitionResolver;
+
+/**
+ * @phpstan-import-type SchedulingProfileMeta from CoverageSlotDefinitionResolver
+ */
 final readonly class EmployeeWeekView
 {
     /**
@@ -11,6 +16,8 @@ final readonly class EmployeeWeekView
      * @param list<ValidationErrorView>                                                                                  $validationErrors
      * @param array<int, int>                                                                                            $dailyTargetNetMinutes
      * @param list<array{id: string, label: string, mode: string, startTime: ?string, endTime: ?string, sortOrder: int}> $staffTimeTemplates
+     * @param list<string>                                                                                               $secondaryAreaIds
+     * @param ?SchedulingProfileMeta                                                                                     $schedulingProfileMeta
      */
     public function __construct(
         public string $staffId,
@@ -57,6 +64,14 @@ final readonly class EmployeeWeekView
         public array $dailyTargetNetMinutes = [],
         public array $staffTimeTemplates = [],
         public int $avgDailyNetMinutes = 0,
+        public int $fairnessBaseEarly = 0,
+        public int $fairnessBaseLate = 0,
+        public ?int $prevWeekLastEndMinutes = null,
+        public ?int $prevWeekLastDayOfWeek = null,
+        public array $secondaryAreaIds = [],
+        public bool $isQualifiedAdult = false,
+        public bool $isKeyHolder = false,
+        public ?array $schedulingProfileMeta = null,
     ) {
     }
 
@@ -123,6 +138,14 @@ final readonly class EmployeeWeekView
             'dailyTargetNetMinutes' => $serializedDailyTargets,
             'staffTimeTemplates' => $this->staffTimeTemplates,
             'avgDailyNetMinutes' => $this->avgDailyNetMinutes,
+            'fairnessBaseEarly' => $this->fairnessBaseEarly,
+            'fairnessBaseLate' => $this->fairnessBaseLate,
+            'prevWeekLastEndMinutes' => $this->prevWeekLastEndMinutes,
+            'prevWeekLastDayOfWeek' => $this->prevWeekLastDayOfWeek,
+            'secondaryAreaIds' => $this->secondaryAreaIds,
+            'isQualifiedAdult' => $this->isQualifiedAdult,
+            'isKeyHolder' => $this->isKeyHolder,
+            'schedulingProfileMeta' => $this->schedulingProfileMeta,
         ];
     }
 }

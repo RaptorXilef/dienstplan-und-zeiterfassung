@@ -1,4 +1,5 @@
 import type { BreakMode } from './auto-duration.ts';
+import type { CoverageSlotConfigMap, SchedulingProfileMeta } from './coverage-traffic-light.ts';
 import type { CellPlanningStatus } from './planning-tools.ts';
 import type { ShiftTimeTemplateDto } from './time-templates.ts';
 
@@ -148,6 +149,9 @@ export interface DayScheduleDto {
   isSecondedIn?: boolean;
   secondmentSourceFacilityName?: string | null;
   isOutsideSecondmentRange?: boolean;
+  previousWeekBlock1?: ShiftBlockDto | null;
+  previousWeekBlock2?: ShiftBlockDto | null;
+  previousWeekAdditionalBlocks?: ShiftBlockDto[];
 }
 
 export interface EmployeeWeekDto {
@@ -195,6 +199,14 @@ export interface EmployeeWeekDto {
   dailyTargetNetMinutes?: Record<string, number>;
   staffTimeTemplates?: ShiftTimeTemplateDto[];
   avgDailyNetMinutes?: number;
+  fairnessBaseEarly?: number;
+  fairnessBaseLate?: number;
+  prevWeekLastEndMinutes?: number | null;
+  prevWeekLastDayOfWeek?: number | null;
+  secondaryAreaIds?: string[];
+  isQualifiedAdult?: boolean;
+  isKeyHolder?: boolean;
+  schedulingProfileMeta?: SchedulingProfileMeta | null;
 }
 
 interface CoverageWindowIssueDto {
@@ -282,6 +294,9 @@ export interface WeekScheduleDto {
   breakCalculationMode?: BreakMode;
   facilityTimeTemplates?: ShiftTimeTemplateDto[];
   canEditFacilityTemplates?: boolean;
+  coverageSlots?: CoverageSlotConfigMap | null;
+  fairnessWindowLabel?: string;
+  facilityFreeKeywords?: string[];
 }
 
 export interface PreviewApiResponse {
@@ -350,6 +365,9 @@ export interface DayDraftPayload {
   isSecondedIn?: boolean;
   secondmentSourceFacilityName?: string | null;
   isOutsideSecondmentRange?: boolean;
+  previousWeekBlock1?: ShiftBlockDto | null;
+  previousWeekBlock2?: ShiftBlockDto | null;
+  previousWeekAdditionalBlocks?: ShiftBlockDto[];
 }
 
 export interface EmployeeRowPayload {

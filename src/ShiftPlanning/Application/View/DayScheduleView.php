@@ -13,6 +13,7 @@ final readonly class DayScheduleView
      * @param list<ShiftBlockView>        $additionalBlocks
      * @param list<ShiftBlockView>        $actualAdditionalBlocks
      * @param list<ScheduleCodeBadgeView> $codeBadges
+     * @param list<ShiftBlockView>        $previousWeekAdditionalBlocks
      */
     public function __construct(
         public int $dayOfWeek,
@@ -58,6 +59,9 @@ final readonly class DayScheduleView
         public ?string $secondmentSourceFacilityName = null,
         public bool $isOutsideSecondmentRange = false,
         public string $planningStatus = 'auto',
+        public ?ShiftBlockView $previousWeekBlock1 = null,
+        public ?ShiftBlockView $previousWeekBlock2 = null,
+        public array $previousWeekAdditionalBlocks = [],
     ) {
     }
 
@@ -209,6 +213,9 @@ final readonly class DayScheduleView
      *     secondmentSourceFacilityName: ?string,
      *     isOutsideSecondmentRange: bool,
      *     planningStatus: string,
+     *     previousWeekBlock1: ?array{start: ?string, end: ?string},
+     *     previousWeekBlock2: ?array{start: ?string, end: ?string},
+     *     previousWeekAdditionalBlocks: list<array{start: ?string, end: ?string}>,
      * }
      */
     public function toArray(): array
@@ -272,6 +279,12 @@ final readonly class DayScheduleView
             'secondmentSourceFacilityName' => $this->secondmentSourceFacilityName,
             'isOutsideSecondmentRange' => $this->isOutsideSecondmentRange,
             'planningStatus' => $this->planningStatus,
+            'previousWeekBlock1' => $this->previousWeekBlock1?->toArray(),
+            'previousWeekBlock2' => $this->previousWeekBlock2?->toArray(),
+            'previousWeekAdditionalBlocks' => array_map(
+                static fn (ShiftBlockView $block): array => $block->toArray(),
+                $this->previousWeekAdditionalBlocks,
+            ),
         ];
     }
 }

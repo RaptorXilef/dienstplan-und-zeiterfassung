@@ -7,10 +7,12 @@ namespace App\ShiftPlanning\Application\View;
 use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Facility\FacilitySummary;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
+use App\ShiftPlanning\Domain\CoverageSlotDefinitionResolver;
 use App\ShiftPlanning\Domain\WeekPublicationStatus;
 
 /**
  * @phpstan-import-type KeywordColorGroup from FacilitySummary
+ * @phpstan-import-type CoverageSlotMap from CoverageSlotDefinitionResolver
  */
 final readonly class WeekScheduleView
 {
@@ -28,6 +30,8 @@ final readonly class WeekScheduleView
      * @param list<ScheduleCodeBadgeView>                                                                                        $usedCodeBadges
      * @param list<array{code: string, fullName: string, label: string, effectSummary: string, cssSlug: string, origin: string}> $suggestedCodeOptions
      * @param list<array{id: string, label: string, mode: string, startTime: ?string, endTime: ?string, sortOrder: int}>         $facilityTimeTemplates
+     * @param ?CoverageSlotMap                                                                                                   $coverageSlots
+     * @param list<string>                                                                                                       $facilityFreeKeywords
      */
     public function __construct(
         public string $facilityId,
@@ -81,6 +85,9 @@ final readonly class WeekScheduleView
         public bool $showBuInSchedule = true,
         public array $facilityTimeTemplates = [],
         public bool $canEditFacilityTemplates = false,
+        public ?array $coverageSlots = null,
+        public string $fairnessWindowLabel = '',
+        public array $facilityFreeKeywords = ['feiertag', 'frei'],
     ) {
     }
 
@@ -162,6 +169,9 @@ final readonly class WeekScheduleView
             'showBuInSchedule' => $this->showBuInSchedule,
             'facilityTimeTemplates' => $this->facilityTimeTemplates,
             'canEditFacilityTemplates' => $this->canEditFacilityTemplates,
+            'coverageSlots' => $this->coverageSlots,
+            'fairnessWindowLabel' => $this->fairnessWindowLabel,
+            'facilityFreeKeywords' => $this->facilityFreeKeywords,
         ];
     }
 }

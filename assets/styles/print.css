@@ -671,7 +671,12 @@
   .schedule-toolbar,
   .schedule-planning-toolbar,
   .schedule-template-bar,
+  .schedule-header-traffic-light,
+  .schedule-fairness-badge,
+  .schedule-ghost-hint,
+  .schedule-row-copy-prev-btn,
   .schedule-cell-swap-btn,
+  .schedule-cell-replacement-btn,
   .schedule-live-warning-panel,
   .staff-hours-meter,
   .schedule-pinned-badge,
@@ -984,9 +989,19 @@
 
   .is-drop-target,
   .is-swap-source,
-  .is-swap-target-candidate {
+  .is-swap-target-candidate,
+  .is-coverage-eligible-cell {
     outline: none;
     box-shadow: none;
+  }
+
+  .schedule-employee-row.is-coverage-dimmed {
+    opacity: 1;
+  }
+
+  .schedule-employee-row.is-coverage-eligible > th.schedule-sticky-col {
+    box-shadow: none;
+    background-color: #ffffff;
   }
 
   .schedule-print-header {
