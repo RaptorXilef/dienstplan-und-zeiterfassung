@@ -1364,7 +1364,8 @@
   .rule-studio-toast,
   .rule-template-chip-actions,
   .rule-studio-staff-actions,
-  .rule-chip-remove-btn {
+  .rule-chip-remove-btn,
+  .schedule-auto-info-notes {
     display: none;
   }
 

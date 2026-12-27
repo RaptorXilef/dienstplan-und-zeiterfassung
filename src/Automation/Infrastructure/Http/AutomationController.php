@@ -13,6 +13,7 @@ use App\Automation\Application\DayEventTemplates\SaveDayEventTemplateHandler;
 use App\Automation\Application\StaffingRuleNotFoundException;
 use App\Automation\Domain\ApplyConflictMode;
 use App\Automation\Domain\AutomationApplySummary;
+use App\Contracts\Automation\AutoPlanningMode;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
@@ -77,6 +78,7 @@ final class AutomationController extends AbstractController
             'hub' => $hub,
             'weekdayLabels' => self::WEEKDAY_LABELS,
             'conflictModes' => ApplyConflictMode::cases(),
+            'planningModes' => AutoPlanningMode::cases(),
             'rollingPeriodUnits' => RollingRulePeriodUnit::cases(),
             'rulePriorities' => RulePriority::cases(),
             'ruleStudioCsrfTokenId' => RuleStudioController::csrfTokenId($facility->id),
@@ -564,11 +566,36 @@ final class AutomationController extends AbstractController
                 anchorWeek: $request->request->getInt('anchor_week', 1),
                 rotationIntervalWeeks: $request->request->getInt('rotation_interval_weeks', 1),
                 isActive: $request->request->getBoolean('is_active', true),
+                anchorYear: $request->request->getInt('anchor_year', $facility->planningYear),
             );
             $this->addFlash('success', 'Rollender Dienst wurde gespeichert.');
         } catch (AutomationAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage());
         } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_automation_index', ['facilityId' => $facility->id->toString(), '_fragment' => 'rolling-rotations']);
+    }
+
+    #[Route('/facilities/{facilityId}/automation/planning-mode/save', name: 'app_automation_planning_mode_save', methods: ['POST'])]
+    public function saveDefaultPlanningMode(string $facilityId, Request $request): Response
+    {
+        [$facility] = $this->resolveFacilityAndRequireFacilityRuleWrite($facilityId);
+        $this->assertValidCsrfToken('automation_planning_mode_save_'.$facility->id->toString(), $request->request->getString('_token'));
+
+        $rawMode = trim($request->request->getString('default_planning_mode'));
+        $planningMode = AutoPlanningMode::tryFrom($rawMode);
+        if ($planningMode === null) {
+            $this->addFlash('error', 'Ungueltiger Standard-Planungsmodus.');
+
+            return $this->redirectToRoute('app_automation_index', ['facilityId' => $facility->id->toString(), '_fragment' => 'rolling-rotations']);
+        }
+
+        try {
+            $saved = $this->automationService->saveDefaultPlanningMode($facility->id, $planningMode);
+            $this->addFlash('success', sprintf('Standard-Planungsmodus auf "%s" gestellt.', $saved->label()));
+        } catch (WorkspaceNotLoadedException|\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
 

@@ -123,6 +123,7 @@ final readonly class LoadAutoScheduleViewHandler
                 diagnostics: $storedDraft->diagnostics,
                 variationSeed: $storedDraft->variationSeed,
                 includeWeekend: $storedDraft->includeWeekend,
+                planningMode: $storedDraft->planningMode,
             );
         }
 

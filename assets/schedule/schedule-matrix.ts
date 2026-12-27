@@ -21,6 +21,22 @@ import {
   planGhostCopy,
 } from './ghost-hints.ts';
 import {
+  type AutoPlanningMode,
+  type CellProtectionState,
+  type ChangedCellCoord,
+  createLiveRecalcScheduler,
+  diffAutoCellsAgainstPayload,
+  filterRecalculableChangedCells,
+  hasIncompleteShiftInput,
+  LIVE_AUTO_MODE_STORAGE_KEY,
+  LIVE_HIGHLIGHT_DURATION_MS,
+  LIVE_RECALC_DEBOUNCE_MS,
+  nextRerollSeed,
+  normalizeChangedCells,
+  PLANNING_MODE_STORAGE_KEY,
+  parsePlanningMode,
+} from './live-auto-mode.ts';
+import {
   activateBasePlanningTool,
   type CellPlanningStatus,
   canEraseCell,
@@ -624,7 +640,10 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const previewUrl = root.dataset.previewUrl ?? '';
   const saveUrl = root.dataset.saveUrl ?? '';
   const fillRemainingUrl = root.dataset.fillRemainingUrl ?? '';
+  const liveRecalculateUrl = root.dataset.liveRecalculateUrl ?? '';
   const discardAutoUrl = root.dataset.discardAutoUrl ?? '';
+  const defaultPlanningMode = parsePlanningMode(root.dataset.defaultPlanningMode, 'rules');
+  const activeRollingRotations = Number.parseInt(root.dataset.activeRollingRotations ?? '0', 10) || 0;
   const csrfToken = root.dataset.csrfToken ?? '';
   const canEditAny = root.dataset.canEditAny === '1';
   const canEditNotices = root.dataset.canEditNotices === '1';
@@ -648,8 +667,14 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const saveButton = root.querySelector<HTMLButtonElement>('[data-schedule-save]');
   const fillRemainingButton = root.querySelector<HTMLButtonElement>('[data-schedule-fill-remaining]');
   const rerollAutoButton = root.querySelector<HTMLButtonElement>('[data-schedule-reroll-auto]');
+  const rerollToolbarButton = root.querySelector<HTMLButtonElement>('[data-schedule-reroll-toolbar]');
   const discardAutoButton = root.querySelector<HTMLButtonElement>('[data-schedule-discard-auto]');
   const autoInfoPill = root.querySelector<HTMLElement>('[data-schedule-auto-info]');
+  const planningModeSelect = root.querySelector<HTMLSelectElement>('[data-planning-mode-select]');
+  const liveAutoToggleButton = root.querySelector<HTMLButtonElement>('[data-live-auto-toggle]');
+  const rollingConfigLink = root.querySelector<HTMLAnchorElement>('[data-rolling-config-link]');
+  const autoInfoNotesSection = root.querySelector<HTMLElement>('[data-schedule-auto-info-notes]');
+  const autoInfoNotesList = root.querySelector<HTMLUListElement>('[data-schedule-auto-info-list]');
   const fillIncludeWeekendCheckbox = root.querySelector<HTMLInputElement>('[data-schedule-fill-include-weekend]');
   const weekendToggleButton = root.querySelector<HTMLButtonElement>('[data-weekend-toggle]');
   const weekendOptInWrap = root.querySelector<HTMLElement>('[data-weekend-optin-wrap]');
@@ -725,6 +750,19 @@ export function initScheduleMatrix(root: HTMLElement): void {
   let isWeekendVisible = root.dataset.showWeekend === '1';
   let hasServerWeekendEntries = root.dataset.hasWeekendEntries === '1';
   let currentVariationSeed = 0;
+  let currentPlanningMode: AutoPlanningMode = parsePlanningMode(
+    planningModeSelect?.value ?? root.dataset.defaultPlanningMode,
+    defaultPlanningMode
+  );
+  let liveAutoModeEnabled = false;
+  try {
+    liveAutoModeEnabled = window.localStorage.getItem(LIVE_AUTO_MODE_STORAGE_KEY) === '1';
+  } catch {
+    liveAutoModeEnabled = false;
+  }
+  let liveRecalcAbortController: AbortController | null = null;
+  let liveRecalcRequestCounter = 0;
+  const cellHighlightTimers = new Map<string, number>();
   let toolState: PlanningToolState = createInitialPlanningToolState();
   let activeDragKind: 'cell' | 'template' | null = null;
   let draggedCellElement: HTMLElement | null = null;
@@ -841,6 +879,9 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
     if (rerollAutoButton) {
       rerollAutoButton.hidden = !hasAuto;
+    }
+    if (rerollToolbarButton) {
+      rerollToolbarButton.hidden = !hasAuto;
     }
     if (discardAutoButton) {
       discardAutoButton.hidden = !hasAuto;
@@ -964,7 +1005,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     statusPill.textContent = label;
   }
 
-  function showToast(message: string, variant: 'success' | 'error'): void {
+  function showToast(message: string, variant: 'success' | 'error' | 'info'): void {
     if (!toastRegion) {
       return;
     }
@@ -1650,6 +1691,11 @@ export function initScheduleMatrix(root: HTMLElement): void {
         const startInput = cell.querySelector<HTMLInputElement>('[data-field="block1Start"]');
         const endInput = cell.querySelector<HTMLInputElement>('[data-field="block1End"]');
         const noteInput = cell.querySelector<HTMLInputElement>('[data-field="dayNote"]');
+        const isLocked = cell.dataset.cellLocked === '1';
+        const currentStatus = readCellPlanningStatus(cell);
+        if (isLocked || currentStatus === 'manual' || currentStatus === 'pinned') {
+          continue;
+        }
         const wasAuto = cell.dataset.autoGenerated === '1';
         const isNowAuto = dayDto.autoGenerated === true;
 
@@ -1671,6 +1717,9 @@ export function initScheduleMatrix(root: HTMLElement): void {
         if (dayDto.block1 && startInput && endInput && startInput.value.trim() === '' && endInput.value.trim() === '') {
           startInput.value = dayDto.block1.start ?? '';
           endInput.value = dayDto.block1.end ?? '';
+          if (dayDto.dayNote !== null && dayDto.dayNote !== '' && noteInput && noteInput.value.trim() === '') {
+            noteInput.value = dayDto.dayNote;
+          }
           if (isNowAuto) {
             setCellAutoGenerated(cell, true);
           }
@@ -1850,9 +1899,225 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
   }
 
-  function markEditedAndSchedulePreview(): void {
+  function collectCellProtectionSnapshot(): {
+    states: Map<string, CellProtectionState>;
+    protectedKeys: Set<string>;
+  } {
+    const states = new Map<string, CellProtectionState>();
+    const protectedKeys = new Set<string>();
+    const rows = root.querySelectorAll<HTMLTableRowElement>('[data-employee-row]');
+    for (const row of rows) {
+      const staffId = row.dataset.staffId ?? '';
+      if (staffId === '') {
+        continue;
+      }
+      const rowCanEdit = row.dataset.canEdit === '1';
+      const cells = row.querySelectorAll<HTMLElement>('[data-day-cell]');
+      for (const cell of cells) {
+        const day = Number.parseInt(cell.dataset.day ?? '0', 10);
+        if (day < 1 || day > 7) {
+          continue;
+        }
+        const locked = !rowCanEdit || cell.dataset.cellLocked === '1';
+        const planningStatus = readCellPlanningStatus(cell);
+        const key = `${staffId}|${day}`;
+        states.set(key, { locked, planningStatus });
+        if (locked || planningStatus === 'manual' || planningStatus === 'pinned') {
+          protectedKeys.add(key);
+        }
+      }
+    }
+    return { states, protectedKeys };
+  }
+
+  function highlightLiveUpdatedCells(
+    coords: readonly ChangedCellCoord[],
+    states: ReadonlyMap<string, CellProtectionState>
+  ): number {
+    const safeCoords = filterRecalculableChangedCells(coords, states);
+    let highlightedCount = 0;
+
+    for (const coord of safeCoords) {
+      const cell = findDayCellElement(coord.staffId, coord.dayOfWeek);
+      if (!cell) {
+        continue;
+      }
+      const key = `${coord.staffId}|${coord.dayOfWeek}`;
+      const prevTimer = cellHighlightTimers.get(key);
+      if (prevTimer !== undefined) {
+        window.clearTimeout(prevTimer);
+      }
+
+      cell.classList.remove('cell-live-updated');
+      window.requestAnimationFrame(() => {
+        cell.classList.add('cell-live-updated');
+      });
+
+      const timerId = window.setTimeout(() => {
+        cell.classList.remove('cell-live-updated');
+        cellHighlightTimers.delete(key);
+      }, LIVE_HIGHLIGHT_DURATION_MS);
+      cellHighlightTimers.set(key, timerId);
+      highlightedCount += 1;
+    }
+
+    return highlightedCount;
+  }
+
+  function renderAutoInfoNotes(notes: readonly string[] | undefined): void {
+    if (!autoInfoNotesSection || !autoInfoNotesList) {
+      return;
+    }
+    const cleanNotes = (notes ?? []).map((n) => n.trim()).filter((n) => n !== '');
+    if (cleanNotes.length === 0) {
+      autoInfoNotesList.replaceChildren();
+      autoInfoNotesSection.hidden = true;
+      return;
+    }
+
+    autoInfoNotesList.replaceChildren(
+      ...cleanNotes.map((text) => {
+        const li = document.createElement('li');
+        li.textContent = text;
+        return li;
+      })
+    );
+    autoInfoNotesSection.hidden = false;
+  }
+
+  function syncLiveAutoModeUi(): void {
+    if (liveAutoToggleButton) {
+      liveAutoToggleButton.setAttribute('aria-pressed', liveAutoModeEnabled ? 'true' : 'false');
+      liveAutoToggleButton.classList.toggle('is-active', liveAutoModeEnabled);
+      liveAutoToggleButton.textContent = liveAutoModeEnabled ? 'Live-Anpassung: An' : 'Live-Anpassung: Aus';
+    }
+    if (planningModeSelect && planningModeSelect.value !== currentPlanningMode) {
+      planningModeSelect.value = currentPlanningMode;
+    }
+    if (rollingConfigLink) {
+      rollingConfigLink.hidden = !(currentPlanningMode === 'rolling' && activeRollingRotations === 0);
+    }
+    root.dataset.liveAutoMode = liveAutoModeEnabled ? '1' : '0';
+  }
+
+  const liveRecalcScheduler = createLiveRecalcScheduler(LIVE_RECALC_DEBOUNCE_MS, () => {
+    void runLiveRecalculate();
+  });
+
+  function cancelPendingLiveRecalc(): void {
+    liveRecalcScheduler.cancel();
+    if (liveRecalcAbortController !== null) {
+      liveRecalcAbortController.abort();
+      liveRecalcAbortController = null;
+    }
+    liveRecalcRequestCounter += 1;
+  }
+
+  async function runLiveRecalculate(): Promise<void> {
+    if (!liveAutoModeEnabled || !canEditAny || liveRecalculateUrl === '') {
+      return;
+    }
+
+    const payload = collectPayload();
+    if (hasIncompleteShiftInput(payload)) {
+      return;
+    }
+
+    if (liveRecalcAbortController !== null) {
+      liveRecalcAbortController.abort();
+    }
+    const controller = new AbortController();
+    liveRecalcAbortController = controller;
+    const requestId = ++liveRecalcRequestCounter;
+
+    const protection = collectCellProtectionSnapshot();
+    payload.includeWeekend = fillIncludeWeekendCheckbox?.checked ?? false;
+    payload.variationSeed = currentVariationSeed;
+    payload.planningMode = currentPlanningMode;
+
+    setStatus('previewing', 'Live-Anpassung berechnet...');
+
+    try {
+      const response = await fetch(liveRecalculateUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+
+      if (requestId !== liveRecalcRequestCounter || controller.signal.aborted) {
+        return;
+      }
+
+      const data: unknown = await response.json();
+      if (!response.ok) {
+        const errorMessage =
+          typeof data === 'object' &&
+          data !== null &&
+          'error' in data &&
+          typeof (data as ApiErrorResponse).error === 'string'
+            ? (data as ApiErrorResponse).error
+            : 'Live-Anpassung konnte nicht berechnet werden.';
+        setStatus('error', 'Live-Anpassung pruefen');
+        showToast(errorMessage, 'error');
+        return;
+      }
+
+      const typed = data as FillRemainingApiResponse;
+      const rawChanged =
+        typed.changedCells !== undefined
+          ? normalizeChangedCells(typed.changedCells)
+          : diffAutoCellsAgainstPayload(payload, typed.schedule, protection.protectedKeys);
+      const safeChanged = filterRecalculableChangedCells(rawChanged, protection.states);
+
+      populateFilledInputs(typed.schedule, true);
+      applyScheduleResponse(typed.schedule);
+      renderAutoInfoNotes(typed.infoNotes);
+
+      if (safeChanged.length > 0) {
+        highlightLiveUpdatedCells(safeChanged, protection.states);
+        pushUndoSnapshot();
+        hasUnsavedEdits = true;
+        setStatus(
+          'unsaved',
+          safeChanged.length === 1
+            ? '1 Dienst automatisch angepasst'
+            : `${safeChanged.length} Dienste automatisch angepasst`
+        );
+      } else {
+        setStatus(hasUnsavedEdits ? 'unsaved' : 'idle', hasUnsavedEdits ? 'Ungespeichert' : 'Bereit');
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return;
+      }
+      if (requestId === liveRecalcRequestCounter) {
+        setStatus('error', 'Verbindungsfehler');
+        showToast('Verbindungsfehler bei der Live-Anpassung.', 'error');
+      }
+    } finally {
+      if (liveRecalcAbortController === controller) {
+        liveRecalcAbortController = null;
+      }
+    }
+  }
+
+  function markEditedAndSchedulePreview(allowLiveRecalc = true): void {
     hasUnsavedEdits = true;
     setStatus('unsaved', 'Ungespeichert');
+
+    if (liveAutoModeEnabled && allowLiveRecalc && liveRecalculateUrl !== '') {
+      if (previewTimerId !== null) {
+        window.clearTimeout(previewTimerId);
+        previewTimerId = null;
+      }
+      liveRecalcScheduler.schedule();
+      return;
+    }
 
     if (previewTimerId !== null) {
       window.clearTimeout(previewTimerId);
@@ -1869,6 +2134,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
       return;
     }
 
+    cancelPendingLiveRecalc();
     if (previewTimerId !== null) {
       window.clearTimeout(previewTimerId);
       previewTimerId = null;
@@ -1931,6 +2197,9 @@ export function initScheduleMatrix(root: HTMLElement): void {
     if (rerollAutoButton) {
       rerollAutoButton.disabled = disabled;
     }
+    if (rerollToolbarButton) {
+      rerollToolbarButton.disabled = disabled;
+    }
     if (discardAutoButton) {
       discardAutoButton.disabled = disabled;
     }
@@ -1941,20 +2210,23 @@ export function initScheduleMatrix(root: HTMLElement): void {
       return;
     }
 
+    cancelPendingLiveRecalc();
     if (previewTimerId !== null) {
       window.clearTimeout(previewTimerId);
       previewTimerId = null;
     }
 
-    const nextSeed = replaceAutoGenerated ? currentVariationSeed + 1 : 0;
+    const nextSeed = nextRerollSeed(currentVariationSeed, replaceAutoGenerated);
+    const protection = collectCellProtectionSnapshot();
     setAutomationButtonsDisabled(true);
-    setStatus('previewing', replaceAutoGenerated ? 'Wuerfle Alternative aus...' : 'Ergaenze offene Dienste...');
+    setStatus('previewing', replaceAutoGenerated ? 'Berechne neuen Vorschlag...' : 'Ergaenze offene Dienste...');
 
     try {
       const fillPayload = collectPayload();
       fillPayload.includeWeekend = fillIncludeWeekendCheckbox?.checked ?? false;
       fillPayload.variationSeed = nextSeed;
       fillPayload.replaceAutoGenerated = replaceAutoGenerated;
+      fillPayload.planningMode = currentPlanningMode;
 
       const response = await fetch(fillRemainingUrl, {
         method: 'POST',
@@ -1981,9 +2253,25 @@ export function initScheduleMatrix(root: HTMLElement): void {
       }
 
       const typed = data as FillRemainingApiResponse;
+      renderAutoInfoNotes(typed.infoNotes);
+
+      if (typed.noAlternativeFound === true) {
+        currentVariationSeed = typed.variationSeed ?? nextSeed;
+        syncAutomationToolbar();
+        setStatus(hasUnsavedEdits ? 'unsaved' : 'idle', hasUnsavedEdits ? 'Ungespeichert' : 'Bereit');
+        showToast(typed.summaryMessage, 'info');
+        return;
+      }
+
+      const rawChanged =
+        typed.changedCells !== undefined
+          ? normalizeChangedCells(typed.changedCells)
+          : diffAutoCellsAgainstPayload(fillPayload, typed.schedule, protection.protectedKeys);
+
       currentVariationSeed = typed.variationSeed ?? nextSeed;
       populateFilledInputs(typed.schedule, replaceAutoGenerated);
       applyScheduleResponse(typed.schedule);
+      highlightLiveUpdatedCells(rawChanged, protection.states);
       pushUndoSnapshot();
 
       if (typed.assignedShiftsCount > 0) {
@@ -2007,6 +2295,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
       return;
     }
 
+    cancelPendingLiveRecalc();
     if (previewTimerId !== null) {
       window.clearTimeout(previewTimerId);
       previewTimerId = null;
@@ -2368,7 +2657,8 @@ export function initScheduleMatrix(root: HTMLElement): void {
     syncWeekendVisibility();
     syncUndoRedoButtons();
     refreshLivePlanningIntelligence();
-    markEditedAndSchedulePreview();
+    cancelPendingLiveRecalc();
+    markEditedAndSchedulePreview(false);
   }
 
   function performUndo(): void {
@@ -4024,8 +4314,50 @@ export function initScheduleMatrix(root: HTMLElement): void {
     });
   }
 
+  if (rerollToolbarButton) {
+    rerollToolbarButton.addEventListener('click', () => {
+      void fillRemaining(true);
+    });
+  }
+
+  if (planningModeSelect) {
+    planningModeSelect.addEventListener('change', () => {
+      currentPlanningMode = parsePlanningMode(planningModeSelect.value, defaultPlanningMode);
+      try {
+        window.localStorage.setItem(PLANNING_MODE_STORAGE_KEY, currentPlanningMode);
+      } catch {
+        // Ignore storage restrictions
+      }
+      syncLiveAutoModeUi();
+    });
+  }
+
+  if (liveAutoToggleButton) {
+    liveAutoToggleButton.addEventListener('click', () => {
+      liveAutoModeEnabled = !liveAutoModeEnabled;
+      try {
+        window.localStorage.setItem(LIVE_AUTO_MODE_STORAGE_KEY, liveAutoModeEnabled ? '1' : '0');
+      } catch {
+        // Ignore storage restrictions
+      }
+      if (!liveAutoModeEnabled) {
+        cancelPendingLiveRecalc();
+      }
+      syncLiveAutoModeUi();
+      showToast(
+        liveAutoModeEnabled
+          ? 'Live-Anpassung aktiviert: Offene und Auto-Dienste passen sich bei Aenderungen automatisch an.'
+          : 'Live-Anpassung deaktiviert: Automatik laeuft wieder auf Knopfdruck.',
+        'info'
+      );
+    });
+  }
+
+  syncLiveAutoModeUi();
+
   if (discardAutoButton) {
     discardAutoButton.addEventListener('click', () => {
+      renderAutoInfoNotes([]);
       void discardAutoGenerated();
     });
   }

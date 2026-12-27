@@ -15,7 +15,7 @@ Abgeschlossene Phasen sind unveraendert im Archiv abgelegt (ueber `.antigravityi
 - **Phase 22** (`docs/todo/archiv/phase-22.md`): Feinschliff & Betriebserweiterungen
 - **Phase 23** (`docs/todo/archiv/phase-23.md`): Kostenfreie Digitale Unterschrift (EES + SHA-256-Hash) fuer Zeiterfassungen mit konfigurierbarer Sichtbarkeit je Ebene.
 - **Phase 18C** (`docs/todo/archiv/phase-18.md`, **abgeschlossen**): QA Welle 3 (Pre-1.0-Haertung nach Feature-Freeze) - PHPStan Level 6 -> 8 (0 Baseline), `dead-code-detector`, `deprecation-rules`, N+1-Query-Guards, Domain-Coverage >= 90 %, `infection` Mutation-Tests. _(Hinweis: Verschieben von `docs/todo/archiv/phase-18.md` nach `docs/todo/archiv/` erfolgt direkt nach dem Commit manuell.)_
-- **Phase 24** (`docs/todo/phasen/phase-24.md`): Dienstplanung & Automatisierung 2.0 (Drag & Drop mit 4 Tausch-Modi, Zeitvorlagen-Stempel, Auto-Dauer mit Pflichtpause, 100-Schritt-Undo/Redo, zentrales Regel-Studio mit Regelvorlagen & flexiblen Zeitraeumen, Rollender Dienstplan, Neu-Auswuerfeln & Live-Anpassungs-Modus).
+- **Phase 24** (`docs/todo/phasen/phase-24.md`, **abgeschlossen**): Dienstplanung & Automatisierung 2.0 (Drag & Drop mit 4 Tausch-Modi, Zeitvorlagen-Stempel, Auto-Dauer mit Pflichtpause, 100-Schritt-Undo/Redo, zentrales Regel-Studio mit Regelvorlagen & flexiblen Zeitraeumen, Rollender Dienstplan, Neu-Auswuerfeln & Live-Anpassungs-Modus). _(Hinweis: Verschieben von `docs/todo/phasen/phase-24.md` nach `docs/todo/archiv/` erfolgt direkt nach dem Commit manuell.)_
 - **Optionale Ideen / Merkblatt:** [09-optionale-ideen.md](09-optionale-ideen.md)
 
 ### Spaetere optionale Ausbaustufen (Backlog)

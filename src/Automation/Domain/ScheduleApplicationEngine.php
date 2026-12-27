@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Automation\Domain;
 
+use App\Automation\Domain\AutoSchedule\RollingRosterResolver;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\RecurringPatternRecord;
@@ -32,6 +33,7 @@ final readonly class ScheduleApplicationEngine
 
     public function __construct(
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
+        private RollingRosterResolver $rollingRosterResolver = new RollingRosterResolver(),
     ) {
     }
 
@@ -313,7 +315,7 @@ final readonly class ScheduleApplicationEngine
         $rotationNote = $rotation->dayNote !== '' ? $rotation->dayNote : null;
 
         for ($weekNumber = $fromWeek; $weekNumber <= $toWeek; ++$weekNumber) {
-            $assignedStaffId = $this->resolveParticipantForWeek($rotation, $weekNumber);
+            $assignedStaffId = $this->resolveParticipantForWeek($rotation, $weekNumber, $snapshot->planningYear);
             $staffKey = $assignedStaffId->toString();
             $staff = $activeStaffById[$staffKey] ?? null;
 
@@ -409,23 +411,26 @@ final readonly class ScheduleApplicationEngine
         );
     }
 
-    public function resolveParticipantForWeek(RollingRotationRecord $rotation, int $weekNumber): StaffId
+    public function resolveParticipantForWeek(RollingRotationRecord $rotation, int $weekNumber, ?int $planningYear = null): StaffId
     {
-        $count = count($rotation->participantStaffIds);
-        $step = (int) floor(($weekNumber - $rotation->anchorWeek) / $rotation->rotationIntervalWeeks);
-        $index = (($step % $count) + $count) % $count;
+        $resolvedYear = $planningYear ?? ($rotation->anchorYear > 0 ? $rotation->anchorYear : 2026);
+        $maxWeek = IsoWeek::weeksInYear($resolvedYear);
 
-        return $rotation->participantStaffIds[$index];
+        return $this->rollingRosterResolver->resolvePrimaryStaffId(
+            track: $rotation,
+            targetWeek: new IsoWeek($resolvedYear, min($weekNumber, $maxWeek)),
+            fallbackAnchorYear: $resolvedYear,
+        );
     }
 
     /**
      * @return array<int, StaffId>
      */
-    public function previewRollingRotation(RollingRotationRecord $rotation, int $fromWeek, int $toWeek): array
+    public function previewRollingRotation(RollingRotationRecord $rotation, int $fromWeek, int $toWeek, ?int $planningYear = null): array
     {
         $assignments = [];
         for ($week = $fromWeek; $week <= $toWeek; ++$week) {
-            $assignments[$week] = $this->resolveParticipantForWeek($rotation, $week);
+            $assignments[$week] = $this->resolveParticipantForWeek($rotation, $week, $planningYear);
         }
 
         return $assignments;

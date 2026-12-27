@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Contracts\Workspace;
 
+use App\Contracts\Automation\AutoPlanningMode;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\StaffId;
 
@@ -100,6 +101,8 @@ final readonly class AutomationConfigRecord
      */
     public array $dayEventTemplates;
 
+    public AutoPlanningMode $defaultPlanningMode;
+
     /**
      * @param list<ShiftTypeRecord>                 $shiftTypes
      * @param list<StaffingRuleRecord>              $staffingRules
@@ -118,6 +121,7 @@ final readonly class AutomationConfigRecord
         array $employeeProfiles = [],
         ?FairnessPolicyRecord $fairnessPolicy = null,
         array $dayEventTemplates = [],
+        AutoPlanningMode $defaultPlanningMode = AutoPlanningMode::Rules,
     ) {
         $sortedShiftTypes = $shiftTypes;
         usort(
@@ -145,6 +149,7 @@ final readonly class AutomationConfigRecord
         $this->employeeProfiles = array_values($dedupedProfiles);
         $this->fairnessPolicy = $fairnessPolicy;
         $this->dayEventTemplates = $sortedEventTemplates;
+        $this->defaultPlanningMode = $defaultPlanningMode;
     }
 
     public static function empty(): self
@@ -193,6 +198,7 @@ final readonly class AutomationConfigRecord
             employeeProfiles: $this->employeeProfiles,
             fairnessPolicy: $this->fairnessPolicy,
             dayEventTemplates: $this->dayEventTemplates,
+            defaultPlanningMode: $this->defaultPlanningMode,
         );
     }
 
@@ -210,6 +216,7 @@ final readonly class AutomationConfigRecord
             employeeProfiles: $this->employeeProfiles,
             fairnessPolicy: $this->fairnessPolicy,
             dayEventTemplates: $this->dayEventTemplates,
+            defaultPlanningMode: $this->defaultPlanningMode,
         );
     }
 
@@ -227,6 +234,7 @@ final readonly class AutomationConfigRecord
             employeeProfiles: $this->employeeProfiles,
             fairnessPolicy: $this->fairnessPolicy,
             dayEventTemplates: $this->dayEventTemplates,
+            defaultPlanningMode: $this->defaultPlanningMode,
         );
     }
 
@@ -244,6 +252,7 @@ final readonly class AutomationConfigRecord
             employeeProfiles: $this->employeeProfiles,
             fairnessPolicy: $this->fairnessPolicy,
             dayEventTemplates: $this->dayEventTemplates,
+            defaultPlanningMode: $this->defaultPlanningMode,
         );
     }
 
@@ -261,6 +270,7 @@ final readonly class AutomationConfigRecord
             employeeProfiles: $this->employeeProfiles,
             fairnessPolicy: $this->fairnessPolicy,
             dayEventTemplates: $this->dayEventTemplates,
+            defaultPlanningMode: $this->defaultPlanningMode,
         );
     }
 
@@ -278,6 +288,7 @@ final readonly class AutomationConfigRecord
             employeeProfiles: $employeeProfiles,
             fairnessPolicy: $this->fairnessPolicy,
             dayEventTemplates: $this->dayEventTemplates,
+            defaultPlanningMode: $this->defaultPlanningMode,
         );
     }
 
@@ -292,6 +303,7 @@ final readonly class AutomationConfigRecord
             employeeProfiles: $this->employeeProfiles,
             fairnessPolicy: $fairnessPolicy,
             dayEventTemplates: $this->dayEventTemplates,
+            defaultPlanningMode: $this->defaultPlanningMode,
         );
     }
 
@@ -309,6 +321,22 @@ final readonly class AutomationConfigRecord
             employeeProfiles: $this->employeeProfiles,
             fairnessPolicy: $this->fairnessPolicy,
             dayEventTemplates: $dayEventTemplates,
+            defaultPlanningMode: $this->defaultPlanningMode,
+        );
+    }
+
+    public function withDefaultPlanningMode(AutoPlanningMode $defaultPlanningMode): self
+    {
+        return new self(
+            shiftTypes: $this->shiftTypes,
+            staffingRules: $this->staffingRules,
+            weekTemplates: $this->weekTemplates,
+            recurringPatterns: $this->recurringPatterns,
+            rollingRotations: $this->rollingRotations,
+            employeeProfiles: $this->employeeProfiles,
+            fairnessPolicy: $this->fairnessPolicy,
+            dayEventTemplates: $this->dayEventTemplates,
+            defaultPlanningMode: $defaultPlanningMode,
         );
     }
 

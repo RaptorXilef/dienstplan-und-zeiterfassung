@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\WorkspaceStorage\Infrastructure\Archive;
 
+use App\Contracts\Automation\AutoPlanningMode;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\CustomKitaRoleDefinition;
 use App\Contracts\Facility\CustomQualificationDefinition;
@@ -506,6 +507,7 @@ final readonly class WorkspaceSnapshotSerializer
      *     employee_profiles: list<array<string, mixed>>,
      *     fairness_policy: ?array<string, mixed>,
      *     day_event_templates: list<array<string, mixed>>,
+     *     default_planning_mode: string,
      * }
      */
     public function automationConfigToArray(AutomationConfigRecord $config): array
@@ -587,6 +589,7 @@ final readonly class WorkspaceSnapshotSerializer
                         $rotation->participantStaffIds,
                     ),
                     'anchor_week' => $rotation->anchorWeek,
+                    'anchor_year' => $rotation->anchorYear,
                     'rotation_interval_weeks' => $rotation->rotationIntervalWeeks,
                     'is_active' => $rotation->isActive,
                 ],
@@ -655,6 +658,7 @@ final readonly class WorkspaceSnapshotSerializer
                 ],
                 $config->dayEventTemplates,
             ),
+            'default_planning_mode' => $config->defaultPlanningMode->value,
         ];
     }
 
@@ -771,6 +775,7 @@ final readonly class WorkspaceSnapshotSerializer
                 anchorWeek: $this->optionalInt($raw, 'anchor_week') ?? 1,
                 rotationIntervalWeeks: $this->optionalInt($raw, 'rotation_interval_weeks') ?? 1,
                 isActive: $this->optionalBool($raw, 'is_active', true),
+                anchorYear: $this->optionalInt($raw, 'anchor_year') ?? 0,
             );
         }
 
@@ -863,6 +868,11 @@ final readonly class WorkspaceSnapshotSerializer
             );
         }
 
+        $rawDefaultPlanningMode = $this->optionalString($data, 'default_planning_mode');
+        $defaultPlanningMode = $rawDefaultPlanningMode !== null
+            ? (AutoPlanningMode::tryFrom($rawDefaultPlanningMode) ?? AutoPlanningMode::Rules)
+            : AutoPlanningMode::Rules;
+
         return new AutomationConfigRecord(
             shiftTypes: $shiftTypes,
             staffingRules: $staffingRules,
@@ -872,6 +882,7 @@ final readonly class WorkspaceSnapshotSerializer
             employeeProfiles: $employeeProfiles,
             fairnessPolicy: $fairnessPolicy,
             dayEventTemplates: $dayEventTemplates,
+            defaultPlanningMode: $defaultPlanningMode,
         );
     }
 

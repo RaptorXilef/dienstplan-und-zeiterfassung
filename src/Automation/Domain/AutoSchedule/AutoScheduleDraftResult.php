@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Automation\Domain\AutoSchedule;
 
 use App\Automation\Domain\ApplyConflictMode;
+use App\Contracts\Automation\AutoPlanningMode;
 use App\Contracts\Automation\CoverageStatus;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -23,6 +24,7 @@ final readonly class AutoScheduleDraftResult
         public AutoScheduleDiagnostics $diagnostics,
         public int $variationSeed = 0,
         public bool $includeWeekend = false,
+        public AutoPlanningMode $planningMode = AutoPlanningMode::Rules,
     ) {
     }
 

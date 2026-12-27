@@ -30,7 +30,15 @@ final class RollingRulePeriodTest extends TestCase
 
         self::assertSame('60:days', $sixtyDays->windowKey());
         self::assertTrue($sixtyDays->equals(RollingRulePeriod::fromArray($sixtyDays->toArray())));
+        self::assertTrue($sixtyDays->equals(RollingRulePeriod::fromArray(['value' => 60, 'unit' => ' days '])));
         self::assertFalse($sixtyDays->equals($twoMonths));
+        self::assertFalse(RollingRulePeriod::days(4)->equals(RollingRulePeriod::weeks(4)));
+        self::assertFalse(RollingRulePeriod::days(4)->equals(RollingRulePeriod::days(5)));
+
+        // Upper inclusive bounds are valid (365 days, 52 weeks, 12 months)
+        self::assertSame(365, RollingRulePeriod::days(365)->value);
+        self::assertSame(52, RollingRulePeriod::weeks(52)->value);
+        self::assertSame(12, RollingRulePeriod::months(12)->value);
     }
 
     public function testResolveWindowEndingOnAcrossYearBoundaryAndLeapYear(): void
@@ -42,10 +50,26 @@ final class RollingRulePeriodTest extends TestCase
         self::assertSame('2026-01-15', $window60d['end']->format('Y-m-d'));
         self::assertSame(59, (int) $window60d['start']->diff($window60d['end'])->days);
 
-        // 1 day inclusive is [ref .. ref]
-        $window1d = RollingRulePeriod::days(1)->resolveWindowEndingOn($ref);
-        self::assertSame('2026-01-15', $window1d['start']->format('Y-m-d'));
-        self::assertSame('2026-01-15', $window1d['end']->format('Y-m-d'));
+        // 1 day inclusive is [ref .. ref] with normalized 00:00:00 timestamps
+        $refWithTime = new \DateTimeImmutable('2026-01-15 14:35:22', new \DateTimeZone('UTC'));
+        $window1d = RollingRulePeriod::days(1)->resolveWindowEndingOn($refWithTime);
+        self::assertSame('2026-01-15 00:00:00', $window1d['start']->format('Y-m-d H:i:s'));
+        self::assertSame('2026-01-15 00:00:00', $window1d['end']->format('Y-m-d H:i:s'));
+
+        // 2 days inclusive is [2026-01-14 .. 2026-01-15]
+        $window2d = RollingRulePeriod::days(2)->resolveWindowEndingOn($refWithTime);
+        self::assertSame('2026-01-14 00:00:00', $window2d['start']->format('Y-m-d H:i:s'));
+        self::assertSame('2026-01-15 00:00:00', $window2d['end']->format('Y-m-d H:i:s'));
+
+        // 1 month on February (targetMonthZero === 0 -> stays in same year 2026-01-16 00:00:00)
+        $windowFeb1m = RollingRulePeriod::months(1)->resolveWindowEndingOn(new \DateTimeImmutable('2026-02-15 14:35:22', new \DateTimeZone('UTC')));
+        self::assertSame('2026-01-16 00:00:00', $windowFeb1m['start']->format('Y-m-d H:i:s'));
+        self::assertSame('2026-02-15 00:00:00', $windowFeb1m['end']->format('Y-m-d H:i:s'));
+
+        // 2 months ending 2026-04-30 (prev month has 31 days; targetMonthZero > 0) -> 2026-03-01 00:00:00
+        $windowApr2m = RollingRulePeriod::months(2)->resolveWindowEndingOn(new \DateTimeImmutable('2026-04-30 10:15:30', new \DateTimeZone('UTC')));
+        self::assertSame('2026-03-01 00:00:00', $windowApr2m['start']->format('Y-m-d H:i:s'));
+        self::assertSame('2026-04-30 00:00:00', $windowApr2m['end']->format('Y-m-d H:i:s'));
 
         // Leap year: 1 month ending 2024-03-29 => [2024-03-01 .. 2024-03-29]
         $leapRef = new \DateTimeImmutable('2024-03-29', new \DateTimeZone('UTC'));

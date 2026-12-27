@@ -41,6 +41,7 @@ final readonly class RollingRotationRecord
         public int $anchorWeek = 1,
         public int $rotationIntervalWeeks = 1,
         public bool $isActive = true,
+        public int $anchorYear = 0,
     ) {
         $trimmedId = trim($id);
         if ($trimmedId === '' || strlen($trimmedId) > 36) {
@@ -108,6 +109,10 @@ final readonly class RollingRotationRecord
 
         if ($rotationIntervalWeeks < 1 || $rotationIntervalWeeks > 52) {
             throw new \InvalidArgumentException(sprintf('Rotationsintervall muss zwischen 1 und 52 Wochen liegen, erhalten: %d.', $rotationIntervalWeeks));
+        }
+
+        if ($anchorYear !== 0 && ($anchorYear < 2000 || $anchorYear > 2100)) {
+            throw new \InvalidArgumentException(sprintf('Start-Jahr muss 0 oder zwischen 2000 und 2100 liegen, erhalten: %d.', $anchorYear));
         }
 
         $this->id = $trimmedId;

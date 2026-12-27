@@ -836,13 +836,30 @@
                             id: 'automation-rolling-rotations-tip',
                             label: 'Rollende Dienste',
                             text: 'Kita-Beispiel: Der Fruehdienst rotiert woechentlich zwischen Anna, Ben und Clara. Mit "Start-KW" und "Wechsel alle X Wochen" plant das System automatisch reihum.',
-                        }, false) }}
+                        }, with_context: false) }}
                     </h2>
                     <p class="setting-effect">
                         <strong>Auswirkung:</strong> Verteilt wiederkehrende Frueh- oder Spaetdienste fair im festen Rhythmus auf die ausgewaehlten Mitarbeitenden und schuetzt Abwesenheiten.
                     </p>
                 </div>
             </div>
+
+            {% if hub.canManageFacilityRules %}
+                <form method="post" action="{{ path('app_automation_planning_mode_save', {facilityId: facilityId}) }}" class="form-row">
+                    <input type="hidden" name="_token" value="{{ csrf_token('automation_planning_mode_save_' ~ facilityId) }}">
+                    <div class="form-field">
+                        <label for="default-planning-mode">Standard-Planungsmodus fuer Auto-Planer &amp; Wochenplan</label>
+                        <select id="default-planning-mode" name="default_planning_mode">
+                            {% for mode in planningModes %}
+                                <option value="{{ mode.value }}" {% if hub.config.defaultPlanningMode == mode %}selected{% endif %}>{{ mode.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-secondary">Standardmodus speichern</button>
+                    </div>
+                </form>
+            {% endif %}
 
             {% if hub.config.rollingRotations is empty %}
                 <p class="text-muted">Noch keine rollenden Dienste angelegt.</p>
@@ -856,7 +873,7 @@
                                     <p class="text-muted">
                                         {% for day in rotation.weekdays %}{{ weekdayLabels[day] }}{% if not loop.last %}, {% endif %}{% endfor %}
                                         | {{ rotation.timeRangeLabel }}
-                                        | Start-KW {{ rotation.anchorWeek }}, alle {{ rotation.rotationIntervalWeeks }} Woche(n)
+                                        | Start-KW {{ rotation.anchorWeek }}{% if rotation.anchorYear > 0 %}/{{ rotation.anchorYear }}{% endif %}, alle {{ rotation.rotationIntervalWeeks }} Woche(n)
                                         {% if rotation.dayNote != '' %} | Notiz: {{ rotation.dayNote }}{% endif %}
                                     </p>
                                     <div class="badge-group">
@@ -970,6 +987,10 @@
                             <div class="form-field">
                                 <label for="rot-anchor">Start-KW</label>
                                 <input id="rot-anchor" name="anchor_week" type="number" min="1" max="{{ hub.weeksInYear }}" required value="1">
+                            </div>
+                            <div class="form-field">
+                                <label for="rot-anchor-year">Start-Jahr</label>
+                                <input id="rot-anchor-year" name="anchor_year" type="number" min="2000" max="2100" required value="{{ hub.facility.planningYear }}">
                             </div>
                             <div class="form-field">
                                 <label for="rot-interval">Wechsel alle X Wochen</label>

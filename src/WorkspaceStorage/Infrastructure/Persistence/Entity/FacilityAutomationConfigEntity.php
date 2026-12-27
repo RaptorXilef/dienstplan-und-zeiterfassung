@@ -108,6 +108,7 @@ class FacilityAutomationConfigEntity
             'employee_profiles' => $this->autoSchedulerJson['employee_profiles'] ?? [],
             'fairness_policy' => $this->autoSchedulerJson['fairness_policy'] ?? null,
             'day_event_templates' => $this->autoSchedulerJson['day_event_templates'] ?? [],
+            'default_planning_mode' => $this->autoSchedulerJson['default_planning_mode'] ?? 'rules',
         ];
     }
 

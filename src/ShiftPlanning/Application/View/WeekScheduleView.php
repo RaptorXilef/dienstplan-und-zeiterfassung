@@ -88,6 +88,8 @@ final readonly class WeekScheduleView
         public ?array $coverageSlots = null,
         public string $fairnessWindowLabel = '',
         public array $facilityFreeKeywords = ['feiertag', 'frei'],
+        public string $defaultPlanningMode = 'rules',
+        public int $activeRollingRotationCount = 0,
     ) {
     }
 
@@ -172,6 +174,8 @@ final readonly class WeekScheduleView
             'coverageSlots' => $this->coverageSlots,
             'fairnessWindowLabel' => $this->fairnessWindowLabel,
             'facilityFreeKeywords' => $this->facilityFreeKeywords,
+            'defaultPlanningMode' => $this->defaultPlanningMode,
+            'activeRollingRotationCount' => $this->activeRollingRotationCount,
         ];
     }
 }

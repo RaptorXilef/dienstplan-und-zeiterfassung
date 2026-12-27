@@ -52,8 +52,11 @@ final class CrossWeekRestPeriodCheckerTest extends TestCase
         );
         self::assertNotNull($adultViolation);
         self::assertSame(ShiftValidationErrorCode::RestPeriodViolation, $adultViolation->code);
+        self::assertSame(1, $adultViolation->dayOfWeek);
+        self::assertSame(1, $adultViolation->blockNumber);
         self::assertStringContainsString('Vorwoche So -> Mo', $adultViolation->message);
         self::assertStringContainsString('10:00', $adultViolation->message);
+        self::assertStringContainsString('11 Std.', $adultViolation->message);
         self::assertStringContainsString('ArbZG', $adultViolation->message);
 
         // Adult: Sun 21:00 -> Mon 08:00 = 11:00h (exact threshold -> ok)
@@ -99,8 +102,12 @@ final class CrossWeekRestPeriodCheckerTest extends TestCase
             isYouth: false,
         ));
 
-        // Missing inputs -> null
+        // Missing / out-of-range inputs -> null
         self::assertNull($this->checker->evaluate(null, 7, 480, false));
+        self::assertNull($this->checker->evaluate(new TimeOfDay(22, 0), null, 480, false));
+        self::assertNull($this->checker->evaluate(new TimeOfDay(22, 0), 0, 480, false));
+        self::assertNull($this->checker->evaluate(new TimeOfDay(22, 0), 8, 480, false));
+        self::assertNull($this->checker->evaluate(new TimeOfDay(22, 0), 1, 480, false));
         self::assertNull($this->checker->evaluate(new TimeOfDay(22, 0), 7, null, false));
     }
 
@@ -109,6 +116,22 @@ final class CrossWeekRestPeriodCheckerTest extends TestCase
         $staffId = StaffId::fromString('22222222-2222-4222-8222-222222222222');
 
         self::assertSame([null, null], $this->checker->extractPreviousWeekLastShiftEnd(null, true));
+
+        // Friday-only shift (Sat/Sun absent -> must fall through loop down to day 5!)
+        $fridayOnlyRow = new EmployeeWeekRecord(
+            staffId: $staffId,
+            days: [
+                5 => new DayEntryRecord(
+                    dayOfWeek: 5,
+                    block1: new ShiftBlockRecord(8, 0, 14, 0),
+                    block2: new ShiftBlockRecord(15, 0, 17, 0),
+                    additionalBlocks: [new ShiftBlockRecord(18, 0, 19, 30)],
+                ),
+            ],
+        );
+        [$friEnd, $friDay] = $this->checker->extractPreviousWeekLastShiftEnd($fridayOnlyRow, false);
+        self::assertSame(5, $friDay);
+        self::assertSame('19:30', $friEnd?->format());
 
         $row = new EmployeeWeekRecord(
             staffId: $staffId,

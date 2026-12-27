@@ -6,6 +6,7 @@ namespace App\Automation\Application\AutoSchedule;
 
 use App\Automation\Domain\ApplyConflictMode;
 use App\Automation\Domain\AutoSchedule\AutoScheduleDiagnostics;
+use App\Contracts\Automation\AutoPlanningMode;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\SharedKernel\Domain\FacilityId;
 
@@ -30,6 +31,7 @@ final readonly class StoredAutoScheduleDraft
         public string $createdAtIso,
         public int $variationSeed = 0,
         public bool $includeWeekend = false,
+        public AutoPlanningMode $planningMode = AutoPlanningMode::Rules,
     ) {
     }
 }

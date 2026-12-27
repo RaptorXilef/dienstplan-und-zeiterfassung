@@ -54,8 +54,8 @@ Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NP
 | `composer test-single`          | Klassischer Einzelprozess-Lauf mit PHPUnit 12 (`bin/phpunit --no-coverage`, `XDEBUG_MODE=off`) fuer gezieltes Debugging oder einzelne Testdateien.                                                                                                                                                                                                                                                                             |
 | `composer test-debug`           | Einzelprozess-PHPUnit mit aktiviertem Xdebug (`XDEBUG_MODE=debug`, `--order-by=defects --stop-on-defect`) fuer IDE-Breakpoints.                                                                                                                                                                                                                                                                                                |
 | `composer test-coverage`        | Paralleler ParaTest-Coverage-Lauf mit Xdebug (`XDEBUG_MODE=coverage`, `bin/paratest --processes=12`) fuer lokale Coverage-Analysen (bei Bedarf).                                                                                                                                                                                                                                                                               |
-| `composer test-coverage-domain` | Misst per PCOV die exakte Zeilenabdeckung aller Domain-Klassen unter `src/*/Domain/` (`scripts/check-domain-coverage.php --min=90`, Report in `var/log/coverage-domain.xml`; aktuell **91.12 %**).                                                                                                                                                                                                                             |
-| `composer test-mutation`        | On-Demand-Mutation-Testing mit `infection/infection` (`0.35.16`) via PCOV gegen `infection.json5` (`--threads=8 --min-msi=80 --min-covered-msi=85 --show-mutations=0`, 25 kritische Kerne; bewusst ausserhalb von `composer check-all`).                                                                                                                                                                                       |
+| `composer test-coverage-domain` | Misst per PCOV die exakte Zeilenabdeckung aller Domain-Klassen unter `src/*/Domain/` (`scripts/check-domain-coverage.php --min=90`, Report in `var/log/coverage-domain.xml`; aktuell **91.24 %**).                                                                                                                                                                                                                             |
+| `composer test-mutation`        | On-Demand-Mutation-Testing mit `infection/infection` (`0.35.16`) via PCOV gegen `infection.json5` (`--threads=8 --min-msi=80 --min-covered-msi=85 --show-mutations=0`, 31 kritische Kerne; bewusst ausserhalb von `composer check-all`).                                                                                                                                                                                       |
 | `composer db-migrate`           | Fuehrt alle offenen Doctrine-Migrationen nicht-interaktiv aus (`--no-interaction`).                                                                                                                                                                                                                                                                                                                                            |
 | `composer db-migrate-dry-run`   | Zeigt auszufuehrende Migrations-SQLs ohne Aenderungen an der DB (`--dry-run --no-interaction`).                                                                                                                                                                                                                                                                                                                                |
 | `composer db-migrate-status`    | Zeigt aktuellen Migrationsstatus und offene Migrationen.                                                                                                                                                                                                                                                                                                                                                                       |
@@ -98,7 +98,7 @@ Fuer die taegliche Arbeit (und limit-optimiert fuer Antigravity) genuegt standar
    - Backend (13): Composer validate, Composer Dependency Analyser (`composer check-deps`), Apache `.htaccess` (`scripts/check-htaccess.php`), `lint:yaml`, `lint:twig --show-deprecations`, `lint:container`, `doctrine:schema:validate --skip-sync`, Twig CS Fixer, PHPStan Level 8 (0 Baseline, inkl. `phpstan/phpstan-deprecation-rules` & `shipmonk/dead-code-detector`), Deptrac, PHP-CS-Fixer `--dry-run`, Rector `--dry-run`, ParaTest (8 Prozesse).
 3. Fuer schnelle Zwischenpruefungen ohne Vite-Build/ParaTest: `composer check-fast`
 4. Optional bei Datenbank-, Entity- oder Migrationsaenderungen: `composer test-mariadb` (MariaDB-Paritaet gegen lokale `_tests`-Datenbank)
-5. Optional / On-Demand zur Testtiefen-Pruefung (bewusst ausserhalb des schnellen `composer check-all`): `composer test-coverage-domain` (`>= 90 %` Domain-Line-Coverage via PCOV) und `composer test-mutation` (gezielte `infection/infection`-Mutation-Tests auf 25 kritischen Kernen)
+5. Optional / On-Demand zur Testtiefen-Pruefung (bewusst ausserhalb des schnellen `composer check-all`): `composer test-coverage-domain` (`>= 90 %` Domain-Line-Coverage via PCOV) und `composer test-mutation` (gezielte `infection/infection`-Mutation-Tests auf 31 kritischen Kernen)
 6. Zum Abschluss bei lokalen DB-/Code-Updates: `composer db-migrate` und `composer cache-clear`
 7. Vor Push/Release oder nach `composer update`: `composer check-release -- --skip-mutation` (Pre-Push ohne Mutation-Testing) bzw. `composer check-release -- --audit` (kompletter 8-Stufen-Abnahmelauf inkl. Security-Audits und Mutation-Testing; oder gezielt `composer check-all -- --audit`).
 
@@ -191,20 +191,20 @@ Zugehoerige O(1)-Optimierungen in `src/` (Phase 18C-2):
 
 `scripts/check-domain-coverage.php` (aufgerufen via `composer test-coverage-domain`, Ziel `--min=90`) startet `bin/phpunit tests/Unit --coverage-clover=var/log/coverage-domain.xml` mit aktiviertem PCOV (`-d pcov.enabled=1 -d pcov.directory=src`, `xdebug.mode=off`) und wertet alle Dateien unter `src/*/Domain/` aus. `phpunit.dist.xml` trennt dafuer zwei benannte Test-Suites (`Unit` fuer `tests/Unit` und `Functional` fuer `tests/Functional`); `bin/phpunit` reicht gesetzte `pcov.enabled`/`pcov.directory`-Flags automatisch weiter. Optionales `--details` listet die Top-Dateien mit ungetesteten Zeilen.
 
-Gemessener Stand nach Abschluss von Phase 18C-2 (`1289` Unit-Tests, `7067` Assertions, PHP `8.5.14` mit PCOV `1.0.12`):
+Gemessener Stand nach Abschluss von Phase 24D (`1332` Unit-Tests, `7578` Assertions, PHP `8.5.14` mit PCOV `1.0.12`):
 
 | Slice (`src/<Slice>/Domain/`) | Abgedeckte Statements | Line Coverage | Dateien   |
 | :---------------------------- | :-------------------- | :------------ | :-------- |
 | `AbsenceRequests`             | `798 / 882`           | `90.48%`      | `17`      |
-| `Automation`                  | `2578 / 2842`         | `90.71%`      | `15`      |
+| `Automation`                  | `3218 / 3553`         | `90.57%`      | `20`      |
 | `Identity`                    | `615 / 668`           | `92.07%`      | `27`      |
 | `Notifications`               | `378 / 386`           | `97.93%`      | `10`      |
 | `Reporting`                   | `14 / 14`             | `100.00%`     | `2`       |
 | `SharedKernel`                | `1518 / 1676`         | `90.57%`      | `41`      |
-| `ShiftPlanning`               | `1887 / 2048`         | `92.14%`      | `37`      |
+| `ShiftPlanning`               | `2245 / 2417`         | `92.88%`      | `41`      |
 | `Support`                     | `121 / 129`           | `93.80%`      | `6`       |
 | `TimeTracking`                | `1311 / 1474`         | `88.94%`      | `36`      |
-| **TOTAL DOMAIN**              | **`9220 / 10119`**    | **`91.12%`**  | **`191`** |
+| **TOTAL DOMAIN**              | **`10218 / 11199`**   | **`91.24%`**  | **`200`** |
 
 ### Gezieltes Mutation-Testing (`infection/infection`, `composer test-mutation`)
 
@@ -212,13 +212,14 @@ Zur Verifikation der echten Fehlererkennung (nicht nur Zeilenabdeckung) ist **`i
 
 - **Befehl:** `composer test-mutation` fuehrt `vendor/bin/infection --configuration=infection.json5 --threads=8 --min-msi=80 --min-covered-msi=85 --show-mutations=0` mit PCOV (`pcov.enabled=1`, `pcov.directory=src`, `XDEBUG_MODE=off`) aus.
 - **Konfiguration (`infection.json5`):** Nutzt `@default`-Mutatoren, `--testsuite=Unit`, `timeout: 10`, Cache in `.cache/infection`, Logs in `var/log/infection.log` und `var/log/infection-summary.log` (`infection.json5` ist beim FTPS-Deploy in `.github/workflows/release.yml` ausgeschlossen).
-- **Fokussierter Scope (8 Verzeichnisse, 25 kritische Kerne):**
-  - Verzeichnisse: `src/Reporting/Application/Signature`, `src/Reporting/Application/Security`, `src/SharedKernel/Domain/Security`, `src/Contracts/Security`, `src/Identity/Domain`, `src/Support/Domain`, `src/ShiftPlanning/Domain`, `src/TimeTracking/Domain`.
-  - 25 ausgewaehlte ArbZG-/JArbSchG-Berechnungs-, EES- und Sicherheits-/RBAC-Kerne: `TimesheetSnapshotHasher`, `TimesheetSignatureVisibilityPolicy`, `CronTokenHeaderMatcher`, `ExportPasswordPolicy`, `DelegationCeiling`, `RoleDefaultPermissions`, `IdleTimeoutPolicy`, `AccountLifecyclePolicy`, `EffectivePermissionResolver`, `EmailChangeTokenPolicy`, `PasswordResetTokenPolicy`, `RoleAllowedPermissionsPolicy`, `UserManagementPolicy`, `KioskPinPolicy`, `MfaEnforcementPolicy`, `RecoveryCodeGenerator`, `TotpService`, `CronTokenPolicy`, `DeployTokenPolicy`, `SupportContextRouteSanitizer`, `SupportTagNormalizer`, `BreakCalculator`, `TrackedWorkTimeCalculator`, `RestPeriodEvaluator`, `OvernightShiftPolicy`.
-- **Schwellenwerte & gemessener Stand (`var/log/infection-summary.log`):**
+- **Fokussierter Scope (11 Verzeichnisse, 31 kritische Kerne):**
+  - Verzeichnisse: `src/Reporting/Application/Signature`, `src/Reporting/Application/Security`, `src/SharedKernel/Domain/Security`, `src/Contracts/Security`, `src/Contracts/Workspace`, `src/Identity/Domain`, `src/Support/Domain`, `src/ShiftPlanning/Domain`, `src/TimeTracking/Domain`, `src/Automation/Domain/Rules`, `src/Automation/Domain/AutoSchedule`.
+  - 31 ausgewaehlte ArbZG-/JArbSchG-Berechnungs-, Phase-24-Automatisierungs-, EES- und Sicherheits-/RBAC-Kerne: `TimesheetSnapshotHasher`, `TimesheetSignatureVisibilityPolicy`, `CronTokenHeaderMatcher`, `ExportPasswordPolicy`, `DelegationCeiling`, `RoleDefaultPermissions`, `IdleTimeoutPolicy`, `AccountLifecyclePolicy`, `EffectivePermissionResolver`, `EmailChangeTokenPolicy`, `PasswordResetTokenPolicy`, `RoleAllowedPermissionsPolicy`, `UserManagementPolicy`, `KioskPinPolicy`, `MfaEnforcementPolicy`, `RecoveryCodeGenerator`, `TotpService`, `CronTokenPolicy`, `DeployTokenPolicy`, `SupportContextRouteSanitizer`, `SupportTagNormalizer`, `BreakCalculator`, `TrackedWorkTimeCalculator`, `RestPeriodEvaluator`, `OvernightShiftPolicy` sowie die 6 Phase-24-Kerne `AutoShiftDurationCalculator`, `CrossWeekRestPeriodChecker`, `RollingRulePeriod`, `EffectiveEmployeeRulesResolver`, `RollingShiftCountEvaluator`, `RollingRosterResolver`.
+- **Schwellenwerte & gemessener Stand (`var/log/infection-summary.log`, Phase 24D):**
   - Ziel-Schwellenwerte: **`--min-msi=80`** (`MSI >= 80 %`) und **`--min-covered-msi=85`** (`Covered Code MSI >= 85 %`).
-  - Gemessene Mutanten: `1547` gesamt (`1318` killed by test framework, `6` timed out, `223` escaped, `0` killed by static analysis, `0` errored, `0` syntax errors, `0` skipped, `0` ignored, `0` not covered).
-  - Berechneter Score: **`1324 / 1547 = 85.59%`** (exakt `85.585%`) sowohl fuer **MSI** als auch fuer **Covered Code MSI** (da `0` ungedeckte Mutanten).
+  - Gemessene Mutanten: `2165` gesamt (`1841` killed by test framework, `6` timed out, `318` escaped, `0` killed by static analysis, `0` errored, `0` syntax errors, `0` skipped, `0` ignored, `0` not covered).
+  - Berechneter Score: **`1847 / 2165 = 85.31%`** (exakt `85.312%`) sowohl fuer **MSI** als auch fuer **Covered Code MSI** (da `0` ungedeckte Mutanten).
+  - Zum Vergleich (vorheriger Phase-18C-2-Stand mit 25 Kernen / 8 Verzeichnissen): `1547` Mutanten, `1324 / 1547 = 85.59%` MSI / Covered Code MSI.
 
 ### Parallele Testausfuehrung mit ParaTest & Worker-Isolation (`TEST_TOKEN`)
 

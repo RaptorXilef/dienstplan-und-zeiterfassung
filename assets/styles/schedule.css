@@ -713,6 +713,13 @@
     color: var(--status-danger-text);
   }
 
+  .schedule-toast-info {
+    background-color: var(--surface-card);
+    border-color: var(--border-subtle);
+    border-left-color: var(--status-info);
+    color: var(--status-info-text);
+  }
+
   .schedule-matrix-card {
     isolation: isolate;
     background-color: var(--surface-card);
@@ -3971,6 +3978,88 @@
     & p {
       margin: 0;
       font-size: var(--text-sm);
+    }
+  }
+
+  /* Phase 24D: Planning Mode Select, Live-Adjustment Mode & 2.5s Cell Pulse */
+  .schedule-tool-select {
+    min-height: 2.75rem;
+    padding: 0.4rem 0.7rem;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
+    color: var(--text-primary);
+    max-width: 100%;
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 1px;
+    }
+  }
+
+  .schedule-tool-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0.25rem 0.5rem;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--accent-primary);
+    text-decoration: underline;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .schedule-auto-info-notes {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--status-info-border);
+    border-radius: var(--radius-md);
+    background-color: var(--status-info-bg);
+    color: var(--status-info-text);
+    font-size: var(--text-sm);
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .schedule-auto-info-notes-title {
+    font-size: var(--text-sm);
+  }
+
+  .schedule-auto-info-notes-list {
+    margin: 0;
+    padding-left: 1.25rem;
+    display: grid;
+    gap: 0.2rem;
+  }
+
+  [data-day-cell].cell-live-updated {
+    animation: schedule-cell-live-pulse 2.5s ease-out 1;
+  }
+
+  @keyframes schedule-cell-live-pulse {
+    0% {
+      background-color: color-mix(in srgb, var(--accent-primary) 20%, var(--surface-card));
+      box-shadow: inset 0 0 0 2px var(--accent-primary);
+    }
+    100% {
+      background-color: var(--surface-card);
+      box-shadow: inset 0 0 0 0 transparent;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-day-cell].cell-live-updated {
+      animation: none;
+      outline: 2px solid var(--accent-primary);
+      outline-offset: -2px;
     }
   }
 

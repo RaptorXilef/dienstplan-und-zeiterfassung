@@ -416,11 +416,13 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
         }
 
         $serialized = $this->serializer->automationConfigToArray($snapshot->automationConfig);
-        $autoSchedulerJson = ($serialized['employee_profiles'] !== [] || $serialized['fairness_policy'] !== null || $serialized['day_event_templates'] !== [])
+        $defaultPlanningMode = $serialized['default_planning_mode'];
+        $autoSchedulerJson = ($serialized['employee_profiles'] !== [] || $serialized['fairness_policy'] !== null || $serialized['day_event_templates'] !== [] || $defaultPlanningMode !== 'rules')
             ? [
                 'employee_profiles' => $serialized['employee_profiles'],
                 'fairness_policy' => $serialized['fairness_policy'],
                 'day_event_templates' => $serialized['day_event_templates'],
+                'default_planning_mode' => $defaultPlanningMode,
             ]
             : null;
 

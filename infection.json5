@@ -6,14 +6,17 @@
             "src/Reporting/Application/Security",
             "src/SharedKernel/Domain/Security",
             "src/Contracts/Security",
+            "src/Contracts/Workspace",
             "src/Identity/Domain",
             "src/Support/Domain",
             "src/ShiftPlanning/Domain",
-            "src/TimeTracking/Domain"
+            "src/TimeTracking/Domain",
+            "src/Automation/Domain/Rules",
+            "src/Automation/Domain/AutoSchedule"
         ],
         "excludes": [
-            // Targeted mutation scope: 25 critical ArbZG/JArbSchG calculation, EES, and security/RBAC kernels.
-            "/^(?!.*(?:TimesheetSnapshotHasher|TimesheetSignatureVisibilityPolicy|CronTokenHeaderMatcher|ExportPasswordPolicy|DelegationCeiling|RoleDefaultPermissions|IdleTimeoutPolicy|AccountLifecyclePolicy|EffectivePermissionResolver|EmailChangeTokenPolicy|PasswordResetTokenPolicy|RoleAllowedPermissionsPolicy|UserManagementPolicy|KioskPinPolicy|MfaEnforcementPolicy|RecoveryCodeGenerator|TotpService|CronTokenPolicy|DeployTokenPolicy|SupportContextRouteSanitizer|SupportTagNormalizer|BreakCalculator|TrackedWorkTimeCalculator|RestPeriodEvaluator|OvernightShiftPolicy)\\.php$).+$/"
+            // Targeted mutation scope: 31 critical ArbZG/JArbSchG calculation, Phase 24 automation, EES, and security/RBAC kernels.
+            "/^(?!.*(?:TimesheetSnapshotHasher|TimesheetSignatureVisibilityPolicy|CronTokenHeaderMatcher|ExportPasswordPolicy|DelegationCeiling|RoleDefaultPermissions|IdleTimeoutPolicy|AccountLifecyclePolicy|EffectivePermissionResolver|EmailChangeTokenPolicy|PasswordResetTokenPolicy|RoleAllowedPermissionsPolicy|UserManagementPolicy|KioskPinPolicy|MfaEnforcementPolicy|RecoveryCodeGenerator|TotpService|CronTokenPolicy|DeployTokenPolicy|SupportContextRouteSanitizer|SupportTagNormalizer|BreakCalculator|TrackedWorkTimeCalculator|RestPeriodEvaluator|OvernightShiftPolicy|AutoShiftDurationCalculator|CrossWeekRestPeriodChecker|RollingRulePeriod|EffectiveEmployeeRulesResolver|RollingShiftCountEvaluator|RollingRosterResolver)\\.php$).+$/"
         ]
     },
     "timeout": 10,

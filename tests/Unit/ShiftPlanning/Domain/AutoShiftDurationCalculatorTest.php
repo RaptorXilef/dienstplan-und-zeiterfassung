@@ -111,6 +111,28 @@ final class AutoShiftDurationCalculatorTest extends TestCase
         self::assertNull($this->calculator->completeFromEnd(new TimeOfDay(5, 0), 480, false, BreakCalculationMode::MinuteExact));
         self::assertNull($this->calculator->completeFromStart(new TimeOfDay(8, 0), 0, false, BreakCalculationMode::MinuteExact));
         self::assertNull($this->calculator->completeFromEnd(new TimeOfDay(16, 0), 0, false, BreakCalculationMode::MinuteExact));
+
+        // Exact inclusive day boundaries: 20:00 + 239m = 23:59 (valid) vs +240m = 24:00 (null); 04:00 - 240m = 00:00 (valid) vs -241m (null)
+        $exactEnd2359 = $this->calculator->completeFromStart(new TimeOfDay(20, 0), 239, false, BreakCalculationMode::MinuteExact);
+        self::assertNotNull($exactEnd2359);
+        self::assertSame('23:59', $exactEnd2359->end->format());
+        self::assertNull($this->calculator->completeFromStart(new TimeOfDay(20, 0), 240, false, BreakCalculationMode::MinuteExact));
+
+        $exactStart0000 = $this->calculator->completeFromEnd(new TimeOfDay(4, 0), 240, false, BreakCalculationMode::MinuteExact);
+        self::assertNotNull($exactStart0000);
+        self::assertSame('00:00', $exactStart0000->start->format());
+        self::assertNull($this->calculator->completeFromEnd(new TimeOfDay(4, 0), 241, false, BreakCalculationMode::MinuteExact));
+
+        // Complete from end with startTotal >= 60 * 10 (e.g. 17:30 - 300m = 12:30 -> 750/60=12 vs 750/59=12; use 18:00 - 240m = 14:00 -> 840/60=14 vs 840/59=14; use 20:00 - 60m = 19:00 -> 1140/60=19 vs 1140/59=19; use 21:00 - 60m = 20:00 -> 1200/60=20 vs 1200/59=20 -> use 23:00 - 60m = 22:00 -> 1320/60=22 vs 1320/59=22 -> wait: 60*1 = 60 -> 60/59 = 1; 60*59 = 3540; for 59m offset: 15:00 - 250m -> 650: intdiv(650,60)=10, intdiv(650,59)=11!)
+        $nonBoundaryEnd = $this->calculator->completeFromEnd(new TimeOfDay(15, 0), 250, false, BreakCalculationMode::MinuteExact);
+        self::assertNotNull($nonBoundaryEnd);
+        self::assertSame('10:50', $nonBoundaryEnd->start->format());
+
+        // Direct resolveGrossMinutesForTargetNet public API checks
+        self::assertSame(0, $this->calculator->resolveGrossMinutesForTargetNet(0, false, BreakCalculationMode::MinuteExact));
+        self::assertSame(0, $this->calculator->resolveGrossMinutesForTargetNet(-5, false, BreakCalculationMode::MinuteExact));
+        self::assertSame(510, $this->calculator->resolveGrossMinutesForTargetNet(480, false, BreakCalculationMode::MinuteExact));
+        self::assertSame(540, $this->calculator->resolveGrossMinutesForTargetNet(480, true, BreakCalculationMode::FullDeduction));
     }
 
     public function testIntegratesWithCustomWeekdayTargetProfile(): void

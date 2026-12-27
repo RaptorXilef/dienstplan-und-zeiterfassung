@@ -9,6 +9,7 @@ use App\Automation\Domain\AutomationApplySummary;
 use App\Automation\Domain\DefaultStaffingRulesFactory;
 use App\Automation\Domain\Rules\EffectiveEmployeeRulesResolver;
 use App\Automation\Domain\ScheduleApplicationEngine;
+use App\Contracts\Automation\AutoPlanningMode;
 use App\Contracts\Automation\StaffingCoverageEvaluatorInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
@@ -126,7 +127,7 @@ final readonly class AutomationConfigService
         $previewEndWeek = min($weeksInYear, $previewWeek + 5);
         foreach ($config->rollingRotations as $rotation) {
             $previewRows = [];
-            foreach ($this->applicationEngine->previewRollingRotation($rotation, $previewWeek, $previewEndWeek) as $weekNum => $assignedStaffId) {
+            foreach ($this->applicationEngine->previewRollingRotation($rotation, $previewWeek, $previewEndWeek, $facility->planningYear) as $weekNum => $assignedStaffId) {
                 $previewRows[] = [
                     'week' => $weekNum,
                     'staffName' => $staffNamesById[$assignedStaffId->toString()] ?? 'Unbekannt',
@@ -760,6 +761,7 @@ final readonly class AutomationConfigService
         int $anchorWeek,
         int $rotationIntervalWeeks,
         bool $isActive = true,
+        int $anchorYear = 0,
     ): RollingRotationRecord {
         [, $snapshot, $config] = $this->loadMutableContext($facilityId);
 
@@ -804,6 +806,7 @@ final readonly class AutomationConfigService
             anchorWeek: $anchorWeek,
             rotationIntervalWeeks: $rotationIntervalWeeks,
             isActive: $isActive,
+            anchorYear: $anchorYear > 0 ? $anchorYear : $snapshot->planningYear,
         );
 
         $updated = [];
@@ -823,6 +826,16 @@ final readonly class AutomationConfigService
         $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withRollingRotations($updated)));
 
         return $rotation;
+    }
+
+    public function saveDefaultPlanningMode(
+        FacilityId $facilityId,
+        AutoPlanningMode $planningMode,
+    ): AutoPlanningMode {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withDefaultPlanningMode($planningMode)));
+
+        return $planningMode;
     }
 
     public function toggleRollingRotation(

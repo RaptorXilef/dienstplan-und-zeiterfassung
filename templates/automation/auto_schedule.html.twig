@@ -71,6 +71,15 @@
                             {% endfor %}
                         </select>
                     </div>
+                    <div class="form-field">
+                        <label for="auto-planning-mode">Planungsmodus</label>
+                        <select id="auto-planning-mode" name="planning_mode">
+                            {% set selectedPlanningMode = view.draft is not null ? view.draft.planningMode : view.config.defaultPlanningMode %}
+                            {% for mode in planningModes %}
+                                <option value="{{ mode.value }}" {% if selectedPlanningMode == mode %}selected{% endif %}>{{ mode.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
                 </div>
                 <label class="checkbox-field">
                     <input type="checkbox" name="include_weekend" value="1" {% if view.draft is not null and view.draft.includeWeekend %}checked{% endif %}>
@@ -95,6 +104,7 @@
                         <div class="badge-group">
                             <span class="badge badge-warning">Entwurf - noch nicht gespeichert</span>
                             <span class="badge" data-auto-proposal-badge>Vorschlag #{{ draft.variationSeed + 1 }}</span>
+                            <span class="badge badge-muted">{{ draft.planningMode.label }}</span>
                             <span class="coverage-pill coverage-pill-{{ draft.overallStatus.value }}">
                                 Gesamtstatus: {{ draft.overallStatus.label }}
                             </span>
@@ -132,6 +142,7 @@
                             <input type="hidden" name="from_week" value="{{ draft.fromWeek }}">
                             <input type="hidden" name="to_week" value="{{ draft.toWeek }}">
                             <input type="hidden" name="conflict_mode" value="{{ draft.conflictMode.value }}">
+                            <input type="hidden" name="planning_mode" value="{{ draft.planningMode.value }}">
                             {% if draft.includeWeekend %}
                                 <input type="hidden" name="include_weekend" value="1">
                             {% endif %}

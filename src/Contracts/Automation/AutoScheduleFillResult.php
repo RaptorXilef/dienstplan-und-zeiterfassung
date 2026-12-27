@@ -10,6 +10,7 @@ final readonly class AutoScheduleFillResult
 {
     /**
      * @param list<string> $diagnosticMessages
+     * @param list<string> $infoNotes
      */
     public function __construct(
         public WeekScheduleRecord $filledWeek,
@@ -17,6 +18,7 @@ final readonly class AutoScheduleFillResult
         public int $preservedManualShiftsCount,
         public int $preservedAbsencesCount,
         public array $diagnosticMessages = [],
+        public array $infoNotes = [],
     ) {
     }
 }

@@ -8,6 +8,7 @@ use App\Automation\Application\AutoSchedule\AutoScheduleDraftStoreInterface;
 use App\Automation\Application\AutoSchedule\StoredAutoScheduleDraft;
 use App\Automation\Domain\ApplyConflictMode;
 use App\Automation\Domain\AutoSchedule\AutoScheduleDiagnostics;
+use App\Contracts\Automation\AutoPlanningMode;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
@@ -236,6 +237,7 @@ final readonly class SessionAutoScheduleDraftStore implements AutoScheduleDraftS
             'created_at' => $draft->createdAtIso,
             'variation_seed' => $draft->variationSeed,
             'include_weekend' => $draft->includeWeekend,
+            'planning_mode' => $draft->planningMode->value,
         ];
     }
 
@@ -411,6 +413,9 @@ final readonly class SessionAutoScheduleDraftStore implements AutoScheduleDraftS
             createdAtIso: is_string($data['created_at'] ?? null) ? $data['created_at'] : '',
             variationSeed: is_int($data['variation_seed'] ?? null) ? max(0, $data['variation_seed']) : 0,
             includeWeekend: is_bool($data['include_weekend'] ?? null) && $data['include_weekend'],
+            planningMode: is_string($data['planning_mode'] ?? null)
+                ? (AutoPlanningMode::tryFrom($data['planning_mode']) ?? AutoPlanningMode::Rules)
+                : AutoPlanningMode::Rules,
         );
     }
 
