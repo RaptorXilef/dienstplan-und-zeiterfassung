@@ -18,6 +18,7 @@ Abgeschlossene Phasen sind unveraendert im Archiv abgelegt (ueber `.antigravityi
 - **Phase 24** (`docs/todo/archiv/phase-24.md`, **abgeschlossen**): Dienstplanung & Automatisierung 2.0 (Drag & Drop mit 4 Tausch-Modi, Zeitvorlagen-Stempel, Auto-Dauer mit Pflichtpause, 100-Schritt-Undo/Redo, zentrales Regel-Studio mit Regelvorlagen & flexiblen Zeitraeumen, Rollender Dienstplan, Neu-Auswuerfeln & Live-Anpassungs-Modus).
 - **Phase 25** (`docs/todo/archiv/phase-25.md`, **abgeschlossen**): Dienstplan & Regel-Studio UX-Entruempelung (kompakte Ampel-/Code-Badges, vereinte Live-Besetzungspruefung direkt im Wochenplan, 3 klare Ansichtsmodi inkl. Druck & Aushang, lokaler Auto-Draft-Ausfallschutz, 5 ruhige Regel-Studio-Tabs, "Jeder Bereich einzeln", Sa/So, einheitliche Fairness-Limits, vereinte Tagesvorlagen & Ungespeichert-Schutz).
 - **Phase 26** (`docs/todo/phasen/phase-26.md`, **in Arbeit**): Projektweiter UX- & Intuitivitaets-Feinschliff (Feature-Auffindbarkeit, Abbau versteckter Komplexitaet & einheitliche Bedienfuehrung vor v1.0.0).
+- **Phase 27** (`docs/todo/phasen/phase-27.md`, **ausstehend**): Alle 16 [P3]-Feinschliff-Punkte folgen gesammelt in Phase 27 direkt vor v1.0.0.
 - **Optionale Ideen / Merkblatt:** [09-optionale-ideen.md](09-optionale-ideen.md)
 
 ### Spaetere optionale Ausbaustufen (Backlog)

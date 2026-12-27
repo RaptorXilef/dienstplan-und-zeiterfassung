@@ -44,6 +44,11 @@
 - **Bestaetigungsdialoge (`<dialog class="app-dialog">`):**
   - Fuer dauerhafte Versetzung (`mobility.html.twig`), Abordnung stornieren/verkuerzen, Bereich entfernen und Mitarbeiter deaktivieren.
 
+- **Klare Trennung "Einsicht" vs. "Planung & Verwaltung" in der Sidebar (Additives Rollen-Menue):**
+  - Linke Navigation konsequent in getrennte Abschnitte gliedern: **1. Mein Bereich** (persoenliche Einsicht & Selbstbedienung: eigener Dienstplan `?view=personal`, eigene Stempeluhr/Monatsbogen, eigene Antraege/Tausch/Termine - fuer unverknuepfte Admins/Traeger sauber ausgeblendet), **2. Planung & Team** (kommt fuer Planer/Leitung/Admin unveraendert zusaetzlich hinzu: Team-Dienstplan im Planungsmodus, Freigaben, Regel-Studio, Team-Genehmigungen `?tab=approvals`, Team-Zeiterfassung, Mitarbeitende, Berichte) und **3. Einrichtung / Organisation / System**.
+  - Bei Rollen-Aufstieg (z. B. Mitarbeitende -> Dienstplaner) bleibt der gewohnte persoenliche Abschnitt an derselben Stelle erhalten; neue Planungs-Eintraege kommen lediglich klar getrennt hinzu.
+  - Dreifach-Links (`Benachrichtigungen`, `Konto & Sicherheit`, `Support`) zwischen Sidebar-Footer und Topbar bereinigen; auf dem Dashboard `Stempeluhr-Kiosk oeffnen` fuer `ROLE_MITARBEITER` ausblenden, fuer Leitungen/Planer das Aktionszentrum vor `Mein Tag` setzen, Schnellstart-Deep-Links (`#tab-bereiche`, `app_staff_create`) korrigieren und `Freigabekette`-Button auf `/facilities`-Karten konsistent zeigen.
+
 ### 26B: Zeiterfassung, Monats-/Sammelansicht, EES, Abwesenheiten, Tausch, Termine, Freigaben & Kiosk
 
 - **Kritische Sicherheits- & Datenverlust-Fixes:**
