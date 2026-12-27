@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.13.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.12.0...v0.13.0) (2026-12-27)
+
+### 🚀 Features
+
+* **automation:** add unified rule studio, rule templates, and flexible rolling periods ([d17b4d4](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/d17b4d4ddb535659271691ca3c19944d4777bac8))
+* **automation:** complete Phase 24D with seeded reroll, rolling roster mode, live adjustment, & ... ([f01a329](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/f01a329af2c8d4b887bd7d87ad59187e711e4b6e))
+* **shift-planning:** add 4-mode shift swap and facility/staff time templates (Phase 24B-1) ([05edfd3](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/05edfd3054f9522b2e1caacb71afb7cc86c9fad7))
+* **shift-planning:** add live coverage lights, fairness counter, ghost hints, and ... ([92af063](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/92af0630aa901492fe917fd336c8d729d763cbdd))
+* **shift-planning:** add Phase 24A planning workspace foundation ([ee88d03](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/ee88d03b4aa058e57e37e199d4486adce1a87a87))
+
 ## [0.12.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.11.0...v0.12.0) (2026-12-26)
 
 ### 🚀 Features
