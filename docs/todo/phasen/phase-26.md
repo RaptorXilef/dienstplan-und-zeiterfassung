@@ -1,12 +1,18 @@
-# Phase 26: Projektweiter UX-, Schutznetz- & Intuitivitaets-Feinschliff (Pre-1.0)
+# Phase 26: Additive Rollen-Navigation, Rollen-Cockpits & Projektweiter UX-/Schutznetz-Feinschliff (Pre-1.0)
 
-**Status:** `[ ]` Offen (finale Qualitaets- & UX-Phase vor Release v1.0.0)
-**Fokus:** Umsetzung aller `[P1]`- und wirkungsvollen `[P2]`-Befunde aus dem vollstaendigen 98-Routen-UX-Audit (`.cache/antigravity/26-audit-cluster-{a,b,c}.md`). Einheitliche Schutznetze (Ungespeichert-Warnungen, `<dialog class="app-dialog">`-Bestaetigungen, Step-Up-Luecke schliessen), konsequentes Progressive Disclosure, Abbau von Doppelungen, leicht auffindbare Kernfunktionen und ruhige `(i)`-Klartext-Hilfen - bei 0 Funktionsverlust. Alle `[P3]`-Punkte bleiben bewusst fuer `v1.1.0` geparkt.
+**Status:** `[ ]` Offen (vor Phase 27 & Release v1.0.0)
+**Fokus:**
+
+1. Neuaufbau der linken Navigation als **additives, relevanzsortiertes 3-Ebenen-Rollen-Menue** (von unten nach oben gedreht: persoenlicher Alltag oben -> Planung & Team -> Leitung & Einrichtung -> Region -> Organisation/Traeger -> System/Admin unten; max. 3 Ebenen inkl. Top-5 + einklappbarem `Weiteres`) sowie klare **Rollen-Cockpits** ("Wer ist gerade da?" fuer Leitungen, Regional-Cockpit und Traeger-Cockpit).
+2. Vollstaendige Umsetzung aller `[P1]`- und wirkungsvollen `[P2]`-Befunde aus dem 98-Routen-UX-Audit (`.cache/antigravity/26-audit-cluster-{a,b,c}.md`): gemeinsamer Ungespeichert-Schutz, Step-Up- & Dialog-Schutznetze, Progressive Disclosure, Abbau von Doppelungen und ruhige `(i)`-Klartext-Hilfen - bei 0 Funktionsverlust.
+   Alle 16 `[P3]`-Feinschliff-Punkte folgen gesammelt in `docs/todo/phasen/phase-27.md` direkt vor `v1.0.0`.
 
 ---
 
-## Uebergreifende Leitprinzipien (verbindlich fuer 26A, 26B, 26C)
+## Uebergreifende Leitprinzipien (verbindlich fuer 26A, 26B, 26C, 26D)
 
+- **Additives Rollen-Menue von "Ich" nach "System":** Beim Rollen-Aufstieg (z. B. Mitarbeitende -> Dienstplaner) bleibt der persoenliche Block unveraendert ganz oben erhalten; hoehere Rollen-Bloecke kommen sauber getrennt darunter hinzu. Reine Admins/Traeger ohne verknuepften Mitarbeiterdatensatz sehen den persoenlichen Block nicht.
+- **Relevanz-Sortierung & max. 3 Ebenen (CSS/SCSS-Prinzip):** Ebene 1 = Bereichs-Ueberschrift (Rolle), Ebene 2 = bis zu 5 wichtigste Alltags-Menuepunkte in Relevanz-Reihenfolge, Ebene 3 = eng zugehoerige Unterpunkte oder ein einklappbarer Block `Weiteres` (niemals tiefer als 3 Ebenen; jede relevante Seite ueber das Menue erreichbar).
 - **Ein gemeinsamer Ungespeichert-Wachter:** Wiederverwendbares Strict-CSP-Modul `assets/ui/unsaved-changes.ts` (Baseline-FormData-Diff, `beforeunload`, `section-tab:before-change` + `<dialog class="app-dialog">`, keine Fehlwarnungen bei Sofort-JSON-Aktionen oder echten Submits).
 - **Konsequentes Progressive Disclosure:** Sich gegenseitig ausschliessende Optionen blenden inaktive Zweige inkl. aller Unterfelder per `hidden` (+ `disabled` wo noetig) sauber aus.
 - **Keine riskanten Ein-Klick-Sofortaktionen:** Destruktive oder weitreichende Aktionen nutzen durchgaengig `<dialog class="app-dialog">` mit 1-Satz-Folgehinweis (kein `confirm()`/`alert()`, 0 `innerHTML`).
@@ -17,18 +23,64 @@
 
 ## Checkliste
 
-- [ ] **26A - App-Shell, Dashboard, Traeger, Einrichtungen & Mitarbeiter-Stammdaten (inkl. gemeinsamem `unsaved-changes.ts`)**
-- [ ] **26B - Zeiterfassung, Monats-/Sammelansicht, EES, Abwesenheiten, Tausch, Termine, Freigaben & Kiosk**
-- [ ] **26C - Admin, Step-Up-Sicherheit, Benutzer/Rollen, Profil, Mail, Support, Berichte & Exporte**
+- [ ] **26A - Additive 3-Ebenen-Sidebar (alle Rollen, Relevanz-Sortierung) & Rollen-Cockpits (Leitung / "Wer ist gerade da?" / Regional / Traeger)**
+- [ ] **26B - Traeger, Einrichtungen, Einstellungen & Mitarbeiter-Stammdaten (inkl. gemeinsamem `assets/ui/unsaved-changes.ts`, Progressive Disclosure, Sortier-Buttons, Filter & Dialoge)**
+- [ ] **26C - Zeiterfassung, Monats-/Sammelansicht, EES, Abwesenheiten, Tausch, Termine, Freigaben & Kiosk**
+- [ ] **26D - Admin, Step-Up-Sicherheit, Benutzer/Rollen, Profil, Mail, Support, Berichte & Exporte**
 
 ---
 
 ## Detailanforderungen
 
-### 26A: App-Shell, Dashboard, Traeger, Einrichtungen & Mitarbeiter-Stammdaten
+### 26A: Additive 3-Ebenen-Sidebar & Rollen-Cockpits
+
+- **Zentrale Sidebar-Neuordnung (`AppShellNavigationBuilder.php`, `_app_sidebar.html.twig`, `_app_topbar.html.twig`):**
+  - Reihenfolge von oben nach unten konsequent umdrehen: **1. Mein Bereich** -> **2. Planung & Team** -> **3. Leitung & Einrichtung** -> **4. Region** -> **5. Organisation / Traeger** -> **6. Verwaltung & System**.
+  - Strikte Begrenzung auf **max. 3 Ebenen** (Bereichs-Ueberschrift -> max. ~5 wichtigste Punkte nach Alltags-Relevanz -> direkte Unterpunkte oder einklappbares `<details>` `Weiteres` ohne Mehrfach-Verschachtelung).
+  - **1. Mein Bereich (nur bei verknuepftem Mitarbeiterdatensatz, strikt nach Relevanz):**
+    1. `Ein- & Ausstempeln` (`app_time_tracking_dashboard`, wenn Stempeluhr aktiv)
+    2. `Mein Dienstplan` (`app_schedule_week` mit `?view=personal` / Einzelansicht `Woche | Monat | Jahr`)
+    3. `Meine Zeiterfassung (Monat)` (`app_reporting_timesheet_default`) -> Unterpunkt: `Archiv & unterschriebene Boegen` (schneller Einstieg in Vormonate / EES-Status)
+    4. `Urlaub, Krank & freie Tage` (`app_absence_requests_hub`, buendelt Urlaub, Mehrstundenabbau, RT, AZV & Krankmeldung)
+    5. `Diensttausch & Zeitkorrektur` (`app_schedule_changes`)
+    - Unter `Weiteres`: `Mein Tag (Uebersicht)`, `Meine Termine` (`app_schedule_my_events`).
+  - **2. Planung & Team (kommt ab Planer/Leitung/Admin zusaetzlich hinzu, keine Doppelung mit Mein Bereich):**
+    1. `Dienstplan-Freigabe-Uebersicht` (`app_schedule_releases`) -> Unterpunkt: `Dienstplan erstellen / verwalten` (`app_schedule_index`, Team-Planungsmodus)
+    2. `Team-Antraege & Genehmigungen` (`app_absence_requests_hub?tab=approvals`)
+    3. `Regel-Studio & Automatisierung` (`app_automation_index`)
+    4. `Mitarbeitende` (`app_staff_index`)
+    - Unter `Weiteres`: `Auto-Planer`, `Bereichsplan`, `Mehrzeit-Gutschriften`, `Stempeluhr-Kiosk oeffnen` (fuer Planer/Leitung/Admin, nie fuer `ROLE_MITARBEITER`).
+  - **3. Leitung & Einrichtung (kommt fuer Leitung & berechtigte Rollen hinzu):**
+    1. `Leitungs-Uebersicht` (`app_facility_dashboard`, Aktionszentrum an erster Stelle) -> Unterpunkte fuer direkt erreichbare Handlungsbereiche
+    2. `Wer ist gerade da?` (`app_time_tracking_overview`, Live-Anwesenheit heute)
+    3. `Berichte & Auswertungen` (`app_reporting_index`) -> Unterpunkte: `Sammel-Zeiterfassung`, `Jahresuebersicht`, `Funktionsuebersicht`
+    4. `Einrichtungs-Einstellungen` (`app_facility_settings`)
+    - Unter `Weiteres`: `Code-Vorlagen`, `Freigabekette`, `E-Mail-Ausgang`, `Datenexport`.
+  - **4. Region (`ROLE_REGIONALLEITUNG`):**
+    1. `Regional-Uebersicht` (Regional-Cockpit fuer zugeordnete Einrichtungen & Leitungen)
+    2. `Meine Einrichtungen & Leitungen` (Uebersicht mit Direkt-Buttons zu Dienstplan, Einstellungen & Funktionsuebersicht)
+    3. `Regionale Funktionsuebersicht` (`app_reporting_functions_regional`).
+  - **5. Organisation / Traeger (`ROLE_TRAEGER`, `ROLE_ADMIN`, `ROLE_SUPER_ADMIN`):**
+    1. `Organisations-Uebersicht` (Traeger-Cockpit fuer zugeordnete Regionalleitungen [wenn aktiv], Einrichtungen & Leitungen)
+    2. `Einrichtungen, Leitungen & Regionalleitungen` (Uebersicht mit Direkt-Buttons)
+    3. `Organisations-Funktionsuebersicht` (`app_reporting_functions_carrier`)
+    - Unter `Weiteres`: `Logo & Branding`, `Bezeichnungen`, `Code-Vorlagen`, `EES-Einstellungen`, `E-Mail-Ausgang`, `Export-Passwort`.
+  - **6. Verwaltung & System (`ROLE_ADMIN`, `ROLE_SUPER_ADMIN`):**
+    - Top 4-5 nach Relevanz (`Benutzerkonten`, `Support-Postfach`, `System & Wartung`, `Sicherheit & Audit-Log`) + `Weiteres` (`Berechtigungsgruppen`, `Einrichtungstypen`, `Terminologie-Vorlagen`, `System-Mail`, `Rechtliches`).
+  - **App-Shell-Entruempelung:** Dreifach-Links (`Benachrichtigungen`, `Konto & Sicherheit`, `Support`) zwischen Sidebar-Footer und Topbar auf je eine eindeutige Heimat bereinigen; Sidebar-Link `Mitarbeiter-Kalender` ohne `/reports#calendar`-Umweg direkt anbinden.
+- **Rollen-Cockpits & Live-Anwesenheit (O(1) SQL-Queries, in `NPlusOneQueryGuardTest` abgesichert!):**
+  - **Leitungs-Dashboard & "Wer ist gerade da?" (`dashboard.html.twig`, `overview.html.twig`):**
+    - Fuer verknuepfte Leitungen/Planer das `Leitungs- & Planungs-Aktionszentrum` ueber `Mein Tag` setzen; `Stempeluhr-Kiosk oeffnen` fuer `ROLE_MITARBEITER` ausblenden; Schnellstart-Deep-Links (`#tab-bereiche`, `app_staff_create`) korrigieren.
+    - Prominente Live-Anwesenheits-Kachel **"Wer ist gerade da?"** (Anzahl & Personenliste: gerade eingestempelt / in Pause / heute geplant / abwesend; greift sauber auf bestehende Live-Stempel- und Tagesplandaten zu, ohne neue DB-Migration).
+  - **Regional-Cockpit (`ROLE_REGIONALLEITUNG`):**
+    - Gebuendelte Uebersicht offener Aufgaben/Hinweise ueber alle zugeordneten Einrichtungen plus explizite Liste der zugeordneten Einrichtungen und deren Leitungen inkl. Direkt-Buttons (`Uebersicht`, `Dienstplan`, `Einstellungen`, `Funktionsuebersicht`).
+  - **Traeger-Cockpit (`ROLE_TRAEGER` / Organisationsansicht):**
+    - Gebuendelte Uebersicht fuer zugeordnete Regionalleitungen (sofern vorhanden) und Einrichtungsleitungen plus explizite Zuordnungs-Uebersicht (Einrichtungen, Leitungen, Regionalleitungen) mit Direkt-Buttons in Einrichtungen und Traeger-Konfiguration.
+
+### 26B: Traeger, Einrichtungen, Einstellungen & Mitarbeiter-Stammdaten (Cluster A)
 
 - **Gemeinsamer Ungespeichert-Schutz (`assets/ui/unsaved-changes.ts`):**
-  - Auslagerung des Phase-25B-Musters in ein wiederverwendbares UI-Modul (inkl. Weiterbetrieb im Regel-Studio) und Aktivierung auf `settings.html.twig`, `staff/form.html.twig`, `carriers.html.twig`, `carrier_*`, `schedule_codes_*` und `mobility.html.twig`.
+  - Auslagerung des Phase-25B-Musters in ein wiederverwendbares UI-Modul (Weiterbetrieb im Regel-Studio) und Aktivierung auf `settings.html.twig`, `staff/form.html.twig`, `carriers.html.twig`, `carrier_*`, `schedule_codes_*` und `mobility.html.twig`.
 - **Progressive Disclosure & Doppelungen bereinigen:**
   - `settings.html.twig`, `carriers.html.twig`, `_lead_approval_section.html.twig`: Bei deaktivierter Live-Stempeluhr alle Stempeluhr-/Kiosk-Unterfelder ausblenden; bei `Unbegrenzt speichern` das Tagesfeld ausblenden; bei deaktivierter `Freigabepflicht` die Freigeber-Checkboxen ausblenden.
   - `staff/form.html.twig` & `staff-wizard.ts`: Im gefuehrten Create-Wizard die doppelten Original-Steuerelemente unterhalb der Frage-Karten ausblenden (`data-wizard-only-expert`).
@@ -39,17 +91,11 @@
   - **Sortier-UI aktivieren:** Bestehende Backend-Routen `app_facility_area_reorder` (`settings.html.twig`, Tab `Bereiche`) und `app_staff_reorder` (`staff/index.html.twig`) ueber tastatur-/touchfreundliche (`>= 44px`) `Hoch`-/`Runter`-Buttons nutzbar machen.
   - **Mitarbeiterliste filtern (`staff/index.html.twig`):** CSP-sichere Client-Filterleiste (Suche nach Name/Kuerzel/PNr, Bereich, Status `Alle / Aktiv / Inaktiv` + Trefferzaehler) sowie sekundarer Link zu `Mehrzeit-Gutschriften`.
   - **Traeger-Uebersicht (`/carriers`) aufraeumen:** `Vorhandene Traeger` nach oben, die 2 Anlage-/Zuordnungsformulare in `<dialog>` / `<details>`, kompakte Aktionsfuehrung pro Zeile, doppelte Terminologie-Felder im Edit-Dialog durch Link auf `/carriers/{id}/terminology` ersetzen, plus kompakte Traeger-Subnav auf `carrier_*`-Unterseiten.
-  - **Stammdaten-Konsistenz & Klartext:** Im Mitarbeiter-Edit `Eintritts-/Austrittsdatum` (Tab 1) und `Vertragsphasen` (Tab 2) an den Create-Wizard angleichen; `default_view_detail_level` als beschriftetes `<select>`; Live-`h:mm`-Vorschau bei Minuten-Uebertraegen; `Kataloge` klar von `Export-ZIP-Passwort` trennen/verlinken.
-  - **App-Shell & Dashboard:** Dreifach-Links (`Benachrichtigungen`, `Konto & Sicherheit`, `Support`) zwischen Sidebar-Footer und Topbar bereinigen; auf dem Dashboard `Stempeluhr-Kiosk oeffnen` fuer `ROLE_MITARBEITER` ausblenden, fuer Leitungen/Planer das Aktionszentrum vor `Mein Tag` setzen, Schnellstart-Deep-Links (`#tab-bereiche`, `app_staff_create`) korrigieren und `Freigabekette`-Button auf `/facilities`-Karten konsistent zeigen.
+  - **Stammdaten-Konsistenz & Klartext:** Im Mitarbeiter-Edit `Eintritts-/Austrittsdatum` (Tab 1) und `Vertragsphasen` (Tab 2) an den Create-Wizard angleichen; `default_view_detail_level` als beschriftetes `<select>`; Live-`h:mm`-Vorschau bei Minuten-Uebertraegen; `Kataloge` klar von `Export-ZIP-Passwort` trennen/verlinken; `Freigabekette`-Button auf `/facilities`-Karten konsistent zeigen.
 - **Bestaetigungsdialoge (`<dialog class="app-dialog">`):**
   - Fuer dauerhafte Versetzung (`mobility.html.twig`), Abordnung stornieren/verkuerzen, Bereich entfernen und Mitarbeiter deaktivieren.
 
-- **Klare Trennung "Einsicht" vs. "Planung & Verwaltung" in der Sidebar (Additives Rollen-Menue):**
-  - Linke Navigation konsequent in getrennte Abschnitte gliedern: **1. Mein Bereich** (persoenliche Einsicht & Selbstbedienung: eigener Dienstplan `?view=personal`, eigene Stempeluhr/Monatsbogen, eigene Antraege/Tausch/Termine - fuer unverknuepfte Admins/Traeger sauber ausgeblendet), **2. Planung & Team** (kommt fuer Planer/Leitung/Admin unveraendert zusaetzlich hinzu: Team-Dienstplan im Planungsmodus, Freigaben, Regel-Studio, Team-Genehmigungen `?tab=approvals`, Team-Zeiterfassung, Mitarbeitende, Berichte) und **3. Einrichtung / Organisation / System**.
-  - Bei Rollen-Aufstieg (z. B. Mitarbeitende -> Dienstplaner) bleibt der gewohnte persoenliche Abschnitt an derselben Stelle erhalten; neue Planungs-Eintraege kommen lediglich klar getrennt hinzu.
-  - Dreifach-Links (`Benachrichtigungen`, `Konto & Sicherheit`, `Support`) zwischen Sidebar-Footer und Topbar bereinigen; auf dem Dashboard `Stempeluhr-Kiosk oeffnen` fuer `ROLE_MITARBEITER` ausblenden, fuer Leitungen/Planer das Aktionszentrum vor `Mein Tag` setzen, Schnellstart-Deep-Links (`#tab-bereiche`, `app_staff_create`) korrigieren und `Freigabekette`-Button auf `/facilities`-Karten konsistent zeigen.
-
-### 26B: Zeiterfassung, Monats-/Sammelansicht, EES, Abwesenheiten, Tausch, Termine, Freigaben & Kiosk
+### 26C: Zeiterfassung, Monats-/Sammelansicht, EES, Abwesenheiten, Tausch, Termine, Freigaben & Kiosk (Cluster B)
 
 - **Kritische Sicherheits- & Datenverlust-Fixes:**
   - **Kiosk-PIN-Setup Sicherheit & Progressive Disclosure (`KioskController::pinSetup()`):** Weiterleitung nach PIN-Einrichtung auf die isolierte `app_kiosk_punch` statt ins volle `app_time_tracking_dashboard`; neue PIN-Felder bei aktivem `use_existing_pin` dynamisch ausblenden/deaktivieren.
@@ -57,9 +103,9 @@
   - **Kiosk-Stempeluhr Konsistenz:** Arbeitsort-Leiste ueber dem 4-Button-Raster anordnen und `defaultWorkLocation` respektieren.
   - **EES-Unterschrift schuetzt ungespeicherte Bemerkungen:** `timesheet-remarks.ts` faengt `[data-signature-pad-form]` bei Dirty-State ueber `#timesheet-unsaved-dialog` ab; im `drawn_canvas`-Modus das optionale Namensfeld klar kennzeichnen und technische Hash-/Revision-Daten hinter `(i)` / `<details>` einordnen.
   - **Wochenplan-Freigaben (`release-calendar.ts`):** Kein heimlicher Fallback auf ausgeblendete Wochen bei `visibleCheckboxes.length === 0`; Button deaktivieren und sichtbare Anzahl im Label zeigen.
-  - **Kalender & Phase-25A-Kontinuitaet:** Im Monatskalender-Tagesdialog (`#calendar-day-dialog-*`) `view: 'personal'` und `staff` mitgeben; `ReportingController::$canPlanTeamSchedule` aus echter Berechtigung statt Rollen-Ungleichheit ableiten; Sidebar-Link `Mitarbeiter-Kalender` direkt auf `app_calendar_default` fuehren.
+  - **Kalender & Phase-25A-Kontinuitaet:** Im Monatskalender-Tagesdialog (`#calendar-day-dialog-*`) `view: 'personal'` und `staff` mitgeben; `ReportingController::$canPlanTeamSchedule` aus echter Berechtigung statt Rollen-Ungleichheit ableiten.
 - **Ablaeufe entdoppeln & bedienbar machen:**
-  - **Einheitliche Freigabe-Warteschlange:** `app_absence_requests_hub?tab=approvals` als zentrale Genehmigungsstelle fuer Zeitkorrekturen & `KO -> KA`-Attestforderungen (von `app_schedule_changes` dorthin verlinken statt Karten zu duplizieren; in `tab=requests` direkter Shortcut `Zeitkorrektur beantragen` + Sprung-Pills zu Homeoffice & eigenen Antraegen). Einheitliche Sidebar-Bezeichnung `Tausch & Zeitkorrektur`.
+  - **Einheitliche Freigabe-Warteschlange:** `app_absence_requests_hub?tab=approvals` als zentrale Genehmigungsstelle fuer Zeitkorrekturen & `KO -> KA`-Attestforderungen (von `app_schedule_changes` dorthin verlinken statt Karten zu duplizieren; in `tab=requests` direkter Shortcut `Zeitkorrektur beantragen` + Sprung-Pills zu Homeoffice & eigenen Antraegen).
   - **Quoten-Tab (`tab=quotas`):** Progressive Disclosure (`Ganzjaehrige Standardregel` vs. `Zeitraum / Ferienregel`), `Bearbeiten`-Button (nutzt bestehende `rule_id`-Logik) und `<dialog class="app-dialog">` beim Loeschen.
   - **Tausch- & Vertretungsformular (`changes.html.twig`):** `#cov-partner` bei `shift_adjustment` ausblenden, Zeit-Normalisierung fuer alle Zeitfelder, praezise Planer-Labels und optionaler Schalter fuer taguebergreifenden Tausch (`partner_work_date`).
   - **Monats- & Sammel-Zeiterfassung:** Kryptisches `"x" = ausblenden` durch verstaendliche Hilfe/Steuerung ersetzen, Doppel-Bemerkungsformular fuer Leitungen auf eigenem Bogen entschaerfen, einheitliche Buttons `Drucken` / `Als PDF speichern` und einheitliche Filter-Navigation; in `timesheet_bulk` klickbare EES-Status-Filterpills + Sprung-Index (im Druck ausgeblendet).
@@ -67,7 +113,7 @@
 - **Durchgaengige `(i)`-Tooltips (`_info_tip.html.twig`):**
   - Verstaendliche Klartext-Hilfen fuer `EES`, `SHA-256`, `Karenztage`, `AZV`, `RT`, `BU`, `KO/KA/KK`, `Altbestand`, `eAU`, `MPA`, `ArbZG/JArbSchG`, `Vier-Augen-Prinzip`, `Abweichungsschwellenwert` und Saldo-Berechnungsgrundlage.
 
-### 26C: Admin, Step-Up-Sicherheit, Benutzer/Rollen, Profil, Mail, Support, Berichte & Exporte
+### 26D: Admin, Step-Up-Sicherheit, Benutzer/Rollen, Profil, Mail, Support, Berichte & Exporte (Cluster C)
 
 - **Kritische Sicherheits- & Konsistenz-Fixes:**
   - **`/admin/system` Aktion #5 absichern:** `Aufbewahrungspruefung jetzt manuell ausfuehren` mit `<dialog class="app-dialog">` (Vorschau betroffener Konten) + `_step_up_fields.html.twig` + `verifyStepUpOrFlash()` in `SystemMaintenanceController` absichern. Dreifache Verschluesselungs-Status-Wiederholung straffen und Schluesselrotation standardmaessig auf `Nur Dry-Run ausfuehren` vorbelegen.
@@ -87,4 +133,4 @@
 
 ## Umsetzungsprotokoll (append-only)
 
-_(Eintraege werden nach Abschluss von 26A, 26B und 26C hier angehaengt.)_
+_(Eintraege werden nach Abschluss von 26A, 26B, 26C und 26D hier angehaengt.)_
