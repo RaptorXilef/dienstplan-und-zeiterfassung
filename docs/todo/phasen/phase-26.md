@@ -3,13 +3,13 @@
 **Status:** `[ ]` Offen (vor Phase 27 & Release v1.0.0)
 **Fokus:**
 
-1. Neuaufbau der linken Navigation als **additives, relevanzsortiertes 3-Ebenen-Rollen-Menue** (von unten nach oben gedreht: persoenlicher Alltag oben -> Planung & Team -> Leitung & Einrichtung -> Region -> Organisation/Traeger -> System/Admin unten; max. 3 Ebenen inkl. Top-5 + einklappbarem `Weiteres`) sowie klare **Rollen-Cockpits** ("Wer ist gerade da?" fuer Leitungen, Regional-Cockpit und Traeger-Cockpit).
+1. Neuaufbau der linken Navigation als **additives, relevanzsortiertes 3-Ebenen-Rollen-Menue** (von unten nach oben gedreht: persoenlicher Alltag oben -> Planung & Team -> Leitung & Einrichtung -> Region -> Organisation/Traeger -> System/Admin unten; max. 3 Ebenen inkl. Top-5 + einklappbarem `Weiteres`) sowie alle **4 Rollen-Cockpits** (Mitarbeiter inkl. "Meine Woche" & EES-Erinnerung, Leitung inkl. "Wer ist gerade da?", Regional-Cockpit und Traeger-Cockpit).
 2. Vollstaendige Umsetzung aller `[P1]`- und wirkungsvollen `[P2]`-Befunde aus dem 98-Routen-UX-Audit (`.cache/antigravity/26-audit-cluster-{a,b,c}.md`): gemeinsamer Ungespeichert-Schutz, Step-Up- & Dialog-Schutznetze, Progressive Disclosure, Abbau von Doppelungen und ruhige `(i)`-Klartext-Hilfen - bei 0 Funktionsverlust.
    Alle 16 `[P3]`-Feinschliff-Punkte folgen gesammelt in `docs/todo/phasen/phase-27.md` direkt vor `v1.0.0`.
 
 ---
 
-## Uebergreifende Leitprinzipien (verbindlich fuer 26A, 26B, 26C, 26D)
+## Uebergreifende Leitprinzipien (verbindlich fuer 26A-1, 26A-2, 26B, 26C, 26D)
 
 - **Additives Rollen-Menue von "Ich" nach "System":** Beim Rollen-Aufstieg (z. B. Mitarbeitende -> Dienstplaner) bleibt der persoenliche Block unveraendert ganz oben erhalten; hoehere Rollen-Bloecke kommen sauber getrennt darunter hinzu. Reine Admins/Traeger ohne verknuepften Mitarbeiterdatensatz sehen den persoenlichen Block nicht.
 - **Relevanz-Sortierung & max. 3 Ebenen (CSS/SCSS-Prinzip):** Ebene 1 = Bereichs-Ueberschrift (Rolle), Ebene 2 = bis zu 5 wichtigste Alltags-Menuepunkte in Relevanz-Reihenfolge, Ebene 3 = eng zugehoerige Unterpunkte oder ein einklappbarer Block `Weiteres` (niemals tiefer als 3 Ebenen; jede relevante Seite ueber das Menue erreichbar).
@@ -19,22 +19,23 @@
 - **Klartext statt Fachchinesisch:** Einheitliche `_info_tip.html.twig` `(i)`-Popovers fuer Fachbegriffe und einheitliche Button-Sprache (`Drucken` vs. `Als PDF speichern`).
 - **O(1)-Performance & Null Regression:** Bestehende URLs/Bookmarks, `NPlusOneQueryGuardTest`-Budgets (`delta === 0`), Strict CSP, Variant-A-Tokens (0 Biome-Warnungen), WCAG 2.1 AA (Light/Dark) und 360px-Mobilansicht bleiben 100 % gruen.
 
-### Praxis-Erweiterung: Zeit-only-Profile & Entkopplung Persoenlicher Bereich vs. Rolle (in 26A & 26B)
+### Praxis-Erweiterung: Zeit-only-Profile & Entkopplung Persoenlicher Bereich vs. Rolle (in 26A-1, 26A-2 & 26B)
 
-- **Persoenliche Stamm-Einrichtung getrennt vom Verwaltungs-Kontext (26A & 26B):**
+- **Persoenliche Stamm-Einrichtung getrennt vom Verwaltungs-Kontext (26A-1 & 26B):**
   - `1. Mein Bereich` in der Sidebar verweist immer auf die **Stamm-Einrichtung des verknuepften Mitarbeiterdatensatzes** (`linkedStaffId`), unabhaengig davon, welche Einrichtung eine Leitung, Regionalleitung, Traeger-Person oder IT-Kraft gerade im Einrichtungs-Wechsler verwaltet.
   - Konten mit `ROLE_LEITUNG`, `ROLE_REGIONALLEITUNG`, `ROLE_TRAEGER` und `ROLE_ADMIN` duerfen optional mit einem Mitarbeiterdatensatz in einer beliebigen Einrichtung desselben Traegers verknuepft sein (z. B. Einrichtung vom Typ `Verwaltung / Geschaeftsstelle` mit Bereich `IT` oder `Regionalbuero`), und diese Verknuepfung bleibt beim Rollen-Aufstieg erhalten.
 - **Schalter "Im Wochen-Dienstplan einplanen" (26B, Standard: Ja, abwaertskompatibel ohne Migration):**
   - Mitarbeiterdatensaetze (z. B. freigestellte Leitungen, Regionalleitungen, Traeger-Personal) koennen auf **"Nur Zeiterfassung & Abwesenheiten (kein Wochen-Dienstplan)"** gestellt werden.
-  - Wirkung bei `Aus`: Stempeluhr, Monats-Zeiterfassung (Soll aus Vertrag / Ist aus Stempeluhr), EES-Unterschrift, Urlaub, Krank & Ueberstundenkonto laufen zu 100 % normal; die Person erscheint aber **nicht** im Wochen-Dienstplan, im Auto-Planer, im Regel-Studio oder in Besetzungsregeln, und `Mein Dienstplan` wird in `1. Mein Bereich` automatisch ausgeblendet.
+  - Wirkung bei `Aus`: Stempeluhr, Monats-Zeiterfassung (Soll aus Vertrag / Ist aus Stempeluhr), EES-Unterschrift, Urlaub, Krank & Ueberstundenkonto laufen zu 100 % normal; die Person erscheint aber **nicht** im Wochen-Dienstplan, im Auto-Planer, im Regel-Studio oder in Besetzungsregeln, und `Mein Dienstplan` sowie `Meine Woche` werden in `1. Mein Bereich` bzw. im Mitarbeiter-Cockpit automatisch ausgeblendet.
 - **Handbuch-Dokumentation (jeweils in Teil 3):** Antigravity dokumentiert den konkreten Einrichtungsweg (inkl. Praxisbeispielen: freigestellte Leitung, Leitung auf Regionalbuero-Plan, Regionalleitung mit/ohne Plan, Traeger-IT mit Abteilungs-Dienstplan) direkt im Benutzer- und Entwicklerhandbuch anhand der echten Implementierung.
 
 ---
 
 ## Checkliste
 
-- [ ] **26A - Additive 3-Ebenen-Sidebar (alle Rollen, Relevanz-Sortierung) & Rollen-Cockpits (Leitung / "Wer ist gerade da?" / Regional / Traeger)**
-- [ ] **26B - Traeger, Einrichtungen, Einstellungen & Mitarbeiter-Stammdaten (inkl. gemeinsamem `assets/ui/unsaved-changes.ts`, Progressive Disclosure, Sortier-Buttons, Filter & Dialoge)**
+- [ ] **26A-1 - Additive 3-Ebenen-Sidebar (alle Rollen, Relevanz-Sortierung, entkoppelter persoenlicher Kontext) & App-Shell-Entruempelung**
+- [ ] **26A-2 - Alle 4 Rollen-Cockpits: Mitarbeiter ("Mein Tag", "Meine Woche", EES-Erinnerung & Antraege), Leitung ("Wer ist gerade da?"), Regional-Cockpit & Traeger-Cockpit**
+- [ ] **26B - Traeger, Einrichtungen, Einstellungen, Zeit-only-Profile & Mitarbeiter-Stammdaten (inkl. gemeinsamem `assets/ui/unsaved-changes.ts`, Progressive Disclosure, Sortier-Buttons, Filter & Dialoge)**
 - [ ] **26C - Zeiterfassung, Monats-/Sammelansicht, EES, Abwesenheiten, Tausch, Termine, Freigaben & Kiosk**
 - [ ] **26D - Admin, Step-Up-Sicherheit, Benutzer/Rollen, Profil, Mail, Support, Berichte & Exporte**
 
@@ -42,11 +43,12 @@
 
 ## Detailanforderungen
 
-### 26A: Additive 3-Ebenen-Sidebar & Rollen-Cockpits
+### 26A-1: Additive 3-Ebenen-Sidebar & App-Shell-Entruempelung
 
 - **Zentrale Sidebar-Neuordnung (`AppShellNavigationBuilder.php`, `_app_sidebar.html.twig`, `_app_topbar.html.twig`):**
   - Reihenfolge von oben nach unten konsequent umdrehen: **1. Mein Bereich** -> **2. Planung & Team** -> **3. Leitung & Einrichtung** -> **4. Region** -> **5. Organisation / Traeger** -> **6. Verwaltung & System**.
   - Strikte Begrenzung auf **max. 3 Ebenen** (Bereichs-Ueberschrift -> max. ~5 wichtigste Punkte nach Alltags-Relevanz -> direkte Unterpunkte oder einklappbares `<details>` `Weiteres` ohne Mehrfach-Verschachtelung).
+  - **Entkoppelter persoenlicher Kontext:** `1. Mein Bereich` zeigt stets auf die **Stamm-Einrichtung des verknuepften Mitarbeiterdatensatzes** (`linkedStaffId`), unabhaengig von der aktuell im Topbar-Switcher gewaehlten Verwaltungs-Einrichtung.
   - **1. Mein Bereich (nur bei verknuepftem Mitarbeiterdatensatz, strikt nach Relevanz):**
     1. `Ein- & Ausstempeln` (`app_time_tracking_dashboard`, wenn Stempeluhr aktiv)
     2. `Mein Dienstplan` (`app_schedule_week` mit `?view=personal` / Einzelansicht `Woche | Monat | Jahr`)
@@ -61,34 +63,44 @@
     4. `Mitarbeitende` (`app_staff_index`)
     - Unter `Weiteres`: `Auto-Planer`, `Bereichsplan`, `Mehrzeit-Gutschriften`, `Stempeluhr-Kiosk oeffnen` (fuer Planer/Leitung/Admin, nie fuer `ROLE_MITARBEITER`).
   - **3. Leitung & Einrichtung (kommt fuer Leitung & berechtigte Rollen hinzu):**
-    1. `Leitungs-Uebersicht` (`app_facility_dashboard`, Aktionszentrum an erster Stelle) -> Unterpunkte fuer direkt erreichbare Handlungsbereiche
+    1. `Leitungs-Uebersicht` (`app_facility_dashboard`) -> Unterpunkte fuer direkt erreichbare Handlungsbereiche
     2. `Wer ist gerade da?` (`app_time_tracking_overview`, Live-Anwesenheit heute)
     3. `Berichte & Auswertungen` (`app_reporting_index`) -> Unterpunkte: `Sammel-Zeiterfassung`, `Jahresuebersicht`, `Funktionsuebersicht`
     4. `Einrichtungs-Einstellungen` (`app_facility_settings`)
     - Unter `Weiteres`: `Code-Vorlagen`, `Freigabekette`, `E-Mail-Ausgang`, `Datenexport`.
   - **4. Region (`ROLE_REGIONALLEITUNG`):**
-    1. `Regional-Uebersicht` (Regional-Cockpit fuer zugeordnete Einrichtungen & Leitungen)
-    2. `Meine Einrichtungen & Leitungen` (Uebersicht mit Direkt-Buttons zu Dienstplan, Einstellungen & Funktionsuebersicht)
+    1. `Regional-Uebersicht` (in `26A-1` bestehende Einrichtungs-Uebersicht, in `26A-2` eigenes Regional-Cockpit)
+    2. `Meine Einrichtungen & Leitungen`
     3. `Regionale Funktionsuebersicht` (`app_reporting_functions_regional`).
   - **5. Organisation / Traeger (`ROLE_TRAEGER`, `ROLE_ADMIN`, `ROLE_SUPER_ADMIN`):**
-    1. `Organisations-Uebersicht` (Traeger-Cockpit fuer zugeordnete Regionalleitungen [wenn aktiv], Einrichtungen & Leitungen)
-    2. `Einrichtungen, Leitungen & Regionalleitungen` (Uebersicht mit Direkt-Buttons)
+    1. `Organisations-Uebersicht` (in `26A-1` bestehende Uebersicht, in `26A-2` eigenes Traeger-Cockpit)
+    2. `Einrichtungen, Leitungen & Regionalleitungen`
     3. `Organisations-Funktionsuebersicht` (`app_reporting_functions_carrier`)
     - Unter `Weiteres`: `Logo & Branding`, `Bezeichnungen`, `Code-Vorlagen`, `EES-Einstellungen`, `E-Mail-Ausgang`, `Export-Passwort`.
   - **6. Verwaltung & System (`ROLE_ADMIN`, `ROLE_SUPER_ADMIN`):**
     - Top 4-5 nach Relevanz (`Benutzerkonten`, `Support-Postfach`, `System & Wartung`, `Sicherheit & Audit-Log`) + `Weiteres` (`Berechtigungsgruppen`, `Einrichtungstypen`, `Terminologie-Vorlagen`, `System-Mail`, `Rechtliches`).
   - **App-Shell-Entruempelung:** Dreifach-Links (`Benachrichtigungen`, `Konto & Sicherheit`, `Support`) zwischen Sidebar-Footer und Topbar auf je eine eindeutige Heimat bereinigen; Sidebar-Link `Mitarbeiter-Kalender` ohne `/reports#calendar`-Umweg direkt anbinden.
-- **Rollen-Cockpits & Live-Anwesenheit (O(1) SQL-Queries, in `NPlusOneQueryGuardTest` abgesichert!):**
-  - **Leitungs-Dashboard & "Wer ist gerade da?" (`dashboard.html.twig`, `overview.html.twig`):**
-    - Fuer verknuepfte Leitungen/Planer das `Leitungs- & Planungs-Aktionszentrum` ueber `Mein Tag` setzen; `Stempeluhr-Kiosk oeffnen` fuer `ROLE_MITARBEITER` ausblenden; Schnellstart-Deep-Links (`#tab-bereiche`, `app_staff_create`) korrigieren.
-    - Prominente Live-Anwesenheits-Kachel **"Wer ist gerade da?"** (Anzahl & Personenliste: gerade eingestempelt / in Pause / heute geplant / abwesend; greift sauber auf bestehende Live-Stempel- und Tagesplandaten zu, ohne neue DB-Migration).
-  - **Regional-Cockpit (`ROLE_REGIONALLEITUNG`):**
-    - Gebuendelte Uebersicht offener Aufgaben/Hinweise ueber alle zugeordneten Einrichtungen plus explizite Liste der zugeordneten Einrichtungen und deren Leitungen inkl. Direkt-Buttons (`Uebersicht`, `Dienstplan`, `Einstellungen`, `Funktionsuebersicht`).
-  - **Traeger-Cockpit (`ROLE_TRAEGER` / Organisationsansicht):**
-    - Gebuendelte Uebersicht fuer zugeordnete Regionalleitungen (sofern vorhanden) und Einrichtungsleitungen plus explizite Zuordnungs-Uebersicht (Einrichtungen, Leitungen, Regionalleitungen) mit Direkt-Buttons in Einrichtungen und Traeger-Konfiguration.
 
-### 26B: Traeger, Einrichtungen, Einstellungen & Mitarbeiter-Stammdaten (Cluster A)
+### 26A-2: Alle 4 Rollen-Cockpits (O(1) SQL-Queries, in `NPlusOneQueryGuardTest` abgesichert)
 
+- **Mitarbeiter-Cockpit ("Mein Tag & Meine Woche" auf `dashboard.html.twig`):**
+  - **EES-Unterschriften-Erinnerung nach Monatsende:** Zeigt automatisch ein ruhiges Aktionsbanner, sobald fuer einen abgeschlossenen Monat (ab `time_tracking_enabled_from`) noch keine EES-Unterschrift vorliegt oder der Monat nach einer Korrektur erneut bestaetigt werden muss - mit 1-Klick-Link direkt zum betroffenen Monatsbogen.
+  - **Mein Tag heute:** Live-Stempelstatus + heutiger Dienst inkl. Bereich/Etage & Terminen (bei Zeit-only-Profilen sauber ohne Dienstplan-Kachel) mit Direkt-Einstieg zu `Ein- & Ausstempeln`.
+  - **Meine Woche (aktuelle KW auf einen Blick):** Kompakte Mo-Fr/So-Uebersicht der eigenen Woche direkt im Cockpit - zeigt pro Tag Dienstzeit/Abwesenheit und hebt **Besonderheiten** sofort hervor (z. B. _andere Etage / abweichender Bereich_, _Termine & Ereignisse wie Entwicklungsgespraech / Teamsitzung_, _befristete Abordnung_ oder _Tausch_) samt 1-Klick-Link in `Mein Dienstplan`.
+  - **Meine Antraege & Tausch auf einen Blick:** Kompakte Status-Kachel fuer offene Antraege sowie kuerzlich bewilligte/abgelehnte Entscheidungen (Urlaub, Zeitkorrektur, Homeoffice, Diensttausch) mit Direkt-Link.
+- **Leitungs-Dashboard & "Wer ist gerade da?" (`dashboard.html.twig`, `overview.html.twig`):**
+  - Fuer verknuepfte Leitungen/Planer das `Leitungs- & Planungs-Aktionszentrum` ueber `Mein Tag & Meine Woche` setzen; `Stempeluhr-Kiosk oeffnen` fuer `ROLE_MITARBEITER` ausblenden; Schnellstart-Deep-Links (`#tab-bereiche`, `app_staff_create`) korrigieren.
+  - Prominente Live-Anwesenheits-Kachel **"Wer ist gerade da?"** (Anzahl & Personenliste: gerade eingestempelt / in Pause / heute geplant / abwesend; greift sauber auf bestehende Live-Stempel- und Tagesplandaten zu, ohne neue DB-Migration).
+- **Regional-Cockpit (`ROLE_REGIONALLEITUNG`):**
+  - Gebuendelte Uebersicht offener Aufgaben/Hinweise ueber alle zugeordneten Einrichtungen plus explizite Liste der zugeordneten Einrichtungen und deren Leitungen inkl. Direkt-Buttons (`Uebersicht`, `Dienstplan`, `Einstellungen`, `Funktionsuebersicht`).
+- **Traeger-Cockpit (`ROLE_TRAEGER` / Organisationsansicht):**
+  - Gebuendelte Uebersicht fuer zugeordnete Regionalleitungen (sofern vorhanden) und Einrichtungsleitungen plus explizite Zuordnungs-Uebersicht (Einrichtungen, Leitungen, Regionalleitungen) mit Direkt-Buttons in Einrichtungen und Traeger-Konfiguration.
+
+### 26B: Traeger, Einrichtungen, Einstellungen, Zeit-only-Profile & Mitarbeiter-Stammdaten (Cluster A)
+
+- **Zeit-only-Profile & traegerweite Mitarbeiter-Verknuepfung (0 DB-Migrationen):**
+  - Schalter **"Im Wochen-Dienstplan einplanen"** (Standard: Ja, gespeichert im bestehenden `extended_profile_json`): Bei `Aus` ("Nur Zeiterfassung & Abwesenheiten") laufen Stempeluhr, Monats-Zeiterfassung, EES, Urlaub, Krank & Ueberstundenkonto normal; Wochenplan, Auto-Planer, Regel-Studio & Besetzungsregeln blenden die Person aus, ebenso `Mein Dienstplan` & `Meine Woche`.
+  - Konten-Formular & Rollen-Aufstieg: `ROLE_LEITUNG`, `ROLE_REGIONALLEITUNG`, `ROLE_TRAEGER` und `ROLE_ADMIN` duerfen optional mit einem Mitarbeiterdatensatz einer beliebigen Einrichtung desselben Traegers verknuepft werden (und behalten diese Verknuepfung beim Rollen-Aufstieg).
 - **Gemeinsamer Ungespeichert-Schutz (`assets/ui/unsaved-changes.ts`):**
   - Auslagerung des Phase-25B-Musters in ein wiederverwendbares UI-Modul (Weiterbetrieb im Regel-Studio) und Aktivierung auf `settings.html.twig`, `staff/form.html.twig`, `carriers.html.twig`, `carrier_*`, `schedule_codes_*` und `mobility.html.twig`.
 - **Progressive Disclosure & Doppelungen bereinigen:**
@@ -143,4 +155,4 @@
 
 ## Umsetzungsprotokoll (append-only)
 
-_(Eintraege werden nach Abschluss von 26A, 26B, 26C und 26D hier angehaengt.)_
+_(Eintraege werden nach Abschluss von 26A-1, 26A-2, 26B, 26C und 26D hier angehaengt.)_
