@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Infrastructure\Persistence;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\ShiftPlanning\DashboardShiftChangeItem;
 use App\Contracts\ShiftPlanning\ShiftChangeDashboardProviderInterface;
 use App\Contracts\ShiftPlanning\ShiftChangeDashboardSummary;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Application\ChangeProposal\ShiftChangeProposalRepositoryInterface;
@@ -17,10 +19,14 @@ use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalType;
 
 final readonly class DoctrineShiftChangeDashboardProvider implements ShiftChangeDashboardProviderInterface
 {
+    private const int RECENT_DECIDED_WINDOW_DAYS = 14;
+    private const int MAX_ITEMS_PER_BUCKET = 5;
+
     public function __construct(
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private ShiftChangeProposalRepositoryInterface $proposalRepository,
+        private ?ClockInterface $clock = null,
     ) {
     }
 
@@ -29,6 +35,7 @@ final readonly class DoctrineShiftChangeDashboardProvider implements ShiftChange
         ?StaffId $forEmployeeStaffId,
         array $allowedAreaIds,
         bool $includeManagementMetrics,
+        ?\DateTimeImmutable $referenceDate = null,
     ): ShiftChangeDashboardSummary {
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
         if ($facility === null) {
@@ -40,25 +47,97 @@ final readonly class DoctrineShiftChangeDashboardProvider implements ShiftChange
             return ShiftChangeDashboardSummary::empty();
         }
 
+        $today = ($referenceDate ?? $this->clock?->today() ?? new \DateTimeImmutable('today'))->setTime(0, 0, 0);
+        $decidedCutoff = $today->modify(sprintf('-%d days', self::RECENT_DECIDED_WINDOW_DAYS));
+
         $incomingSwapsAwaitingConsent = 0;
         $openOwnProposals = 0;
+        /** @var list<DashboardShiftChangeItem> $employeeOpenItems */
+        $employeeOpenItems = [];
+        /** @var list<DashboardShiftChangeItem> $employeeRecentDecidedItems */
+        $employeeRecentDecidedItems = [];
+        /** @var array<string, string> $approvedSwapLabelsByDateIso */
+        $approvedSwapLabelsByDateIso = [];
 
         if ($forEmployeeStaffId !== null) {
             foreach ($proposals as $proposal) {
                 $partnerStaffId = $proposal->getPartnerStaffId();
+                $isInitiator = $forEmployeeStaffId->equals($proposal->getInitiatorStaffId());
+                $isPartner = $partnerStaffId !== null && $forEmployeeStaffId->equals($partnerStaffId);
+
+                if (!$isInitiator && !$isPartner) {
+                    continue;
+                }
+
+                $status = $proposal->getStatus();
+                $type = $proposal->getType();
+                $typeLabel = $type === ShiftChangeProposalType::ShiftSwap ? 'Diensttausch' : $type->label();
+                $dateLabel = $proposal->getWorkDate()->format('d.m.Y');
+                if ($proposal->getPartnerWorkDate() !== null && $proposal->getPartnerWorkDateIso() !== $proposal->getWorkDateIso()) {
+                    $dateLabel = sprintf('%s / %s', $proposal->getWorkDate()->format('d.m.'), $proposal->getPartnerWorkDate()->format('d.m.Y'));
+                }
+
                 if (
-                    $proposal->getType() === ShiftChangeProposalType::ShiftSwap
-                    && $proposal->getStatus() === ShiftChangeProposalStatus::PendingPartner
-                    && $partnerStaffId !== null
-                    && $forEmployeeStaffId->equals($partnerStaffId)
+                    $type === ShiftChangeProposalType::ShiftSwap
+                    && $status === ShiftChangeProposalStatus::PendingPartner
+                    && $isPartner
                 ) {
                     ++$incomingSwapsAwaitingConsent;
                 }
 
-                if ($proposal->getStatus()->isOpen() && $forEmployeeStaffId->equals($proposal->getInitiatorStaffId())) {
+                if ($status->isOpen() && $isInitiator) {
                     ++$openOwnProposals;
                 }
+
+                if ($status->isOpen()) {
+                    $statusKey = $status === ShiftChangeProposalStatus::PendingPartner ? 'pending_partner' : 'pending_approval';
+                    $statusLabel = $status === ShiftChangeProposalStatus::PendingPartner
+                        ? ($isPartner ? 'Deine Zustimmung ausstehend' : 'Zustimmung ausstehend')
+                        : 'Offen (Leitung)';
+                    $employeeOpenItems[] = new DashboardShiftChangeItem(
+                        typeLabel: $typeLabel,
+                        dateLabel: $dateLabel,
+                        statusKey: $statusKey,
+                        statusLabel: $statusLabel,
+                        sortTimestampIso: $proposal->getCreatedAt()->format(\DateTimeInterface::ATOM),
+                    );
+                } elseif (
+                    ($status === ShiftChangeProposalStatus::Approved || $status === ShiftChangeProposalStatus::Rejected)
+                    && $proposal->getDecidedAt() !== null
+                    && $proposal->getDecidedAt() >= $decidedCutoff
+                ) {
+                    $employeeRecentDecidedItems[] = new DashboardShiftChangeItem(
+                        typeLabel: $typeLabel,
+                        dateLabel: $dateLabel,
+                        statusKey: $status === ShiftChangeProposalStatus::Approved ? 'approved' : 'rejected',
+                        statusLabel: $status === ShiftChangeProposalStatus::Approved ? 'Bewilligt' : 'Abgelehnt',
+                        sortTimestampIso: $proposal->getDecidedAt()->format(\DateTimeInterface::ATOM),
+                    );
+                }
+
+                if ($status === ShiftChangeProposalStatus::Approved) {
+                    $pillLabel = $type === ShiftChangeProposalType::ShiftSwap ? 'Diensttausch' : 'Schichtaenderung';
+                    if ($isInitiator) {
+                        $approvedSwapLabelsByDateIso[$proposal->getWorkDateIso()] = $pillLabel;
+                    }
+                    if ($isPartner) {
+                        $partnerDateIso = $proposal->getPartnerWorkDateIso() ?? $proposal->getWorkDateIso();
+                        $approvedSwapLabelsByDateIso[$partnerDateIso] = $pillLabel;
+                    }
+                }
             }
+
+            usort(
+                $employeeOpenItems,
+                static fn (DashboardShiftChangeItem $a, DashboardShiftChangeItem $b): int => strcmp($b->sortTimestampIso, $a->sortTimestampIso),
+            );
+            usort(
+                $employeeRecentDecidedItems,
+                static fn (DashboardShiftChangeItem $a, DashboardShiftChangeItem $b): int => strcmp($b->sortTimestampIso, $a->sortTimestampIso),
+            );
+
+            $employeeOpenItems = array_slice($employeeOpenItems, 0, self::MAX_ITEMS_PER_BUCKET);
+            $employeeRecentDecidedItems = array_slice($employeeRecentDecidedItems, 0, self::MAX_ITEMS_PER_BUCKET);
         }
 
         $managementPendingProposals = 0;
@@ -107,6 +186,9 @@ final readonly class DoctrineShiftChangeDashboardProvider implements ShiftChange
             employeeIncomingSwapsAwaitingConsentCount: $incomingSwapsAwaitingConsent,
             employeeOpenOwnProposalsCount: $openOwnProposals,
             managementPendingProposalsCount: $managementPendingProposals,
+            employeeOpenItems: $employeeOpenItems,
+            employeeRecentDecidedItems: $employeeRecentDecidedItems,
+            employeeApprovedSwapLabelsByDateIso: $approvedSwapLabelsByDateIso,
         );
     }
 

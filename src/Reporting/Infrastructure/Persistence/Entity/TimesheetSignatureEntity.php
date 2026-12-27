@@ -149,6 +149,16 @@ class TimesheetSignatureEntity
         return $this->staffId;
     }
 
+    public function getYear(): int
+    {
+        return $this->year;
+    }
+
+    public function getMonth(): int
+    {
+        return $this->month;
+    }
+
     public function getSignerNameSnapshot(): string
     {
         return $this->signerNameSnapshot;

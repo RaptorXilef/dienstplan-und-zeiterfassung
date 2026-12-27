@@ -61,11 +61,11 @@ final class FlextimeAndStartPageWorkflowTest extends DatabaseWebTestCase
         $this->client->request('GET', '/');
         self::assertResponseRedirects('/carriers');
 
-        // 3. Carrier -> /facilities
+        // 3. Carrier -> /carriers/{carrierId}/dashboard
         $carrierUser = $this->createUser('carrier-start@example.test', 'Traeger User', 'StrongPass123!', UserRole::Carrier, carrierId: $carrier->getId());
         $this->loginUserWithMfa($carrierUser);
         $this->client->request('GET', '/');
-        self::assertResponseRedirects('/facilities');
+        self::assertResponseRedirects('/carriers/'.$carrier->getIdString().'/dashboard');
 
         // 4. Leitung -> /facilities/{id}/dashboard
         $leitung = $this->createUser('leitung-start@example.test', 'Leitung User', 'StrongPass123!', UserRole::Leitung, facilityId: $facility->getId());

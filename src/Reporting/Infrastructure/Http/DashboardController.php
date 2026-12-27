@@ -8,6 +8,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\UserRole;
 use App\Reporting\Application\Dashboard\BuildFacilityDashboardHandler;
 use App\Reporting\Application\Dashboard\BuildFacilityDashboardQuery;
 use App\Reporting\Application\ReportingAccessDeniedException;
@@ -52,8 +53,22 @@ final class DashboardController extends AbstractController
             throw new NotFoundHttpException($exception->getMessage(), $exception);
         }
 
+        $canOpenKiosk = $facility->timeTrackingEnabled && in_array(
+            $actor->highestRole(),
+            [
+                UserRole::Planer,
+                UserRole::Leitung,
+                UserRole::RegionalLead,
+                UserRole::Carrier,
+                UserRole::Admin,
+                UserRole::SuperAdmin,
+            ],
+            true,
+        );
+
         return $this->render('reporting/dashboard.html.twig', [
             'dashboard' => $view,
+            'canOpenKiosk' => $canOpenKiosk,
             'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
             'canViewAutomation' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
                 || $actor->hasEffectivePermission(Permission::ScheduleEdit),

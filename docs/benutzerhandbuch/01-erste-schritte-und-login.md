@@ -25,7 +25,8 @@ Nicht alle Mitarbeitenden in Kita, Hort oder Schule besitzen eine dienstliche E-
 Nach erfolgreicher Anmeldung (Passwort-Login, Passkey-Login oder nach Abschluss von MFA) sowie beim Aufruf von `/` leitet die Anwendung automatisch an den passenden Einstiegspunkt weiter. Standardmaessig gilt fuer jede Rolle der **Rollen-Standard**:
 
 - **Superadmin (`ROLE_SUPER_ADMIN`) & System-Admin (`ROLE_ADMIN`):** Traeger-Verwaltung (`/carriers`).
-- **Traeger (`ROLE_CARRIER`):** Einrichtungsuebersicht (`/facilities`).
+- **Traeger (`ROLE_CARRIER`):** Organisations-Cockpit (`/carriers/{carrierId}/dashboard`; Fallback `/facilities`, falls keine Organisation zugeordnet ist).
+- **Regionalleitung (`ROLE_REGIONAL_LEAD`):** Regional-Cockpit (`/region/dashboard`).
 - **Einrichtungsleitung (`ROLE_LEITUNG`):** Einrichtungs-Dashboard (`/facilities/{facilityId}/dashboard`; Fallback `/facilities`, falls keine Einrichtung zugeordnet ist).
 - **Dienstplaner (`ROLE_PLANER`):** Jahres-Freigabe-Uebersicht (`/facilities/{facilityId}/schedule/releases`; automatischer Fallback auf `/facilities/{facilityId}/dashboard`, falls `schedule.edit` fehlt).
 - **Mitarbeitende (`ROLE_MITARBEITER`):** Persoenliche Live-Stempeluhr (`/facilities/{facilityId}/time-tracking`), **sofern** die Stempeluhr fuer die Einrichtung aktiviert ist, eine Mitarbeiter-Verknuepfung (`linkedStaffId`) besteht und `time_tracking.clock_own` erteilt ist - andernfalls greift automatisch der sichere Fallback auf `/facilities/{facilityId}/dashboard` (**"Mein Tag"**).
@@ -132,14 +133,16 @@ Die Anwendung nutzt eine **rollengetrennte App Shell** aus einer einklappbaren *
       4. **`Einrichtungs-Einstellungen`** (bzw. `<Einheit>-Einstellungen`)
       - Unter **`Weiteres`**: **`Code-Vorlagen`**, **`Freigabekette`**, **`Einrichtungs-Konten`** (bzw. `<Einheit>-Konten`), **`E-Mail-Ausgang`** und **`Datenexport`**.
     - **`4. Region`** _(nur `Regionalleitung`)_:
-      1. **`Meine Einrichtungen`** (bzw. `Meine <Einheiten>`)
-      2. **`Regionale Funktionsuebersicht`** (`/region/functions`)
-      3. **`Regionalbuero-Benutzerkonten`** (bzw. `<Region>-Benutzerkonten`, bei Kontenverwaltungsrecht)
+      1. **`Regional-Uebersicht`** (`/region/dashboard`, eigenes Regional-Cockpit)
+      2. **`Meine Einrichtungen`** (bzw. `Meine <Einheiten>`)
+      3. **`Regionale Funktionsuebersicht`** (`/region/functions`)
+      4. **`Regionalbuero-Benutzerkonten`** (bzw. `<Region>-Benutzerkonten`, bei Kontenverwaltungsrecht)
     - **`5. Organisation / Traeger`** _(`Traeger` sowie `Admin` / `Superadmin` mit Organisationsrecht oder aktivem Traegerkontext)_:
-      1. **`Meine Einrichtungen`** (fuer `Traeger`) bzw. **`Einrichtungen`** (fuer globale Admins)
-      2. **`Traeger verwalten`** (bzw. `<Organisationen> verwalten`)
-      3. **`Organisations-Funktionsuebersicht`** (`/carriers/{carrierId}/functions`, bei aktivem Traegerkontext)
-      4. **`Traeger-Benutzerkonten`** (bzw. `<Organisation>-Benutzerkonten`, nur `Traeger` bei Kontenverwaltungsrecht)
+      1. **`Organisations-Uebersicht`** (`/carriers/{carrierId}/dashboard`, eigenes Traeger-Cockpit bei aktivem Traegerkontext)
+      2. **`Meine Einrichtungen`** (fuer `Traeger`) bzw. **`Einrichtungen`** (fuer globale Admins)
+      3. **`Traeger verwalten`** (bzw. `<Organisationen> verwalten`)
+      4. **`Organisations-Funktionsuebersicht`** (`/carriers/{carrierId}/functions`, bei aktivem Traegerkontext)
+      5. **`Traeger-Benutzerkonten`** (bzw. `<Organisation>-Benutzerkonten`, nur `Traeger` bei Kontenverwaltungsrecht)
       - Unter **`Weiteres`** _(bei aktivem Traegerkontext)_: **`Logo & Branding`**, **`Bezeichnungen`**, **`Code-Vorlagen`**, **`EES-Einstellungen`**, **`Traeger-E-Mail`** und **`Traeger-Export-Passwort`**.
     - **`6. Verwaltung & System`** _(`Admin` / `Superadmin`)_:
       1. **`Benutzerkonten`** (`/accounts`)
@@ -188,7 +191,73 @@ Du kannst jede Meldung direkt ueber den enthaltenen Ziel-Link oeffnen, einzeln a
 
 ---
 
-## 5. Konto & Sicherheit (`/account/security`)
+## 5. Die 4 Rollen-Cockpits (Mitarbeiter, Leitung, Region & Traeger)
+
+Jede Rolle landet nach der Anmeldung auf einem fokussierten Cockpit, das ausschliesslich die fuer sie relevanten Aufgaben, Kennzahlen und Direktlinks in ruhiger, uebersichtlicher Struktur zeigt. Saemtliche Cockpits sind im Kiosk-PIN-Modus strikt gesperrt (`403 Forbidden`).
+
+### 5.1 Mitarbeiter-Cockpit ("Mein Tag & Meine Woche", `/facilities/{facilityId}/dashboard`)
+
+Fuer Konten mit verknuepftem Mitarbeiterdatensatz (`linkedStaffId`) buendelt der Bereich **"Mein Tag & Meine Woche (<Name>)"** den gesamten persoenlichen Arbeitsalltag:
+
+- **EES-Unterschriften-Erinnerung nach Monatsende:** Sobald fuer einen abgeschlossenen Monat (Rueckblick ueber die letzten **3 Monate**, ab `time_tracking_enabled_from` sowie innerhalb von Eintritts-/Austrittsdatum) noch keine elektronische Unterschrift (EES) vorliegt oder der Monatsbogen nach einer Korrektur erneut bestaetigt werden muss, zeigt das Cockpit automatisch ein ruhiges Aktionsbanner mit **1-Klick-Link** direkt zum betroffenen Monatsbogen (`/facilities/{facilityId}/reports/timesheet/{staffId}/{year}/{month}`):
+  - **Noch nicht unterschrieben:** Hinweis _"Monatsbogen <Monat Jahr> noch nicht unterschrieben (EES)"_ mit Button **"Jetzt pruefen & unterschreiben"**.
+  - **Nach Unterschrift geaendert:** Warnbanner _"Monatsbogen <Monat Jahr> wurde nach der Unterschrift geaendert"_ mit Button **"Erneut bestaetigen"**.
+- **Weitere persoenliche Aktionsbanner:** Offene Stempelungen aus Vortagen (mit Direktlink zur Zeitkorrektur), offene Vier-Augen-Bestaetigungen nach nachtraeglicher Zeitkorrektur, beanstandete Zeitkorrekturen, eingehende Diensttausch-Anfragen sowie eine kompakte Zusammenfassung eigener offener Antraege.
+- **Mein Tag heute:** Live-Stempelstatus (`Bereit`, `Eingestempelt`, `In Pause`, `Ausgestempelt`) mit Direkt-Einstieg zu **"Ein- & Ausstempeln"** (sofern Live-Stempeluhr aktiv und `time_tracking.clock_own` erteilt), heutiger Dienst (Block 1 / Block 2, Tagesnotiz, Einrichtungsfrei/Feiertag) sowie sofort sichtbare Badges fuer **abweichende Bereiche/Etagen**, **Abordnungen**, **genehmigte Diensttausche** und heutige **Tagesereignisse** (inkl. privater Notiz nur fuer die eigene Person).
+- **Meine Woche (aktuelle KW auf einen Blick):** Kompakte Wochenuebersicht (`Mo-Fr`; Wochenende wird automatisch ergaenzt, sobald ein Dienst, eine Tagesnotiz oder eine Besonderheit vorliegt). Pro Tag werden Dienstzeit bzw. Abwesenheit sowie alle **Besonderheiten** direkt als Badges hervorgehoben:
+  - **Abweichender Bereich / andere Etage** (`Bereich: <Zielbereich>`)
+  - **Termine & Ereignisse** (z. B. `EG 10:00 - 10:30 - Entwicklungsgespraech`, Teamsitzung)
+  - **Befristete Abordnung** (`Abordnung: <Zieleinrichtung>`)
+  - **Genehmigter Diensttausch / Anpassung**
+  - Dazu ein **1-Klick-Link** **"Mein Dienstplan"** (fuer `ROLE_MITARBEITER` auf die fokussierte Wochenansicht, fuer hoehere verknuepfte Rollen auf `?view=personal&staff={staffId}`).
+- **Meine Antraege & Tausch:** Kompakte Status-Kachel mit zwei getrennten Listen (jeweils bis zu **5 Eintraege**, neueste zuerst):
+  - **Offen (wartet auf Freigabe):** Laufende Urlaubs-/Abwesenheits-, Zeitkorrektur-, Homeoffice- und Diensttausch-Anfragen.
+  - **Kuerzlich entschieden (letzte 14 Tage):** Bewilligte oder abgelehnte Entscheidungen samt Direktlink zum jeweiligen Bereich.
+- **Kein Kiosk-Button & Datenschutz:** Die Schaltflaeche **"Stempeluhr-Kiosk oeffnen"** ist fuer `ROLE_MITARBEITER` vollstaendig ausgeblendet. Fremde Mitarbeitende oder Krankheitsgruende von Kolleginnen erscheinen niemals im Mitarbeiter-Cockpit.
+
+### 5.2 Leitungs- & Planungs-Cockpit (`/facilities/{facilityId}/dashboard`)
+
+Fuer `Dienstplaner`, `Einrichtungsleitung`, `Regionalleitung`, `Traeger`, `Admin` und `Superadmin` (sofern Verwaltungsrechte auf der Einrichtung bestehen) zeigt das Cockpit oben den Bereich **"Leitungs- & Planungs-Aktionszentrum"**:
+
+- **Reihenfolge fuer verknuepfte Leitungen & Planer:** Ist das Leitungs- oder Planer-Konto zusaetzlich mit einem Mitarbeiterdatensatz verknuepft, steht das **`Leitungs- & Planungs-Aktionszentrum`** bewusst **oberhalb** von **"Mein Tag & Meine Woche"**, sodass dringende Team- und Einrichtungsaufgaben sofort sichtbar sind.
+- **Live-Anwesenheits-Kachel "Wer ist gerade da?":** Zeigt auf einen Blick die heutige Anwesenheitssituation der aktiven Mitarbeitenden (sowohl als Zaehler-Leiste als auch als alphabetisch sortierte Personenlisten):
+  - **Eingestempelt** (mit Uhrzeit `seit HH:MM` und optionalem `Homeoffice`-Badge)
+  - **In Pause** (mit Uhrzeit `Pause seit HH:MM` und optionalem `Homeoffice`-Badge)
+  - **Heute geplant (noch nicht gestempelt)** bzw. bei deaktivierter Live-Stempeluhr **Heute eingeplant**
+  - **Abwesend** (**strikt DSGVO-neutral**: ausschliesslich Name, Bereich und neutrales Badge `Abwesend` - niemals Krankheitskuerzel, Attest-Hinweise oder Diagnosen)
+  - **Ausgestempelt** (kompakter Zaehler, sobald mindestens eine Person bereits Feierabend gestempelt hat)
+  - **Bereichsfilter fuer eingeschraenkte Dienstplaner:** Planer mit Bereichsbeschraenkung sehen das Badge **`Nur eigene Bereiche`** und ausschliesslich Personen ihrer zugewiesenen Bereiche.
+- **Operative Aktionskarten:** Offene Antraege (Abwesenheit & Zeitkorrektur), offene Diensttausch- & Vertretungsvorschlaege, Stempeluhr-Alarme (Leitungs-Alarme, offene Mitarbeiter-Bestaetigungen, offene Stempelungen aus Vortagen, beanstandete Korrekturen) sowie innerhalb von **60 Tagen** auslaufende bzw. abgelaufene Kita-Zusatzfunktionen & Zertifikate.
+- **Stempeluhr-Kiosk-Button:** **"Stempeluhr-Kiosk oeffnen"** wird ausschliesslich bei aktiver Live-Stempeluhr fuer die Rollen `Dienstplaner`, `Einrichtungsleitung`, `Regionalleitung`, `Traeger`, `Admin` und `Superadmin` angezeigt (nie fuer `ROLE_MITARBEITER`).
+- **Korrigierte Schnellstart-Checkliste:** Bei noch nicht vollstaendig eingerichteten Einrichtungen fuehren die Deep-Links direkt an die passende Stelle:
+  - **Bereiche / Etagen anlegen:** `/facilities/{facilityId}/settings#tab-bereiche`
+  - **Mitarbeitende erfassen:** `/facilities/{facilityId}/staff/new` (bzw. `/facilities/{facilityId}/staff`, sobald mindestens eine Person vorhanden ist)
+  - **Schichttypen & Besetzungsregeln pruefen:** `/facilities/{facilityId}/automation`
+  - **Erste Kalenderwoche planen:** `/facilities/{facilityId}/schedule`
+
+### 5.3 Regional-Cockpit ("Regional-Uebersicht", `/region/dashboard`)
+
+Das Regional-Cockpit steht ausschliesslich aktiven **`ROLE_REGIONAL_LEAD`**-Konten mit zugeordneter Organisation und `facility.view` zur Verfuegung und buendelt alle dem Konto zugewiesenen Einrichtungen (`user_regional_facilities`):
+
+- **Aggregierte Kennzahlen-Leiste:** Offene Abwesenheitsantraege (inkl. Homeoffice), offene Zeitkorrekturen (zzgl. Hinweis auf offene Diensttausche), unveroeffentlichte Wochen (aktuelle und naechste ISO-KW), offene Karenztage (`KO`, Attest-Pruefung) sowie Summe der aktiven Mitarbeitenden ueber alle zugewiesenen Einrichtungen.
+- **Zugewiesene Einrichtungen & Leitungen:** Tabellarische Uebersicht mit Einrichtungsname & -typ, zugeordneten Einrichtungsleitungen (inkl. Status `Inaktiv`), aktiver Mitarbeiterzahl, kompakten Badges fuer offene Punkte (`Antraege/Tausch`, `unveroeff. KW`, ggf. `KO`) sowie Direkt-Buttons je Zeile:
+  - **`Uebersicht`** (`/facilities/{facilityId}/dashboard`)
+  - **`Dienstplan`** (`/facilities/{facilityId}/schedule`)
+  - **`Einstellungen`** (`/facilities/{facilityId}/settings`, bei `facility.manage_settings`)
+  - **`Funktionsuebersicht`** (`/facilities/{facilityId}/functions`, bei `staff.view_planning_data`)
+- **Kopfzeilen-Aktionen:** Direkte Einstiege zu **"Meine Einrichtungen"** (`/facilities`) und **"Regionale Funktionsuebersicht"** (`/region/functions`, bei `staff.view_planning_data`).
+
+### 5.4 Traeger-Cockpit ("Organisations-Uebersicht", `/carriers/{carrierId}/dashboard`)
+
+Das Organisations-Cockpit steht **`ROLE_CARRIER`** (strikt auf die eigene Organisation begrenzt) sowie **`ROLE_ADMIN`** und **`ROLE_SUPER_ADMIN`** (mit `facility.view`) zur Verfuegung:
+
+- **Aggregierte Kennzahlen & Einrichtungstabelle:** Identische Kennzahlen-Leiste und Tabelle aller Einrichtungen der Organisation inkl. Einrichtungsleitungen, offenen Punkten und Direkt-Buttons (`Uebersicht`, `Dienstplan`, `Einstellungen`, `Funktionsuebersicht`).
+- **Regionalleitungen (`<Region>sleitungen`):** Eigene Sektion mit allen angelegten Regionalleitungen der Organisation, deren Aktiv-Status (`Aktiv` / `Inaktiv`) sowie den jeweils zugewiesenen Einrichtungen als kompakte Badges (oder ruhigem Leerzustand, sofern keine Regionalleitungen konfiguriert sind).
+- **Organisations-Einstellungen & Schnellzugriffe:** Kompakte Button-Leiste direkt zu **`Logo & Branding`**, **`Bezeichnungen`**, **`Code-Vorlagen`**, **`EES-Einstellungen`**, **`<Organisation>-E-Mail`**, **`Export-Passwort`** und (bei `staff.view_planning_data`) **`Organisations-Funktionsuebersicht`**.
+
+---
+
+## 6. Konto & Sicherheit (`/account/security`)
 
 Unter `/account/security` verwaltest du alle persoenlichen Kontoeinstellungen uebersichtlich aufgeteilt in **vier fokussierte Reiter (Sub-Tabs)** - **`Anmeldung & MFA`**, **`Passwort & E-Mail`**, **`Profil & Kiosk-PIN`** und **`Benachrichtigungen`** (bei Pflicht-MFA-Ersteinrichtung werden die Reiter ausgeblendet, bis der zweite Faktor eingerichtet ist). Alle vier Reiter folgen demselben einheitlichen Einstellungs-Konzept: Jede Einstellung nennt direkt darunter in einem klaren **`"Auswirkung:"`-Satz**, was sich konkret im Alltag aendert, und erlaeutert Sicherheitsbegriffe ueber laienverstaendliche **`(i)`-Info-Popovers** mit konkreten Kita-Beispielen (z. B. Online-Banking-Vergleich bei TOTP, Windows Hello / Face ID bei Passkeys, Elterngespraech am offenen Buero-PC bei automatischer Abmeldung, Flur-Tablet bei Kiosk-PIN oder Schichttausch-Hinweis bei E-Mails).
 
@@ -234,7 +303,7 @@ Unter `/account/security` verwaltest du alle persoenlichen Kontoeinstellungen ue
 
 ---
 
-## 6. Support & Fehler melden (`/support`)
+## 7. Support & Fehler melden (`/support`)
 
 Alle angemeldeten Benutzerkonten (von **Mitarbeitenden** bis **Superadmin**) koennen ueber **`/support`** direkt aus der Anwendung heraus Rueckmeldungen an die System-Administration uebermitteln (Link **"Support / Fehler melden"** in der Fusszeile der Sidebar).
 
@@ -255,7 +324,7 @@ Alle angemeldeten Benutzerkonten (von **Mitarbeitenden** bis **Superadmin**) koe
 
 ---
 
-## 7. Bedienung am Smartphone & Tablet
+## 8. Bedienung am Smartphone & Tablet
 
 Die Oberflaeche ist vollstaendig fuer Smartphones (ab `360px` Breite ohne seitlichen Seiten-Ueberlauf), Tablets und Desktop-/UHD-Monitore ausgelegt:
 

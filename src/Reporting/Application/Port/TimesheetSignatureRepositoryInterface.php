@@ -44,5 +44,16 @@ interface TimesheetSignatureRepositoryInterface
         int $month,
     ): array;
 
+    /**
+     * @param list<array{year: int, month: int}> $yearMonths
+     *
+     * @return array<string, TimesheetSignatureEntity> Keyed by "YYYY-MM"
+     */
+    public function findActiveForStaffMonths(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        array $yearMonths,
+    ): array;
+
     public function save(TimesheetSignatureEntity $signature): void;
 }

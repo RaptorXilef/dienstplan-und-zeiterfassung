@@ -1,0 +1,39 @@
+{% extends 'base.html.twig' %}
+
+{% set terms = org_terms_for_carrier(dashboard.carrierId) %}
+
+{% block title %}Regional-Uebersicht - {{ dashboard.carrierName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+  <section class="page-header">
+    <div>
+      <h1>Regional-Uebersicht ({{ dashboard.carrierName }})</h1>
+      <p class="page-subtitle">
+        {{ dashboard.todayLabel }} (KW {{ dashboard.currentIsoWeek }}/{{ dashboard.currentIsoYear }})
+        - {{ terms.regionSingular }}
+        - Angemeldet als {{ dashboard.actorDisplayName }}
+      </p>
+    </div>
+    <div class="card-actions dashboard-cockpit-header-actions">
+      <a class="btn btn-secondary touch-action" href="{{ path('app_facility_index') }}">Meine {{ terms.unitPlural }}</a>
+      {% if canViewFunctions %}
+        <a class="btn btn-secondary touch-action" href="{{ path('app_reporting_functions_regional') }}">Regionale Funktionsuebersicht</a>
+      {% endif %}
+    </div>
+  </section>
+
+  {{ include('reporting/_cockpit_facilities_table.html.twig', {
+    kpis: dashboard.kpis,
+    facilities: dashboard.facilities,
+    currentIsoWeek: dashboard.currentIsoWeek,
+    currentIsoYear: dashboard.currentIsoYear,
+    nextIsoWeek: dashboard.nextIsoWeek,
+    nextIsoYear: dashboard.nextIsoYear,
+    terms: terms,
+    canManageSettings: canManageSettings,
+    canViewFunctions: canViewFunctions,
+    facilitiesHeading: 'Zugewiesene ' ~ terms.unitPlural ~ ' & Leitungen',
+    emptyTitle: 'Derzeit sind keine ' ~ terms.unitPlural ~ ' zugeordnet',
+    emptyDescription: 'Sobald Ihrer Regionalleitung ' ~ terms.unitPlural ~ ' zugewiesen sind, erscheinen alle Kennzahlen und Direktzugriffe hier.',
+  }, with_context: false) }}
+{% endblock %}

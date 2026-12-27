@@ -768,4 +768,39 @@ Phase 25B fuehrt **keine neue Datenbank-Migration** und **keine neuen Symfony-Ro
 
 ---
 
+## 15. Phase 26A-2: Sicherheitsmodell der 4 Rollen-Cockpits (RBAC, `RegionalLeadScope`, DSGVO-Maskierung & Kiosk-Hard-Firewall)
+
+Phase 26A-2 fuehrt **keine neue Datenbank-Migration** ein und ergaenzt zwei lesende Rollen-Cockpit-Routen in `RoleCockpitsController` (`GET /region/dashboard`, `GET /carriers/{carrierId}/dashboard`) sowie die Live-Anwesenheits-Kachel **"Wer ist gerade da?"** auf `GET /facilities/{facilityId}/dashboard` (`DashboardController`).
+
+### RBAC-Matrix & Mandanten-Isolation (`ReportingAccessPolicy`)
+
+- **`GET /facilities/{facilityId}/dashboard` (`app_facility_dashboard`):**
+  - Erfordert `Permission::FacilityView` auf `FacilityAccessSubject::forFacility($facilityId, $facility->carrierId)` sowie `ReportingAccessPolicy::canAccessFacility()` (bei `ROLE_REGIONAL_LEAD` inkl. `RegionalLeadScopeLookupInterface::isFacilityAssigned()`, bei `ROLE_CARRIER` strikt eigener `carrierId`).
+  - **`$canOpenKiosk`-Guard (`DashboardController`):** Die Schaltflaeche `"Stempeluhr-Kiosk oeffnen"` wird ausschliesslich bei `$facility->timeTrackingEnabled === true` und Rollen in `{Planer, Leitung, RegionalLead, Carrier, Admin, SuperAdmin}` gesetzt; fuer `ROLE_MITARBEITER` bleibt sie strikt ausgeblendet (`false`).
+  - **EES-Erinnerungs-Isolation (`buildEesReminders()`):** Prueft `$canViewOwnTimesheet` (`ReportingAccessPolicy::canViewTimesheet()` fuer `$matchedStaff->id`) und wertet ausschliesslich die eigene `linkedStaffId` innerhalb der letzten 3 abgeschlossenen Monate aus (`publishedOnly: true` fuer `ROLE_MITARBEITER`).
+- **`GET /region/dashboard` (`app_regional_dashboard`):**
+  - Geschuetzt durch `ReportingAccessPolicy::canViewRegionalDashboard($actor)`: erfordert aktiven Akteur, exakt **`$actor->highestRole() === UserRole::RegionalLead`**, **`$actor->carrierId() !== null`** sowie **`Permission::FacilityView`**.
+  - Alle anderen Rollen (`ROLE_MITARBEITER`, `ROLE_PLANER`, `ROLE_LEITUNG`, `ROLE_CARRIER`, `ROLE_ADMIN`, `ROLE_SUPER_ADMIN`) erhalten strikt **`HTTP 403 Forbidden`**.
+  - **`RegionalLeadScope`-Filterung (`BuildRegionalDashboardHandler`):** Laedt `$assignedIds = $this->regionalLeadScopeLookup->findAssignedFacilityIds($actor->getActorUserId())` und schneidet diese Menge explizit gegen `$this->facilityDirectory->findSummariesByCarrierId($carrierId)` (doppelter Mandanten-Filter: fremde Organisationen sowie nicht zugewiesene Einrichtungen derselben Organisation koennen niemals erscheinen). Alle Batch-Abfragen (`summarizeForFacilities`, `countOpenByFacilities`, `findFacilityLeadsByFacilityIds`) erhalten ausschliesslich diese gefilterte `$facilityIds`-Liste.
+- **`GET /carriers/{carrierId}/dashboard` (`app_carrier_dashboard`):**
+  - Ungueltige oder unbekannte `carrierId`-UUIDs liefern **`HTTP 404 Not Found`** (`CarrierId::fromString()` bzw. `ReportingFacilityNotFoundException`).
+  - Geschuetzt durch `ReportingAccessPolicy::canViewCarrierDashboard($actor, $carrierId)`: erfordert aktiven Akteur und **`Permission::FacilityView`** sowie entweder `$actor->isSystemAdmin()` (`ROLE_ADMIN`, `ROLE_SUPER_ADMIN`) oder **`$actor->highestRole() === UserRole::Carrier`** mit exakt passender **`$actor->carrierId()->equals($carrierId)`**.
+  - Fremde `ROLE_CARRIER`, `ROLE_REGIONAL_LEAD`, `ROLE_LEITUNG`, `ROLE_PLANER` und `ROLE_MITARBEITER` erhalten strikt **`HTTP 403 Forbidden`**.
+
+### DSGVO-neutrale Live-Anwesenheits-Maskierung ("Wer ist gerade da?")
+
+- **`BuildFacilityDashboardHandler::buildLivePresence()`** setzt strikt minimale Datenexposition um:
+  - Abwesende Mitarbeitende erscheinen ausschliesslich mit Anzeigename, Bereichsname und dem neutralen Badge **`Abwesend`**. Krankheitskuerzel (`K`, `KK`, `KA`, `KO`), Tagesnotizen, Attest-Hinweise oder Diagnosen werden niemals in das ViewModel (`DashboardLivePresenceSimpleView`) uebernommen oder gerendert.
+  - **Bereichs-Isolation fuer eingeschraenkte `ROLE_PLANER`:** Sind `$actor->getAllowedAreaIds()` nicht leer, filtert `isStaffInAllowedAreas()` sowohl die Zaehler als auch saemtliche Personenlisten strikt auf die zugewiesenen Bereiche (`isAreaScoped = true`, Badge `Nur eigene Bereiche`).
+  - **Rechte- & Feature-Gating:** Ist `timeTrackingEnabled === false` oder fehlt `Permission::TimeTrackingViewAll`, werden keine Live-Stempelzeiten geladen; die Kachel zeigt nur den neutralen Tagesplan-Status (`Heute eingeplant` / `Abwesend`).
+  - **Mitarbeiter-Cockpit-Isolation:** `ROLE_MITARBEITER` erhaelt weder `managementSection` noch fremde Tageseintraege, Krankheitsnotizen oder `livePresence`.
+
+### Kiosk-Hard-Firewall (`403 Forbidden`)
+
+- Keine der drei Cockpit-Routen (`app_facility_dashboard` `/facilities/{facilityId}/dashboard`, `app_regional_dashboard` `/region/dashboard`, `app_carrier_dashboard` `/carriers/{carrierId}/dashboard`) steht in der Allowlist von `KioskSessionRestrictionSubscriber`.
+- Jede Kiosk-PIN-Sitzung (`KioskSessionKeys::PUNCH_ONLY_FACILITY_ID`) wird auf allen drei Cockpit-Routen strikt mit **`HTTP 403 Forbidden`** abgewiesen.
+- **Absicherung durch Tests:** `tests/Functional/Reporting/RoleCockpitsWorkflowTest.php`, `tests/Functional/Reporting/DashboardAndErrorPagesTest.php`, `tests/Functional/FlextimeAndStartPageWorkflowTest.php`, `tests/Unit/Identity/PostLoginStartPageResolverTest.php`, `tests/Unit/Reporting/BuildFacilityDashboardHandlerTest.php`, `tests/Unit/SharedKernel/AppShellNavigationBuilderTest.php` sowie `tests/Functional/Performance/NPlusOneQueryGuardTest.php`.
+
+---
+
 **Zurueck:** [02 - Domain-Rechenkern & Datenmodell](02-domain-rechenkern-und-datenmodell.md) | **Weiter:** [04 - Frontend, Styling & CSP](04-frontend-styling-und-csp.md)

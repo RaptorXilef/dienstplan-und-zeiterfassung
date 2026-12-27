@@ -1,0 +1,458 @@
+{% set emp = dashboard.employeeSection %}
+{% set empActionCount = emp.pendingEditConfirmationsCount + emp.disputedEditsCount + emp.incomingSwapsAwaitingConsentCount + emp.eesReminders|length %}
+{% set empOwnRequestsCount = emp.totalOwnOpenRequestsCount %}
+<section class="dashboard-section" aria-labelledby="dashboard-employee-heading" data-employee-cockpit>
+  <div class="dashboard-section-header">
+    <h2 id="dashboard-employee-heading">Mein Tag &amp; Meine Woche ({{ emp.staffDisplayName }})</h2>
+    {% if emp.areaName %}
+      <span class="badge">{{ emp.areaName }}</span>
+    {% endif %}
+  </div>
+
+  <div class="kpi-strip" aria-label="Tagesuebersicht Kennzahlen">
+    {% if emp.isScheduledInRoster %}
+      <div class="kpi-tile kpi-tile-primary">
+        <div class="kpi-tile-header">
+          <span class="kpi-label">Geplanter Dienst</span>
+          <span class="badge">{{ dashboard.todayLabel }}</span>
+        </div>
+        <span class="kpi-value kpi-value-compact">
+          {% if dashboard.isWeekend %}
+            Wochenende
+          {% elseif emp.todayShift is not null and emp.todayShift.isFacilityHoliday %}
+            Frei
+          {% elseif emp.todayShift is not null and emp.todayShift.block1Formatted %}
+            {{ emp.todayShift.block1Formatted }}
+          {% elseif emp.todayShift is not null and emp.todayShift.dayNote %}
+            {{ emp.todayShift.dayNote }}
+          {% else %}
+            Kein Dienst
+          {% endif %}
+        </span>
+        <span class="kpi-meta">
+          {% if emp.todayShift is not null and emp.todayShift.block2Formatted %}
+            Block 2: {{ emp.todayShift.block2Formatted }}
+          {% elseif emp.todayShift is not null and emp.todayShift.isFacilityHoliday %}
+            {{ emp.todayShift.facilityDayNotice }}
+          {% else %}
+            KW {{ dashboard.currentIsoWeek }}/{{ dashboard.currentIsoYear }}
+          {% endif %}
+        </span>
+      </div>
+    {% endif %}
+
+    {% if dashboard.timeTrackingEnabled %}
+      {% set punchValue = emp.todayPunchStatus is not null ? emp.todayPunchStatus.value : 'idle' %}
+      <div class="kpi-tile {{ punchValue == 'working' ? 'kpi-tile-success' : (punchValue == 'on_break' ? 'kpi-tile-warning' : '') }}">
+        <div class="kpi-tile-header">
+          <span class="kpi-label">Stempeluhr heute</span>
+          {% if emp.todayPunchStatus is not null %}
+            <span class="badge {{ punchValue == 'working' ? 'badge-success-soft' : (punchValue == 'on_break' ? 'badge-warning' : 'badge-muted') }}">
+              {{ emp.todayPunchStatus.label }}
+            </span>
+          {% endif %}
+        </div>
+        <span class="kpi-value kpi-value-compact">
+          {{ emp.todayPunchStatus is not null ? emp.todayPunchStatus.label : 'Bereit' }}
+        </span>
+        <span class="kpi-meta">Live-Zeiterfassung aktiv</span>
+      </div>
+    {% endif %}
+
+    <div class="kpi-tile {{ emp.disputedEditsCount > 0 ? 'kpi-tile-danger' : (empActionCount > 0 ? 'kpi-tile-warning' : 'kpi-tile-success') }}">
+      <div class="kpi-tile-header">
+        <span class="kpi-label">Offene Aufgaben</span>
+        <span class="badge {{ emp.disputedEditsCount > 0 ? 'badge-danger-soft' : (empActionCount > 0 ? 'badge-warning' : 'badge-success-soft') }}">
+          {{ empActionCount > 0 ? 'Aktion noetig' : 'Erledigt' }}
+        </span>
+      </div>
+      <span class="kpi-value">{{ empActionCount }}</span>
+      <span class="kpi-meta">EES, Korrekturen &amp; Diensttausch</span>
+    </div>
+
+    <div class="kpi-tile {{ empOwnRequestsCount > 0 ? 'kpi-tile-primary' : '' }}">
+      <div class="kpi-tile-header">
+        <span class="kpi-label">Eigene Antraege</span>
+        <span class="badge badge-muted">In Pruefung</span>
+      </div>
+      <span class="kpi-value">{{ empOwnRequestsCount }}</span>
+      <span class="kpi-meta">Abwesenheit, Zeit &amp; Tausch</span>
+    </div>
+  </div>
+
+  {% if emp.hasPersonalActionCallouts %}
+    <div class="dashboard-callout-stack" aria-label="Offene persoenliche Aufgaben">
+      {% for reminder in emp.eesReminders %}
+        <div class="banner {{ reminder.changedAfterSignature ? 'banner-warning' : '' }} dashboard-banner" role="status" data-ees-reminder-banner>
+          <div>
+            {% if reminder.changedAfterSignature %}
+              <strong>Monatsbogen {{ reminder.monthLabel }} wurde nach der Unterschrift geaendert</strong>
+              <p class="text-muted">Bitte pruefe die aktualisierte Zeiterfassung und bestaetige den Monatsbogen erneut (EES).</p>
+            {% else %}
+              <strong>Monatsbogen {{ reminder.monthLabel }} noch nicht unterschrieben (EES)</strong>
+              <p class="text-muted">Der abgeschlossene Monat liegt zur Pruefung und elektronischen Bestaetigung bereit.</p>
+            {% endif %}
+          </div>
+          <a class="btn btn-primary touch-action" href="{{ path('app_reporting_timesheet', {facilityId: dashboard.facilityId, staffId: emp.staffId, year: reminder.year, month: reminder.month}) }}">
+            {{ reminder.changedAfterSignature ? 'Erneut bestaetigen' : 'Jetzt pruefen & unterschreiben' }}
+          </a>
+        </div>
+      {% endfor %}
+
+      {% if emp.openPastPunches is not empty %}
+        {% for punch in emp.openPastPunches %}
+          <div class="banner banner-warning dashboard-banner open-punch-banner" role="status" data-open-past-punches-banner>
+            <div>
+              <strong>Offene Stempelung vom {{ punch.workDateLabel }} (eingestempelt ab {{ punch.openBlockStartFormatted }} Uhr - nicht ausgestempelt)</strong>
+              <p class="text-muted">Dieser Arbeitstag kann ohne Ausstempelzeit nicht genau abgerechnet werden. Bitte beantrage eine Zeitkorrektur.</p>
+            </div>
+            {% if emp.canSubmitRequests %}
+              <a class="btn btn-primary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId, date: punch.workDateIso, _fragment: 'time-correction-form'}) }}">Zeitkorrektur beantragen</a>
+            {% endif %}
+          </div>
+        {% endfor %}
+      {% endif %}
+
+      {% if emp.pendingEditConfirmationsCount > 0 %}
+        <div class="banner banner-warning dashboard-banner">
+          <div>
+            <strong>{{ emp.pendingEditConfirmationsCount }} Zeitkorrektur(en) warten auf deine Bestaetigung</strong>
+            <p class="text-muted">Bitte pruefe und bestaetige die nachtraeglich geaenderte Stempelzeit im Vier-Augen-Prinzip.</p>
+          </div>
+          <a class="btn btn-primary touch-action" href="{{ path('app_time_tracking_dashboard', {facilityId: dashboard.facilityId}) }}">Jetzt pruefen</a>
+        </div>
+      {% endif %}
+
+      {% if emp.disputedEditsCount > 0 %}
+        <div class="banner banner-danger dashboard-banner">
+          <div>
+            <strong>{{ emp.disputedEditsCount }} beanstandete Zeitkorrektur(en) noch in Klaerung</strong>
+            <p class="text-muted">Dein Einspruch ist in der Stempeluhr-Historie vermerkt.</p>
+          </div>
+          <a class="btn btn-secondary touch-action" href="{{ path('app_time_tracking_dashboard', {facilityId: dashboard.facilityId}) }}">Details ansehen</a>
+        </div>
+      {% endif %}
+
+      {% if emp.incomingSwapsAwaitingConsentCount > 0 %}
+        <div class="banner banner-warning dashboard-banner">
+          <div>
+            <strong>{{ emp.incomingSwapsAwaitingConsentCount }} Diensttausch-Anfrage(n) warten auf deine Zustimmung</strong>
+            <p class="text-muted">Ein Teammitglied hat dir einen Diensttausch vorgeschlagen.</p>
+          </div>
+          <a class="btn {{ emp.pendingEditConfirmationsCount > 0 ? 'btn-secondary' : 'btn-primary' }} touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId}) }}">Anfrage pruefen</a>
+        </div>
+      {% endif %}
+
+      {% set empBannerRequestsCount = emp.pendingAbsenceRequestsCount + emp.pendingTimeCorrectionRequestsCount + emp.pendingRemoteWorkRequestsCount %}
+      {% if empBannerRequestsCount > 0 %}
+        <div class="banner dashboard-banner">
+          <div>
+            <strong>Eigene offene Antraege:</strong>
+            <span>
+              {% if emp.pendingAbsenceRequestsCount > 0 %}
+                {{ emp.pendingAbsenceRequestsCount }} Abwesenheitsantrag/Antraege
+              {% endif %}
+              {% if emp.pendingAbsenceRequestsCount > 0 and (emp.pendingTimeCorrectionRequestsCount > 0 or emp.pendingRemoteWorkRequestsCount > 0) %}
+                ,
+              {% endif %}
+              {% if emp.pendingTimeCorrectionRequestsCount > 0 %}
+                {{ emp.pendingTimeCorrectionRequestsCount }} Zeitkorrektur-Antrag/Antraege
+              {% endif %}
+              {% if emp.pendingTimeCorrectionRequestsCount > 0 and emp.pendingRemoteWorkRequestsCount > 0 %}
+                und
+              {% endif %}
+              {% if emp.pendingRemoteWorkRequestsCount > 0 %}
+                {{ emp.pendingRemoteWorkRequestsCount }} Homeoffice-Antrag/Antraege
+              {% endif %}
+              warten auf Bearbeitung.
+            </span>
+          </div>
+          {% if emp.pendingAbsenceRequestsCount == 0 and emp.pendingTimeCorrectionRequestsCount > 0 %}
+            <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId, _fragment: 'own-time-corrections'}) }}">Zu Tausch &amp; Zeit anpassen</a>
+          {% else %}
+            <a class="btn btn-secondary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests'}) }}">Zu meinen Antraegen</a>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <div class="dashboard-workspace">
+    <div class="dashboard-workspace-primary">
+      {% if emp.isScheduledInRoster %}
+        <article class="card dashboard-card card-accent-primary">
+          <div class="card-header">
+            <h3>Mein Tag heute</h3>
+            <span class="badge">{{ dashboard.todayLabel }}</span>
+          </div>
+
+          {% if dashboard.isWeekend %}
+            <p class="text-muted">Heute ist Wochenende - kein regulaerer Werktagsdienst geplant.</p>
+          {% elseif emp.todayShift is not null %}
+            {% set todayShift = emp.todayShift %}
+            {% if todayShift.isFacilityHoliday %}
+              <div class="banner dashboard-inline-note">
+                <strong>Einrichtungsfrei / Feiertag:</strong> {{ todayShift.facilityDayNotice }}
+              </div>
+            {% elseif todayShift.facilityDayNotice %}
+              <p class="text-muted">Einrichtungshinweis: {{ todayShift.facilityDayNotice }}</p>
+            {% endif %}
+
+            {% if todayShift.areaOverrideLabel or todayShift.secondmentLabel or todayShift.shiftChangeLabel %}
+              <div class="dashboard-week-highlights">
+                {% if todayShift.areaOverrideLabel %}
+                  <span class="badge badge-warning">Bereich: {{ todayShift.areaOverrideLabel }}</span>
+                {% endif %}
+                {% if todayShift.secondmentLabel %}
+                  <span class="badge badge-special">Abordnung: {{ todayShift.secondmentLabel }}</span>
+                {% endif %}
+                {% if todayShift.shiftChangeLabel %}
+                  <span class="badge badge-success-soft">{{ todayShift.shiftChangeLabel }}</span>
+                {% endif %}
+              </div>
+            {% endif %}
+
+            {% if todayShift.hasShiftBlocks %}
+              <dl class="meta-list dashboard-shift-meta">
+                {% if todayShift.block1Formatted %}
+                  <div>
+                    <dt>Block 1</dt>
+                    <dd><strong>{{ todayShift.block1Formatted }}</strong></dd>
+                  </div>
+                {% endif %}
+                {% if todayShift.block2Formatted %}
+                  <div>
+                    <dt>Block 2</dt>
+                    <dd><strong>{{ todayShift.block2Formatted }}</strong></dd>
+                  </div>
+                {% endif %}
+                {% if todayShift.dayNote %}
+                  <div>
+                    <dt>Tagesnotiz</dt>
+                    <dd><span class="badge">{{ todayShift.dayNote }}</span></dd>
+                  </div>
+                {% endif %}
+              </dl>
+            {% elseif todayShift.dayNote %}
+              <p><span class="badge">{{ todayShift.dayNote }}</span></p>
+            {% else %}
+              <p class="text-muted">Fuer heute ist kein Dienst eingetragen.</p>
+            {% endif %}
+
+            {% if todayShift.dayEvents is not empty %}
+              <div class="dashboard-events">
+                <h4>Heutige Tagesereignisse</h4>
+                <ul class="dashboard-event-list">
+                  {% for event in todayShift.dayEvents %}
+                    <li class="dashboard-event-item">
+                      <div class="dashboard-event-head">
+                        <span class="badge">{{ event.code }}</span>
+                        <strong>{{ event.title }}</strong>
+                        {% if event.timeRange %}
+                          <span class="text-muted tabular-nums">{{ event.timeRange }}</span>
+                        {% endif %}
+                        {% if event.targetAreaName %}
+                          <span class="badge badge-muted">Ziel: {{ event.targetAreaName }}</span>
+                        {% endif %}
+                      </div>
+                      {% if event.note %}
+                        <p class="text-muted">{{ event.note }}</p>
+                      {% endif %}
+                      {% if event.privateNote %}
+                        <p class="dashboard-private-note">Eigene private Notiz: {{ event.privateNote }}</p>
+                      {% endif %}
+                    </li>
+                  {% endfor %}
+                </ul>
+              </div>
+            {% endif %}
+          {% else %}
+            <p class="text-muted">Keine Dienstplandaten fuer heute verfuegbar.</p>
+          {% endif %}
+        </article>
+
+        {% if emp.currentWeekShifts is not empty %}
+          <article class="card dashboard-upcoming-card" data-employee-week-strip>
+            <div class="card-header">
+              <div>
+                <h3>Meine Woche (KW {{ dashboard.currentIsoWeek }}/{{ dashboard.currentIsoYear }})</h3>
+                <p class="text-muted">Abweichende Bereiche, Termine, Abordnungen und genehmigte Diensttausche auf einen Blick.</p>
+              </div>
+              {% if canViewSchedule %}
+                <a class="btn btn-secondary touch-action" href="{{ path(emp.myScheduleRouteName, emp.myScheduleRouteParams) }}">Mein Dienstplan</a>
+              {% endif %}
+            </div>
+            <div class="table-wrap">
+              <table class="data-table responsive-table">
+                <thead>
+                  <tr>
+                    <th>Tag</th>
+                    <th>Geplanter Dienst</th>
+                    <th>Hinweise &amp; Besonderheiten</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for shift in emp.currentWeekShifts %}
+                    <tr class="{{ shift.isToday ? 'dashboard-week-row-today' : '' }}" data-date="{{ shift.dateIso }}">
+                      <td data-label="Tag">
+                        <strong>{{ shift.dateLabel }}</strong>
+                        <span class="sr-only">{{ shift.weekdayLabel }}</span>
+                        {% if shift.isToday %}
+                          <span class="badge badge-primary">Heute</span>
+                        {% else %}
+                          <span class="text-muted">KW {{ shift.isoWeek }}/{{ shift.isoYear }}</span>
+                        {% endif %}
+                      </td>
+                      <td data-label="Geplanter Dienst">
+                        {% if shift.isFacilityHoliday %}
+                          <span class="badge badge-muted">{{ shift.facilityDayNotice }}</span>
+                        {% elseif shift.hasShiftBlocks %}
+                          <span class="tabular-nums">
+                            {% if shift.block1Formatted %}{{ shift.block1Formatted }}{% endif %}
+                            {% if shift.block2Formatted %} / {{ shift.block2Formatted }}{% endif %}
+                          </span>
+                        {% elseif shift.dayNote %}
+                          <span class="badge">{{ shift.dayNote }}</span>
+                        {% else %}
+                          <span class="text-muted">Kein Dienst</span>
+                        {% endif %}
+                      </td>
+                      <td data-label="Hinweise &amp; Besonderheiten">
+                        <div class="dashboard-week-highlights">
+                          {% if shift.hasShiftBlocks and shift.dayNote %}
+                            <span class="badge">{{ shift.dayNote }}</span>
+                          {% endif %}
+                          {% if shift.areaOverrideLabel %}
+                            <span class="badge badge-warning">Bereich: {{ shift.areaOverrideLabel }}</span>
+                          {% endif %}
+                          {% if shift.secondmentLabel %}
+                            <span class="badge badge-special">Abordnung: {{ shift.secondmentLabel }}</span>
+                          {% endif %}
+                          {% if shift.shiftChangeLabel %}
+                            <span class="badge badge-success-soft">{{ shift.shiftChangeLabel }}</span>
+                          {% endif %}
+                          {% for event in shift.dayEvents %}
+                            <span class="badge badge-muted">{{ event.code }}{% if event.timeRange %} {{ event.timeRange }}{% endif %}{% if event.title %} - {{ event.title }}{% endif %}</span>
+                          {% endfor %}
+                          {% if not shift.hasHighlights and (not shift.hasShiftBlocks or not shift.dayNote) %}
+                            <span class="text-muted">-</span>
+                          {% endif %}
+                        </div>
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </article>
+        {% endif %}
+      {% endif %}
+
+      <article class="card dashboard-card" data-employee-requests-card>
+        <div class="card-header">
+          <div>
+            <h3>Meine Antraege &amp; Tausch</h3>
+            <p class="text-muted">Offene Anfragen und Entscheidungen der letzten 14 Tage.</p>
+          </div>
+          <span class="badge {{ emp.openRequests is not empty ? 'badge-warning' : 'badge-success-soft' }}">
+            {{ emp.openRequests|length }} offen
+          </span>
+        </div>
+
+        <div class="dashboard-requests-groups">
+          <div>
+            <h4>Offen (wartet auf Freigabe)</h4>
+            {% if emp.openRequests is empty %}
+              <p class="text-muted">Derzeit sind keine offenen Antraege oder Tauschanfragen vorhanden.</p>
+            {% else %}
+              <ul class="dashboard-request-list">
+                {% for req in emp.openRequests %}
+                  <li class="dashboard-request-item">
+                    <div class="dashboard-request-main">
+                      <a href="{{ path(req.routeName, req.routeParams) }}"><strong>{{ req.typeLabel }}</strong></a>
+                      <span class="text-muted tabular-nums">{{ req.dateLabel }}</span>
+                    </div>
+                    <span class="badge {{ req.statusBadgeClass }}">{{ req.statusLabel }}</span>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+
+          <div>
+            <h4>Kuerzlich entschieden (letzte 14 Tage)</h4>
+            {% if emp.recentDecidedRequests is empty %}
+              <p class="text-muted">Keine kuerzlichen Entscheidungen in den letzten 14 Tagen.</p>
+            {% else %}
+              <ul class="dashboard-request-list">
+                {% for req in emp.recentDecidedRequests %}
+                  <li class="dashboard-request-item">
+                    <div class="dashboard-request-main">
+                      <a href="{{ path(req.routeName, req.routeParams) }}"><strong>{{ req.typeLabel }}</strong></a>
+                      <span class="text-muted tabular-nums">{{ req.dateLabel }}</span>
+                    </div>
+                    <span class="badge {{ req.statusBadgeClass }}">{{ req.statusLabel }}</span>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="card-actions">
+          {% if emp.canSubmitRequests %}
+            <a class="btn btn-secondary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests'}) }}">Meine Antraege oeffnen</a>
+          {% endif %}
+          {% if canViewSchedule %}
+            <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId}) }}">Diensttausch &amp; Zeit anpassen</a>
+          {% endif %}
+        </div>
+      </article>
+    </div>
+
+    <div class="dashboard-workspace-secondary">
+      {% if dashboard.timeTrackingEnabled %}
+        <article class="card dashboard-card {{ emp.todayPunchStatus is not null and emp.todayPunchStatus.value == 'working' ? 'card-accent-success' : 'card-accent-primary' }}">
+          <div class="card-header">
+            <h3>Stempeluhr heute</h3>
+            {% if emp.todayPunchStatus is not null %}
+              <span class="badge {{ emp.todayPunchStatus.value == 'working' ? 'badge-success-soft' : (emp.todayPunchStatus.value == 'on_break' ? 'badge-warning' : 'badge-muted') }}">
+                {{ emp.todayPunchStatus.label }}
+              </span>
+            {% endif %}
+          </div>
+          <p class="text-muted">Erfasse deinen Arbeitsbeginn, Pausen und Feierabend direkt in der Stempeluhr.</p>
+          {% if emp.canClockOwn %}
+            <div class="card-actions">
+              <a class="btn btn-primary touch-action" href="{{ path('app_time_tracking_dashboard', {facilityId: dashboard.facilityId}) }}">Ein- &amp; Ausstempeln</a>
+            </div>
+          {% endif %}
+        </article>
+      {% endif %}
+
+      <article class="card dashboard-card">
+        <div class="card-header">
+          <h3>Schnellzugriff</h3>
+        </div>
+        <div class="dashboard-quick-links">
+          {% if canViewSchedule %}
+            <a class="btn btn-secondary touch-action" href="{{ path(emp.myScheduleRouteName, emp.myScheduleRouteParams) }}">Mein Dienstplan</a>
+            <a class="btn btn-secondary touch-action" href="{{ path('app_reporting_employee_schedule', {facilityId: dashboard.facilityId, staffId: emp.staffId}) }}">Mein Einzelplan</a>
+          {% endif %}
+          {% if emp.canViewOwnTimesheet %}
+            <a class="btn btn-secondary touch-action" href="{{ path('app_reporting_timesheet_default', {facilityId: dashboard.facilityId, staff: emp.staffId}) }}">Meine Zeiterfassung</a>
+          {% endif %}
+          {% if emp.canSubmitDayEvents %}
+            <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_my_events', {facilityId: dashboard.facilityId, year: dashboard.currentIsoYear, week: dashboard.currentIsoWeek}) }}">Meine Ereignisse</a>
+          {% endif %}
+          {% if emp.canSubmitRequests %}
+            <a class="btn btn-secondary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests'}) }}">Antraege</a>
+          {% endif %}
+          {% if canViewSchedule %}
+            <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId}) }}">Diensttausch</a>
+          {% endif %}
+        </div>
+      </article>
+    </div>
+  </div>
+</section>

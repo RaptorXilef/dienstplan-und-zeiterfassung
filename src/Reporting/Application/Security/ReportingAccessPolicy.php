@@ -199,6 +199,31 @@ final readonly class ReportingAccessPolicy
             && $actor->carrierId()->equals($carrierId);
     }
 
+    public function canViewRegionalDashboard(AuthenticatedActorInterface $actor): bool
+    {
+        return $actor->isActive()
+            && $actor->highestRole() === UserRole::RegionalLead
+            && $actor->carrierId() !== null
+            && $actor->hasEffectivePermission(Permission::FacilityView);
+    }
+
+    public function canViewCarrierDashboard(
+        AuthenticatedActorInterface $actor,
+        CarrierId $carrierId,
+    ): bool {
+        if (!$actor->isActive() || !$actor->hasEffectivePermission(Permission::FacilityView)) {
+            return false;
+        }
+
+        if ($actor->isSystemAdmin()) {
+            return true;
+        }
+
+        return $actor->highestRole() === UserRole::Carrier
+            && $actor->carrierId() !== null
+            && $actor->carrierId()->equals($carrierId);
+    }
+
     public function canIncludeStaffInFunctionOverview(
         AuthenticatedActorInterface $actor,
         StaffMemberRecord $staff,

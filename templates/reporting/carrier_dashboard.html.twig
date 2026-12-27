@@ -1,0 +1,110 @@
+{% extends 'base.html.twig' %}
+
+{% set terms = org_terms_for_carrier(dashboard.carrierId) %}
+
+{% block title %}Organisations-Uebersicht - {{ dashboard.carrierName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+  <section class="page-header">
+    <div>
+      <h1>Organisations-Uebersicht: {{ dashboard.carrierName }}</h1>
+      <p class="page-subtitle">
+        {{ dashboard.todayLabel }} (KW {{ dashboard.currentIsoWeek }}/{{ dashboard.currentIsoYear }})
+        - {{ terms.orgSingular }}
+        - Angemeldet als {{ dashboard.actorDisplayName }}
+      </p>
+    </div>
+    <div class="card-actions dashboard-cockpit-header-actions">
+      <a class="btn btn-secondary touch-action" href="{{ path('app_facility_index') }}">Alle {{ terms.unitPlural }}</a>
+      {% if canViewFunctions %}
+        <a class="btn btn-secondary touch-action" href="{{ path('app_reporting_functions_carrier', {carrierId: dashboard.carrierId}) }}">Organisations-Funktionsuebersicht</a>
+      {% endif %}
+    </div>
+  </section>
+
+  {{ include('reporting/_cockpit_facilities_table.html.twig', {
+    kpis: dashboard.kpis,
+    facilities: dashboard.facilities,
+    currentIsoWeek: dashboard.currentIsoWeek,
+    currentIsoYear: dashboard.currentIsoYear,
+    nextIsoWeek: dashboard.nextIsoWeek,
+    nextIsoYear: dashboard.nextIsoYear,
+    terms: terms,
+    canManageSettings: canManageSettings,
+    canViewFunctions: canViewFunctions,
+    facilitiesHeading: terms.unitPlural ~ ' & ' ~ terms.unitSingular ~ 'sleitungen',
+    emptyTitle: 'Noch keine ' ~ terms.unitPlural ~ ' in dieser ' ~ terms.orgSingular,
+    emptyDescription: 'Legen Sie Ihre erste ' ~ terms.unitSingular ~ ' an, um Dienstplaene, Antraege und Kennzahlen zentral zu ueberblicken.',
+  }, with_context: false) }}
+
+  <section class="dashboard-section" aria-labelledby="carrier-regional-leads-heading">
+    <div class="dashboard-section-header">
+      <h2 id="carrier-regional-leads-heading">{{ terms.regionSingular }}sleitungen</h2>
+      <span class="badge">{{ dashboard.regionalLeads|length }}</span>
+    </div>
+
+    {% if dashboard.regionalLeads is empty %}
+      <article class="card">
+        <p class="text-muted">Derzeit sind keine Regionalleitungen fuer diese {{ terms.orgSingular }} angelegt.</p>
+      </article>
+    {% else %}
+      <article class="card">
+        <div class="table-wrap">
+          <table class="data-table responsive-table">
+            <thead>
+              <tr>
+                <th>{{ terms.regionSingular }}sleitung</th>
+                <th>Status</th>
+                <th>Zugewiesene {{ terms.unitPlural }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for regionalLead in dashboard.regionalLeads %}
+                <tr>
+                  <td data-label="{{ terms.regionSingular }}sleitung">
+                    <strong>{{ regionalLead.displayName }}</strong>
+                  </td>
+                  <td data-label="Status">
+                    <span class="badge {{ regionalLead.isActive ? 'badge-success-soft' : 'badge-muted' }}">
+                      {{ regionalLead.isActive ? 'Aktiv' : 'Inaktiv' }}
+                    </span>
+                  </td>
+                  <td data-label="Zugewiesene {{ terms.unitPlural }}">
+                    {% if regionalLead.assignedFacilityNames is empty %}
+                      <span class="text-muted">Keine {{ terms.unitPlural }} zugewiesen</span>
+                    {% else %}
+                      <div class="dashboard-week-highlights">
+                        {% for facilityName in regionalLead.assignedFacilityNames %}
+                          <span class="badge">{{ facilityName }}</span>
+                        {% endfor %}
+                      </div>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </article>
+    {% endif %}
+  </section>
+
+  <section class="dashboard-section dashboard-print-hide" aria-labelledby="carrier-shortcuts-heading">
+    <div class="dashboard-section-header">
+      <h2 id="carrier-shortcuts-heading">{{ terms.orgSingular }}-Einstellungen &amp; Schnellzugriffe</h2>
+    </div>
+    <article class="card">
+      <div class="dashboard-cockpit-shortcuts">
+        <a class="btn btn-secondary touch-action" href="{{ path('app_carrier_branding_index', {id: dashboard.carrierId}) }}">Logo &amp; Branding</a>
+        <a class="btn btn-secondary touch-action" href="{{ path('app_carrier_terminology_index', {id: dashboard.carrierId}) }}">Bezeichnungen</a>
+        <a class="btn btn-secondary touch-action" href="{{ path('app_carrier_schedule_codes_index', {carrierId: dashboard.carrierId}) }}">Code-Vorlagen</a>
+        <a class="btn btn-secondary touch-action" href="{{ path('app_carrier_ees_settings_index', {id: dashboard.carrierId}) }}">EES-Einstellungen</a>
+        <a class="btn btn-secondary touch-action" href="{{ path('app_carrier_mail_settings_index', {carrierId: dashboard.carrierId}) }}">{{ terms.orgSingular }}-E-Mail</a>
+        <a class="btn btn-secondary touch-action" href="{{ path('app_carrier_export_password_index', {id: dashboard.carrierId}) }}">Export-Passwort</a>
+        {% if canViewFunctions %}
+          <a class="btn btn-secondary touch-action" href="{{ path('app_reporting_functions_carrier', {carrierId: dashboard.carrierId}) }}">Organisations-Funktionsuebersicht</a>
+        {% endif %}
+      </div>
+    </article>
+  </section>
+{% endblock %}

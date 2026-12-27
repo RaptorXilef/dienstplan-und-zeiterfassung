@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Performance;
 
+use App\AbsenceRequests\Domain\AbsenceRequestType;
+use App\AbsenceRequests\Domain\SickLeaveType;
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\FacilityType;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Security\LeadApproverManagerInterface;
+use App\Contracts\Security\RegionalLeadScopeManagerInterface;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
@@ -29,6 +35,8 @@ use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
+use App\SharedKernel\Domain\WorkLocation;
+use App\ShiftPlanning\Domain\BreakCalculationMode;
 use App\Support\Domain\SupportTicketCategory;
 use App\Support\Domain\SupportTicketMessageAuthorSide;
 use App\Support\Domain\SupportTicketUrgency;
@@ -39,6 +47,11 @@ use App\Support\Infrastructure\Persistence\Entity\SupportTicketTagEntity;
 use App\Tests\Functional\DatabaseWebTestCase;
 use App\Tests\Support\Doctrine\SqlQueryCounter;
 use App\Tests\Support\MutableClock;
+use App\TimeTracking\Domain\PunchSessionStatus;
+use App\TimeTracking\Domain\PunchState;
+use App\TimeTracking\Domain\TimeInterval;
+use App\TimeTracking\Domain\TrackedWorkTimeCalculator;
+use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
 use Symfony\Component\Uid\Uuid;
 
 final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
@@ -244,6 +257,123 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         [$qLarge, $sqlLarge] = $this->measureGetQueries(sprintf('/facilities/%s/automation', $facility->getIdString()));
 
         $this->assertConstantQueryBudget('Regel-Studio (staff + rule templates + effective profiles)', $qSmall, $qLarge, 25, $sqlSmall, $sqlLarge);
+    }
+
+    public function testFacilityDashboardScalesInConstantQueries(): void
+    {
+        $this->freezeClock('2026-06-15 09:00:00');
+        $carrier = $this->createCarrier('Traeger Dashboard Budget');
+        $facility = $this->createFacility('Kita Dashboard Budget', planningYear: 2026, carrierId: $carrier->getId());
+        $guestFacility = $this->createFacility('Kita Dashboard Gast', planningYear: 2026, carrierId: $carrier->getId());
+        $facility->updateSettings(
+            name: $facility->getName(),
+            type: FacilityType::Kita,
+            planningYear: 2026,
+            breakCalculationMode: BreakCalculationSetting::MinuteExact->value,
+            defaultViewDetailLevel: 3,
+            timeTrackingEnabled: true,
+            timeTrackingEnabledFrom: new \DateTimeImmutable('2026-05-01'),
+        );
+        $this->entityManager->flush();
+
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
+        $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+        /** @var StaffSecondmentRepositoryInterface $secondmentRepo */
+        $secondmentRepo = static::getContainer()->get(StaffSecondmentRepositoryInterface::class);
+        /** @var TimesheetSignatureRepositoryInterface $signatureRepo */
+        $signatureRepo = static::getContainer()->get(TimesheetSignatureRepositoryInterface::class);
+
+        $smallStaff = $this->seedFacilityStaff($workspaceRepo, $facility->getId(), 'Kita Dashboard Budget', 2);
+        $lead = $this->createUser(
+            email: 'lead-dash-budget@example.test',
+            displayName: 'Lead Dash Budget',
+            plainPassword: self::PASSWORD,
+            role: UserRole::Leitung,
+            facilityId: $facility->getId(),
+            linkedStaffId: $smallStaff[0]->id,
+        );
+        $this->seedSignaturesForStaff($signatureRepo, $facility->getId(), $lead->getId(), [$smallStaff[0]], 2026, 5);
+        $secondmentRepo->save(new StaffSecondmentRecord(
+            id: Uuid::v7()->toRfc4122(),
+            carrierId: $carrier->getIdString(),
+            staffId: $smallStaff[0]->id->toString(),
+            sourceFacilityId: $facility->getIdString(),
+            targetFacilityId: $guestFacility->getIdString(),
+            startDate: '2026-06-16',
+            endDate: '2026-06-16',
+            createdByUserId: $lead->getIdString(),
+            createdAt: new \DateTimeImmutable('2026-06-01 08:00:00', new \DateTimeZone('UTC')),
+        ));
+        $this->seedDashboardPunchesAndRequests($facility->getId(), $lead->getId(), $smallStaff);
+
+        $this->client->loginUser($lead);
+        [$qSmall, $sqlSmall] = $this->measureGetQueries(sprintf('/facilities/%s/dashboard', $facility->getIdString()));
+
+        $largeStaff = $this->seedFacilityStaff($workspaceRepo, $facility->getId(), 'Kita Dashboard Budget', 8, $smallStaff);
+        $this->seedDashboardPunchesAndRequests($facility->getId(), $lead->getId(), array_slice($largeStaff, 2));
+        [$qLarge, $sqlLarge] = $this->measureGetQueries(sprintf('/facilities/%s/dashboard', $facility->getIdString()));
+
+        $this->assertConstantQueryBudget('Facility dashboard (linked lead + live presence + EES + week)', $qSmall, $qLarge, 32, $sqlSmall, $sqlLarge);
+    }
+
+    public function testRegionalDashboardScalesInConstantQueries(): void
+    {
+        $this->freezeClock('2026-06-15 09:00:00');
+        $carrier = $this->createCarrier('Traeger Regional Cockpit Budget');
+
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
+        $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+        /** @var RegionalLeadScopeManagerInterface $scopeManager */
+        $scopeManager = static::getContainer()->get(RegionalLeadScopeManagerInterface::class);
+
+        $smallFacilityIds = $this->seedCockpitFacilitiesWithLeadsAndActivity($carrier->getId(), $workspaceRepo, 'Region', 1, 2);
+        $regionalLead = $this->createUser(
+            email: 'reg-cockpit-budget@example.test',
+            displayName: 'Regional Cockpit Budget',
+            plainPassword: self::PASSWORD,
+            role: UserRole::RegionalLead,
+            facilityId: null,
+            carrierId: $carrier->getId(),
+            regionalFacilityIds: $smallFacilityIds,
+        );
+        $this->loginUserWithMfa($regionalLead);
+
+        [$qSmall, $sqlSmall] = $this->measureGetQueries('/region/dashboard');
+
+        $moreFacilityIds = $this->seedCockpitFacilitiesWithLeadsAndActivity($carrier->getId(), $workspaceRepo, 'Region', 3, 6);
+        $scopeManager->replaceAssignedFacilities($regionalLead->getId(), [...$smallFacilityIds, ...$moreFacilityIds]);
+        [$qLarge, $sqlLarge] = $this->measureGetQueries('/region/dashboard');
+
+        $this->assertConstantQueryBudget('Regional dashboard (assigned facilities + leads + batch rollups)', $qSmall, $qLarge, 25, $sqlSmall, $sqlLarge);
+    }
+
+    public function testCarrierDashboardScalesInConstantQueries(): void
+    {
+        $this->freezeClock('2026-06-15 09:00:00');
+        $carrier = $this->createCarrier('Traeger Carrier Cockpit Budget');
+        $carrierUser = $this->createUser(
+            email: 'carrier-cockpit-budget@example.test',
+            displayName: 'Carrier Cockpit Budget',
+            plainPassword: self::PASSWORD,
+            role: UserRole::Carrier,
+            facilityId: null,
+            carrierId: $carrier->getId(),
+        );
+        $this->loginUserWithMfa($carrierUser);
+
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
+        $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+
+        $smallFacilityIds = $this->seedCockpitFacilitiesWithLeadsAndActivity($carrier->getId(), $workspaceRepo, 'Carrier', 1, 2);
+        $this->createUser('reg-budget-1@example.test', 'Regional 01', self::PASSWORD, UserRole::RegionalLead, facilityId: null, carrierId: $carrier->getId(), regionalFacilityIds: $smallFacilityIds);
+        [$qSmall, $sqlSmall] = $this->measureGetQueries(sprintf('/carriers/%s/dashboard', $carrier->getIdString()));
+
+        $moreFacilityIds = $this->seedCockpitFacilitiesWithLeadsAndActivity($carrier->getId(), $workspaceRepo, 'Carrier', 3, 6);
+        $this->createUser('reg-budget-2@example.test', 'Regional 02', self::PASSWORD, UserRole::RegionalLead, facilityId: null, carrierId: $carrier->getId(), regionalFacilityIds: array_slice($moreFacilityIds, 0, 2));
+        $this->createUser('reg-budget-3@example.test', 'Regional 03', self::PASSWORD, UserRole::RegionalLead, facilityId: null, carrierId: $carrier->getId(), regionalFacilityIds: array_slice($moreFacilityIds, 2));
+        [$qLarge, $sqlLarge] = $this->measureGetQueries(sprintf('/carriers/%s/dashboard', $carrier->getIdString()));
+
+        $this->assertConstantQueryBudget('Carrier dashboard (facilities + regional leads + batch rollups)', $qSmall, $qLarge, 28, $sqlSmall, $sqlLarge);
     }
 
     /**
@@ -641,5 +771,102 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         $workspaceRepo->save($snapshot->withAutomationConfig($config));
 
         return $members;
+    }
+
+    /**
+     * @param list<StaffMemberRecord> $staffMembers
+     */
+    private function seedDashboardPunchesAndRequests(
+        FacilityId $facilityId,
+        UserId $actorUserId,
+        array $staffMembers,
+    ): void {
+        $today = new \DateTimeImmutable('2026-06-15 09:00:00', new \DateTimeZone('Europe/Berlin'));
+        $calculator = new TrackedWorkTimeCalculator();
+        foreach ($staffMembers as $idx => $member) {
+            $record = new TimeRecordEntity(
+                id: Uuid::v7()->toRfc4122(),
+                facilityId: $facilityId,
+                staffId: $member->id,
+                workDate: $today->setTime(0, 0, 0),
+                now: $today,
+            );
+            $punchState = new PunchState(
+                status: PunchSessionStatus::Working,
+                segments: [new TimeInterval($today->setTime(8, 0, 0), null, $idx % 2 === 0 ? WorkLocation::Remote : WorkLocation::OnSite)],
+                breaks: [],
+            );
+            $record->applyPunchTransition(
+                newState: $punchState,
+                calculation: $calculator->calculate($punchState->segments, $punchState->breaks, false, BreakCalculationMode::MinuteExact),
+                now: $today,
+            );
+            $this->entityManager->persist($record);
+
+            $this->entityManager->persist(new AbsenceRequestEntity(
+                id: Uuid::v7()->toRfc4122(),
+                facilityId: $facilityId,
+                staffId: $member->id,
+                requestedByUserId: $actorUserId,
+                type: AbsenceRequestType::Urlaub,
+                startDate: new \DateTimeImmutable('2026-07-01'),
+                endDate: new \DateTimeImmutable('2026-07-02'),
+                createdAt: $today,
+            ));
+        }
+        $this->entityManager->flush();
+    }
+
+    /**
+     * @return list<FacilityId>
+     */
+    private function seedCockpitFacilitiesWithLeadsAndActivity(
+        CarrierId $carrierId,
+        PlanningWorkspaceRepositoryInterface $workspaceRepo,
+        string $prefix,
+        int $fromIndex,
+        int $toIndex,
+    ): array {
+        $now = new \DateTimeImmutable('2026-06-15 09:00:00', new \DateTimeZone('UTC'));
+        $facilityIds = [];
+
+        for ($i = $fromIndex; $i <= $toIndex; ++$i) {
+            $facilityName = sprintf('Kita %s %02d', $prefix, $i);
+            $facility = $this->createFacility($facilityName, planningYear: 2026, carrierId: $carrierId);
+            $lead = $this->createUser(
+                email: sprintf('lead-%s-%02d@example.test', strtolower($prefix), $i),
+                displayName: sprintf('Leitung %s %02d', $prefix, $i),
+                plainPassword: self::PASSWORD,
+                role: UserRole::Leitung,
+                facilityId: $facility->getId(),
+            );
+            $staff = $this->seedFacilityStaff($workspaceRepo, $facility->getId(), $facilityName, 2);
+
+            $this->entityManager->persist(new AbsenceRequestEntity(
+                id: Uuid::v7()->toRfc4122(),
+                facilityId: $facility->getId(),
+                staffId: $staff[0]->id,
+                requestedByUserId: $lead->getId(),
+                type: AbsenceRequestType::Urlaub,
+                startDate: new \DateTimeImmutable('2026-07-01'),
+                endDate: new \DateTimeImmutable('2026-07-02'),
+                createdAt: $now,
+            ));
+            $this->entityManager->persist(new SickLeaveRecordEntity(
+                id: Uuid::v7()->toRfc4122(),
+                facilityId: $facility->getId(),
+                staffId: $staff[1]->id,
+                sickLeaveType: SickLeaveType::Karenztag,
+                startDate: new \DateTimeImmutable('2026-06-15'),
+                endDate: new \DateTimeImmutable('2026-06-15'),
+                recordedByUserId: $lead->getId(),
+                createdAt: $now,
+            ));
+
+            $facilityIds[] = $facility->getId();
+        }
+        $this->entityManager->flush();
+
+        return $facilityIds;
     }
 }

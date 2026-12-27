@@ -21,11 +21,23 @@ final readonly class DashboardDayShiftView
         public ?string $facilityDayNotice,
         public bool $isFacilityHoliday,
         public array $dayEvents,
+        public bool $isToday = false,
+        public ?string $areaOverrideLabel = null,
+        public ?string $secondmentLabel = null,
+        public ?string $shiftChangeLabel = null,
     ) {
     }
 
     public function hasShiftBlocks(): bool
     {
         return $this->block1Formatted !== null || $this->block2Formatted !== null;
+    }
+
+    public function hasHighlights(): bool
+    {
+        return $this->areaOverrideLabel !== null
+            || $this->secondmentLabel !== null
+            || $this->shiftChangeLabel !== null
+            || $this->dayEvents !== [];
     }
 }

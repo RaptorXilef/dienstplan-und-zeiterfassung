@@ -87,8 +87,17 @@ final readonly class PostLoginStartPageResolver implements PostLoginStartPageRes
             UserRole::SuperAdmin, UserRole::Admin => $actor->hasEffectivePermission(Permission::CarrierManage)
                 ? new PostLoginStartPageTarget(StartPagePreference::Carriers, 'app_carrier_index')
                 : new PostLoginStartPageTarget(StartPagePreference::Facilities, 'app_facility_index'),
-            UserRole::Carrier,
-            UserRole::RegionalLead => new PostLoginStartPageTarget(StartPagePreference::Facilities, 'app_facility_index'),
+            UserRole::Carrier => $actor->carrierId() !== null
+                ? new PostLoginStartPageTarget(
+                    StartPagePreference::Facilities,
+                    'app_carrier_dashboard',
+                    ['carrierId' => $actor->carrierId()->toString()],
+                )
+                : new PostLoginStartPageTarget(StartPagePreference::Facilities, 'app_facility_index'),
+            UserRole::RegionalLead => new PostLoginStartPageTarget(
+                StartPagePreference::Facilities,
+                'app_regional_dashboard',
+            ),
             UserRole::Leitung => $facility !== null
                 ? new PostLoginStartPageTarget(
                     StartPagePreference::FacilityDashboard,

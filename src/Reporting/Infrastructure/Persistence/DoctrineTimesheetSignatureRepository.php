@@ -124,6 +124,45 @@ final readonly class DoctrineTimesheetSignatureRepository implements TimesheetSi
         return $byStaff;
     }
 
+    public function findActiveForStaffMonths(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        array $yearMonths,
+    ): array {
+        if ($yearMonths === []) {
+            return [];
+        }
+
+        $qb = $this->entityManager->createQueryBuilder()
+            ->select('s')
+            ->from(TimesheetSignatureEntity::class, 's')
+            ->where('s.facilityId = :facilityId')
+            ->andWhere('s.staffId = :staffId')
+            ->andWhere('s.supersededAt IS NULL')
+            ->orderBy('s.revision', \SortDirection::Descending)
+            ->setParameter('facilityId', $facilityId->toString())
+            ->setParameter('staffId', $staffId->toString());
+
+        $orX = $qb->expr()->orX();
+        foreach ($yearMonths as $index => $yearMonth) {
+            $orX->add(sprintf('(s.year = :year_%d AND s.month = :month_%d)', $index, $index));
+            $qb->setParameter('year_'.$index, $yearMonth['year']);
+            $qb->setParameter('month_'.$index, $yearMonth['month']);
+        }
+        $qb->andWhere($orX);
+
+        /** @var list<TimesheetSignatureEntity> $rows */
+        $rows = $qb->getQuery()->getResult();
+
+        $byMonth = [];
+        foreach ($rows as $row) {
+            $key = sprintf('%04d-%02d', $row->getYear(), $row->getMonth());
+            $byMonth[$key] ??= $row;
+        }
+
+        return $byMonth;
+    }
+
     public function save(TimesheetSignatureEntity $signature): void
     {
         $this->entityManager->persist($signature);

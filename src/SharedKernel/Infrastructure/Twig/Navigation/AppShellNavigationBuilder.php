@@ -94,7 +94,8 @@ final readonly class AppShellNavigationBuilder
         $isOnPersonalFacility = $sameFacility;
 
         $isCarrierContextSubroute = $activeCarrierId !== null && (
-            str_starts_with($route, 'app_carrier_mail_settings')
+            str_starts_with($route, 'app_carrier_dashboard')
+            || str_starts_with($route, 'app_carrier_mail_settings')
             || str_starts_with($route, 'app_carrier_schedule_codes')
             || str_starts_with($route, 'app_carrier_export_password')
             || str_starts_with($route, 'app_carrier_terminology')
@@ -1082,6 +1083,13 @@ final readonly class AppShellNavigationBuilder
 
         $items = [
             new NavItem(
+                key: 'regional_dashboard',
+                label: 'Regional-Uebersicht',
+                href: $this->urlGenerator->generate('app_regional_dashboard'),
+                icon: 'layout-dashboard',
+                isActive: $route === 'app_regional_dashboard',
+            ),
+            new NavItem(
                 key: 'regional_facilities',
                 label: 'Meine '.$terms->unitPlural,
                 href: $this->urlGenerator->generate('app_facility_index'),
@@ -1143,6 +1151,18 @@ final readonly class AppShellNavigationBuilder
         }
 
         $items = [];
+
+        if ($activeCarrierId !== null) {
+            $items[] = new NavItem(
+                key: 'carrier_dashboard',
+                label: 'Organisations-Uebersicht',
+                href: $this->urlGenerator->generate('app_carrier_dashboard', [
+                    'carrierId' => $activeCarrierId->toString(),
+                ]),
+                icon: 'layout-dashboard',
+                isActive: $route === 'app_carrier_dashboard',
+            );
+        }
 
         if ($isCarrierRole) {
             $items[] = new NavItem(

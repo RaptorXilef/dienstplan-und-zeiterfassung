@@ -18,5 +18,6 @@ interface ShiftChangeDashboardProviderInterface
         ?StaffId $forEmployeeStaffId,
         array $allowedAreaIds,
         bool $includeManagementMetrics,
+        ?\DateTimeImmutable $referenceDate = null,
     ): ShiftChangeDashboardSummary;
 }

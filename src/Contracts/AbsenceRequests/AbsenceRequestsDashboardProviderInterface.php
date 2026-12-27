@@ -13,5 +13,6 @@ interface AbsenceRequestsDashboardProviderInterface
         FacilityId $facilityId,
         ?StaffId $forEmployeeStaffId,
         bool $includeManagementMetrics,
+        ?\DateTimeImmutable $referenceDate = null,
     ): AbsenceRequestsDashboardSummary;
 }

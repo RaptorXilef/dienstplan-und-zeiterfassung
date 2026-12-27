@@ -24,6 +24,7 @@ final readonly class DashboardManagementSectionView
         public array $expiringCertificates,
         public ?DashboardTeamTodayView $teamToday,
         public int $openPastPunchesTotal = 0,
+        public ?DashboardLivePresenceView $livePresence = null,
     ) {
     }
 

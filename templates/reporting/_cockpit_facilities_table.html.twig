@@ -1,0 +1,117 @@
+<div class="kpi-strip" aria-label="Aggregierte Kennzahlen">
+  <div class="kpi-tile {{ kpis.pendingAbsenceAndRemoteTotal > 0 ? 'kpi-tile-warning' : 'kpi-tile-success' }}">
+    <span class="kpi-label">Offene Abwesenheitsantraege</span>
+    <span class="kpi-value">{{ kpis.pendingAbsenceAndRemoteTotal }}</span>
+    <span class="kpi-meta">inkl. Homeoffice-Antraege</span>
+  </div>
+  <div class="kpi-tile {{ kpis.pendingTimeCorrectionsTotal > 0 ? 'kpi-tile-warning' : '' }}">
+    <span class="kpi-label">Offene Zeitkorrekturen</span>
+    <span class="kpi-value">{{ kpis.pendingTimeCorrectionsTotal }}</span>
+    <span class="kpi-meta">
+      {% if kpis.openShiftChangesTotal > 0 %}
+        zzgl. {{ kpis.openShiftChangesTotal }} offene Diensttausche
+      {% else %}
+        Keine offenen Diensttausche
+      {% endif %}
+    </span>
+  </div>
+  <div class="kpi-tile {{ kpis.unpublishedWeeksTotal > 0 ? 'kpi-tile-warning' : 'kpi-tile-success' }}">
+    <span class="kpi-label">Unveroeffentlichte Wochen</span>
+    <span class="kpi-value">{{ kpis.unpublishedWeeksTotal }}</span>
+    <span class="kpi-meta">KW {{ currentIsoWeek }}/{{ currentIsoYear }} &amp; KW {{ nextIsoWeek }}/{{ nextIsoYear }}</span>
+  </div>
+  <div class="kpi-tile {{ kpis.openKarenzSickLeavesTotal > 0 ? 'kpi-tile-warning' : '' }}">
+    <span class="kpi-label">Offene Karenztage (KO)</span>
+    <span class="kpi-value">{{ kpis.openKarenzSickLeavesTotal }}</span>
+    <span class="kpi-meta">Attest-Pruefung</span>
+  </div>
+  <div class="kpi-tile kpi-tile-primary">
+    <span class="kpi-label">Aktive Mitarbeitende</span>
+    <span class="kpi-value">{{ kpis.activeStaffTotal }}</span>
+    <span class="kpi-meta">in {{ kpis.facilitiesCount }} {{ terms.unitPlural }}</span>
+  </div>
+</div>
+
+<section class="dashboard-section" aria-labelledby="cockpit-facilities-heading">
+  <div class="dashboard-section-header">
+    <h2 id="cockpit-facilities-heading">{{ facilitiesHeading }}</h2>
+    <span class="badge">{{ kpis.facilitiesCount }} {{ terms.unitPlural }}</span>
+  </div>
+
+  {% if facilities is empty %}
+    <article class="card empty-state">
+      <h3>{{ emptyTitle }}</h3>
+      <p class="text-muted">{{ emptyDescription }}</p>
+    </article>
+  {% else %}
+    <article class="card">
+      <div class="table-wrap">
+        <table class="data-table responsive-table">
+          <thead>
+            <tr>
+              <th>{{ terms.unitSingular }}</th>
+              <th>{{ terms.unitSingular }}sleitung</th>
+              <th>Aktive MA</th>
+              <th>Offene Punkte</th>
+              <th>Aktionen</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for facility in facilities %}
+              <tr>
+                <td data-label="{{ terms.unitSingular }}">
+                  <strong>{{ facility.facilityName }}</strong>
+                  <div class="text-muted">{{ facility.facilityTypeLabel }}</div>
+                </td>
+                <td data-label="{{ terms.unitSingular }}sleitung">
+                  {% if facility.facilityLeads is empty %}
+                    <span class="text-muted">Keine Leitung zugeordnet</span>
+                  {% else %}
+                    <ul class="dashboard-inline-lead-list">
+                      {% for lead in facility.facilityLeads %}
+                        <li>
+                          <span>{{ lead.displayName }}</span>
+                          {% if not lead.isActive %}
+                            <span class="badge badge-muted">Inaktiv</span>
+                          {% endif %}
+                        </li>
+                      {% endfor %}
+                    </ul>
+                  {% endif %}
+                </td>
+                <td data-label="Aktive MA" class="tabular-nums">
+                  <strong>{{ facility.activeStaffCount }}</strong>
+                </td>
+                <td data-label="Offene Punkte">
+                  <div class="dashboard-week-highlights">
+                    <span class="badge {{ facility.pendingApprovalsCount > 0 ? 'badge-warning' : 'badge-success-soft' }}">
+                      {{ facility.pendingApprovalsCount }} Antraege/Tausch
+                    </span>
+                    <span class="badge {{ facility.unpublishedWeeksCount > 0 ? 'badge-warning' : 'badge-success-soft' }}">
+                      {{ facility.unpublishedWeeksCount }} unveroeff. KW
+                    </span>
+                    {% if facility.openKarenzSickLeavesCount > 0 %}
+                      <span class="badge badge-muted">{{ facility.openKarenzSickLeavesCount }} KO</span>
+                    {% endif %}
+                  </div>
+                </td>
+                <td data-label="Aktionen">
+                  <div class="dashboard-cockpit-actions">
+                    <a class="btn btn-primary touch-action" href="{{ path('app_facility_dashboard', {facilityId: facility.facilityId}) }}">Uebersicht</a>
+                    <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_index', {facilityId: facility.facilityId}) }}">Dienstplan</a>
+                    {% if canManageSettings %}
+                      <a class="btn btn-secondary touch-action" href="{{ path('app_facility_settings', {id: facility.facilityId}) }}">Einstellungen</a>
+                    {% endif %}
+                    {% if canViewFunctions %}
+                      <a class="btn btn-secondary touch-action" href="{{ path('app_reporting_functions_facility', {facilityId: facility.facilityId}) }}">Funktionsuebersicht</a>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </article>
+  {% endif %}
+</section>

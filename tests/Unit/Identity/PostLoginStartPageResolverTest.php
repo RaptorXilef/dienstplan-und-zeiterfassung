@@ -47,11 +47,19 @@ final class PostLoginStartPageResolverTest extends TestCase
 
         $carrierTarget = $resolver->resolve($this->makeActor(UserRole::Carrier, carrierId: $this->carrierId));
         self::assertSame(StartPagePreference::Facilities, $carrierTarget->resolvedPreference);
-        self::assertSame('app_facility_index', $carrierTarget->routeName);
+        self::assertSame('app_carrier_dashboard', $carrierTarget->routeName);
+        self::assertSame(['carrierId' => $this->carrierId->toString()], $carrierTarget->routeParams);
+
+        $carrierExplicitFacilities = $resolver->resolve($this->makeActor(
+            role: UserRole::Carrier,
+            carrierId: $this->carrierId,
+            preferredStartPage: StartPagePreference::Facilities,
+        ));
+        self::assertSame('app_facility_index', $carrierExplicitFacilities->routeName);
 
         $regionalTarget = $resolver->resolve($this->makeActor(UserRole::RegionalLead, carrierId: $this->carrierId));
         self::assertSame(StartPagePreference::Facilities, $regionalTarget->resolvedPreference);
-        self::assertSame('app_facility_index', $regionalTarget->routeName);
+        self::assertSame('app_regional_dashboard', $regionalTarget->routeName);
         self::assertTrue($resolver->isPreferenceAllowed($this->makeActor(UserRole::RegionalLead, carrierId: $this->carrierId), StartPagePreference::Facilities));
         self::assertFalse($resolver->isPreferenceAllowed($this->makeActor(UserRole::RegionalLead, carrierId: $this->carrierId), StartPagePreference::Carriers));
 

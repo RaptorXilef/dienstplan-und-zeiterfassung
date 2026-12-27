@@ -8,6 +8,7 @@ final readonly class TimeTrackingDashboardSummary
 {
     /**
      * @param list<OpenPastTimeRecordSummary> $employeeOpenPastPunches
+     * @param list<LiveStaffPresenceEntry>    $todayStaffPresences
      */
     public function __construct(
         public ?DashboardPunchStatus $employeeTodayStatus = null,
@@ -18,6 +19,7 @@ final readonly class TimeTrackingDashboardSummary
         public int $disputedEditsTotal = 0,
         public array $employeeOpenPastPunches = [],
         public int $openPastPunchesTotal = 0,
+        public array $todayStaffPresences = [],
     ) {
     }
 

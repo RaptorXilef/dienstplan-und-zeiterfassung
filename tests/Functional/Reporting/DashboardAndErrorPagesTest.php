@@ -83,7 +83,20 @@ final class DashboardAndErrorPagesTest extends DatabaseWebTestCase
         );
         $this->loginUserWithMfa($carrierUser);
         $this->client->request('GET', '/');
-        self::assertResponseRedirects('/facilities');
+        self::assertResponseRedirects('/carriers/'.$carrier->getIdString().'/dashboard');
+
+        $regionalUser = $this->createUser(
+            email: 'regional-redirect@example.test',
+            displayName: 'Regional Redirect',
+            plainPassword: 'Password123!',
+            role: UserRole::RegionalLead,
+            facilityId: null,
+            carrierId: $carrier->getId(),
+            regionalFacilityIds: [$facility->getId()],
+        );
+        $this->loginUserWithMfa($regionalUser);
+        $this->client->request('GET', '/');
+        self::assertResponseRedirects('/region/dashboard');
     }
 
     public function testMitarbeiterDashboardShowsOwnShiftAndCalloutsWithoutManagementOrForeignSensitiveData(): void

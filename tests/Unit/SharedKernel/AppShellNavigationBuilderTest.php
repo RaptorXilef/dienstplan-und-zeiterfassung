@@ -211,8 +211,15 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertCount(1, $nav->switcherItems);
         self::assertSame('Kita Traeger A', $nav->switcherItems[0]->name);
         self::assertSame(['Meine Einrichtungen'], $this->activeLabels($nav));
+        self::assertSame('Organisations-Uebersicht', $this->primaryLabels($this->requireGroup($nav, 'carrier'))[0]);
         self::assertContains('Organisations-Funktionsuebersicht', $this->allLabels($nav));
         self::assertNotContains('Support-Postfach', $this->allLabels($nav));
+
+        $carrierDashboardNav = $builder->build($this->makeRequest('app_carrier_dashboard', ['carrierId' => self::CARRIER_A]));
+        self::assertSame(['carrier'], $this->groupKeys($carrierDashboardNav));
+        self::assertSame(['Organisations-Uebersicht'], $this->activeLabels($carrierDashboardNav));
+        self::assertNoDuplicateHrefs($carrierDashboardNav);
+        self::assertValidSubmenuInvariants($carrierDashboardNav);
 
         $carrierFunctionsNav = $builder->build($this->makeRequest('app_reporting_functions_carrier', ['carrierId' => self::CARRIER_A]));
         self::assertSame(['carrier'], $this->groupKeys($carrierFunctionsNav));
@@ -872,6 +879,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertSame(['Kita Nord A', 'Kita Nord B'], array_map(static fn (FacilitySwitcherItem $item): string => $item->name, $nav->switcherItems));
 
         $labels = $this->allLabels($nav);
+        self::assertSame('Regional-Uebersicht', $this->primaryLabels($this->requireGroup($nav, 'regional'))[0]);
         self::assertContains('Meine Einrichtungen', $labels);
         self::assertContains('Regionalbuero-Benutzerkonten', $labels);
         self::assertContains('Regionale Funktionsuebersicht', $labels);
@@ -884,6 +892,12 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertNotContains('E-Mail-Ausgang', $labels);
         self::assertNoDuplicateHrefs($nav);
         self::assertValidSubmenuInvariants($nav);
+
+        $regionalDashboardNav = $builder->build($this->makeRequest('app_regional_dashboard'));
+        self::assertSame(['regional'], $this->groupKeys($regionalDashboardNav));
+        self::assertSame(['Regional-Uebersicht'], $this->activeLabels($regionalDashboardNav));
+        self::assertNoDuplicateHrefs($regionalDashboardNav);
+        self::assertValidSubmenuInvariants($regionalDashboardNav);
 
         $regionalFunctionsNav = $builder->build($this->makeRequest('app_reporting_functions_regional'));
         self::assertSame(['regional'], $this->groupKeys($regionalFunctionsNav));

@@ -18,6 +18,7 @@ use App\Contracts\Security\UserRole;
 use App\Contracts\ShiftPlanning\ShiftChangeDashboardProviderInterface;
 use App\Contracts\ShiftPlanning\ShiftChangeDashboardSummary;
 use App\Contracts\TimeTracking\DashboardPunchStatus;
+use App\Contracts\TimeTracking\LiveStaffPresenceEntry;
 use App\Contracts\TimeTracking\TimeTrackingDashboardProviderInterface;
 use App\Contracts\TimeTracking\TimeTrackingDashboardSummary;
 use App\Contracts\Workspace\AutomationConfigRecord;
@@ -30,10 +31,19 @@ use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffingRuleRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
+use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Reporting\Application\Dashboard\BuildFacilityDashboardHandler;
 use App\Reporting\Application\Dashboard\BuildFacilityDashboardQuery;
+use App\Reporting\Application\EmployeeTimesheet\BuildEmployeeTimesheetHandler;
+use App\Reporting\Application\EmployeeTimesheet\BuildEmployeeTimesheetQuery;
+use App\Reporting\Application\Port\TimesheetSignatureRepositoryInterface;
+use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
+use App\Reporting\Application\Signature\TimesheetSnapshotHasher;
+use App\Reporting\Domain\TimesheetSignatureMode;
+use App\Reporting\Infrastructure\Persistence\Entity\TimesheetSignatureEntity;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\ClockInterface;
@@ -187,11 +197,13 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
         self::assertCount(1, $view->employeeSection->todayShift->dayEvents);
         self::assertSame('Eigene vertrauliche Notiz A', $view->employeeSection->todayShift->dayEvents[0]->privateNote);
 
-        // Next 5 workdays preview
-        self::assertCount(5, $view->employeeSection->upcomingShifts);
-        self::assertSame('2026-06-16', $view->employeeSection->upcomingShifts[0]->dateIso);
-        self::assertSame('08:00 - 15:00', $view->employeeSection->upcomingShifts[0]->block1Formatted);
-        self::assertSame('2026-06-22', $view->employeeSection->upcomingShifts[4]->dateIso);
+        // Current ISO week strip (Mo-Fr, no weekend activity)
+        self::assertCount(5, $view->employeeSection->currentWeekShifts);
+        self::assertSame('2026-06-15', $view->employeeSection->currentWeekShifts[0]->dateIso);
+        self::assertTrue($view->employeeSection->currentWeekShifts[0]->isToday);
+        self::assertSame('2026-06-16', $view->employeeSection->currentWeekShifts[1]->dateIso);
+        self::assertSame('08:00 - 15:00', $view->employeeSection->currentWeekShifts[1]->block1Formatted);
+        self::assertSame('2026-06-19', $view->employeeSection->currentWeekShifts[4]->dateIso);
     }
 
     public function testLeitungReceivesQuickStartOnEmptyFacilityAndFullManagementTasksAndExpiringCerts(): void
@@ -230,6 +242,11 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
         self::assertNotNull($emptyView->managementSection->quickStart);
         self::assertSame(0, $emptyView->managementSection->quickStart->completedCount);
         self::assertSame(4, $emptyView->managementSection->quickStart->totalCount);
+        self::assertSame(
+            ['id' => $facilityId->toString(), '_fragment' => 'tab-bereiche'],
+            $emptyView->managementSection->quickStart->steps[0]->routeParams,
+        );
+        self::assertSame('app_staff_create', $emptyView->managementSection->quickStart->steps[1]->routeName);
 
         // 2. Complete facility -> Quick-Start hidden, all management task counts and expiring certs (<= 60 days) populated
         $area = new FacilityAreaSummary($areaId, $facilityId, 'Elementar', 1);
@@ -449,6 +466,422 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
         self::assertSame(1, $mgmt->teamToday->totalActiveStaffCount);
         self::assertSame(1, $mgmt->teamToday->scheduledOnDutyCount);
         self::assertSame(0, $mgmt->teamToday->absentCount);
+    }
+
+    public function testEesRemindersDetectUnsignedChangedValidAndBeforeEnabledFromMonths(): void
+    {
+        $facilityId = FacilityId::fromString('01950000-0000-7000-8000-000000000105');
+        $areaId = AreaId::fromString('01950000-0000-7000-8000-000000000205');
+        $staffId = StaffId::fromString('01950000-0000-7000-8000-000000000305');
+        $today = new \DateTimeImmutable('2026-06-15 09:00:00');
+
+        // timeTrackingEnabledFrom = 2026-04-01 -> March 2026 skipped, April & May checked!
+        $facility = new FacilitySummary(
+            id: $facilityId,
+            name: 'Kita EES Test',
+            type: FacilityType::Kita,
+            planningYear: 2026,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            timeTrackingEnabled: true,
+            timeTrackingEnabledFrom: new \DateTimeImmutable('2026-04-01'),
+        );
+        $area = new FacilityAreaSummary($areaId, $facilityId, 'Krippe', 1);
+        $staff = $this->createStaff($staffId, 'EES Mitarbeiter', $areaId);
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: $facility->name,
+            facilityType: $facility->type,
+            breakCalculationSetting: $facility->breakCalculationSetting,
+            areas: [$area],
+            staffMembers: [$staff],
+            weeks: [],
+        );
+
+        $directory = $this->createFacilityDirectory($facility, [$area]);
+        $workspaceRepo = $this->createWorkspaceRepository($snapshot);
+        $clock = $this->createClock($today);
+        $projectionService = new AnnualWorkspaceProjectionService();
+        $timesheetHandler = new BuildEmployeeTimesheetHandler(
+            facilityDirectory: $directory,
+            workspaceRepository: $workspaceRepo,
+            clock: $clock,
+            projectionService: $projectionService,
+        );
+        $actor = $this->createActor(UserRole::Mitarbeiter, $facilityId, $staffId);
+
+        // Compute the valid snapshot hash for April 2026 so we can verify signed-valid is hidden
+        $aprilTimesheet = $timesheetHandler->handle(new BuildEmployeeTimesheetQuery(
+            facilityId: $facilityId,
+            staffId: $staffId,
+            year: 2026,
+            month: 4,
+            actor: $actor,
+        ));
+        $hasher = new TimesheetSnapshotHasher();
+        $validAprilHash = $hasher->hash($aprilTimesheet)->sha256Hash;
+
+        // Case 1: May unsigned, April validly signed -> only May reminder shown!
+        $sigRepoUnsignedMay = $this->createSignatureRepo([
+            '2026-04' => new TimesheetSignatureEntity(
+                id: '01950000-0000-7000-8000-000000009001',
+                facilityId: $facilityId,
+                staffId: $staffId,
+                year: 2026,
+                month: 4,
+                revision: 1,
+                signerUserId: $actor->getActorUserId(),
+                signerNameSnapshot: 'EES Mitarbeiter',
+                signatureMode: TimesheetSignatureMode::TypedName,
+                signatureTypedName: 'EES Mitarbeiter',
+                signatureImageFilename: null,
+                confirmationText: 'Bestaetigt',
+                snapshotVersion: 'v1',
+                snapshotHashSha256: $validAprilHash,
+                snapshotPayloadJson: '{}',
+                signedAtUtc: new \DateTimeImmutable('2026-05-02 10:00:00', new \DateTimeZone('UTC')),
+                signedTimezone: 'Europe/Berlin',
+            ),
+        ]);
+
+        $handler1 = new BuildFacilityDashboardHandler(
+            facilityDirectory: $directory,
+            workspaceRepository: $workspaceRepo,
+            timeTrackingDashboardProvider: $this->createSpyTimeTrackingProvider(TimeTrackingDashboardSummary::empty()),
+            absenceRequestsDashboardProvider: $this->createSpyAbsenceRequestsProvider(AbsenceRequestsDashboardSummary::empty()),
+            shiftChangeDashboardProvider: $this->createSpyShiftChangeProvider(ShiftChangeDashboardSummary::empty()),
+            clock: $clock,
+            signatureRepository: $sigRepoUnsignedMay,
+            timesheetHandler: $timesheetHandler,
+            projectionService: $projectionService,
+        );
+
+        $view1 = $handler1->handle(new BuildFacilityDashboardQuery($facilityId, $actor));
+        self::assertNotNull($view1->employeeSection);
+        self::assertCount(1, $view1->employeeSection->eesReminders);
+        self::assertSame(2026, $view1->employeeSection->eesReminders[0]->year);
+        self::assertSame(5, $view1->employeeSection->eesReminders[0]->month);
+        self::assertFalse($view1->employeeSection->eesReminders[0]->changedAfterSignature);
+
+        // Case 2: May signed with outdated hash -> May reminder flags changedAfterSignature = true!
+        $sigRepoChangedMay = $this->createSignatureRepo([
+            '2026-04' => new TimesheetSignatureEntity(
+                id: '01950000-0000-7000-8000-000000009001',
+                facilityId: $facilityId,
+                staffId: $staffId,
+                year: 2026,
+                month: 4,
+                revision: 1,
+                signerUserId: $actor->getActorUserId(),
+                signerNameSnapshot: 'EES Mitarbeiter',
+                signatureMode: TimesheetSignatureMode::TypedName,
+                signatureTypedName: 'EES Mitarbeiter',
+                signatureImageFilename: null,
+                confirmationText: 'Bestaetigt',
+                snapshotVersion: 'v1',
+                snapshotHashSha256: $validAprilHash,
+                snapshotPayloadJson: '{}',
+                signedAtUtc: new \DateTimeImmutable('2026-05-02 10:00:00', new \DateTimeZone('UTC')),
+                signedTimezone: 'Europe/Berlin',
+            ),
+            '2026-05' => new TimesheetSignatureEntity(
+                id: '01950000-0000-7000-8000-000000009002',
+                facilityId: $facilityId,
+                staffId: $staffId,
+                year: 2026,
+                month: 5,
+                revision: 1,
+                signerUserId: $actor->getActorUserId(),
+                signerNameSnapshot: 'EES Mitarbeiter',
+                signatureMode: TimesheetSignatureMode::TypedName,
+                signatureTypedName: 'EES Mitarbeiter',
+                signatureImageFilename: null,
+                confirmationText: 'Bestaetigt',
+                snapshotVersion: 'v1',
+                snapshotHashSha256: str_repeat('a', 64),
+                snapshotPayloadJson: '{}',
+                signedAtUtc: new \DateTimeImmutable('2026-06-02 10:00:00', new \DateTimeZone('UTC')),
+                signedTimezone: 'Europe/Berlin',
+            ),
+        ]);
+
+        $handler2 = new BuildFacilityDashboardHandler(
+            facilityDirectory: $directory,
+            workspaceRepository: $workspaceRepo,
+            timeTrackingDashboardProvider: $this->createSpyTimeTrackingProvider(TimeTrackingDashboardSummary::empty()),
+            absenceRequestsDashboardProvider: $this->createSpyAbsenceRequestsProvider(AbsenceRequestsDashboardSummary::empty()),
+            shiftChangeDashboardProvider: $this->createSpyShiftChangeProvider(ShiftChangeDashboardSummary::empty()),
+            clock: $clock,
+            signatureRepository: $sigRepoChangedMay,
+            timesheetHandler: $timesheetHandler,
+            projectionService: $projectionService,
+        );
+
+        $view2 = $handler2->handle(new BuildFacilityDashboardQuery($facilityId, $actor));
+        self::assertNotNull($view2->employeeSection);
+        self::assertCount(1, $view2->employeeSection->eesReminders);
+        self::assertSame(5, $view2->employeeSection->eesReminders[0]->month);
+        self::assertTrue($view2->employeeSection->eesReminders[0]->changedAfterSignature);
+    }
+
+    public function testCurrentWeekHighlightsAreaOverrideSecondmentSwapAndOptionalWeekend(): void
+    {
+        $carrierId = CarrierId::fromString('01950000-0000-7000-8000-000000000099');
+        $facilityId = FacilityId::fromString('01950000-0000-7000-8000-000000000106');
+        $targetFacilityId = FacilityId::fromString('01950000-0000-7000-8000-000000000107');
+        $homeAreaId = AreaId::fromString('01950000-0000-7000-8000-000000000206');
+        $otherAreaId = AreaId::fromString('01950000-0000-7000-8000-000000000207');
+        $staffId = StaffId::fromString('01950000-0000-7000-8000-000000000306');
+        $today = new \DateTimeImmutable('2026-06-15 09:00:00'); // Monday KW 25
+        $isoWeek = IsoWeek::fromDate($today);
+
+        $facility = new FacilitySummary(
+            id: $facilityId,
+            name: 'Kita Heimat',
+            type: FacilityType::Kita,
+            planningYear: 2026,
+            carrierId: $carrierId,
+            timeTrackingEnabled: true,
+        );
+        $targetFacility = new FacilitySummary(
+            id: $targetFacilityId,
+            name: 'Kita Gast',
+            type: FacilityType::Kita,
+            planningYear: 2026,
+            carrierId: $carrierId,
+        );
+
+        $areas = [
+            new FacilityAreaSummary($homeAreaId, $facilityId, 'Krippe', 1),
+            new FacilityAreaSummary($otherAreaId, $facilityId, 'Elementar', 2),
+        ];
+        $staff = $this->createStaff($staffId, 'Wochenkraft', $homeAreaId);
+
+        $week = (new WeekScheduleRecord(
+            weekNumber: $isoWeek->week,
+            facilityDayNotices: [],
+            employeeRows: [
+                new EmployeeWeekRecord($staffId, [
+                    2 => new DayEntryRecord(
+                        dayOfWeek: 2,
+                        block1: new ShiftBlockRecord(8, 0, 15, 0),
+                        block2: null,
+                        dayNote: null,
+                        dayEvents: [
+                            new DayEventRecord(
+                                id: 'evt-area',
+                                templateId: null,
+                                code: 'VERT',
+                                title: 'Aushilfe Elementar',
+                                startHour: 9,
+                                startMinute: 0,
+                                endHour: 12,
+                                endMinute: 0,
+                                countsInGroupCoverage: true,
+                                targetAreaId: $otherAreaId,
+                            ),
+                        ],
+                    ),
+                    6 => new DayEntryRecord(
+                        dayOfWeek: 6,
+                        block1: new ShiftBlockRecord(10, 0, 14, 0),
+                        block2: null,
+                        dayNote: 'Sommerfest',
+                    ),
+                ]),
+            ],
+        ))->markPublished(new \DateTimeImmutable('2026-06-01 08:00:00', new \DateTimeZone('UTC')));
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: $facility->name,
+            facilityType: $facility->type,
+            breakCalculationSetting: $facility->breakCalculationSetting,
+            areas: $areas,
+            staffMembers: [$staff],
+            weeks: [$week],
+        );
+
+        $secondment = new StaffSecondmentRecord(
+            id: '01950000-0000-7000-8000-000000009101',
+            carrierId: $carrierId->toString(),
+            staffId: $staffId->toString(),
+            sourceFacilityId: $facilityId->toString(),
+            targetFacilityId: $targetFacilityId->toString(),
+            startDate: '2026-06-17',
+            endDate: '2026-06-17',
+            createdByUserId: '01950000-0000-7000-8000-000000000999',
+            createdAt: new \DateTimeImmutable('2026-06-01 08:00:00', new \DateTimeZone('UTC')),
+        );
+
+        $secondmentLookup = new readonly class([$secondment]) implements StaffSecondmentLookupInterface {
+            /** @param list<StaffSecondmentRecord> $items */
+            public function __construct(private array $items)
+            {
+            }
+
+            public function findActiveForSourceFacilityInRange(FacilityId $sourceFacilityId, string $fromIso, string $toIso): array
+            {
+                return [];
+            }
+
+            public function findActiveForTargetFacilityInRange(FacilityId $targetFacilityId, string $fromIso, string $toIso): array
+            {
+                return [];
+            }
+
+            public function findActiveForStaffInRange(StaffId $staffId, string $fromIso, string $toIso): array
+            {
+                return $this->items;
+            }
+
+            public function listForFacility(FacilityId $facilityId): array
+            {
+                return [];
+            }
+        };
+
+        $directory = new readonly class($facility, $targetFacility, $areas) implements FacilityDirectoryInterface {
+            /** @param list<FacilityAreaSummary> $areas */
+            public function __construct(
+                private FacilitySummary $facility,
+                private FacilitySummary $targetFacility,
+                private array $areas,
+            ) {
+            }
+
+            public function findSummaryById(FacilityId $facilityId): ?FacilitySummary
+            {
+                return $facilityId->equals($this->facility->id) ? $this->facility : null;
+            }
+
+            public function findByKioskCode(string $code): ?FacilitySummary
+            {
+                return null;
+            }
+
+            public function findAllSummaries(): array
+            {
+                return [$this->facility, $this->targetFacility];
+            }
+
+            public function findSummariesByCarrierId(CarrierId $carrierId): array
+            {
+                return [$this->facility, $this->targetFacility];
+            }
+
+            public function findAreasByFacilityId(FacilityId $facilityId): array
+            {
+                return $this->areas;
+            }
+        };
+
+        $handler = new BuildFacilityDashboardHandler(
+            facilityDirectory: $directory,
+            workspaceRepository: $this->createWorkspaceRepository($snapshot),
+            timeTrackingDashboardProvider: $this->createSpyTimeTrackingProvider(TimeTrackingDashboardSummary::empty()),
+            absenceRequestsDashboardProvider: $this->createSpyAbsenceRequestsProvider(AbsenceRequestsDashboardSummary::empty()),
+            shiftChangeDashboardProvider: $this->createSpyShiftChangeProvider(new ShiftChangeDashboardSummary(
+                employeeApprovedSwapLabelsByDateIso: ['2026-06-18' => 'Diensttausch'],
+            )),
+            clock: $this->createClock($today),
+            secondmentLookup: $secondmentLookup,
+        );
+
+        $view = $handler->handle(new BuildFacilityDashboardQuery(
+            $facilityId,
+            $this->createActor(UserRole::Mitarbeiter, $facilityId, $staffId),
+        ));
+
+        self::assertNotNull($view->employeeSection);
+        // Mo-Fr + Sa (because Saturday has shift block) = 6 days (Sunday omitted)
+        self::assertCount(6, $view->employeeSection->currentWeekShifts);
+        self::assertSame('Elementar', $view->employeeSection->currentWeekShifts[1]->areaOverrideLabel);
+        self::assertSame('Kita Gast', $view->employeeSection->currentWeekShifts[2]->secondmentLabel);
+        self::assertSame('Diensttausch', $view->employeeSection->currentWeekShifts[3]->shiftChangeLabel);
+        self::assertSame('2026-06-20', $view->employeeSection->currentWeekShifts[5]->dateIso);
+    }
+
+    public function testLivePresenceCardMasksAbsencesDsgvoSafeAndRespectsPlanerAreaScope(): void
+    {
+        $facilityId = FacilityId::fromString('01950000-0000-7000-8000-000000000108');
+        $areaA = AreaId::fromString('01950000-0000-7000-8000-000000000208');
+        $areaB = AreaId::fromString('01950000-0000-7000-8000-000000000209');
+        $today = new \DateTimeImmutable('2026-06-15 09:00:00');
+        $isoWeek = IsoWeek::fromDate($today);
+
+        $staffWorking = $this->createStaff(StaffId::fromString('01950000-0000-7000-8000-000000000331'), 'Anna Aktiv', $areaA);
+        $staffBreak = $this->createStaff(StaffId::fromString('01950000-0000-7000-8000-000000000332'), 'Berta Pause', $areaA);
+        $staffAbsentA = $this->createStaff(StaffId::fromString('01950000-0000-7000-8000-000000000333'), 'Clara Krank', $areaA);
+        $staffPlannedB = $this->createStaff(StaffId::fromString('01950000-0000-7000-8000-000000000334'), 'Dora Bereich B', $areaB);
+
+        $facility = $this->createFacilitySummary($facilityId, timeTrackingEnabled: true);
+        $areas = [
+            new FacilityAreaSummary($areaA, $facilityId, 'Krippe', 1),
+            new FacilityAreaSummary($areaB, $facilityId, 'Elementar', 2),
+        ];
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: $facility->name,
+            facilityType: $facility->type,
+            breakCalculationSetting: $facility->breakCalculationSetting,
+            areas: $areas,
+            staffMembers: [$staffWorking, $staffBreak, $staffAbsentA, $staffPlannedB],
+            weeks: [
+                new WeekScheduleRecord(
+                    weekNumber: $isoWeek->week,
+                    facilityDayNotices: [],
+                    employeeRows: [
+                        new EmployeeWeekRecord($staffWorking->id, [1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 15, 0), null, null)]),
+                        new EmployeeWeekRecord($staffBreak->id, [1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 15, 0), null, null)]),
+                        new EmployeeWeekRecord($staffAbsentA->id, [1 => new DayEntryRecord(1, null, null, 'Krank mit Attest')]),
+                        new EmployeeWeekRecord($staffPlannedB->id, [1 => new DayEntryRecord(1, new ShiftBlockRecord(9, 0, 16, 0), null, null)]),
+                    ],
+                ),
+            ],
+        );
+
+        $ttSummary = new TimeTrackingDashboardSummary(
+            todayStaffPresences: [
+                new LiveStaffPresenceEntry($staffWorking->id->toString(), DashboardPunchStatus::Working, '07:55', true),
+                new LiveStaffPresenceEntry($staffBreak->id->toString(), DashboardPunchStatus::OnBreak, '11:30', false),
+            ],
+        );
+
+        $handler = new BuildFacilityDashboardHandler(
+            facilityDirectory: $this->createFacilityDirectory($facility, $areas),
+            workspaceRepository: $this->createWorkspaceRepository($snapshot),
+            timeTrackingDashboardProvider: $this->createSpyTimeTrackingProvider($ttSummary),
+            absenceRequestsDashboardProvider: $this->createSpyAbsenceRequestsProvider(AbsenceRequestsDashboardSummary::empty()),
+            shiftChangeDashboardProvider: $this->createSpyShiftChangeProvider(ShiftChangeDashboardSummary::empty()),
+            clock: $this->createClock($today),
+        );
+
+        // Leitung sees all areas
+        $leadView = $handler->handle(new BuildFacilityDashboardQuery($facilityId, $this->createActor(UserRole::Leitung, $facilityId, null)));
+        self::assertNotNull($leadView->managementSection?->livePresence);
+        $leadPresence = $leadView->managementSection->livePresence;
+        self::assertTrue($leadPresence->timeTrackingEnabled);
+        self::assertFalse($leadPresence->isAreaScoped);
+        self::assertSame(1, $leadPresence->workingCount);
+        self::assertTrue($leadPresence->workingStaff[0]->isRemote);
+        self::assertSame('07:55', $leadPresence->workingStaff[0]->sinceFormatted);
+        self::assertSame(1, $leadPresence->onBreakCount);
+        self::assertSame(1, $leadPresence->plannedNotClockedInCount);
+        self::assertSame('Dora Bereich B', $leadPresence->plannedNotClockedInStaff[0]->staffDisplayName);
+        self::assertSame(1, $leadPresence->absentCount);
+        self::assertSame('Clara Krank', $leadPresence->absentStaff[0]->staffDisplayName);
+
+        // Area-restricted Planer (only Area A) must NOT see Dora Bereich B
+        $planerActor = $this->createActor(UserRole::Planer, $facilityId, null, [$areaA]);
+        $planerView = $handler->handle(new BuildFacilityDashboardQuery($facilityId, $planerActor));
+        self::assertNotNull($planerView->managementSection?->livePresence);
+        $planerPresence = $planerView->managementSection->livePresence;
+        self::assertTrue($planerPresence->isAreaScoped);
+        self::assertSame(0, $planerPresence->plannedNotClockedInCount);
+        self::assertSame(1, $planerPresence->absentCount);
     }
 
     private function createFacilitySummary(
@@ -726,6 +1159,7 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
                 \DateTimeImmutable $today,
                 ?StaffId $forEmployeeStaffId,
                 bool $includeManagementMetrics,
+                ?WorkspaceSnapshot $workspaceSnapshot = null,
             ): TimeTrackingDashboardSummary {
                 $this->lastIncludeManagementMetrics = $includeManagementMetrics;
 
@@ -750,6 +1184,7 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
                 FacilityId $facilityId,
                 ?StaffId $forEmployeeStaffId,
                 bool $includeManagementMetrics,
+                ?\DateTimeImmutable $referenceDate = null,
             ): AbsenceRequestsDashboardSummary {
                 $this->lastIncludeManagementMetrics = $includeManagementMetrics;
 
@@ -778,11 +1213,62 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
                 ?StaffId $forEmployeeStaffId,
                 array $allowedAreaIds,
                 bool $includeManagementMetrics,
+                ?\DateTimeImmutable $referenceDate = null,
             ): ShiftChangeDashboardSummary {
                 $this->lastIncludeManagementMetrics = $includeManagementMetrics;
                 $this->lastAllowedAreaIds = $allowedAreaIds;
 
                 return $this->summary;
+            }
+        };
+    }
+
+    /**
+     * @param array<string, TimesheetSignatureEntity> $activeByYearMonth
+     */
+    private function createSignatureRepo(array $activeByYearMonth): TimesheetSignatureRepositoryInterface
+    {
+        return new readonly class($activeByYearMonth) implements TimesheetSignatureRepositoryInterface {
+            /** @param array<string, TimesheetSignatureEntity> $activeByYearMonth */
+            public function __construct(private array $activeByYearMonth)
+            {
+            }
+
+            public function findActiveForMonth(FacilityId $facilityId, StaffId $staffId, int $year, int $month): ?TimesheetSignatureEntity
+            {
+                return $this->activeByYearMonth[sprintf('%04d-%02d', $year, $month)] ?? null;
+            }
+
+            public function findByRevisionForMonth(FacilityId $facilityId, StaffId $staffId, int $year, int $month, int $revision): ?TimesheetSignatureEntity
+            {
+                return null;
+            }
+
+            public function findAllForMonth(FacilityId $facilityId, StaffId $staffId, int $year, int $month): array
+            {
+                return [];
+            }
+
+            public function findActiveForFacilityMonth(FacilityId $facilityId, int $year, int $month): array
+            {
+                return [];
+            }
+
+            public function findActiveForStaffMonths(FacilityId $facilityId, StaffId $staffId, array $yearMonths): array
+            {
+                $matched = [];
+                foreach ($yearMonths as $ym) {
+                    $key = sprintf('%04d-%02d', $ym['year'], $ym['month']);
+                    if (isset($this->activeByYearMonth[$key])) {
+                        $matched[$key] = $this->activeByYearMonth[$key];
+                    }
+                }
+
+                return $matched;
+            }
+
+            public function save(TimesheetSignatureEntity $signature): void
+            {
             }
         };
     }
