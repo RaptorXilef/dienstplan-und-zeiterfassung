@@ -232,9 +232,9 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Leer lassen fuer externe Planer oder reine Verwaltungs-Leitung ohne eigene Schichten/Stempeluhr.');
 
-        // Unlinked Leitung: Team-Stempeluhr sidebar link points directly to /time-tracking/overview (NOT broken personal /time-tracking)
+        // Unlinked Leitung: Wer ist gerade da? sidebar link points directly to /time-tracking/overview (NOT broken personal /time-tracking)
         $leitungSubnavTimeLink = $accountsCrawler->filter('nav.app-sidebar-nav a.app-sidebar-link')->reduce(
-            static fn ($node): bool => trim($node->text()) === 'Team-Stempeluhr',
+            static fn ($node): bool => trim($node->text()) === 'Wer ist gerade da?',
         );
         self::assertSame(1, $leitungSubnavTimeLink->count());
         self::assertSame(
@@ -244,7 +244,7 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
 
         // A. External Planner (linkedStaffId = null):
         // - CAN access /schedule (200)
-        // - Does NOT see Mein Bereich or personal Stempeluhr / Meine Tagesereignisse / Meine Antraege links
+        // - Does NOT see Mein Bereich or personal Stempeluhr / Meine Termine / Urlaub, Krank & freie Tage links
         // - Gets 403 on /reports/timesheet
         // - Does NOT appear on Kiosk grid and is not offered Kiosk PIN setup
         $this->loginUserWithMfa($externalPlaner);
@@ -255,11 +255,11 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
         $externalSubnavLinks = $scheduleCrawler->filter('nav.app-sidebar-nav a.app-sidebar-link')->each(
             static fn ($node): string => trim($node->text()),
         );
-        self::assertContains('Wochen-Planungsmatrix', $externalSubnavLinks);
-        self::assertNotContains('Team-Stempeluhr', $externalSubnavLinks);
-        self::assertNotContains('Meine Stempeluhr', $externalSubnavLinks);
-        self::assertNotContains('Meine Tagesereignisse', $externalSubnavLinks);
-        self::assertNotContains('Meine Antraege', $externalSubnavLinks);
+        self::assertContains('Dienstplan erstellen / verwalten', $externalSubnavLinks);
+        self::assertNotContains('Wer ist gerade da?', $externalSubnavLinks);
+        self::assertNotContains('Ein- & Ausstempeln', $externalSubnavLinks);
+        self::assertNotContains('Meine Termine', $externalSubnavLinks);
+        self::assertNotContains('Urlaub, Krank & freie Tage', $externalSubnavLinks);
 
         $this->client->request('GET', sprintf('/facilities/%s/reports/timesheet', $facility->getIdString()));
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
@@ -272,13 +272,17 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
 
         self::assertSame(1, $linkedScheduleCrawler->filter('nav.app-sidebar-nav [data-nav-group="self_service"]')->count());
+        $linkedGroupOrder = $linkedScheduleCrawler->filter('nav.app-sidebar-nav [data-nav-group]')->each(
+            static fn ($node): string => (string) $node->attr('data-nav-group'),
+        );
+        self::assertSame(['self_service', 'planning', 'facility_management'], $linkedGroupOrder);
         $linkedSubnavLinks = $linkedScheduleCrawler->filter('nav.app-sidebar-nav a.app-sidebar-link')->each(
             static fn ($node): string => trim($node->text()),
         );
-        self::assertContains('Wochen-Planungsmatrix', $linkedSubnavLinks);
-        self::assertContains('Meine Stempeluhr', $linkedSubnavLinks);
-        self::assertContains('Meine Tagesereignisse', $linkedSubnavLinks);
-        self::assertContains('Meine Antraege', $linkedSubnavLinks);
+        self::assertContains('Dienstplan erstellen / verwalten', $linkedSubnavLinks);
+        self::assertContains('Ein- & Ausstempeln', $linkedSubnavLinks);
+        self::assertContains('Meine Termine', $linkedSubnavLinks);
+        self::assertContains('Urlaub, Krank & freie Tage', $linkedSubnavLinks);
 
         // Own time tracking dashboard + live check-in punch
         $this->client->request('GET', sprintf('/facilities/%s/time-tracking', $facility->getIdString()));

@@ -31,16 +31,22 @@ final class NavigationAndAccountUxTest extends DatabaseWebTestCase
         $crawler = $this->client->request('GET', '/facilities');
         self::assertResponseIsSuccessful();
 
-        $navLinks = $crawler->filter('nav.app-sidebar-nav [data-nav-group="global_admin"] a.app-sidebar-link')->each(
+        $groupKeys = $crawler->filter('nav.app-sidebar-nav [data-nav-group]')->each(
+            static fn ($node): string => (string) $node->attr('data-nav-group'),
+        );
+        self::assertSame(['carrier', 'system'], $groupKeys);
+
+        $orgLinks = $crawler->filter('nav.app-sidebar-nav [data-nav-group="carrier"] a.app-sidebar-link')->each(
             static fn ($node): string => trim($node->text()),
         );
+        self::assertSame(['Einrichtungen', 'Traeger verwalten'], $orgLinks);
 
-        self::assertSame(0, $crawler->filter('nav.app-sidebar-nav [data-nav-group="system"]')->count());
-        self::assertGreaterThanOrEqual(4, count($navLinks));
-        self::assertSame('Traeger', $navLinks[0]);
-        self::assertSame('Einrichtungen', $navLinks[1]);
-        self::assertSame('Einrichtungstypen', $navLinks[2]);
-        self::assertSame('Globale Benutzerkonten', $navLinks[3]);
+        $systemLinks = $crawler->filter('nav.app-sidebar-nav [data-nav-group="system"] a.app-sidebar-link')->each(
+            static fn ($node): string => trim($node->text()),
+        );
+        self::assertSame(['Benutzerkonten', 'Support-Postfach', 'Einrichtungstypen'], $systemLinks);
+        self::assertNotContains('System & Wartung', $systemLinks);
+        self::assertNotContains('Audit-Log', $systemLinks);
     }
 
     public function testFacilityPagesRenderSingleUnifiedSubnavWithAccountsForLeitungAndNoLegacyBar(): void

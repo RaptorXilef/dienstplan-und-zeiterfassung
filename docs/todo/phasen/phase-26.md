@@ -33,7 +33,7 @@
 
 ## Checkliste
 
-- [ ] **26A-1 - Additive 3-Ebenen-Sidebar (alle Rollen, Relevanz-Sortierung, entkoppelter persoenlicher Kontext) & App-Shell-Entruempelung**
+- [x] **26A-1 - Additive 3-Ebenen-Sidebar (alle Rollen, Relevanz-Sortierung, entkoppelter persoenlicher Kontext) & App-Shell-Entruempelung**
 - [ ] **26A-2 - Alle 4 Rollen-Cockpits: Mitarbeiter ("Mein Tag", "Meine Woche", EES-Erinnerung & Antraege), Leitung ("Wer ist gerade da?"), Regional-Cockpit & Traeger-Cockpit**
 - [ ] **26B - Traeger, Einrichtungen, Einstellungen, Zeit-only-Profile & Mitarbeiter-Stammdaten (inkl. gemeinsamem `assets/ui/unsaved-changes.ts`, Progressive Disclosure, Sortier-Buttons, Filter & Dialoge)**
 - [ ] **26C - Zeiterfassung, Monats-/Sammelansicht, EES, Abwesenheiten, Tausch, Termine, Freigaben & Kiosk**
@@ -156,3 +156,11 @@
 ## Umsetzungsprotokoll (append-only)
 
 _(Eintraege werden nach Abschluss von 26A-1, 26A-2, 26B, 26C und 26D hier angehaengt.)_
+
+### Phase 26A-1 (Additive 3-Ebenen-Rollen-Sidebar & App-Shell-Entruempelung)
+
+- **Navigation & DTOs (`AppShellNavigation.php`, `NavGroup.php`, `AppShellNavigationBuilder.php`):** Seitennavigation auf die additive Top-Down-Reihenfolge `1. Mein Bereich` -> `2. Planung & Team` -> `3. Leitung & Einrichtung` -> `4. Region` -> `5. Organisation / Traeger` -> `6. Verwaltung & System` umgestellt. `AppShellNavigation` um `personalFacilityId`, `personalFacilityName` und `isPersonalFacilityDifferentFromActive`, `NavGroup` um `moreItems`, `hasActiveMoreItem`, `contextHint` und `hasMoreItems()` erweitert.
+- **Entkoppelter persoenlicher Kontext & Deduplizierung:** `resolvePersonalHomeFacility()` bindet `1. Mein Bereich` fest an die Stamm-Einrichtung von `linkedStaffId` (Fast-Path ohne Zusatz-Query bei gleicher Einrichtung; Hinweis `Stamm: <Name>` bei Abweichung). Cross-Block-Deduplizierung verhindert doppelte `href`-Links zwischen `Mein Bereich`, `Planung & Team` und `Leitung & Einrichtung`; `Mitarbeiter-Kalender` verlinkt direkt auf `app_calendar_default` (ohne `/reports#calendar`-Umweg). `finalizeGroup()` befoerdert `moreItems` nach `items`, falls keine Hauptpunkte vorhanden sind.
+- **Templates & CSS (`_app_sidebar.html.twig`, `_app_topbar.html.twig`, `base.html.twig`, `shell.css`):** Natives `<details class="app-nav-more">` fuer `Weiteres` (automatisch `open` bei aktivem Eintrag, 0 Inline-JS/Styles), `.app-nav-scope-divider`, `.app-nav-personal-hint` und `.app-nav-group-body` ergaenzt. Desktop-Rail (`1024-1440px`) und `360px` Mobile Drawer (`min-height: 2.75rem`, `display: block`/`flex`-Reset bei `.is-sidebar-collapsed`) mit Variante-A-Tokens (0 Hex-Farben, 0 `!important`) abgestimmt.
+- **App-Shell-Entruempelung:** `Benachrichtigungen` nur noch in der Topbar-Glocke, `Konto & Sicherheit` nur noch im Profilmenue und `Support / Fehler melden` nur noch in der Sidebar-Fusszeile (jeweils inkl. `aria-current="page"` und Breadcrumb-Fallback `Konto / ...`).
+- **Tests:** `AppShellNavigationBuilderTest`, `FacilitySubnavConsistencyTest`, `NavigationAndAccountUxTest`, `FlexibleTerminologyWorkflowTest`, `KioskUxAndPwaWorkflowTest` und `UserLifecycleAndPlannerModelWorkflowTest` angepasst.

@@ -233,7 +233,8 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         $dashboardCrawler = $this->client->request('GET', sprintf('/facilities/%s/dashboard', $facility->getIdString()));
         self::assertResponseIsSuccessful();
         $expectedKioskUrl = sprintf('/kiosk/%s', $facility->getIdString());
-        self::assertCount(1, $dashboardCrawler->filter(sprintf('a[href="%s"]', $expectedKioskUrl)));
+        self::assertCount(1, $dashboardCrawler->filter(sprintf('#main-content a[href="%s"]', $expectedKioskUrl)));
+        self::assertCount(1, $dashboardCrawler->filter(sprintf('nav.app-sidebar-nav a[data-nav-item="kiosk_open"][href="%s"]', $expectedKioskUrl)));
         self::assertStringContainsString('Stempeluhr-Kiosk oeffnen', $dashboardCrawler->text());
 
         // Authenticated user belonging to active kiosk facility hitting GET /kiosk -> auto-redirect!

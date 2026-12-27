@@ -245,7 +245,7 @@ final class FlexibleTerminologyWorkflowTest extends DatabaseWebTestCase
         $this->client->request('GET', sprintf('/facilities/%s/settings', $facility->getIdString()));
         self::assertResponseIsSuccessful();
         $settingsHtml = (string) $this->client->getResponse()->getContent();
-        self::assertStringContainsString('Heizwerk &amp; Personal', $settingsHtml);
+        self::assertStringContainsString('Leitung &amp; Heizwerk', $settingsHtml);
         self::assertStringContainsString('Heizwerk-Konten', $settingsHtml);
         self::assertStringContainsString('Aktiv: Heizwerk', $settingsHtml);
         self::assertStringContainsString('Heizwerk-Einstellungen', $settingsHtml);
@@ -305,7 +305,7 @@ final class FlexibleTerminologyWorkflowTest extends DatabaseWebTestCase
         $this->client->request('GET', sprintf('/facilities/%s/settings', $facility->getIdString()));
         self::assertResponseIsSuccessful();
         $renamedSettingsHtml = (string) $this->client->getResponse()->getContent();
-        self::assertStringContainsString('Filiale &amp; Personal', $renamedSettingsHtml);
+        self::assertStringContainsString('Leitung &amp; Filiale', $renamedSettingsHtml);
         self::assertStringContainsString('Filiale-Konten', $renamedSettingsHtml);
         self::assertStringContainsString('Filiale-Einstellungen', $renamedSettingsHtml);
         self::assertStringNotContainsString('Heizwerk-Konten', $renamedSettingsHtml);
@@ -333,7 +333,7 @@ final class FlexibleTerminologyWorkflowTest extends DatabaseWebTestCase
         $this->client->request('GET', sprintf('/facilities/%s/settings', $standaloneFacility->getIdString()));
         self::assertResponseIsSuccessful();
         $standaloneHtml = (string) $this->client->getResponse()->getContent();
-        self::assertStringContainsString('Einrichtung &amp; Personal', $standaloneHtml);
+        self::assertStringContainsString('Leitung &amp; Einrichtung', $standaloneHtml);
         self::assertStringContainsString('Einrichtungs-Konten', $standaloneHtml);
         self::assertStringContainsString('Name der Einrichtung', $standaloneHtml);
     }
@@ -372,10 +372,10 @@ final class FlexibleTerminologyWorkflowTest extends DatabaseWebTestCase
         $this->client->submit($form);
         self::assertResponseRedirects($ownUrl);
 
-        $this->client->followRedirect();
+        $updatedCrawler = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         $updatedHtml = (string) $this->client->getResponse()->getContent();
-        self::assertStringContainsString('Verbund-Verwaltung', $updatedHtml);
+        self::assertSame('Verbund', trim($updatedCrawler->filter('nav.app-sidebar-nav [data-nav-group="carrier"] .app-nav-group-label')->text()));
         self::assertStringContainsString('Meine Standorte', $updatedHtml);
         self::assertStringContainsString('Verbund-E-Mail', $updatedHtml);
         self::assertStringContainsString('Verbund / Niederlassung / Standort', $updatedHtml);

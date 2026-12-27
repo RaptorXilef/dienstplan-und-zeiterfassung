@@ -30,13 +30,12 @@
           {% set shellNav = app_shell_navigation() %}
           {% set unreadNotifications = unread_notification_count() %}
           {{ include('_partials/_app_sidebar.html.twig', {
-              shellNav: shellNav,
-              unreadNotifications: unreadNotifications,
-            }, false) }}
+            shellNav: shellNav,
+          }, with_context: false) }}
           {{ include('_partials/_app_topbar.html.twig', {
-              shellNav: shellNav,
-              unreadNotifications: unreadNotifications,
-            }) }}
+            shellNav: shellNav,
+            unreadNotifications: unreadNotifications,
+          }) }}
         {% endif %}
       {% endblock %}
       {% block header %}{% endblock %}

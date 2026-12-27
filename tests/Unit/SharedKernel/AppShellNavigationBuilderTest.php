@@ -48,34 +48,47 @@ final class AppShellNavigationBuilderTest extends TestCase
     private const string STAFF_OWN = '019b3000-0000-7000-8000-000000000021';
     private const string STAFF_OTHER = '019b3000-0000-7000-8000-000000000022';
 
-    public function testSuperAdminSeesSystemAndGlobalAdminAndSwitchesAllFacilities(): void
+    public function testSuperAdminSeesAdditiveBlocksAndSwitchesAllFacilities(): void
     {
         $actor = $this->makeActor(
             role: UserRole::SuperAdmin,
             permissions: Permission::cases(),
         );
-        $builder = $this->createBuilder($actor, [$this->makeFacility(self::FACILITY_A, 'Kita A', self::CARRIER_A), $this->makeFacility(self::FACILITY_B, 'Kita B', self::CARRIER_B)]);
+        $builder = $this->createBuilder($actor, [
+            $this->makeFacility(self::FACILITY_A, 'Kita A', self::CARRIER_A),
+            $this->makeFacility(self::FACILITY_B, 'Kita B', self::CARRIER_B),
+        ]);
 
         $nav = $builder->build($this->makeRequest('app_admin_system_index'));
 
-        self::assertSame(['system', 'global_admin'], $this->groupKeys($nav));
+        self::assertSame(['carrier', 'system'], $this->groupKeys($nav));
         self::assertTrue($nav->canSwitchFacilities);
         self::assertCount(2, $nav->switcherItems);
-        self::assertSame(['Systemwartung'], $this->activeLabels($nav));
-        self::assertContains('Begriffs-Katalog', $this->allLabels($nav));
-        self::assertContains('Support-Tickets', $this->allLabels($nav));
+        self::assertSame(['System & Wartung'], $this->activeLabels($nav));
+        self::assertContains('Terminologie-Vorlagen', $this->allLabels($nav));
+        self::assertContains('Support-Postfach', $this->allLabels($nav));
         self::assertNoDuplicateHrefs($nav);
+        self::assertValidSubmenuInvariants($nav);
 
-        // On carrier subroute, carrier context group appears and Traeger in global_admin is NOT active (still 1 active)
+        // Route inside Block 6 Weiteres auto-opens Weiteres and updates breadcrumb
+        $permGroupNav = $builder->build($this->makeRequest('app_admin_permission_groups_index'));
+        self::assertSame(['Berechtigungsgruppen'], $this->activeLabels($permGroupNav));
+        self::assertTrue($this->requireGroup($permGroupNav, 'system')->hasActiveMoreItem);
+        self::assertSame('Berechtigungsgruppen', $permGroupNav->activeSectionTitle);
+        self::assertSame('Verwaltung & System', $permGroupNav->activeGroupTitle);
+        self::assertValidSubmenuInvariants($permGroupNav);
+
+        // On carrier subroute, carrier Weiteres auto-opens and Traeger verwalten is NOT active (still 1 active)
         $carrierMailNav = $builder->build($this->makeRequest('app_carrier_mail_settings_index', ['carrierId' => self::CARRIER_A]));
-        self::assertSame(['system', 'global_admin', 'carrier'], $this->groupKeys($carrierMailNav));
+        self::assertSame(['carrier', 'system'], $this->groupKeys($carrierMailNav));
         self::assertSame(['Traeger-E-Mail'], $this->activeLabels($carrierMailNav));
+        self::assertTrue($this->requireGroup($carrierMailNav, 'carrier')->hasActiveMoreItem);
         self::assertNoDuplicateHrefs($carrierMailNav);
         self::assertValidSubmenuInvariants($carrierMailNav);
 
-        // On facility subroute, SuperAdmin sees full expandable Reporting, Settings & Automation sub-items
+        // On facility subroute, top-down order puts facility blocks BEFORE carrier & system
         $facilityNav = $builder->build($this->makeRequest('app_reporting_timesheet_bulk', ['facilityId' => self::FACILITY_A]));
-        self::assertSame(['system', 'global_admin', 'facility_management', 'planning'], $this->groupKeys($facilityNav));
+        self::assertSame(['planning', 'facility_management', 'carrier', 'system'], $this->groupKeys($facilityNav));
         self::assertSame(['Sammel-Zeiterfassung'], $this->activeLabels($facilityNav));
         self::assertSame('Sammel-Zeiterfassung', $facilityNav->activeSectionTitle);
 
@@ -86,27 +99,27 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertSame([
             'Monats-Zeiterfassung',
             'Sammel-Zeiterfassung',
-            'Bereichs- & Etagenplan',
+            'Jahresuebersicht',
             'Funktionsuebersicht',
             'Mitarbeiter-Kalender',
-            'Jahreszusammenfassung',
             'Jahreswechsel',
         ], $this->childLabels($reporting));
 
-        $settings = $this->requireItem($facilityNav, 'facility_settings');
-        self::assertSame([
-            'Notiz- & Code-Vorlagen',
-            'E-Mail-Ausgang',
-            'Datenexport',
-        ], $this->childLabels($settings));
-
-        $automation = $this->requireItem($facilityNav, 'automation');
-        self::assertSame(['Auto-Planer'], $this->childLabels($automation));
+        $scheduleReleases = $this->requireItem($facilityNav, 'schedule_releases');
+        self::assertSame(['Dienstplan erstellen / verwalten'], $this->childLabels($scheduleReleases));
+        self::assertSame(
+            ['Auto-Planer', 'Bereichsplan', 'Mehrzeit-Gutschriften', 'Diensttausch & Zeitkorrektur'],
+            $this->moreLabels($this->requireGroup($facilityNav, 'planning')),
+        );
+        self::assertSame(
+            ['Code-Vorlagen', 'Einrichtungs-Konten', 'E-Mail-Ausgang', 'Datenexport'],
+            $this->moreLabels($this->requireGroup($facilityNav, 'facility_management')),
+        );
         self::assertNoDuplicateHrefs($facilityNav);
         self::assertValidSubmenuInvariants($facilityNav);
     }
 
-    public function testAdminNeverSeesSystemkonfigurationAndNeverSeesSelfService(): void
+    public function testAdminNeverSeesSuperAdminSettingsAndNeverSeesSelfService(): void
     {
         $adminPermissions = [
             Permission::CarrierManage,
@@ -132,33 +145,39 @@ final class AppShellNavigationBuilderTest extends TestCase
         $builder = $this->createBuilder($actor, [$this->makeFacility(self::FACILITY_A, 'Kita A', self::CARRIER_A, timeTrackingEnabled: true)]);
 
         $globalNav = $builder->build($this->makeRequest('app_facility_index'));
-        self::assertSame(['global_admin'], $this->groupKeys($globalNav));
-        self::assertNotContains('system', $this->groupKeys($globalNav));
-        self::assertNotContains('Begriffs-Katalog', $this->allLabels($globalNav));
-        self::assertContains('Support-Tickets', $this->allLabels($globalNav));
+        self::assertSame(['carrier', 'system'], $this->groupKeys($globalNav));
+        self::assertNotContains('self_service', $this->groupKeys($globalNav));
+        self::assertNotContains('Terminologie-Vorlagen', $this->allLabels($globalNav));
+        self::assertNotContains('System & Wartung', $this->allLabels($globalNav));
+        self::assertNotContains('Audit-Log', $this->allLabels($globalNav));
+        self::assertNotContains('Berechtigungsgruppen', $this->allLabels($globalNav));
+        self::assertContains('Support-Postfach', $this->allLabels($globalNav));
+        self::assertContains('Einrichtungstypen', $this->allLabels($globalNav));
         self::assertSame(['Einrichtungen'], $this->activeLabels($globalNav));
+        self::assertNoDuplicateHrefs($globalNav);
+        self::assertValidSubmenuInvariants($globalNav);
 
         $supportRouteNav = $builder->build($this->makeRequest('app_support_index'));
         self::assertTrue($supportRouteNav->isSupportActive);
         self::assertSame('Support / Fehler melden', $supportRouteNav->activeSectionTitle);
 
         $adminSupportNav = $builder->build($this->makeRequest('app_admin_support_show', ['id' => '019b3000-0000-7000-8000-000000000055']));
-        self::assertSame(['Support-Tickets'], $this->activeLabels($adminSupportNav));
+        self::assertSame(['Support-Postfach'], $this->activeLabels($adminSupportNav));
         self::assertFalse($adminSupportNav->isSupportActive);
 
         $facilityNav = $builder->build($this->makeRequest('app_facility_settings', ['id' => self::FACILITY_A]));
-        self::assertSame(['global_admin', 'facility_management', 'planning'], $this->groupKeys($facilityNav));
+        self::assertSame(['planning', 'facility_management', 'carrier', 'system'], $this->groupKeys($facilityNav));
         self::assertContains('Datenexport', $this->allLabels($facilityNav));
         self::assertNotContains('self_service', $this->groupKeys($facilityNav));
-        self::assertSame(['Einstellungen'], $this->activeLabels($facilityNav));
-        self::assertFalse($this->requireItem($facilityNav, 'facility_settings')->hasActiveChild);
+        self::assertSame(['Einrichtungs-Einstellungen'], $this->activeLabels($facilityNav));
+        self::assertFalse($this->requireGroup($facilityNav, 'facility_management')->hasActiveMoreItem);
         self::assertNoDuplicateHrefs($facilityNav);
         self::assertValidSubmenuInvariants($facilityNav);
 
         $mailSettingsNav = $builder->build($this->makeRequest('app_facility_mail_settings_index', ['facilityId' => self::FACILITY_A]));
         self::assertSame(['E-Mail-Ausgang'], $this->activeLabels($mailSettingsNav));
-        self::assertTrue($this->requireItem($mailSettingsNav, 'facility_settings')->hasActiveChild);
-        self::assertFalse($this->requireItem($mailSettingsNav, 'facility_settings')->isActive);
+        self::assertTrue($this->requireGroup($mailSettingsNav, 'facility_management')->hasActiveMoreItem);
+        self::assertSame('E-Mail-Ausgang', $mailSettingsNav->activeSectionTitle);
         self::assertValidSubmenuInvariants($mailSettingsNav);
     }
 
@@ -192,22 +211,24 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertCount(1, $nav->switcherItems);
         self::assertSame('Kita Traeger A', $nav->switcherItems[0]->name);
         self::assertSame(['Meine Einrichtungen'], $this->activeLabels($nav));
-        self::assertContains('Funktionsuebersicht', $this->allLabels($nav));
-        self::assertNotContains('Support-Tickets', $this->allLabels($nav));
+        self::assertContains('Organisations-Funktionsuebersicht', $this->allLabels($nav));
+        self::assertNotContains('Support-Postfach', $this->allLabels($nav));
 
         $carrierFunctionsNav = $builder->build($this->makeRequest('app_reporting_functions_carrier', ['carrierId' => self::CARRIER_A]));
         self::assertSame(['carrier'], $this->groupKeys($carrierFunctionsNav));
-        self::assertSame(['Funktionsuebersicht'], $this->activeLabels($carrierFunctionsNav));
+        self::assertSame(['Organisations-Funktionsuebersicht'], $this->activeLabels($carrierFunctionsNav));
         self::assertNoDuplicateHrefs($carrierFunctionsNav);
         self::assertValidSubmenuInvariants($carrierFunctionsNav);
 
-        // Carrier has FacilityManageMailSettings + FacilityExportData without FacilityManageSettings -> both stay flat top-level fallback
+        // Carrier has FacilityManageMailSettings + FacilityExportData without FacilityManageSettings -> both live in Block 3 Weiteres
         $facilityNav = $builder->build($this->makeRequest('app_facility_export_index', ['facilityId' => self::FACILITY_A]));
-        self::assertSame(['carrier', 'facility_management', 'planning'], $this->groupKeys($facilityNav));
+        self::assertSame(['planning', 'facility_management', 'carrier'], $this->groupKeys($facilityNav));
         self::assertContains('E-Mail-Ausgang', $this->allLabels($facilityNav));
         self::assertSame(['Datenexport'], $this->activeLabels($facilityNav));
+        self::assertTrue($this->requireGroup($facilityNav, 'facility_management')->hasActiveMoreItem);
         self::assertSame('Datenexport', $facilityNav->activeSectionTitle);
-        self::assertFalse($this->requireItem($facilityNav, 'automation')->hasChildren());
+        self::assertFalse($this->requireItem($facilityNav, 'schedule_matrix')->hasChildren());
+        self::assertNotContains('Auto-Planer', $this->allLabels($facilityNav));
         self::assertNotContains('Jahreswechsel', $this->allLabels($facilityNav));
         self::assertNoDuplicateHrefs($facilityNav);
         self::assertValidSubmenuInvariants($facilityNav);
@@ -249,17 +270,18 @@ final class AppShellNavigationBuilderTest extends TestCase
             $this->makeRequest('app_time_tracking_dashboard', ['facilityId' => self::FACILITY_A]),
         );
 
-        self::assertSame(['facility_management', 'planning'], $this->groupKeys($unlinkedNav));
+        self::assertSame(['planning', 'facility_management'], $this->groupKeys($unlinkedNav));
         self::assertNotContains('Datenexport', $this->allLabels($unlinkedNav));
         self::assertNotContains('E-Mail-Ausgang', $this->allLabels($unlinkedNav));
         self::assertNotContains('self_service', $this->groupKeys($unlinkedNav));
         self::assertFalse($unlinkedNav->canSwitchFacilities);
-        self::assertSame(['Team-Stempeluhr'], $this->activeLabels($unlinkedNav));
-        self::assertSame(['Notiz- & Code-Vorlagen'], $this->childLabels($this->requireItem($unlinkedNav, 'facility_settings')));
+        self::assertSame(['Wer ist gerade da?'], $this->activeLabels($unlinkedNav));
+        self::assertContains('Stempeluhr-Kiosk oeffnen', $this->moreLabels($this->requireGroup($unlinkedNav, 'planning')));
+        self::assertSame(['Code-Vorlagen', 'Einrichtungs-Konten'], $this->moreLabels($this->requireGroup($unlinkedNav, 'facility_management')));
         self::assertNoDuplicateHrefs($unlinkedNav);
         self::assertValidSubmenuInvariants($unlinkedNav);
 
-        // 2. Unlinked Leitung WITH delegated FacilityExportData + FacilityManageMailSettings (nested under Einstellungen)
+        // 2. Unlinked Leitung WITH delegated FacilityExportData + FacilityManageMailSettings (in Block 3 Weiteres)
         $delegatedLeitung = $this->makeActor(
             role: UserRole::Leitung,
             permissions: [...$baseLeitungPermissions, Permission::FacilityManageMailSettings, Permission::FacilityExportData],
@@ -271,13 +293,15 @@ final class AppShellNavigationBuilderTest extends TestCase
         );
         self::assertContains('Datenexport', $this->allLabels($delegatedNav));
         self::assertContains('E-Mail-Ausgang', $this->allLabels($delegatedNav));
-        self::assertSame(['Notiz- & Code-Vorlagen', 'E-Mail-Ausgang', 'Datenexport'], $this->childLabels($this->requireItem($delegatedNav, 'facility_settings')));
+        self::assertSame(
+            ['Code-Vorlagen', 'Einrichtungs-Konten', 'E-Mail-Ausgang', 'Datenexport'],
+            $this->moreLabels($this->requireGroup($delegatedNav, 'facility_management')),
+        );
         self::assertSame(['Datenexport'], $this->activeLabels($delegatedNav));
-        self::assertTrue($this->requireItem($delegatedNav, 'facility_settings')->hasActiveChild);
-        self::assertFalse($this->requireItem($delegatedNav, 'facility_settings')->isActive);
+        self::assertTrue($this->requireGroup($delegatedNav, 'facility_management')->hasActiveMoreItem);
         self::assertValidSubmenuInvariants($delegatedNav);
 
-        // 3. Linked Leitung (sees Mein Bereich, zero duplicate URLs, exact active child resolution)
+        // 3. Linked Leitung (additive Top-Down order: self_service -> planning -> facility_management)
         $linkedLeitung = $this->makeActor(
             role: UserRole::Leitung,
             permissions: $baseLeitungPermissions,
@@ -287,37 +311,85 @@ final class AppShellNavigationBuilderTest extends TestCase
         $linkedBuilder = $this->createBuilder($linkedLeitung, [$facility]);
 
         $approvalsNav = $linkedBuilder->build($this->makeRequest('app_absence_requests_hub', ['facilityId' => self::FACILITY_A], ['tab' => 'approvals']));
-        self::assertSame(['facility_management', 'planning', 'self_service'], $this->groupKeys($approvalsNav));
-        self::assertSame(['Antraege & Kontingente'], $this->activeLabels($approvalsNav));
+        self::assertSame(['self_service', 'planning', 'facility_management'], $this->groupKeys($approvalsNav));
+        self::assertSame(['Team-Antraege & Genehmigungen'], $this->activeLabels($approvalsNav));
+        self::assertSame(self::FACILITY_A, $approvalsNav->personalFacilityId);
+        self::assertFalse($approvalsNav->isPersonalFacilityDifferentFromActive);
         self::assertNoDuplicateHrefs($approvalsNav);
         self::assertValidSubmenuInvariants($approvalsNav);
 
         $ownRequestsNav = $linkedBuilder->build($this->makeRequest('app_absence_requests_hub', ['facilityId' => self::FACILITY_A], ['tab' => 'requests']));
-        self::assertSame(['Meine Antraege'], $this->activeLabels($ownRequestsNav));
+        self::assertSame(['Urlaub, Krank & freie Tage'], $this->activeLabels($ownRequestsNav));
         self::assertValidSubmenuInvariants($ownRequestsNav);
 
-        $ownTimesheetNav = $linkedBuilder->build($this->makeRequest('app_reporting_timesheet', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OWN]));
-        self::assertSame(['Meine Zeiterfassung'], $this->activeLabels($ownTimesheetNav));
-        self::assertFalse($this->requireItem($ownTimesheetNav, 'reporting')->hasActiveChild);
-        self::assertValidSubmenuInvariants($ownTimesheetNav);
+        // Personal vs team schedule active disambiguation
+        $personalScheduleNav = $linkedBuilder->build($this->makeRequest('app_schedule_week', ['facilityId' => self::FACILITY_A], ['view' => 'personal']));
+        self::assertSame(['Mein Dienstplan'], $this->activeLabels($personalScheduleNav));
+        self::assertFalse($this->requireItem($personalScheduleNav, 'schedule_releases')->hasActiveChild);
+        self::assertValidSubmenuInvariants($personalScheduleNav);
 
-        $otherTimesheetNav = $linkedBuilder->build($this->makeRequest('app_reporting_timesheet', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OTHER]));
+        $teamScheduleNav = $linkedBuilder->build($this->makeRequest('app_schedule_week', ['facilityId' => self::FACILITY_A]));
+        self::assertSame(['Dienstplan erstellen / verwalten'], $this->activeLabels($teamScheduleNav));
+        self::assertTrue($this->requireItem($teamScheduleNav, 'schedule_releases')->hasActiveChild);
+        self::assertValidSubmenuInvariants($teamScheduleNav);
+
+        // Own current-month vs previous-month archive vs other staff timesheet disambiguation
+        $ownCurrentTimesheetNav = $linkedBuilder->build($this->makeRequest('app_reporting_timesheet', [
+            'facilityId' => self::FACILITY_A,
+            'staffId' => self::STAFF_OWN,
+            'year' => '2026',
+            'month' => '4',
+        ]));
+        self::assertSame(['Meine Zeiterfassung (Monat)'], $this->activeLabels($ownCurrentTimesheetNav));
+        self::assertFalse($this->requireItem($ownCurrentTimesheetNav, 'my_reporting')->hasActiveChild);
+        self::assertFalse($this->requireItem($ownCurrentTimesheetNav, 'reporting')->hasActiveChild);
+        self::assertValidSubmenuInvariants($ownCurrentTimesheetNav);
+
+        $ownArchiveTimesheetNav = $linkedBuilder->build($this->makeRequest('app_reporting_timesheet', [
+            'facilityId' => self::FACILITY_A,
+            'staffId' => self::STAFF_OWN,
+            'year' => '2026',
+            'month' => '3',
+        ]));
+        self::assertSame(['Archiv & unterschriebene Boegen'], $this->activeLabels($ownArchiveTimesheetNav));
+        self::assertTrue($this->requireItem($ownArchiveTimesheetNav, 'my_reporting')->hasActiveChild);
+        self::assertFalse($this->requireItem($ownArchiveTimesheetNav, 'my_reporting')->isActive);
+        self::assertValidSubmenuInvariants($ownArchiveTimesheetNav);
+
+        $otherTimesheetNav = $linkedBuilder->build($this->makeRequest('app_reporting_timesheet', [
+            'facilityId' => self::FACILITY_A,
+            'staffId' => self::STAFF_OTHER,
+            'year' => '2026',
+            'month' => '4',
+        ]));
         self::assertSame(['Monats-Zeiterfassung'], $this->activeLabels($otherTimesheetNav));
         self::assertTrue($this->requireItem($otherTimesheetNav, 'reporting')->hasActiveChild);
         self::assertFalse($this->requireItem($otherTimesheetNav, 'reporting')->isActive);
         self::assertSame('Monats-Zeiterfassung', $otherTimesheetNav->activeSectionTitle);
         self::assertValidSubmenuInvariants($otherTimesheetNav);
 
+        // Own calendar auto-opens Block 1 Weiteres; other staff calendar highlights Berichte & Auswertungen (D4 deduped)
         $ownCalendarNav = $linkedBuilder->build($this->makeRequest('app_calendar_month', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OWN]));
         self::assertSame(['Mein Kalender'], $this->activeLabels($ownCalendarNav));
+        self::assertTrue($this->requireGroup($ownCalendarNav, 'self_service')->hasActiveMoreItem);
         self::assertFalse($this->requireItem($ownCalendarNav, 'reporting')->hasActiveChild);
         self::assertValidSubmenuInvariants($ownCalendarNav);
 
         $otherCalendarNav = $linkedBuilder->build($this->makeRequest('app_calendar_month', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OTHER]));
-        self::assertSame(['Mitarbeiter-Kalender'], $this->activeLabels($otherCalendarNav));
-        self::assertTrue($this->requireItem($otherCalendarNav, 'reporting')->hasActiveChild);
-        self::assertFalse($this->requireItem($otherCalendarNav, 'reporting')->isActive);
+        self::assertSame(['Berichte & Auswertungen'], $this->activeLabels($otherCalendarNav));
+        self::assertFalse($this->requireGroup($otherCalendarNav, 'self_service')->hasActiveMoreItem);
         self::assertValidSubmenuInvariants($otherCalendarNav);
+
+        // Auto-Planer & Bereichsplan inside Block 2 Weiteres auto-open Weiteres with zero double-active
+        $autoScheduleNav = $linkedBuilder->build($this->makeRequest('app_automation_auto_schedule', ['facilityId' => self::FACILITY_A]));
+        self::assertSame(['Auto-Planer'], $this->activeLabels($autoScheduleNav));
+        self::assertTrue($this->requireGroup($autoScheduleNav, 'planning')->hasActiveMoreItem);
+        self::assertValidSubmenuInvariants($autoScheduleNav);
+
+        $areasNav = $linkedBuilder->build($this->makeRequest('app_reporting_areas', ['facilityId' => self::FACILITY_A]));
+        self::assertSame(['Bereichsplan'], $this->activeLabels($areasNav));
+        self::assertTrue($this->requireGroup($areasNav, 'planning')->hasActiveMoreItem);
+        self::assertValidSubmenuInvariants($areasNav);
 
         $rolloverNav = $linkedBuilder->build($this->makeRequest('app_reporting_year_rollover_preview', ['facilityId' => self::FACILITY_A]));
         self::assertSame(['Jahreswechsel'], $this->activeLabels($rolloverNav));
@@ -351,22 +423,26 @@ final class AppShellNavigationBuilderTest extends TestCase
             $this->makeRequest('app_schedule_week', ['facilityId' => self::FACILITY_A]),
         );
 
-        self::assertSame(['facility_management', 'planning'], $this->groupKeys($externalNav));
+        self::assertSame(['planning', 'facility_management'], $this->groupKeys($externalNav));
         self::assertNotContains('self_service', $this->groupKeys($externalNav));
-        self::assertNotContains('Team-Stempeluhr', $this->allLabels($externalNav));
-        self::assertContains('Planungs-Cockpit', $this->allLabels($externalNav));
-        self::assertContains('Wochen-Planungsmatrix', $this->allLabels($externalNav));
+        self::assertNotContains('Wer ist gerade da?', $this->allLabels($externalNav));
+        self::assertContains('Planungs-Uebersicht', $this->allLabels($externalNav));
+        self::assertContains('Dienstplan erstellen / verwalten', $this->allLabels($externalNav));
         self::assertSame(
-            ['Bereichs- & Etagenplan', 'Funktionsuebersicht', 'Mitarbeiter-Kalender'],
+            ['Funktionsuebersicht', 'Mitarbeiter-Kalender'],
             $this->childLabels($this->requireItem($externalNav, 'reporting')),
+        );
+        self::assertSame(
+            '/app_calendar_default?facilityId='.self::FACILITY_A,
+            $this->requireItem($externalNav, 'reporting_calendar')->href,
         );
         self::assertNotContains('Monats-Zeiterfassung', $this->allLabels($externalNav));
         self::assertNotContains('Sammel-Zeiterfassung', $this->allLabels($externalNav));
-        self::assertNotContains('Jahreszusammenfassung', $this->allLabels($externalNav));
+        self::assertNotContains('Jahresuebersicht', $this->allLabels($externalNav));
         self::assertNotContains('Jahreswechsel', $this->allLabels($externalNav));
-        self::assertSame(['Auto-Planer'], $this->childLabels($this->requireItem($externalNav, 'automation')));
+        self::assertContains('Auto-Planer', $this->moreLabels($this->requireGroup($externalNav, 'planning')));
         self::assertTrue($externalNav->isScheduleRoute);
-        self::assertSame(['Wochen-Planungsmatrix'], $this->activeLabels($externalNav));
+        self::assertSame(['Dienstplan erstellen / verwalten'], $this->activeLabels($externalNav));
         self::assertNoDuplicateHrefs($externalNav);
         self::assertValidSubmenuInvariants($externalNav);
 
@@ -380,13 +456,13 @@ final class AppShellNavigationBuilderTest extends TestCase
         $delegatedNav = $this->createBuilder($sensitivePlaner, [$facility])->build(
             $this->makeRequest('app_time_tracking_overview', ['facilityId' => self::FACILITY_A]),
         );
-        self::assertContains('Team-Stempeluhr', $this->allLabels($delegatedNav));
+        self::assertContains('Wer ist gerade da?', $this->allLabels($delegatedNav));
         self::assertContains('Monats-Zeiterfassung', $this->allLabels($delegatedNav));
         self::assertNotContains('Sammel-Zeiterfassung', $this->allLabels($delegatedNav));
-        self::assertSame(['Team-Stempeluhr'], $this->activeLabels($delegatedNav));
+        self::assertSame(['Wer ist gerade da?'], $this->activeLabels($delegatedNav));
         self::assertValidSubmenuInvariants($delegatedNav);
 
-        // 3. Linked Planer sees Mein Bereich without duplicate URLs
+        // 3. Linked Planer sees Mein Bereich AT THE TOP + Planung & Team + Leitung & Einrichtung without duplicate URLs
         $linkedPlaner = $this->makeActor(
             role: UserRole::Planer,
             permissions: $basePlanerPermissions,
@@ -396,13 +472,20 @@ final class AppShellNavigationBuilderTest extends TestCase
         $linkedNav = $this->createBuilder($linkedPlaner, [$facility])->build(
             $this->makeRequest('app_absence_requests_hub', ['facilityId' => self::FACILITY_A]),
         );
-        self::assertSame(['facility_management', 'planning', 'self_service'], $this->groupKeys($linkedNav));
-        self::assertContains('Mein Kalender', $this->allLabels($linkedNav));
-        self::assertContains('Meine Stempeluhr', $this->allLabels($linkedNav));
-        self::assertContains('Meine Antraege', $this->allLabels($linkedNav));
-        self::assertContains('Meine Tagesereignisse', $this->allLabels($linkedNav));
-        self::assertContains('Meine Zeiterfassung', $this->allLabels($linkedNav));
-        self::assertSame(['Meine Antraege'], $this->activeLabels($linkedNav));
+        self::assertSame(['self_service', 'planning', 'facility_management'], $this->groupKeys($linkedNav));
+        self::assertSame([
+            'Ein- & Ausstempeln',
+            'Mein Dienstplan',
+            'Meine Zeiterfassung (Monat)',
+            'Urlaub, Krank & freie Tage',
+            'Diensttausch & Zeitkorrektur',
+        ], $this->primaryLabels($this->requireGroup($linkedNav, 'self_service')));
+        self::assertSame(
+            ['Meine Termine', 'Mein Kalender'],
+            $this->moreLabels($this->requireGroup($linkedNav, 'self_service')),
+        );
+        self::assertStringContainsString('view=personal', $this->requireItem($linkedNav, 'my_schedule')->href);
+        self::assertSame(['Urlaub, Krank & freie Tage'], $this->activeLabels($linkedNav));
         self::assertNoDuplicateHrefs($linkedNav);
         self::assertValidSubmenuInvariants($linkedNav);
     }
@@ -445,70 +528,99 @@ final class AppShellNavigationBuilderTest extends TestCase
         );
         self::assertSame(['self_service'], $this->groupKeys($navTeamOff));
         self::assertSame([
-            'Mein Tag',
-            'Meine Stempeluhr',
+            'Ein- & Ausstempeln',
             'Mein Dienstplan',
+            'Meine Zeiterfassung (Monat)',
+            'Urlaub, Krank & freie Tage',
+            'Diensttausch & Zeitkorrektur',
+        ], $this->primaryLabels($this->requireGroup($navTeamOff, 'self_service')));
+        self::assertSame([
+            'Mein Tag (Uebersicht)',
+            'Meine Termine',
             'Mein Kalender',
-            'Tausch & Zeit anpassen',
-            'Meine Tagesereignisse',
-            'Meine Antraege',
-            'Meine Zeiterfassung',
             'Mein Zeitraumplan',
-            'Berichte-Uebersicht',
-        ], $this->allLabels($navTeamOff));
+        ], $this->moreLabels($this->requireGroup($navTeamOff, 'self_service')));
         self::assertNotContains('Bereichsplan', $this->allLabels($navTeamOff));
         self::assertNotContains('Funktionsuebersicht', $this->allLabels($navTeamOff));
-        self::assertSame(['Mein Tag'], $this->activeLabels($navTeamOff));
+        self::assertNotContains('Stempeluhr-Kiosk oeffnen', $this->allLabels($navTeamOff));
+        self::assertSame(['Mein Tag (Uebersicht)'], $this->activeLabels($navTeamOff));
+        self::assertTrue($this->requireGroup($navTeamOff, 'self_service')->hasActiveMoreItem);
 
-        // Direct timesheet href promise: Meine Zeiterfassung lands directly on own timesheet, never /reports
+        // Direct timesheet href + previous-month archive child + direct calendar href
         $myReporting = $this->requireItem($navTeamOff, 'my_reporting');
         self::assertSame(
             '/app_reporting_timesheet_default?facilityId='.self::FACILITY_A.'&staff='.self::STAFF_OWN,
             $myReporting->href,
         );
-        self::assertSame(['Mein Zeitraumplan', 'Berichte-Uebersicht'], $this->childLabels($myReporting));
+        self::assertSame(['Archiv & unterschriebene Boegen'], $this->childLabels($myReporting));
+        self::assertSame(
+            '/app_reporting_timesheet?facilityId='.self::FACILITY_A.'&month=3&staffId='.self::STAFF_OWN.'&year=2026',
+            $myReporting->children[0]->href,
+        );
+        self::assertSame(
+            '/app_calendar_default?facilityId='.self::FACILITY_A,
+            $this->requireItem($navTeamOff, 'my_calendar')->href,
+        );
         self::assertNoDuplicateHrefs($navTeamOff);
         self::assertValidSubmenuInvariants($navTeamOff);
 
-        // Active child under Mein Dienstplan sets hasActiveChild and clears parent isActive
+        // Active item inside Weiteres sets hasActiveMoreItem
         $employeeCalendarNav = $this->createBuilder($linkedEmployee, [$facilityTeamOff])->build(
             $this->makeRequest('app_calendar_year', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OWN]),
         );
         self::assertSame(['Mein Kalender'], $this->activeLabels($employeeCalendarNav));
-        self::assertTrue($this->requireItem($employeeCalendarNav, 'my_schedule')->hasActiveChild);
-        self::assertFalse($this->requireItem($employeeCalendarNav, 'my_schedule')->isActive);
+        self::assertTrue($this->requireGroup($employeeCalendarNav, 'self_service')->hasActiveMoreItem);
         self::assertValidSubmenuInvariants($employeeCalendarNav);
 
-        // Active parent Meine Zeiterfassung on own timesheet route
+        // Active parent Meine Zeiterfassung (Monat) on current-month timesheet route
         $employeeTimesheetNav = $this->createBuilder($linkedEmployee, [$facilityTeamOff])->build(
-            $this->makeRequest('app_reporting_timesheet', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OWN]),
+            $this->makeRequest('app_reporting_timesheet', [
+                'facilityId' => self::FACILITY_A,
+                'staffId' => self::STAFF_OWN,
+                'year' => '2026',
+                'month' => '4',
+            ]),
         );
-        self::assertSame(['Meine Zeiterfassung'], $this->activeLabels($employeeTimesheetNav));
+        self::assertSame(['Meine Zeiterfassung (Monat)'], $this->activeLabels($employeeTimesheetNav));
         self::assertFalse($this->requireItem($employeeTimesheetNav, 'my_reporting')->hasActiveChild);
         self::assertValidSubmenuInvariants($employeeTimesheetNav);
 
-        // Active child Berichte-Uebersicht on /reports hub
+        // Active child Archiv & unterschriebene Boegen on previous-month timesheet route
+        $employeeArchiveNav = $this->createBuilder($linkedEmployee, [$facilityTeamOff])->build(
+            $this->makeRequest('app_reporting_timesheet', [
+                'facilityId' => self::FACILITY_A,
+                'staffId' => self::STAFF_OWN,
+                'year' => '2026',
+                'month' => '3',
+            ]),
+        );
+        self::assertSame(['Archiv & unterschriebene Boegen'], $this->activeLabels($employeeArchiveNav));
+        self::assertTrue($this->requireItem($employeeArchiveNav, 'my_reporting')->hasActiveChild);
+        self::assertFalse($this->requireItem($employeeArchiveNav, 'my_reporting')->isActive);
+        self::assertValidSubmenuInvariants($employeeArchiveNav);
+
+        // /reports hub for Mitarbeiter highlights Meine Zeiterfassung (Monat) cleanly
         $employeeReportsHubNav = $this->createBuilder($linkedEmployee, [$facilityTeamOff])->build(
             $this->makeRequest('app_reporting_index', ['facilityId' => self::FACILITY_A]),
         );
-        self::assertSame(['Berichte-Uebersicht'], $this->activeLabels($employeeReportsHubNav));
-        self::assertTrue($this->requireItem($employeeReportsHubNav, 'my_reporting')->hasActiveChild);
-        self::assertFalse($this->requireItem($employeeReportsHubNav, 'my_reporting')->isActive);
+        self::assertSame(['Meine Zeiterfassung (Monat)'], $this->activeLabels($employeeReportsHubNav));
         self::assertValidSubmenuInvariants($employeeReportsHubNav);
 
-        // 2. Linked Mitarbeiter with employeesCanViewTeamSchedule = true sees Bereichsplan under Meine Zeiterfassung
+        // 2. Linked Mitarbeiter with employeesCanViewTeamSchedule = true sees Bereichsplan inside Weiteres
         $navTeamOn = $this->createBuilder($linkedEmployee, [$facilityTeamOn])->build(
             $this->makeRequest('app_reporting_areas', ['facilityId' => self::FACILITY_A]),
         );
         self::assertSame(['self_service'], $this->groupKeys($navTeamOn));
-        self::assertSame(['Mein Zeitraumplan', 'Bereichsplan', 'Berichte-Uebersicht'], $this->childLabels($this->requireItem($navTeamOn, 'my_reporting')));
+        self::assertSame(
+            ['Mein Tag (Uebersicht)', 'Meine Termine', 'Mein Kalender', 'Mein Zeitraumplan', 'Bereichsplan'],
+            $this->moreLabels($this->requireGroup($navTeamOn, 'self_service')),
+        );
         self::assertSame(['Bereichsplan'], $this->activeLabels($navTeamOn));
-        self::assertTrue($this->requireItem($navTeamOn, 'my_reporting')->hasActiveChild);
-        self::assertFalse($this->requireItem($navTeamOn, 'my_reporting')->isActive);
+        self::assertTrue($this->requireGroup($navTeamOn, 'self_service')->hasActiveMoreItem);
         self::assertNoDuplicateHrefs($navTeamOn);
         self::assertValidSubmenuInvariants($navTeamOn);
 
-        // 3. Unlinked Mitarbeiter safety net: Mein Bereich stays visible with flat Mein Tag & Mein Dienstplan (0 chevrons!)
+        // 3. Unlinked Mitarbeiter safety net: flat Mein Tag & Mein Dienstplan (0 chevrons, 0 Weiteres!)
         $unlinkedEmployee = $this->makeActor(
             role: UserRole::Mitarbeiter,
             permissions: $employeePermissions,
@@ -519,13 +631,14 @@ final class AppShellNavigationBuilderTest extends TestCase
             $this->makeRequest('app_schedule_index', ['facilityId' => self::FACILITY_A]),
         );
         self::assertSame(['self_service'], $this->groupKeys($unlinkedNav));
-        self::assertSame(['Mein Tag', 'Mein Dienstplan'], $this->allLabels($unlinkedNav));
+        self::assertSame(['Mein Tag (Uebersicht)', 'Mein Dienstplan'], $this->allLabels($unlinkedNav));
+        self::assertFalse($this->requireGroup($unlinkedNav, 'self_service')->hasMoreItems());
         self::assertFalse($this->requireItem($unlinkedNav, 'my_schedule')->hasChildren());
         self::assertNull($this->requireItem($unlinkedNav, 'my_schedule')->subKey);
-        self::assertNotContains('Meine Stempeluhr', $this->allLabels($unlinkedNav));
-        self::assertNotContains('Meine Antraege', $this->allLabels($unlinkedNav));
-        self::assertNotContains('Meine Tagesereignisse', $this->allLabels($unlinkedNav));
-        self::assertNotContains('Meine Zeiterfassung', $this->allLabels($unlinkedNav));
+        self::assertNotContains('Ein- & Ausstempeln', $this->allLabels($unlinkedNav));
+        self::assertNotContains('Urlaub, Krank & freie Tage', $this->allLabels($unlinkedNav));
+        self::assertNotContains('Meine Termine', $this->allLabels($unlinkedNav));
+        self::assertNotContains('Meine Zeiterfassung (Monat)', $this->allLabels($unlinkedNav));
         self::assertSame(['Mein Dienstplan'], $this->activeLabels($unlinkedNav));
         self::assertValidSubmenuInvariants($unlinkedNav);
 
@@ -533,9 +646,109 @@ final class AppShellNavigationBuilderTest extends TestCase
         $unlinkedTeamOnNav = $this->createBuilder($unlinkedEmployee, [$facilityTeamOn])->build(
             $this->makeRequest('app_reporting_areas', ['facilityId' => self::FACILITY_A]),
         );
-        self::assertSame(['Mein Tag', 'Mein Dienstplan', 'Bereichsplan'], $this->allLabels($unlinkedTeamOnNav));
+        self::assertSame(['Mein Tag (Uebersicht)', 'Mein Dienstplan', 'Bereichsplan'], $this->allLabels($unlinkedTeamOnNav));
         self::assertSame(['Bereichsplan'], $this->activeLabels($unlinkedTeamOnNav));
         self::assertValidSubmenuInvariants($unlinkedTeamOnNav);
+    }
+
+    public function testDecoupledPersonalHomeFacilityWhenLinkedManagerViewsAnotherFacility(): void
+    {
+        $permissions = [
+            Permission::FacilityView,
+            Permission::FacilityManageSettings,
+            Permission::StaffViewPlanningData,
+            Permission::StaffViewSensitiveData,
+            Permission::ScheduleViewPublic,
+            Permission::ScheduleViewSensitive,
+            Permission::ScheduleEdit,
+            Permission::EmployeeViewOwnRecords,
+            Permission::TimeTrackingClockOwn,
+            Permission::TimeTrackingViewAll,
+            Permission::AbsenceRequestSubmitOwn,
+            Permission::AbsenceRequestManage,
+            Permission::DayEventSubmitOwn,
+        ];
+
+        $homeFacilityA = $this->makeFacility(self::FACILITY_A, 'Kita Stamm A', self::CARRIER_A, timeTrackingEnabled: true);
+        $guestFacilityB = $this->makeFacility(self::FACILITY_B, 'Kita Gast B', self::CARRIER_A, timeTrackingEnabled: false);
+
+        $linkedManager = $this->makeActor(
+            role: UserRole::Leitung,
+            permissions: $permissions,
+            facilityId: FacilityId::fromString(self::FACILITY_A),
+            linkedStaffId: StaffId::fromString(self::STAFF_OWN),
+        );
+
+        $nav = $this->createBuilder($linkedManager, [$homeFacilityA, $guestFacilityB])->build(
+            $this->makeRequest('app_schedule_changes', ['facilityId' => self::FACILITY_B]),
+        );
+
+        self::assertSame(self::FACILITY_A, $nav->personalFacilityId);
+        self::assertSame('Kita Stamm A', $nav->personalFacilityName);
+        self::assertSame(self::FACILITY_B, $nav->activeFacilityId);
+        self::assertSame('Kita Gast B', $nav->activeFacilityName);
+        self::assertTrue($nav->isPersonalFacilityDifferentFromActive);
+        self::assertSame(['self_service', 'planning', 'facility_management'], $this->groupKeys($nav));
+
+        $selfService = $this->requireGroup($nav, 'self_service');
+        self::assertSame('Stamm: Kita Stamm A', $selfService->contextHint);
+        self::assertFalse($selfService->hasActiveItem);
+        self::assertFalse($selfService->hasActiveMoreItem);
+
+        // Block 1 checks personal facility timeTrackingEnabled (true on A) and every href targets Facility A!
+        self::assertContains('Ein- & Ausstempeln', $this->primaryLabels($selfService));
+        self::assertContains('Mein Tag (Uebersicht)', $this->moreLabels($selfService));
+        foreach ([...$selfService->items, ...$selfService->moreItems] as $item) {
+            self::assertStringContainsString(self::FACILITY_A, $item->href, sprintf('Block 1 item "%s" must target home Facility A.', $item->key));
+            self::assertFalse($item->isActive);
+            foreach ($item->children as $child) {
+                self::assertStringContainsString(self::FACILITY_A, $child->href);
+                self::assertFalse($child->isActive);
+            }
+        }
+
+        // Blocks 2 & 3 target active Facility B (timeTrackingEnabled = false -> no Kiosk, no Wer ist gerade da?)
+        $planning = $this->requireGroup($nav, 'planning');
+        $management = $this->requireGroup($nav, 'facility_management');
+        self::assertNotContains('Stempeluhr-Kiosk oeffnen', $this->moreLabels($planning));
+        self::assertNotContains('Wer ist gerade da?', $this->primaryLabels($management));
+        self::assertContains('Diensttausch & Zeitkorrektur', $this->moreLabels($planning));
+        self::assertContains('Mitarbeiter-Kalender', $this->childLabels($this->requireItem($nav, 'reporting')));
+
+        foreach ([...$planning->items, ...$planning->moreItems, ...$management->items, ...$management->moreItems] as $item) {
+            self::assertStringContainsString(self::FACILITY_B, $item->href, sprintf('Operational item "%s" must target active Facility B.', $item->key));
+        }
+
+        // Active item is Block 2 Weiteres -> Diensttausch & Zeitkorrektur on Facility B (NOT Block 1 on Facility A!)
+        self::assertSame(['Diensttausch & Zeitkorrektur'], $this->activeLabels($nav));
+        self::assertTrue($planning->hasActiveMoreItem);
+        self::assertNoDuplicateHrefs($nav);
+        self::assertValidSubmenuInvariants($nav);
+    }
+
+    public function testUnlinkedManagementAndAdminRolesNeverSeeMeinBereich(): void
+    {
+        $facility = $this->makeFacility(self::FACILITY_A, 'Kita Test', self::CARRIER_A, timeTrackingEnabled: true);
+
+        foreach ([UserRole::SuperAdmin, UserRole::Admin, UserRole::Carrier, UserRole::RegionalLead, UserRole::Leitung, UserRole::Planer] as $role) {
+            $actor = $this->makeActor(
+                role: $role,
+                permissions: RoleDefaultPermissions::forRole($role),
+                facilityId: $role->isFacilityScoped() ? FacilityId::fromString(self::FACILITY_A) : null,
+                carrierId: in_array($role, [UserRole::Carrier, UserRole::RegionalLead], true) ? CarrierId::fromString(self::CARRIER_A) : null,
+                linkedStaffId: null,
+            );
+
+            $nav = $this->createBuilder($actor, [$facility])->build(
+                $this->makeRequest('app_facility_dashboard', ['facilityId' => self::FACILITY_A]),
+            );
+
+            self::assertNotContains('self_service', $this->groupKeys($nav), sprintf('Unlinked %s must never see Mein Bereich.', $role->value));
+            self::assertNull($nav->personalFacilityId);
+            self::assertFalse($nav->isPersonalFacilityDifferentFromActive);
+            self::assertNoDuplicateHrefs($nav);
+            self::assertValidSubmenuInvariants($nav);
+        }
     }
 
     public function testCustomOrganizationTerminologyAdaptsCarrierAndFacilityNavigationLabels(): void
@@ -598,17 +811,18 @@ final class AppShellNavigationBuilderTest extends TestCase
         );
 
         $nav = $builder->build($this->makeRequest('app_facility_dashboard', ['facilityId' => self::FACILITY_A]));
-        self::assertSame(['carrier', 'facility_management'], $this->groupKeys($nav));
+        self::assertSame(['facility_management', 'carrier'], $this->groupKeys($nav));
 
         $groupLabels = array_map(static fn (NavGroup $group): string => $group->label, $nav->groups);
-        self::assertSame(['Unternehmen-Verwaltung', 'Standort & Personal'], $groupLabels);
+        self::assertSame(['Leitung & Standort', 'Unternehmen'], $groupLabels);
+        self::assertContains('Standort-Einstellungen', $this->allLabels($nav));
+        self::assertContains('Standort-Konten', $this->allLabels($nav));
         self::assertContains('Meine Standorte', $this->allLabels($nav));
         self::assertContains('Unternehmen-Benutzerkonten', $this->allLabels($nav));
         self::assertContains('Unternehmen-E-Mail', $this->allLabels($nav));
         self::assertContains('Unternehmen-Export-Passwort', $this->allLabels($nav));
         self::assertContains('Bezeichnungen', $this->allLabels($nav));
         self::assertContains('Logo & Branding', $this->allLabels($nav));
-        self::assertContains('Standort-Konten', $this->allLabels($nav));
         self::assertNoDuplicateHrefs($nav);
         self::assertValidSubmenuInvariants($nav);
     }
@@ -653,13 +867,14 @@ final class AppShellNavigationBuilderTest extends TestCase
         );
 
         $nav = $builder->build($this->makeRequest('app_facility_dashboard', ['facilityId' => self::FACILITY_A]));
-        self::assertSame(['regional', 'facility_management', 'planning'], $this->groupKeys($nav));
+        self::assertSame(['planning', 'facility_management', 'regional'], $this->groupKeys($nav));
         self::assertTrue($nav->canSwitchFacilities);
         self::assertSame(['Kita Nord A', 'Kita Nord B'], array_map(static fn (FacilitySwitcherItem $item): string => $item->name, $nav->switcherItems));
 
         $labels = $this->allLabels($nav);
         self::assertContains('Meine Einrichtungen', $labels);
         self::assertContains('Regionalbuero-Benutzerkonten', $labels);
+        self::assertContains('Regionale Funktionsuebersicht', $labels);
         self::assertContains('Funktionsuebersicht', $labels);
         self::assertContains('Sammel-Zeiterfassung', $labels);
         self::assertNotContains('Traeger-E-Mail', $labels);
@@ -672,11 +887,11 @@ final class AppShellNavigationBuilderTest extends TestCase
 
         $regionalFunctionsNav = $builder->build($this->makeRequest('app_reporting_functions_regional'));
         self::assertSame(['regional'], $this->groupKeys($regionalFunctionsNav));
-        self::assertSame(['Funktionsuebersicht'], $this->activeLabels($regionalFunctionsNav));
+        self::assertSame(['Regionale Funktionsuebersicht'], $this->activeLabels($regionalFunctionsNav));
         self::assertNoDuplicateHrefs($regionalFunctionsNav);
         self::assertValidSubmenuInvariants($regionalFunctionsNav);
 
-        // With delegated FacilityManageMailSettings, E-Mail-Ausgang appears under Settings
+        // With delegated FacilityManageMailSettings, E-Mail-Ausgang appears in Block 3 Weiteres
         $delegatedActor = $this->makeActor(
             role: UserRole::RegionalLead,
             permissions: [...RoleDefaultPermissions::forRole(UserRole::RegionalLead), Permission::FacilityManageMailSettings],
@@ -688,7 +903,7 @@ final class AppShellNavigationBuilderTest extends TestCase
             regionalLeadScopeLookup: $lookup,
         );
         $delegatedNav = $delegatedBuilder->build($this->makeRequest('app_facility_dashboard', ['facilityId' => self::FACILITY_A]));
-        self::assertContains('E-Mail-Ausgang', $this->allLabels($delegatedNav));
+        self::assertContains('E-Mail-Ausgang', $this->moreLabels($this->requireGroup($delegatedNav, 'facility_management')));
         self::assertNoDuplicateHrefs($delegatedNav);
     }
 
@@ -1021,6 +1236,33 @@ final class AppShellNavigationBuilderTest extends TestCase
         return array_map(static fn (NavGroup $group): string => $group->key, $nav->groups);
     }
 
+    private function requireGroup(AppShellNavigation $nav, string $key): NavGroup
+    {
+        foreach ($nav->groups as $group) {
+            if ($group->key === $key) {
+                return $group;
+            }
+        }
+
+        self::fail(sprintf('Expected navigation group with key "%s" to exist.', $key));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function primaryLabels(NavGroup $group): array
+    {
+        return array_map(static fn (NavItem $item): string => $item->label, $group->items);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function moreLabels(NavGroup $group): array
+    {
+        return array_map(static fn (NavItem $item): string => $item->label, $group->moreItems);
+    }
+
     /**
      * @return list<string>
      */
@@ -1033,6 +1275,9 @@ final class AppShellNavigationBuilderTest extends TestCase
                 foreach ($item->children as $child) {
                     $labels[] = $child->label;
                 }
+            }
+            foreach ($group->moreItems as $moreItem) {
+                $labels[] = $moreItem->label;
             }
         }
 
@@ -1054,6 +1299,11 @@ final class AppShellNavigationBuilderTest extends TestCase
                     if ($child->isActive) {
                         $labels[] = $child->label;
                     }
+                }
+            }
+            foreach ($group->moreItems as $moreItem) {
+                if ($moreItem->isActive) {
+                    $labels[] = $moreItem->label;
                 }
             }
         }
@@ -1082,6 +1332,11 @@ final class AppShellNavigationBuilderTest extends TestCase
                     }
                 }
             }
+            foreach ($group->moreItems as $moreItem) {
+                if ($moreItem->key === $key) {
+                    return $moreItem;
+                }
+            }
         }
 
         self::fail(sprintf('Expected navigation item with key "%s" to exist.', $key));
@@ -1097,6 +1352,9 @@ final class AppShellNavigationBuilderTest extends TestCase
                     $hrefs[] = $child->href;
                 }
             }
+            foreach ($group->moreItems as $moreItem) {
+                $hrefs[] = $moreItem->href;
+            }
         }
 
         self::assertSame(array_values(array_unique($hrefs)), $hrefs, 'Navigation must not contain duplicate href URLs.');
@@ -1105,6 +1363,9 @@ final class AppShellNavigationBuilderTest extends TestCase
     private static function assertValidSubmenuInvariants(AppShellNavigation $nav): void
     {
         foreach ($nav->groups as $group) {
+            self::assertSame($group->moreItems !== [], $group->hasMoreItems());
+
+            $activeInItems = false;
             foreach ($group->items as $item) {
                 if ($item->children === []) {
                     self::assertNull($item->subKey, sprintf('Item "%s" without children must not set subKey.', $item->key));
@@ -1113,7 +1374,7 @@ final class AppShellNavigationBuilderTest extends TestCase
                     self::assertNotNull($item->subKey, sprintf('Item "%s" with children must set subKey.', $item->key));
                     $childActiveCount = 0;
                     foreach ($item->children as $child) {
-                        self::assertSame([], $child->children, 'Sub-items must stay strictly 2-level.');
+                        self::assertSame([], $child->children, 'Sub-items must stay strictly within max depth 3.');
                         if ($child->isActive) {
                             ++$childActiveCount;
                         }
@@ -1126,7 +1387,24 @@ final class AppShellNavigationBuilderTest extends TestCase
                         self::assertFalse($item->hasActiveChild, sprintf('Parent "%s" must not set hasActiveChild when no child is active.', $item->key));
                     }
                 }
+
+                if ($item->isActive || $item->hasActiveChild) {
+                    $activeInItems = true;
+                }
             }
+
+            $activeInMore = false;
+            foreach ($group->moreItems as $moreItem) {
+                self::assertSame([], $moreItem->children, sprintf('Weiteres item "%s" must NEVER have children (max depth 3).', $moreItem->key));
+                self::assertNull($moreItem->subKey, sprintf('Weiteres item "%s" must not set subKey.', $moreItem->key));
+                self::assertFalse($moreItem->hasActiveChild, sprintf('Weiteres item "%s" must not set hasActiveChild.', $moreItem->key));
+                if ($moreItem->isActive) {
+                    $activeInMore = true;
+                }
+            }
+
+            self::assertSame($activeInMore, $group->hasActiveMoreItem, sprintf('Group "%s" hasActiveMoreItem mismatch.', $group->key));
+            self::assertSame($activeInItems || $activeInMore, $group->hasActiveItem, sprintf('Group "%s" hasActiveItem mismatch.', $group->key));
         }
     }
 }

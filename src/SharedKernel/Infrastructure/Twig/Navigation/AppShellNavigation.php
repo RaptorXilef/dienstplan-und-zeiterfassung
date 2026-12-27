@@ -23,6 +23,9 @@ final readonly class AppShellNavigation
         public bool $isNotificationsActive = false,
         public bool $isSecurityActive = false,
         public bool $isSupportActive = false,
+        public ?string $personalFacilityId = null,
+        public ?string $personalFacilityName = null,
+        public bool $isPersonalFacilityDifferentFromActive = false,
     ) {
     }
 

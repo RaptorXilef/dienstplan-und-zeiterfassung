@@ -161,6 +161,21 @@
     white-space: nowrap;
   }
 
+  .app-nav-scope-divider {
+    height: 1px;
+    margin: var(--space-2) var(--space-2) var(--space-1);
+    background-color: var(--border-subtle);
+  }
+
+  .app-nav-personal-hint {
+    padding: 0 var(--space-3) var(--space-1);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .app-nav-group {
     display: flex;
     flex-direction: column;
@@ -214,10 +229,7 @@
     white-space: nowrap;
   }
 
-  .app-nav-group-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  .app-nav-group-body {
     display: flex;
     flex-direction: column;
     gap: 0.125rem;
@@ -225,6 +237,71 @@
     &[hidden] {
       display: none;
     }
+  }
+
+  .app-nav-group-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+
+  .app-nav-more-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 2.125rem;
+    padding: 0.35rem var(--space-3);
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+    transition:
+      background-color 0.12s ease,
+      color 0.12s ease;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      background-color: var(--surface-sidebar-hover);
+      color: var(--accent-primary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    & .app-nav-more-chevron {
+      width: 0.95rem;
+      height: 0.95rem;
+      transition: transform 0.15s ease;
+    }
+  }
+
+  .app-nav-more {
+    margin-top: 0.125rem;
+
+    &:not([open]) .app-nav-more-chevron {
+      transform: rotate(-90deg);
+    }
+  }
+
+  .app-nav-more-list {
+    list-style: none;
+    margin: 0.125rem 0 0 0;
+    padding: 0 0 0 var(--space-2);
+    border-left: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
   }
 
   .app-sidebar-link,
@@ -384,9 +461,13 @@
 
     & .app-sidebar-brand-text,
     & .app-nav-context-divider,
+    & .app-nav-scope-divider,
+    & .app-nav-personal-hint,
     & .app-nav-group-toggle,
     & .app-nav-sub-toggle,
     & .app-nav-sublist,
+    & .app-nav-more-summary,
+    & .app-nav-more:not([open]),
     & .app-sidebar-badge {
       display: none;
     }
@@ -408,8 +489,14 @@
       border-top: 1px solid var(--border-subtle);
     }
 
-    & .app-nav-group-list {
+    & .app-nav-group-body {
       display: flex;
+    }
+
+    & .app-nav-more-list {
+      margin-left: 0;
+      padding-left: 0;
+      border-left: 0;
     }
 
     & .app-sidebar-link,
@@ -465,6 +552,12 @@
 
     &:hover {
       background-color: var(--surface-subtle);
+      border-color: var(--border-subtle);
+      color: var(--accent-primary);
+    }
+
+    &[aria-current="page"] {
+      background-color: var(--surface-sidebar-active);
       border-color: var(--border-subtle);
       color: var(--accent-primary);
     }
@@ -712,7 +805,8 @@
       color: var(--accent-primary);
     }
 
-    &[aria-current="true"] {
+    &[aria-current="true"],
+    &[aria-current="page"] {
       background-color: var(--accent-primary-soft);
       color: var(--accent-primary);
       font-weight: 600;
@@ -853,6 +947,7 @@
 
   @media (pointer: coarse) {
     .app-nav-group-toggle,
+    .app-nav-more-summary,
     .app-sidebar-link,
     .app-sidebar-sublink,
     .app-sidebar-footer-link,
@@ -880,6 +975,7 @@
 
   @media (max-width: 1023px) {
     .app-nav-group-toggle,
+    .app-nav-more-summary,
     .app-sidebar-link,
     .app-sidebar-sublink,
     .app-sidebar-footer-link,
@@ -954,8 +1050,24 @@
       }
 
       &.is-sidebar-collapsed .app-nav-context-divider,
-      &.is-sidebar-collapsed .app-nav-group-toggle {
+      &.is-sidebar-collapsed .app-nav-group-toggle,
+      &.is-sidebar-collapsed .app-nav-more-summary {
         display: flex;
+      }
+
+      &.is-sidebar-collapsed .app-nav-scope-divider,
+      &.is-sidebar-collapsed .app-nav-personal-hint,
+      &.is-sidebar-collapsed .app-nav-more {
+        display: block;
+      }
+
+      &.is-sidebar-collapsed .app-nav-group-body[hidden] {
+        display: none;
+      }
+
+      &.is-sidebar-collapsed .app-nav-more-list {
+        padding-left: var(--space-2);
+        border-left: 1px solid var(--border-subtle);
       }
 
       &.is-sidebar-collapsed .app-nav-sub-toggle,
