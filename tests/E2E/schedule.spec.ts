@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { attachZeroErrorGuards, loadFixture, loginAs } from './helpers.ts';
 
-test.describe('Weekly schedule, actions popover, native dialog and simple view', () => {
-  test('renders seeded shifts, toggles Weitere Aktionen, opens showModal dialog, and switches to Schlicht (Aushang)', async ({
+test.describe('Weekly schedule, 3 view modes, live coverage dialog and print view', () => {
+  test('renders seeded shifts, opens live coverage dialog, toggles Weitere Aktionen, and switches modes cleanly', async ({
     page,
   }) => {
     const fixture = loadFixture();
@@ -13,6 +13,18 @@ test.describe('Weekly schedule, actions popover, native dialog and simple view',
 
     await expect(page.locator('[data-schedule-matrix]')).toBeVisible();
     await expect(page.locator('[data-schedule-matrix]')).toContainText(fixture.employeeDisplayName);
+    await expect(page.locator('[data-schedule-mode-switcher]')).toBeVisible();
+
+    // Open unified Live Coverage Detail <dialog>
+    const liveCoverageDialog = page.locator('#schedule-live-coverage-dialog');
+    await page.locator('[data-coverage-dialog-open]').click();
+    await expect(liveCoverageDialog).toBeVisible();
+    const isCoverageModal = await liveCoverageDialog.evaluate(
+      (el) => el instanceof HTMLDialogElement && el.matches(':modal')
+    );
+    expect(isCoverageModal).toBe(true);
+    await liveCoverageDialog.locator('[data-dialog-close]').first().click();
+    await expect(liveCoverageDialog).not.toBeVisible();
 
     // Open and close "Weitere Aktionen" with Escape
     const actionsMenu = page.locator('[data-schedule-actions-menu]');
@@ -34,7 +46,15 @@ test.describe('Weekly schedule, actions popover, native dialog and simple view',
     await publishDialog.locator('[data-dialog-close]').click();
     await expect(publishDialog).not.toBeVisible();
 
-    // Switch to Schlicht (Aushang) via ?view=simple
+    // Switch to Einzelansicht (?view=personal)
+    await Promise.all([
+      page.waitForURL((url) => url.searchParams.get('view') === 'personal'),
+      page.locator('[data-schedule-view-personal-link]').click(),
+    ]);
+    await expect(page.locator('[data-personal-schedule-view]')).toBeVisible();
+    await expect(page.locator('[data-personal-period-switcher]')).toBeVisible();
+
+    // Switch to Druck & Aushang via ?view=simple
     await Promise.all([
       page.waitForURL((url) => url.searchParams.get('view') === 'simple'),
       page.locator('[data-schedule-view-simple-link]').click(),

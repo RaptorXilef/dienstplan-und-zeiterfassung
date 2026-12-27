@@ -255,4 +255,97 @@ final class CoverageSlotDefinitionResolverTest extends TestCase
         self::assertSame([2, 4, 5], $metaB['blockedLateWeekdays']);
         self::assertSame(2, $metaB['lateMaxPerWeek']);
     }
+
+    public function testResolveRuleDefinitionsReturnsFallbackDefaultsAndAllConfiguredFacilityAndAreaRules(): void
+    {
+        $resolver = new CoverageSlotDefinitionResolver();
+
+        // 1. No custom rules -> 3 fallback default rules (F, K, S)
+        $defaults = $resolver->resolveRuleDefinitions(AutomationConfigRecord::withDefaultShiftTypes(), []);
+        self::assertCount(3, $defaults);
+        self::assertSame(['F', 'K', 'S'], array_column($defaults, 'shortLabel'));
+        self::assertSame(['default-early', 'default-core', 'default-late'], array_column($defaults, 'id'));
+
+        // 2. Facility-wide + two area rules -> all included when selectedAreaId is null, with collision-free shortLabels
+        $areaA = AreaId::fromString('01950000-0000-7000-8000-000000000201');
+        $areaB = AreaId::fromString('01950000-0000-7000-8000-000000000202');
+        $areaNames = [
+            $areaA->toString() => 'Krippe EG',
+            $areaB->toString() => 'Krippe OG',
+        ];
+
+        $config = new AutomationConfigRecord(
+            shiftTypes: AutomationConfigRecord::defaultShiftTypes(),
+            staffingRules: [
+                new StaffingRuleRecord(
+                    id: 'r-fac-early',
+                    name: 'Fruehdienst Haus',
+                    areaId: null,
+                    weekdays: [1, 2, 3, 4, 5],
+                    shiftTypeId: null,
+                    startHour: 6,
+                    startMinute: 15,
+                    endHour: 7,
+                    endMinute: 30,
+                    minStaff: 1,
+                    idealStaff: 2,
+                    requireKeyHolder: true,
+                ),
+                new StaffingRuleRecord(
+                    id: 'r-area-a',
+                    name: 'Krippe EG Kern',
+                    areaId: $areaA,
+                    weekdays: [1, 2, 3, 4, 5],
+                    shiftTypeId: null,
+                    startHour: 9,
+                    startMinute: 0,
+                    endHour: 14,
+                    endMinute: 0,
+                    minStaff: 2,
+                    idealStaff: 3,
+                    minQualifiedAdults: 1,
+                ),
+                new StaffingRuleRecord(
+                    id: 'r-area-b',
+                    name: 'Krippe OG Kern',
+                    areaId: $areaB,
+                    weekdays: [1, 2, 3, 4, 5],
+                    shiftTypeId: null,
+                    startHour: 9,
+                    startMinute: 0,
+                    endHour: 14,
+                    endMinute: 0,
+                    minStaff: 2,
+                ),
+                new StaffingRuleRecord(
+                    id: 'r-inactive',
+                    name: 'Inaktive Regel',
+                    areaId: null,
+                    weekdays: [1],
+                    shiftTypeId: null,
+                    startHour: 12,
+                    startMinute: 0,
+                    endHour: 13,
+                    endMinute: 0,
+                    minStaff: 1,
+                    isActive: false,
+                ),
+            ],
+        );
+
+        $allRules = $resolver->resolveRuleDefinitions($config, $areaNames, null);
+        self::assertCount(3, $allRules);
+        self::assertSame('F', $allRules[0]['shortLabel']);
+        self::assertTrue($allRules[0]['requireKeyHolder']);
+        self::assertSame('Gesamthaus', $allRules[0]['scopeLabel']);
+
+        // Short labels must be unique even when both areas share prefix "Kr"
+        $shortLabels = array_column($allRules, 'shortLabel');
+        self::assertSame(count($shortLabels), count(array_unique($shortLabels)));
+
+        // Filtering by areaA includes facility-wide + areaA only (never areaB)
+        $scopedRules = $resolver->resolveRuleDefinitions($config, $areaNames, $areaA);
+        self::assertCount(2, $scopedRules);
+        self::assertSame(['r-fac-early', 'r-area-a'], array_column($scopedRules, 'id'));
+    }
 }

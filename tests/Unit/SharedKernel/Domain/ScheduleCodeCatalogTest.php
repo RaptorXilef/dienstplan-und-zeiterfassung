@@ -205,4 +205,40 @@ final class ScheduleCodeCatalogTest extends TestCase
         self::assertStringContainsString('--code-bg: #ffedd5;', $css);
         self::assertStringNotContainsString('color: #7c2d12;', $css);
     }
+
+    public function testEffectExplanationTextDescribesLeaveAndHoursImpactInPlainGerman(): void
+    {
+        $catalog = ScheduleCodeCatalog::systemDefaults();
+
+        $urlaub = $catalog->matchToken('U');
+        self::assertNotNull($urlaub);
+        self::assertStringContainsString('Urlaubskonto: -1 Tag', $urlaub->effectExplanationText());
+        self::assertStringContainsString('Stundenkonto: +/- 0 h', $urlaub->effectExplanationText());
+
+        $halfUrlaub = $catalog->matchToken('U0,5');
+        self::assertNotNull($halfUrlaub);
+        self::assertStringContainsString('Urlaubskonto: -0,5 Tag', $halfUrlaub->effectExplanationText());
+        self::assertStringContainsString('50 %', $halfUrlaub->effectExplanationText());
+
+        $krank = $catalog->matchToken('K');
+        self::assertNotNull($krank);
+        self::assertStringContainsString('Jahreszaehler K: +1 Tag', $krank->effectExplanationText());
+
+        $azv = $catalog->matchToken('AZV');
+        self::assertNotNull($azv);
+        self::assertStringContainsString('AZV-Konto: -1 Tag', $azv->effectExplanationText());
+
+        $rt = $catalog->matchToken('RT');
+        self::assertNotNull($rt);
+        self::assertStringContainsString('Regenerationstage: -1 Tag', $rt->effectExplanationText());
+
+        $hint = $catalog->matchToken('MPA');
+        self::assertNotNull($hint);
+        self::assertStringContainsString('Kein Kontoabzug', $hint->effectExplanationText());
+        self::assertStringContainsString('keine Auswirkung', $hint->effectExplanationText());
+
+        $noBreak = $catalog->matchToken('ohnePause');
+        self::assertNotNull($noBreak);
+        self::assertStringContainsString('kein automatischer Pausenabzug', $noBreak->effectExplanationText());
+    }
 }

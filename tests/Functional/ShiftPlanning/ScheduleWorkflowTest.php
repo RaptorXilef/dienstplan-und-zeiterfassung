@@ -440,11 +440,11 @@ final class ScheduleWorkflowTest extends DatabaseWebTestCase
 
         $matrix = $kw1Crawler->filter('[data-schedule-matrix]');
         self::assertNotSame('', (string) $matrix->attr('data-coverage-slots'));
+        self::assertNotSame('', (string) $matrix->attr('data-coverage-rules'));
         self::assertStringContainsString('2026', (string) $matrix->attr('data-fairness-window-label'));
         self::assertSelectorExists('[data-coverage-slots-bar][data-day="1"]');
-        self::assertSelectorExists('[data-coverage-slot-btn][data-day="1"][data-slot="early"]');
-        self::assertSelectorExists('[data-coverage-slot-btn][data-day="1"][data-slot="core"]');
-        self::assertSelectorExists('[data-coverage-slot-btn][data-day="1"][data-slot="late"]');
+        self::assertSelectorExists('[data-coverage-dialog-open]');
+        self::assertSelectorExists('#schedule-live-coverage-dialog');
         self::assertSelectorExists('[data-fairness-badge]');
         self::assertSelectorExists('[data-ghost-hints-toggle]');
         self::assertSelectorExists('[data-ghost-copy-week]');
@@ -500,5 +500,163 @@ final class ScheduleWorkflowTest extends DatabaseWebTestCase
         self::assertSelectorNotExists('[data-cell-replacement-btn]');
         self::assertNull($empCrawler->filter('[data-employee-row]')->attr('data-scheduling-profile'));
         self::assertNull($empCrawler->filter('[data-day-cell][data-day="1"]')->attr('data-prev-block1-start'));
+    }
+
+    public function testPhase25aThreeViewModesLiveCoveragePayloadDeclutteredLegendAndServerRevision(): void
+    {
+        $facility = $this->createFacility('Kita Phase 25A', FacilityType::Kita, 2026);
+
+        /** @var CreateStaffMemberHandler $createStaffHandler */
+        $createStaffHandler = static::getContainer()->get(CreateStaffMemberHandler::class);
+        $leadStaff = $createStaffHandler->handle(new CreateStaffMemberCommand(
+            facilityId: $facility->getId(),
+            displayName: 'Clara Leitung',
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 40.0,
+        ));
+        $colleagueStaff = $createStaffHandler->handle(new CreateStaffMemberCommand(
+            facilityId: $facility->getId(),
+            displayName: 'David Erzieher',
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 35.0,
+        ));
+
+        $leitung = $this->createUser(
+            email: 'leitung-25a@example.test',
+            displayName: 'Clara Leitung',
+            plainPassword: 'Password25a123!',
+            role: UserRole::Leitung,
+            facilityId: $facility->getId(),
+            linkedStaffId: $leadStaff->id,
+        );
+        $employee = $this->createUser(
+            email: 'employee-25a@example.test',
+            displayName: 'David Erzieher',
+            plainPassword: 'Password25a123!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            linkedStaffId: $colleagueStaff->id,
+        );
+
+        $this->client->loginUser($leitung);
+        $baseUrl = sprintf('/facilities/%s/schedule/2026/10', $facility->getIdString());
+
+        // 1. Planungsmodus: 3 flat modes, direct Drucken / PDF link, NO Jahr|Monat|Woche switcher in header,
+        //    live coverage rules + serverRevision + userKey + live dialog + recovery banner
+        $planCrawler = $this->client->request('GET', $baseUrl);
+        self::assertResponseIsSuccessful();
+
+        $modeSwitcher = $planCrawler->filter('[data-schedule-mode-switcher]');
+        self::assertCount(1, $modeSwitcher);
+        self::assertStringContainsString('Planungsmodus', $modeSwitcher->text());
+        self::assertStringContainsString('Einzelansicht', $modeSwitcher->text());
+        self::assertStringContainsString('Druck & Aushang', $modeSwitcher->text());
+        self::assertSelectorExists('[data-direct-print-pdf-link]');
+        self::assertSelectorNotExists('[data-personal-period-switcher]');
+        self::assertSelectorExists('[data-coverage-dialog-open]');
+        self::assertSelectorExists('#schedule-live-coverage-dialog');
+        self::assertSelectorExists('[data-local-draft-banner]');
+        self::assertSelectorExists('[data-offline-pill]');
+
+        $matrixEl = $planCrawler->filter('[data-schedule-matrix]');
+        $initialRevision = (string) $matrixEl->attr('data-server-revision');
+        self::assertNotSame('', $initialRevision);
+        self::assertNotSame('', (string) $matrixEl->attr('data-user-key'));
+        $rulesJson = (string) $matrixEl->attr('data-coverage-rules');
+        /** @var list<array<string, mixed>> $decodedRules */
+        $decodedRules = json_decode($rulesJson, true, 512, JSON_THROW_ON_ERROR);
+        self::assertCount(3, $decodedRules);
+
+        // Preview MUST NOT mutate persisted serverRevision; Save MUST update serverRevision and render decluttered code legend with (i) tooltip
+        $csrfToken = (string) $matrixEl->attr('data-csrf-token');
+        $payload = [
+            'detailLevel' => 3,
+            'rows' => [
+                [
+                    'staffId' => $leadStaff->id->toString(),
+                    'days' => [
+                        '1' => ['dayOfWeek' => 1, 'block1Start' => '08:00', 'block1End' => '16:00'],
+                        '2' => ['dayOfWeek' => 2, 'dayNote' => 'U'],
+                    ],
+                ],
+                [
+                    'staffId' => $colleagueStaff->id->toString(),
+                    'days' => [
+                        '1' => ['dayOfWeek' => 1, 'block1Start' => '08:30', 'block1End' => '16:00'],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->client->request(
+            'POST',
+            $baseUrl.'/preview',
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CSRF_TOKEN' => $csrfToken],
+            content: json_encode($payload, JSON_THROW_ON_ERROR),
+        );
+        self::assertResponseIsSuccessful();
+        /** @var array{schedule: array{serverRevision: string}} $previewResp */
+        $previewResp = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame($initialRevision, $previewResp['schedule']['serverRevision']);
+
+        $this->client->request(
+            'POST',
+            $baseUrl.'/save',
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CSRF_TOKEN' => $csrfToken],
+            content: json_encode($payload, JSON_THROW_ON_ERROR),
+        );
+        self::assertResponseIsSuccessful();
+        /** @var array{schedule: array{serverRevision: string}} $saveResp */
+        $saveResp = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertNotSame($initialRevision, $saveResp['schedule']['serverRevision']);
+
+        $reloadedCrawler = $this->client->request('GET', $baseUrl);
+        self::assertResponseIsSuccessful();
+        $legend = $reloadedCrawler->filter('[data-used-codes-legend]');
+        self::assertStringContainsString('= Urlaub', $legend->text());
+        self::assertStringNotContainsString('Urlaub -1 | +/- 0', $legend->text());
+        self::assertGreaterThanOrEqual(1, $legend->filter('[data-info-tip-panel]')->count());
+        self::assertStringContainsString('Urlaubskonto: -1 Tag', $legend->filter('[data-info-tip-panel]')->first()->text());
+
+        // 2. Einzelansicht (?view=personal&staff=...): has Woche|Monat|Jahr + employee selector, zero planning controls
+        $this->client->request('GET', $baseUrl.'?view=personal&staff='.$colleagueStaff->id->toString());
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('[data-personal-schedule-view]');
+        self::assertSelectorExists('[data-personal-staff-select]');
+        self::assertSelectorExists('[data-personal-period-switcher]');
+        self::assertSelectorTextContains('[data-personal-period-switcher]', 'Woche');
+        self::assertSelectorTextContains('[data-personal-period-switcher]', 'Monat');
+        self::assertSelectorTextContains('[data-personal-period-switcher]', 'Jahr');
+        self::assertSelectorTextContains('h1', 'David Erzieher');
+        self::assertSelectorNotExists('[data-schedule-matrix]');
+        self::assertSelectorNotExists('[data-coverage-slots-bar]');
+        self::assertSelectorNotExists('[data-local-draft-banner]');
+
+        // 3. Druck & Aushang (?view=simple&layout=compact|detail): flat 2-option layout switch + Drucken + PDF speichern
+        $this->client->request('GET', $baseUrl.'?view=simple&layout=detail');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('[data-simple-schedule-view][data-print-layout="detail"]');
+        self::assertSelectorExists('[data-print-layout-switcher]');
+        self::assertSelectorTextContains('[data-print-layout-switcher]', 'Kompakt (Aushang)');
+        self::assertSelectorTextContains('[data-print-layout-switcher]', 'Detail-Plan');
+        self::assertSelectorExists('[data-detail-print-sheet]');
+        self::assertSelectorExists('button[data-print-trigger]');
+        self::assertSelectorExists('[data-normal-pdf-link]');
+        self::assertSelectorExists('[data-simple-pdf-link]');
+        self::assertSelectorNotExists('[data-coverage-slots-bar]');
+        self::assertSelectorNotExists('[data-local-draft-banner]');
+
+        // 4. ROLE_MITARBEITER: stays on simple employee view without 3-mode planner switcher or planning metadata
+        $this->client->loginUser($employee);
+        $empCrawler = $this->client->request('GET', $baseUrl.'?view=personal&staff='.$leadStaff->id->toString());
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('[data-schedule-mode-switcher]');
+        self::assertSelectorNotExists('[data-personal-schedule-view]');
+        self::assertNull($empCrawler->filter('[data-schedule-matrix]')->attr('data-coverage-rules'));
+        self::assertNull($empCrawler->filter('[data-schedule-matrix]')->attr('data-server-revision'));
+        self::assertSelectorNotExists('#schedule-live-coverage-dialog');
+        self::assertSelectorNotExists('[data-local-draft-banner]');
     }
 }

@@ -274,6 +274,7 @@ final class ReportingController extends AbstractController
 
         return $this->render('reporting/calendar_year.html.twig', [
             'calendar' => $view,
+            'canPlanTeamSchedule' => $actor->highestRole() !== UserRole::Mitarbeiter,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility->carrierId, $facility->timeTrackingEnabled),
         ]);
     }
@@ -324,6 +325,7 @@ final class ReportingController extends AbstractController
         return $this->render('reporting/calendar_month.html.twig', [
             'calendar' => $view,
             'focusDate' => $focusDate,
+            'canPlanTeamSchedule' => $actor->highestRole() !== UserRole::Mitarbeiter,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility->carrierId, $facility->timeTrackingEnabled),
         ]);
     }

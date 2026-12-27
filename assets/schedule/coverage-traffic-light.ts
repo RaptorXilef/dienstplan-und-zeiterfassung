@@ -1,6 +1,6 @@
 export type CoverageSlotKey = 'early' | 'core' | 'late';
 
-type TrafficLightState = 'ok' | 'tight' | 'under' | 'holiday' | 'inactive';
+export type TrafficLightState = 'ok' | 'tight' | 'under' | 'holiday' | 'inactive';
 
 interface CoverageSlotDayRule {
   minStaff: number;
@@ -21,6 +21,24 @@ export interface CoverageSlotConfig {
 
 export type CoverageSlotConfigMap = Record<CoverageSlotKey, CoverageSlotConfig>;
 
+export interface CoverageRuleConfig {
+  id: string;
+  name: string;
+  shortLabel: string;
+  areaId: string | null;
+  areaName: string | null;
+  scopeLabel: string;
+  weekdays: number[];
+  startMinutes: number;
+  endMinutes: number;
+  minStaff: number;
+  idealStaff: number | null;
+  maxStaff: number | null;
+  minQualifiedAdults: number;
+  requireKeyHolder: boolean;
+  slotKey: CoverageSlotKey | null;
+}
+
 export interface SchedulingProfileMeta {
   allowedWeekdays: number[];
   earliestStartMinutes: number;
@@ -40,6 +58,8 @@ export interface MinuteInterval {
 export interface CoverageCellInput {
   staffId: string;
   day: number;
+  areaId?: string | null;
+  secondaryAreaIds?: ReadonlyArray<string>;
   isLocked: boolean;
   canEdit: boolean;
   isMinor: boolean;
@@ -74,6 +94,47 @@ export interface CoverageSlotEvaluation {
   badgeText: string;
   ariaLabel: string;
   tooltip: string;
+}
+
+interface CoverageRuleSliceIssue {
+  startMinutes: number;
+  endMinutes: number;
+  startFormatted: string;
+  endFormatted: string;
+  observedStaff: number;
+  observedQualified: number;
+  keyHolderCovered: boolean;
+  isHardViolation: boolean;
+  summary: string;
+}
+
+export interface CoverageRuleEvaluation {
+  day: number;
+  rule: CoverageRuleConfig;
+  state: TrafficLightState;
+  minObservedStaff: number;
+  maxObservedStaff: number;
+  minObservedQualified: number;
+  keyHolderCovered: boolean;
+  missingStaff: number;
+  overMaxStaff: number;
+  missingQualified: number;
+  missingKeyHolder: boolean;
+  windowLabel: string;
+  badgeText: string;
+  ariaLabel: string;
+  tooltip: string;
+  issues: CoverageRuleSliceIssue[];
+}
+
+export interface DayTrafficLightProjection {
+  mode: 'none' | 'holiday' | 'all_ok' | 'open';
+  visible: CoverageRuleEvaluation[];
+  overflowCount: number;
+  overflowLabel: string;
+  overflowAriaLabel: string;
+  allOkLabel: string;
+  allOkAriaLabel: string;
 }
 
 export interface CoverageEligibilityResult {
@@ -175,6 +236,148 @@ export function parseCoverageSlotConfigs(rawJson: string | undefined): CoverageS
   } catch {
     return null;
   }
+}
+
+function parseSlotKey(raw: unknown): CoverageSlotKey | null {
+  if (raw === 'early' || raw === 'core' || raw === 'late') {
+    return raw;
+  }
+  return null;
+}
+
+function synthesizeFallbackRulesFromSlots(slots: CoverageSlotConfigMap): CoverageRuleConfig[] {
+  const result: CoverageRuleConfig[] = [];
+  for (const key of COVERAGE_SLOT_KEYS) {
+    const slot = slots[key];
+    const weekdays: number[] = [];
+    let minStaff = 0;
+    let idealStaff = 0;
+    let minQualifiedAdults = 0;
+    let requireKeyHolder = false;
+
+    for (let day = 1; day <= 7; day += 1) {
+      const dayRule = slot.byDay[String(day)];
+      if (!dayRule || (!dayRule.hasRule && dayRule.minStaff <= 0)) {
+        continue;
+      }
+      weekdays.push(day);
+      minStaff = Math.max(minStaff, dayRule.minStaff);
+      idealStaff = Math.max(idealStaff, dayRule.idealStaff);
+      minQualifiedAdults = Math.max(minQualifiedAdults, dayRule.minQualifiedAdults);
+      requireKeyHolder = requireKeyHolder || dayRule.requireKeyHolder;
+    }
+
+    if (weekdays.length === 0) {
+      continue;
+    }
+
+    result.push({
+      id: `default-${key}`,
+      name: `${slot.label} (Standard)`,
+      shortLabel: slot.shortLabel,
+      areaId: null,
+      areaName: null,
+      scopeLabel: 'Gesamthaus',
+      weekdays,
+      startMinutes: slot.startMinutes,
+      endMinutes: slot.endMinutes,
+      minStaff,
+      idealStaff: idealStaff > minStaff ? idealStaff : null,
+      maxStaff: null,
+      minQualifiedAdults,
+      requireKeyHolder,
+      slotKey: key,
+    });
+  }
+  return result;
+}
+
+export function parseCoverageRuleConfigs(
+  rawJson: string | undefined,
+  fallbackSlots: CoverageSlotConfigMap | null = null
+): CoverageRuleConfig[] {
+  if (rawJson && rawJson.trim() !== '' && rawJson.trim() !== 'null') {
+    try {
+      const parsed: unknown = JSON.parse(rawJson);
+      if (Array.isArray(parsed)) {
+        const rules: CoverageRuleConfig[] = [];
+        for (const item of parsed) {
+          if (typeof item !== 'object' || item === null) {
+            continue;
+          }
+          const rec = item as Record<string, unknown>;
+          const id = typeof rec.id === 'string' && rec.id.trim() !== '' ? rec.id.trim() : '';
+          const name = typeof rec.name === 'string' && rec.name.trim() !== '' ? rec.name.trim() : '';
+          const shortLabel =
+            typeof rec.shortLabel === 'string' && rec.shortLabel.trim() !== '' ? rec.shortLabel.trim() : '';
+          const startMinutes =
+            typeof rec.startMinutes === 'number' && Number.isFinite(rec.startMinutes) ? rec.startMinutes : -1;
+          const endMinutes =
+            typeof rec.endMinutes === 'number' && Number.isFinite(rec.endMinutes) ? rec.endMinutes : -1;
+          if (id === '' || name === '' || shortLabel === '' || startMinutes < 0 || endMinutes <= startMinutes) {
+            continue;
+          }
+
+          const weekdays = Array.isArray(rec.weekdays)
+            ? rec.weekdays.filter((d): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 1 && d <= 7)
+            : [];
+          if (weekdays.length === 0) {
+            continue;
+          }
+
+          const areaId = typeof rec.areaId === 'string' && rec.areaId.trim() !== '' ? rec.areaId.trim() : null;
+          const areaName = typeof rec.areaName === 'string' && rec.areaName.trim() !== '' ? rec.areaName.trim() : null;
+          const scopeLabel =
+            typeof rec.scopeLabel === 'string' && rec.scopeLabel.trim() !== ''
+              ? rec.scopeLabel.trim()
+              : (areaName ?? 'Gesamthaus');
+
+          const minStaff =
+            typeof rec.minStaff === 'number' && Number.isFinite(rec.minStaff)
+              ? Math.max(0, Math.round(rec.minStaff))
+              : 0;
+          const idealStaff =
+            typeof rec.idealStaff === 'number' && Number.isFinite(rec.idealStaff)
+              ? Math.max(0, Math.round(rec.idealStaff))
+              : null;
+          const maxStaff =
+            typeof rec.maxStaff === 'number' && Number.isFinite(rec.maxStaff)
+              ? Math.max(0, Math.round(rec.maxStaff))
+              : null;
+          const minQualifiedAdults =
+            typeof rec.minQualifiedAdults === 'number' && Number.isFinite(rec.minQualifiedAdults)
+              ? Math.max(0, Math.round(rec.minQualifiedAdults))
+              : 0;
+
+          rules.push({
+            id,
+            name,
+            shortLabel,
+            areaId,
+            areaName,
+            scopeLabel,
+            weekdays,
+            startMinutes,
+            endMinutes,
+            minStaff,
+            idealStaff,
+            maxStaff,
+            minQualifiedAdults,
+            requireKeyHolder: rec.requireKeyHolder === true,
+            slotKey: parseSlotKey(rec.slotKey),
+          });
+        }
+
+        if (rules.length > 0) {
+          return rules;
+        }
+      }
+    } catch {
+      // Fall through to fallback slot synthesis
+    }
+  }
+
+  return fallbackSlots ? synthesizeFallbackRulesFromSlots(fallbackSlots) : [];
 }
 
 export function parseSchedulingProfileMeta(rawJson: string | undefined): SchedulingProfileMeta {
@@ -330,6 +533,353 @@ function formatWindowMinutes(minutes: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+function rowMatchesRuleArea(row: CoverageCellInput, areaId: string | null): boolean {
+  if (areaId === null) {
+    return true;
+  }
+  if (row.areaId === areaId) {
+    return true;
+  }
+  return row.schedulingProfile.allowSecondaryAreas && (row.secondaryAreaIds ?? []).includes(areaId);
+}
+
+export function evaluateCoverageRulesForDay(
+  day: number,
+  rules: ReadonlyArray<CoverageRuleConfig>,
+  dayRows: ReadonlyArray<CoverageCellInput>,
+  isHoliday: boolean
+): CoverageRuleEvaluation[] {
+  const results: CoverageRuleEvaluation[] = [];
+
+  for (const rule of rules) {
+    if (!rule.weekdays.includes(day) || rule.endMinutes <= rule.startMinutes) {
+      continue;
+    }
+
+    const windowLabel = `${formatWindowMinutes(rule.startMinutes)}-${formatWindowMinutes(rule.endMinutes)}`;
+
+    if (isHoliday) {
+      const badgeText = `${rule.shortLabel} -`;
+      results.push({
+        day,
+        rule,
+        state: 'holiday',
+        minObservedStaff: 0,
+        maxObservedStaff: 0,
+        minObservedQualified: 0,
+        keyHolderCovered: !rule.requireKeyHolder,
+        missingStaff: 0,
+        overMaxStaff: 0,
+        missingQualified: 0,
+        missingKeyHolder: false,
+        windowLabel,
+        badgeText,
+        ariaLabel: `${badgeText} - ${rule.name} (${rule.scopeLabel}, ${windowLabel}): Feiertag / Frei`,
+        tooltip: `${rule.name} (${rule.scopeLabel}, ${windowLabel}): Feiertag / Einrichtungsfrei`,
+        issues: [],
+      });
+      continue;
+    }
+
+    // Prepare merged intervals for rows eligible for this rule's scope
+    const activeRows: Array<{
+      merged: MinuteInterval[];
+      isQualifiedAdult: boolean;
+      isKeyHolder: boolean;
+    }> = [];
+    const boundarySet = new Set<number>([rule.startMinutes, rule.endMinutes]);
+
+    for (const row of dayRows) {
+      if (row.isWholeWeekInactive || row.isFlextimeDay || row.hasAbsenceNote) {
+        continue;
+      }
+      if (!rowMatchesRuleArea(row, rule.areaId)) {
+        continue;
+      }
+      const merged = mergeMinuteIntervals(row.blocks);
+      if (merged.length === 0) {
+        continue;
+      }
+      activeRows.push({
+        merged,
+        isQualifiedAdult: row.isQualifiedAdult,
+        isKeyHolder: row.isKeyHolder,
+      });
+      for (const interval of merged) {
+        if (interval.start > rule.startMinutes && interval.start < rule.endMinutes) {
+          boundarySet.add(interval.start);
+        }
+        if (interval.end > rule.startMinutes && interval.end < rule.endMinutes) {
+          boundarySet.add(interval.end);
+        }
+      }
+    }
+
+    const boundaries = Array.from(boundarySet).sort((a, b) => a - b);
+    let minObservedStaff = Number.POSITIVE_INFINITY;
+    let maxObservedStaff = 0;
+    let minObservedQualified = Number.POSITIVE_INFINITY;
+    let allSlicesHaveKeyHolder = true;
+    const rawIssues: CoverageRuleSliceIssue[] = [];
+
+    for (let i = 0; i < boundaries.length - 1; i += 1) {
+      const sliceStart = boundaries[i] as number;
+      const sliceEnd = boundaries[i + 1] as number;
+      if (sliceEnd <= sliceStart) {
+        continue;
+      }
+
+      let sliceStaff = 0;
+      let sliceQualified = 0;
+      let sliceKeyHolder = false;
+
+      for (const row of activeRows) {
+        let coversSlice = false;
+        for (const interval of row.merged) {
+          if (interval.start <= sliceStart && interval.end >= sliceEnd) {
+            coversSlice = true;
+            break;
+          }
+        }
+        if (!coversSlice) {
+          continue;
+        }
+        sliceStaff += 1;
+        if (row.isQualifiedAdult) {
+          sliceQualified += 1;
+        }
+        if (row.isKeyHolder) {
+          sliceKeyHolder = true;
+        }
+      }
+
+      if (sliceStaff < minObservedStaff) {
+        minObservedStaff = sliceStaff;
+      }
+      if (sliceStaff > maxObservedStaff) {
+        maxObservedStaff = sliceStaff;
+      }
+      if (sliceQualified < minObservedQualified) {
+        minObservedQualified = sliceQualified;
+      }
+      if (rule.requireKeyHolder && !sliceKeyHolder) {
+        allSlicesHaveKeyHolder = false;
+      }
+
+      const reasons: string[] = [];
+      let isHardViolation = false;
+      if (sliceStaff < rule.minStaff) {
+        reasons.push(`Unterdeckt (${sliceStaff}/${rule.minStaff})`);
+        isHardViolation = true;
+      }
+      if (rule.maxStaff !== null && sliceStaff > rule.maxStaff) {
+        reasons.push(`Ueberbesetzt (${sliceStaff}/Max ${rule.maxStaff})`);
+        isHardViolation = true;
+      }
+      if (sliceQualified < rule.minQualifiedAdults) {
+        reasons.push(`Fachkraft fehlt (${sliceQualified}/${rule.minQualifiedAdults})`);
+        isHardViolation = true;
+      }
+      if (rule.requireKeyHolder && !sliceKeyHolder) {
+        reasons.push('Schluesseltraeger fehlt');
+        isHardViolation = true;
+      }
+      if (!isHardViolation && rule.idealStaff !== null && sliceStaff < rule.idealStaff) {
+        reasons.push(`Unter Ideal (${sliceStaff}/${rule.idealStaff})`);
+      }
+
+      if (reasons.length > 0) {
+        const startFormatted = formatWindowMinutes(sliceStart);
+        const endFormatted = formatWindowMinutes(sliceEnd);
+        const reasonText = reasons.join(', ');
+        const prevIssue = rawIssues[rawIssues.length - 1];
+        if (
+          prevIssue &&
+          prevIssue.endMinutes === sliceStart &&
+          prevIssue.observedStaff === sliceStaff &&
+          prevIssue.observedQualified === sliceQualified &&
+          prevIssue.keyHolderCovered === sliceKeyHolder &&
+          prevIssue.isHardViolation === isHardViolation &&
+          prevIssue.summary.endsWith(`: ${reasonText}`)
+        ) {
+          prevIssue.endMinutes = sliceEnd;
+          prevIssue.endFormatted = endFormatted;
+          prevIssue.summary = `${prevIssue.startFormatted}-${endFormatted}: ${reasonText}`;
+        } else {
+          rawIssues.push({
+            startMinutes: sliceStart,
+            endMinutes: sliceEnd,
+            startFormatted,
+            endFormatted,
+            observedStaff: sliceStaff,
+            observedQualified: sliceQualified,
+            keyHolderCovered: sliceKeyHolder,
+            isHardViolation,
+            summary: `${startFormatted}-${endFormatted}: ${reasonText}`,
+          });
+        }
+      }
+    }
+
+    if (!Number.isFinite(minObservedStaff)) {
+      minObservedStaff = 0;
+    }
+    if (!Number.isFinite(minObservedQualified)) {
+      minObservedQualified = 0;
+    }
+
+    const missingStaff = Math.max(0, rule.minStaff - minObservedStaff);
+    const overMaxStaff = rule.maxStaff !== null ? Math.max(0, maxObservedStaff - rule.maxStaff) : 0;
+    const missingQualified = Math.max(0, rule.minQualifiedAdults - minObservedQualified);
+    const missingKeyHolder = rule.requireKeyHolder && !allSlicesHaveKeyHolder;
+
+    let state: TrafficLightState;
+    let statusDetail: string;
+    if (missingStaff > 0 || overMaxStaff > 0 || missingQualified > 0 || missingKeyHolder) {
+      state = 'under';
+      const issueParts: string[] = [];
+      if (missingStaff > 0) {
+        issueParts.push(`Unterdeckt (${minObservedStaff}/${rule.minStaff})`);
+      }
+      if (overMaxStaff > 0 && rule.maxStaff !== null) {
+        issueParts.push(`Ueber Max (${maxObservedStaff}/${rule.maxStaff})`);
+      }
+      if (missingQualified > 0) {
+        issueParts.push(`Fachkraft fehlt (${minObservedQualified}/${rule.minQualifiedAdults})`);
+      }
+      if (missingKeyHolder) {
+        issueParts.push('Schluesseltraeger fehlt');
+      }
+      statusDetail = issueParts.join(', ');
+    } else if (
+      (rule.idealStaff !== null && minObservedStaff < rule.idealStaff) ||
+      (rule.idealStaff === null && minObservedStaff === rule.minStaff && rule.minStaff > 0)
+    ) {
+      state = 'tight';
+      statusDetail =
+        rule.idealStaff !== null && minObservedStaff < rule.idealStaff
+          ? `Unter Ideal (${minObservedStaff}/${rule.idealStaff})`
+          : 'Exakt an Mindestbesetzung (kein Puffer)';
+    } else {
+      state = 'ok';
+      statusDetail = 'Gut besetzt';
+    }
+
+    const badgeText = `${rule.shortLabel} ${minObservedStaff}/${rule.minStaff}`;
+    const ariaLabel = `${badgeText} - ${rule.name} (${rule.scopeLabel}, ${windowLabel}): ${minObservedStaff} von ${rule.minStaff} besetzt - ${statusDetail}. Klicken zum Hervorheben passender Mitarbeitender`;
+    const idealHint = rule.idealStaff !== null ? `, Ideal ${rule.idealStaff}` : '';
+    const tooltip = `${rule.name} (${rule.scopeLabel}, ${windowLabel}): ${minObservedStaff}/${rule.minStaff}${idealHint} - ${statusDetail}. Klick hebt geeignete Mitarbeitende hervor.`;
+
+    results.push({
+      day,
+      rule,
+      state,
+      minObservedStaff,
+      maxObservedStaff,
+      minObservedQualified,
+      keyHolderCovered: !missingKeyHolder,
+      missingStaff,
+      overMaxStaff,
+      missingQualified,
+      missingKeyHolder,
+      windowLabel,
+      badgeText,
+      ariaLabel,
+      tooltip,
+      issues: rawIssues,
+    });
+  }
+
+  return results;
+}
+
+export function selectVisibleDayBadges(
+  evaluations: ReadonlyArray<CoverageRuleEvaluation>,
+  dayLabel: string
+): DayTrafficLightProjection {
+  const activeNonHoliday = evaluations.filter((ev) => ev.state !== 'inactive' && ev.state !== 'holiday');
+  const hasHolidayRules = evaluations.some((ev) => ev.state === 'holiday');
+
+  if (activeNonHoliday.length === 0) {
+    return {
+      mode: hasHolidayRules ? 'holiday' : 'none',
+      visible: [],
+      overflowCount: 0,
+      overflowLabel: '',
+      overflowAriaLabel: '',
+      allOkLabel: '',
+      allOkAriaLabel: '',
+    };
+  }
+
+  const openRules = activeNonHoliday.filter((ev) => ev.state === 'under' || ev.state === 'tight');
+
+  if (openRules.length === 0) {
+    return {
+      mode: 'all_ok',
+      visible: [],
+      overflowCount: 0,
+      overflowLabel: '',
+      overflowAriaLabel: '',
+      allOkLabel: 'OK',
+      allOkAriaLabel: `OK - Alle Besetzungsregeln am ${dayLabel} erfuellt. Klicken fuer Live-Details`,
+    };
+  }
+
+  openRules.sort((a, b) => {
+    const aSeverity = a.state === 'under' ? 0 : 1;
+    const bSeverity = b.state === 'under' ? 0 : 1;
+    if (aSeverity !== bSeverity) {
+      return aSeverity - bSeverity;
+    }
+
+    if (a.state === 'under' && b.state === 'under') {
+      if (a.missingStaff !== b.missingStaff) {
+        return b.missingStaff - a.missingStaff;
+      }
+      if (a.missingQualified !== b.missingQualified) {
+        return b.missingQualified - a.missingQualified;
+      }
+      if (a.missingKeyHolder !== b.missingKeyHolder) {
+        return a.missingKeyHolder ? -1 : 1;
+      }
+      if (a.overMaxStaff !== b.overMaxStaff) {
+        return b.overMaxStaff - a.overMaxStaff;
+      }
+    }
+
+    if (a.rule.startMinutes !== b.rule.startMinutes) {
+      return a.rule.startMinutes - b.rule.startMinutes;
+    }
+
+    return a.rule.name.localeCompare(b.rule.name);
+  });
+
+  if (openRules.length <= 4) {
+    return {
+      mode: 'open',
+      visible: openRules,
+      overflowCount: 0,
+      overflowLabel: '',
+      overflowAriaLabel: '',
+      allOkLabel: '',
+      allOkAriaLabel: '',
+    };
+  }
+
+  const overflowCount = openRules.length - 3;
+  const overflowLabel = `+${overflowCount}`;
+  return {
+    mode: 'open',
+    visible: openRules.slice(0, 3),
+    overflowCount,
+    overflowLabel,
+    overflowAriaLabel: `${overflowLabel} weitere offene Besetzungsregeln am ${dayLabel} anzeigen`,
+    allOkLabel: '',
+    allOkAriaLabel: '',
+  };
+}
+
 export function evaluateCoverageSlotsForDay(
   day: number,
   configs: CoverageSlotConfigMap,
@@ -415,7 +965,7 @@ export function evaluateCoverageSlotsForDay(
       state = 'under';
       const issueParts: string[] = [];
       if (observed < rule.minStaff) {
-        issueParts.push(`Unterdeckt (${delta})`);
+        issueParts.push(`Unterdeckt (${observed}/${rule.minStaff})`);
       }
       if (missingQualified > 0) {
         issueParts.push(`Fachkraft fehlt (-${missingQualified})`);
@@ -435,8 +985,7 @@ export function evaluateCoverageSlotsForDay(
       statusDetail = 'Gut besetzt';
     }
 
-    const deltaSuffix = delta < 0 ? ` (${delta})` : '';
-    const badgeText = `${config.shortLabel} ${observed}/${rule.minStaff}${deltaSuffix}`;
+    const badgeText = `${config.shortLabel} ${observed}/${rule.minStaff}`;
     const ariaLabel = `${badgeText} - ${config.label} (${windowText}): ${observed} von mindestens ${rule.minStaff} besetzt - ${statusDetail}`;
     const tooltip = `${config.label} (${windowText}): ${observed}/${rule.minStaff} (Ideal ${rule.idealStaff}) - ${statusDetail}. Klick hebt geeignete Mitarbeitende hervor.`;
 
@@ -461,9 +1010,9 @@ export function evaluateCoverageSlotsForDay(
   return results;
 }
 
-export function evaluateEligibleStaffForSlot(
+export function evaluateEligibleStaffForRule(
   day: number,
-  slotConfig: CoverageSlotConfig,
+  rule: CoverageRuleConfig,
   rows: ReadonlyArray<CoverageCellInput>
 ): CoverageEligibilityResult[] {
   const results: CoverageEligibilityResult[] = [];
@@ -477,12 +1026,17 @@ export function evaluateEligibleStaffForSlot(
       reasons.push('Gesperrt oder inaktiv');
     }
 
-    if (eligible && doesBlocksCoverWindow(row.blocks, slotConfig.startMinutes, slotConfig.endMinutes)) {
+    if (eligible && !rowMatchesRuleArea(row, rule.areaId)) {
+      eligible = false;
+      reasons.push('Anderer Bereich');
+    }
+
+    if (eligible && doesBlocksCoverWindow(row.blocks, rule.startMinutes, rule.endMinutes)) {
       eligible = false;
       reasons.push('Deckt Zeitfenster bereits ab');
     }
 
-    if (eligible && doesBlocksOverlapWindow(row.blocks, slotConfig.startMinutes, slotConfig.endMinutes)) {
+    if (eligible && doesBlocksOverlapWindow(row.blocks, rule.startMinutes, rule.endMinutes)) {
       eligible = false;
       reasons.push('Bereits im Zeitraum eingeplant');
     }
@@ -493,11 +1047,17 @@ export function evaluateEligibleStaffForSlot(
     }
 
     if (eligible) {
-      if (slotConfig.key === 'early') {
-        if (row.schedulingProfile.earliestStartMinutes > slotConfig.startMinutes) {
-          eligible = false;
-          reasons.push('Fruehester Beginn spaeter als Fruehdienst');
-        }
+      if (row.schedulingProfile.earliestStartMinutes > rule.startMinutes) {
+        eligible = false;
+        reasons.push('Fruehester Beginn spaeter als Regelbeginn');
+      } else if (row.schedulingProfile.latestEndMinutes < rule.endMinutes) {
+        eligible = false;
+        reasons.push('Spaetestes Ende frueher als Regelende');
+      }
+    }
+
+    if (eligible) {
+      if (rule.slotKey === 'early') {
         if (
           row.schedulingProfile.blockedEarlyWeekdays.includes(day) ||
           row.schedulingProfile.earlyMaxPerWeek === 0 ||
@@ -506,11 +1066,7 @@ export function evaluateEligibleStaffForSlot(
           eligible = false;
           reasons.push('Fruehdienst laut Profil ausgeschlossen oder Limit erreicht');
         }
-      } else if (slotConfig.key === 'late') {
-        if (row.schedulingProfile.latestEndMinutes < slotConfig.endMinutes) {
-          eligible = false;
-          reasons.push('Spaetestes Ende frueher als Spaetdienst');
-        }
+      } else if (rule.slotKey === 'late') {
         if (
           row.schedulingProfile.blockedLateWeekdays.includes(day) ||
           row.schedulingProfile.lateMaxPerWeek === 0 ||
@@ -530,11 +1086,11 @@ export function evaluateEligibleStaffForSlot(
         prevDayGap = 8 - row.prevWeekLastDayOfWeek;
       }
 
-      if (!checkRestPeriodSafe(prevEnd, prevDayGap, slotConfig.startMinutes, row.isMinor)) {
+      if (!checkRestPeriodSafe(prevEnd, prevDayGap, rule.startMinutes, row.isMinor)) {
         eligible = false;
         reasons.push(row.isMinor ? 'Ruhezeit unter 12h (JArbSchG)' : 'Ruhezeit unter 11h (ArbZG)');
       }
-      if (eligible && !checkRestPeriodSafe(slotConfig.endMinutes, 1, row.adjacentNextStartMinutes, row.isMinor)) {
+      if (eligible && !checkRestPeriodSafe(rule.endMinutes, 1, row.adjacentNextStartMinutes, row.isMinor)) {
         eligible = false;
         reasons.push(row.isMinor ? 'Ruhezeit zum Folgetag unter 12h' : 'Ruhezeit zum Folgetag unter 11h');
       }
@@ -558,4 +1114,30 @@ export function evaluateEligibleStaffForSlot(
   }
 
   return results;
+}
+
+export function evaluateEligibleStaffForSlot(
+  day: number,
+  slotConfig: CoverageSlotConfig,
+  rows: ReadonlyArray<CoverageCellInput>
+): CoverageEligibilityResult[] {
+  const syntheticRule: CoverageRuleConfig = {
+    id: `slot-${slotConfig.key}`,
+    name: slotConfig.label,
+    shortLabel: slotConfig.shortLabel,
+    areaId: null,
+    areaName: null,
+    scopeLabel: 'Gesamthaus',
+    weekdays: [day],
+    startMinutes: slotConfig.startMinutes,
+    endMinutes: slotConfig.endMinutes,
+    minStaff: slotConfig.byDay[String(day)]?.minStaff ?? 0,
+    idealStaff: slotConfig.byDay[String(day)]?.idealStaff ?? null,
+    maxStaff: null,
+    minQualifiedAdults: slotConfig.byDay[String(day)]?.minQualifiedAdults ?? 0,
+    requireKeyHolder: slotConfig.byDay[String(day)]?.requireKeyHolder ?? false,
+    slotKey: slotConfig.key,
+  };
+
+  return evaluateEligibleStaffForRule(day, syntheticRule, rows);
 }

@@ -37,6 +37,18 @@
             </div>
 
             <div class="cal-header-controls no-print">
+                {% if canPlanTeamSchedule|default(false) %}
+                    {{ include('schedule/_schedule_mode_switcher.html.twig', {
+                        facilityId: calendar.facilityId,
+                        year: calendar.jumpWeekIsoYear,
+                        weekNumber: calendar.jumpWeekNumber,
+                        activeMode: 'personal',
+                        selectedAreaId: null,
+                        detailLevel: null,
+                        showWeekend: false,
+                        personalStaffId: calendar.staffId,
+                    }, with_context: false) }}
+                {% endif %}
                 <nav class="cal-view-switcher" aria-label="Kalenderansicht wechseln">
                     <a
                         class="cal-view-switcher-item"
@@ -49,7 +61,13 @@
                     <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page">Monat</span>
                     <a
                         class="cal-view-switcher-item"
-                        href="{{ path('app_schedule_week', {
+                        href="{{ path('app_schedule_week', canPlanTeamSchedule|default(false) ? {
+                            facilityId: calendar.facilityId,
+                            year: calendar.jumpWeekIsoYear,
+                            week: calendar.jumpWeekNumber,
+                            view: 'personal',
+                            staff: calendar.staffId,
+                        } : {
                             facilityId: calendar.facilityId,
                             year: calendar.jumpWeekIsoYear,
                             week: calendar.jumpWeekNumber,
@@ -246,7 +264,13 @@
                         <div class="cal-month-week-row">
                             <a
                                 class="cal-month-kw-cell tabular-nums"
-                                href="{{ path('app_schedule_week', {
+                                href="{{ path('app_schedule_week', canPlanTeamSchedule|default(false) ? {
+                                    facilityId: calendar.facilityId,
+                                    year: weekRow.isoYear,
+                                    week: weekRow.isoWeek,
+                                    view: 'personal',
+                                    staff: calendar.staffId,
+                                } : {
                                     facilityId: calendar.facilityId,
                                     year: weekRow.isoYear,
                                     week: weekRow.isoWeek,

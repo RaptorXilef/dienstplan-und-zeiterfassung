@@ -2,15 +2,20 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   type CoverageCellInput,
+  type CoverageRuleConfig,
   type CoverageSlotConfigMap,
   checkRestPeriodSafe,
   DEFAULT_SCHEDULING_PROFILE_META,
   doesBlocksCoverWindow,
+  evaluateCoverageRulesForDay,
   evaluateCoverageSlotsForDay,
+  evaluateEligibleStaffForRule,
   evaluateEligibleStaffForSlot,
   isFacilityFreeDayNotice,
+  parseCoverageRuleConfigs,
   parseCoverageSlotConfigs,
   parseSchedulingProfileMeta,
+  selectVisibleDayBadges,
 } from '../../assets/schedule/coverage-traffic-light.ts';
 
 function buildTestSlotConfigs(): CoverageSlotConfigMap {
@@ -232,5 +237,164 @@ describe('coverage-traffic-light pure engine', () => {
     assert.equal(profile.earliestStartMinutes, 450);
     assert.equal(profile.allowSecondaryAreas, true);
     assert.equal(parseSchedulingProfileMeta(undefined).earlyMaxPerWeek, 5);
+  });
+
+  it('evaluates all configured rules with problem-oriented priority, max 3+N cap, auto-shift, and green OK checkmark', () => {
+    const makeRule = (
+      id: string,
+      shortLabel: string,
+      startMinutes: number,
+      endMinutes: number,
+      minStaff: number,
+      idealStaff: number | null = null,
+      areaId: string | null = null
+    ): CoverageRuleConfig => ({
+      id,
+      name: `Regel ${shortLabel}`,
+      shortLabel,
+      areaId,
+      areaName: areaId ? 'Krippe' : null,
+      scopeLabel: areaId ? 'Krippe' : 'Gesamthaus',
+      weekdays: [1],
+      startMinutes,
+      endMinutes,
+      minStaff,
+      idealStaff,
+      maxStaff: null,
+      minQualifiedAdults: 0,
+      requireKeyHolder: false,
+      slotKey: null,
+    });
+
+    // 5 open rules: 3 under (Red) + 2 tight (Amber)
+    const rules: CoverageRuleConfig[] = [
+      makeRule('r-tight-1', 'T1', 480, 540, 1, 2),
+      makeRule('r-under-small', 'U1', 540, 600, 1, 2),
+      makeRule('r-under-big', 'U2', 600, 720, 3, 4),
+      makeRule('r-tight-2', 'T2', 720, 780, 1, 2),
+      makeRule('r-under-mid', 'U3', 780, 840, 2, 3),
+    ];
+
+    const oneStaff: CoverageCellInput[] = [
+      makeCellInput({
+        staffId: 's1',
+        blocks: [
+          { start: 480, end: 540 },
+          { start: 720, end: 780 },
+        ],
+      }),
+    ];
+
+    const evals = evaluateCoverageRulesForDay(1, rules, oneStaff, false);
+    const projection = selectVisibleDayBadges(evals, 'Mo');
+
+    assert.equal(projection.mode, 'open');
+    // 5 open rules -> capped to 3 visible + "+2" overflow (never "+1")
+    assert.equal(projection.visible.length, 3);
+    assert.equal(projection.overflowCount, 2);
+    assert.equal(projection.overflowLabel, '+2');
+    assert.equal(projection.overflowAriaLabel.startsWith('+2'), true);
+
+    // Priority: Red ('under') sorted by missingStaff desc -> U2 (-3), U3 (-2), U1 (-1)
+    assert.equal(projection.visible[0]?.rule.shortLabel, 'U2');
+    assert.equal(projection.visible[0]?.badgeText, 'U2 0/3'); // NO duplicate "(-3)"!
+    assert.equal(projection.visible[0]?.ariaLabel.startsWith('U2 0/3'), true);
+    assert.equal(projection.visible[1]?.rule.shortLabel, 'U3');
+    assert.equal(projection.visible[1]?.badgeText, 'U3 0/2');
+    assert.equal(projection.visible[2]?.rule.shortLabel, 'U1');
+    assert.equal(projection.visible[2]?.badgeText, 'U1 0/1');
+
+    // Satisfying U2 (4 staff) makes it disappear and shifts T1 up -> 4 open rules left -> all 4 shown, overflow = 0
+    const withU2Fixed: CoverageCellInput[] = [
+      ...oneStaff,
+      makeCellInput({ staffId: 's2', blocks: [{ start: 600, end: 720 }] }),
+      makeCellInput({ staffId: 's3', blocks: [{ start: 600, end: 720 }] }),
+      makeCellInput({ staffId: 's4', blocks: [{ start: 600, end: 720 }] }),
+      makeCellInput({ staffId: 's5', blocks: [{ start: 600, end: 720 }] }),
+    ];
+    const evalsAfterFix = evaluateCoverageRulesForDay(1, rules, withU2Fixed, false);
+    const projAfterFix = selectVisibleDayBadges(evalsAfterFix, 'Mo');
+    assert.equal(projAfterFix.mode, 'open');
+    assert.equal(projAfterFix.visible.length, 4);
+    assert.equal(projAfterFix.overflowCount, 0);
+    assert.deepEqual(
+      projAfterFix.visible.map((e) => e.rule.shortLabel),
+      ['U3', 'U1', 'T1', 'T2']
+    );
+
+    // When all rules are met (>= idealStaff), emit single green OK checkmark state
+    const fullStaff: CoverageCellInput[] = [
+      makeCellInput({ staffId: 'f1', blocks: [{ start: 480, end: 840 }] }),
+      makeCellInput({ staffId: 'f2', blocks: [{ start: 480, end: 840 }] }),
+      makeCellInput({ staffId: 'f3', blocks: [{ start: 480, end: 840 }] }),
+      makeCellInput({ staffId: 'f4', blocks: [{ start: 480, end: 840 }] }),
+    ];
+    const evalsAllOk = evaluateCoverageRulesForDay(1, rules, fullStaff, false);
+    const projAllOk = selectVisibleDayBadges(evalsAllOk, 'Mo');
+    assert.equal(projAllOk.mode, 'all_ok');
+    assert.equal(projAllOk.visible.length, 0);
+    assert.equal(projAllOk.allOkLabel, 'OK');
+    assert.equal(projAllOk.allOkAriaLabel.startsWith('OK'), true);
+  });
+
+  it('evaluates area-scoped rules with secondary areas and parses fallback rules from slot configs', () => {
+    const areaRule: CoverageRuleConfig = {
+      id: 'rule-krippe',
+      name: 'Krippe Kern',
+      shortLabel: 'KrK',
+      areaId: 'area-krippe',
+      areaName: 'Krippe',
+      scopeLabel: 'Krippe',
+      weekdays: [1],
+      startMinutes: 540,
+      endMinutes: 720,
+      minStaff: 2,
+      idealStaff: 2,
+      maxStaff: 3,
+      minQualifiedAdults: 1,
+      requireKeyHolder: false,
+      slotKey: 'core',
+    };
+
+    const rows: CoverageCellInput[] = [
+      makeCellInput({
+        staffId: 'primary-krippe',
+        areaId: 'area-krippe',
+        blocks: [{ start: 540, end: 720 }],
+      }),
+      makeCellInput({
+        staffId: 'secondary-allowed',
+        areaId: 'area-hort',
+        secondaryAreaIds: ['area-krippe'],
+        schedulingProfile: { ...DEFAULT_SCHEDULING_PROFILE_META, allowSecondaryAreas: true },
+        blocks: [],
+      }),
+      makeCellInput({
+        staffId: 'other-area-blocked',
+        areaId: 'area-hort',
+        secondaryAreaIds: [],
+        schedulingProfile: { ...DEFAULT_SCHEDULING_PROFILE_META, allowSecondaryAreas: false },
+        blocks: [],
+      }),
+    ];
+
+    const evals = evaluateCoverageRulesForDay(1, [areaRule], rows, false);
+    assert.equal(evals[0]?.minObservedStaff, 1);
+    assert.equal(evals[0]?.state, 'under');
+    assert.equal(evals[0]?.badgeText, 'KrK 1/2');
+
+    const eligibility = evaluateEligibleStaffForRule(1, areaRule, rows);
+    const byId = new Map(eligibility.map((e) => [e.staffId, e]));
+    assert.equal(byId.get('primary-krippe')?.eligible, false);
+    assert.equal(byId.get('secondary-allowed')?.eligible, true);
+    assert.equal(byId.get('other-area-blocked')?.eligible, false);
+
+    // Fallback synthesis when coverageRules JSON is empty
+    const fallbackRules = parseCoverageRuleConfigs(undefined, buildTestSlotConfigs());
+    assert.equal(fallbackRules.length, 3);
+    assert.deepEqual(
+      fallbackRules.map((r) => r.shortLabel),
+      ['F', 'K', 'S']
+    );
   });
 });

@@ -1,5 +1,5 @@
 import type { BreakMode } from './auto-duration.ts';
-import type { CoverageSlotConfigMap, SchedulingProfileMeta } from './coverage-traffic-light.ts';
+import type { CoverageRuleConfig, CoverageSlotConfigMap, SchedulingProfileMeta } from './coverage-traffic-light.ts';
 import type { AutoPlanningMode, ChangedCellCoord } from './live-auto-mode.ts';
 import type { CellPlanningStatus } from './planning-tools.ts';
 import type { ShiftTimeTemplateDto } from './time-templates.ts';
@@ -16,6 +16,7 @@ export interface ScheduleCodeBadgeDto {
   fullName: string;
   cssSlug: string;
   effectSummary: string;
+  effectExplanation?: string;
   origin: string;
   isSensitive: boolean;
 }
@@ -296,6 +297,8 @@ export interface WeekScheduleDto {
   facilityTimeTemplates?: ShiftTimeTemplateDto[];
   canEditFacilityTemplates?: boolean;
   coverageSlots?: CoverageSlotConfigMap | null;
+  coverageRules?: CoverageRuleConfig[] | null;
+  serverRevision?: string;
   fairnessWindowLabel?: string;
   facilityFreeKeywords?: string[];
   defaultPlanningMode?: AutoPlanningMode;

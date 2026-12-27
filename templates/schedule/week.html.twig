@@ -13,11 +13,28 @@
         {{ include('schedule/_schedule_simple_view.html.twig', {
             schedule: schedule,
             simpleSchedule: simpleSchedule,
+            printLayout: printLayout|default('compact'),
+            linkedStaffId: linkedStaffId|default(null),
             isEmployeeViewer: isEmployeeViewer,
             employeesCanViewTeamSchedule: employeesCanViewTeamSchedule,
             canPrintSchedule: canPrintSchedule,
             canDownloadWeeklyPdf: canDownloadWeeklyPdf,
             compactNames: compactNames,
+            todayYear: todayYear,
+            todayWeek: todayWeek,
+        }, with_context: false) }}
+    {% elseif viewMode == 'personal' and not isEmployeeViewer %}
+        {{ include('schedule/_schedule_personal_view.html.twig', {
+            schedule: schedule,
+            personalRow: personalRow,
+            selectableStaff: selectableStaff,
+            personalCalendarYear: personalCalendarYear,
+            personalCalendarMonth: personalCalendarMonth,
+            canPrintSchedule: canPrintSchedule,
+            canViewTimeTracking: canViewTimeTracking,
+            canViewShiftChanges: canViewShiftChanges,
+            canSubmitOwnDayEvents: canSubmitOwnDayEvents,
+            todayIso: todayIso,
             todayYear: todayYear,
             todayWeek: todayWeek,
         }, with_context: false) }}
@@ -66,6 +83,9 @@
             data-time-templates-staff-save-url-template="{{ path('app_schedule_time_templates_staff_save', {facilityId: schedule.facilityId, staffId: '__STAFF_ID__'}) }}"
             data-time-templates-staff-delete-url-template="{{ path('app_schedule_time_templates_staff_delete', {facilityId: schedule.facilityId, staffId: '__STAFF_ID__'}) }}"
             data-coverage-slots="{{ schedule.coverageSlots|json_encode }}"
+            data-coverage-rules="{{ schedule.coverageRules|json_encode }}"
+            data-server-revision="{{ schedule.serverRevision }}"
+            data-user-key="{{ actorUserIdHash|default('') }}"
             data-fairness-window-label="{{ schedule.fairnessWindowLabel }}"
             data-facility-free-keywords="{{ schedule.facilityFreeKeywords|json_encode }}"
             data-ghost-hints="0"
@@ -107,38 +127,49 @@
             {% set showHeaderFacilityBack = not schedule.workspaceLoaded and (is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD')) %}
             {% if canShowCalendarSwitcher or showHeaderPrint or showHeaderFacilityBack or schedule.workspaceLoaded %}
                 <div class="card-actions schedule-header-actions no-print">
-                    {% if schedule.workspaceLoaded %}
-                        <nav class="cal-view-switcher" aria-label="Darstellungsmodus wechseln" data-schedule-view-switcher>
-                            <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page">Standard</span>
+                    {% if not isEmployeeViewer and schedule.workspaceLoaded %}
+                        {{ include('schedule/_schedule_mode_switcher.html.twig', {
+                            facilityId: schedule.facilityId,
+                            year: schedule.year,
+                            weekNumber: schedule.weekNumber,
+                            activeMode: 'plan',
+                            selectedAreaId: schedule.selectedAreaId,
+                            detailLevel: schedule.detailLevel,
+                            showWeekend: schedule.showWeekend,
+                            personalStaffId: linkedStaffId|default(null),
+                        }, with_context: false) }}
+                        {% if canPrintSchedule %}
                             <a
-                                class="cal-view-switcher-item"
-                                data-schedule-view-simple-link
+                                class="btn btn-secondary"
+                                data-direct-print-pdf-link
                                 href="{{ path('app_schedule_week', {
                                     facilityId: schedule.facilityId,
                                     year: schedule.year,
                                     week: schedule.weekNumber,
                                     view: 'simple',
                                     area: schedule.selectedAreaId,
+                                    detail: schedule.detailLevel,
                                     weekend: schedule.showWeekend ? 1 : null,
                                 }) }}"
-                            >Schlicht (Aushang)</a>
-                        </nav>
-                    {% endif %}
-                    {% if canShowCalendarSwitcher %}
-                        <nav class="cal-view-switcher" aria-label="Kalenderansicht wechseln">
-                            <a
-                                class="cal-view-switcher-item"
-                                href="{{ path('app_calendar_year', {facilityId: schedule.facilityId, year: schedule.year}) }}"
-                            >Jahr</a>
-                            <a
-                                class="cal-view-switcher-item"
-                                href="{{ path('app_calendar_default', {facilityId: schedule.facilityId, year: schedule.year}) }}"
-                            >Monat</a>
-                            <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page">Woche</span>
-                        </nav>
-                    {% endif %}
-                    {% if showHeaderPrint %}
-                        <button type="button" class="btn btn-secondary" data-print-trigger>Drucken</button>
+                            >Drucken / PDF</a>
+                        {% endif %}
+                    {% elseif isEmployeeViewer %}
+                        {% if canShowCalendarSwitcher %}
+                            <nav class="cal-view-switcher" aria-label="Kalenderansicht wechseln">
+                                <a
+                                    class="cal-view-switcher-item"
+                                    href="{{ path('app_calendar_year', {facilityId: schedule.facilityId, year: schedule.year}) }}"
+                                >Jahr</a>
+                                <a
+                                    class="cal-view-switcher-item"
+                                    href="{{ path('app_calendar_default', {facilityId: schedule.facilityId, year: schedule.year}) }}"
+                                >Monat</a>
+                                <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page">Woche</span>
+                            </nav>
+                        {% endif %}
+                        {% if showHeaderPrint %}
+                            <button type="button" class="btn btn-secondary" data-print-trigger>Drucken</button>
+                        {% endif %}
                     {% endif %}
                     {% if showHeaderFacilityBack %}
                         <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">{{ terms.isDefault ? 'Zurueck zu Einrichtungen' : ('Zurueck zu ' ~ terms.unitPlural) }}</a>
@@ -304,8 +335,11 @@
                             <div class="schedule-save-release-row" data-toolbar-save-release-row role="group" aria-label="Speichern und Freigeben">
                                 <button type="button" class="btn btn-primary" data-schedule-save>Woche speichern</button>
                                 <button type="button" class="btn btn-secondary schedule-publish-btn" data-schedule-publish-open>Freigeben &amp; Benachrichtigen</button>
+                                <button type="button" class="btn btn-secondary schedule-live-coverage-btn" data-coverage-dialog-open>Alle Regeln live pruefen</button>
                                 <span class="badge badge-muted schedule-email-scope-hint" data-publish-email-scope-badge>{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
                                 <span class="schedule-status-pill" data-save-status data-state="idle">Bereit</span>
+                                <span class="schedule-draft-status-pill tabular-nums" data-local-draft-status hidden></span>
+                                <span class="schedule-offline-pill" data-offline-pill role="status" hidden>Offline - Aenderungen bleiben lokal gesichert</span>
                             </div>
                         {% endif %}
 
@@ -687,12 +721,32 @@
                 </section>
             {% endif %}
 
+            {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer %}
+                <section
+                    class="schedule-local-draft-banner no-print"
+                    data-local-draft-banner
+                    role="region"
+                    aria-label="Lokaler Entwurf gefunden"
+                    hidden
+                >
+                    <div class="schedule-local-draft-banner-main">
+                        <strong data-local-draft-message>Nicht gespeicherten Entwurf gefunden.</strong>
+                        <p class="schedule-local-draft-conflict" data-local-draft-conflict hidden>
+                            Achtung: Auf dem Server wurde dieser Plan inzwischen neu gespeichert. Beim Wiederherstellen werden neuere Server-Aenderungen ueberschrieben.
+                        </p>
+                    </div>
+                    <div class="schedule-local-draft-banner-actions">
+                        <button type="button" class="btn btn-primary" data-local-draft-restore>Wiederherstellen</button>
+                        <button type="button" class="btn btn-secondary" data-local-draft-discard>Verwerfen</button>
+                    </div>
+                </section>
+            {% endif %}
+
             {% if schedule.coverageReport is not null %}
                 {% set cov = schedule.coverageReport %}
                 <details
                     class="schedule-coverage-panel"
                     data-coverage-panel
-                    {% if cov.violationCount > 0 %}open{% endif %}
                 >
                     <summary class="schedule-coverage-summary">
                         <div class="schedule-coverage-title">
@@ -899,33 +953,16 @@
                                                     <span class="schedule-today-badge">Heute</span>
                                                 {% endif %}
                                             </span>
-                                            {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer and schedule.coverageSlots is not null %}
+                                            {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer and (schedule.coverageRules is not empty or schedule.coverageSlots is not null) %}
                                                 <div
                                                     class="schedule-header-traffic-light no-print"
                                                     data-coverage-slots-bar
                                                     data-day="{{ day.dayOfWeek }}"
+                                                    data-day-short="{{ day.shortLabel }}"
+                                                    data-day-date="{{ day.dateLabel }}"
                                                     role="group"
                                                     aria-label="Besetzungs-Ampel {{ day.shortLabel }} {{ day.dateLabel }}"
-                                                >
-                                                    {% for slotKey in ['early', 'core', 'late'] %}
-                                                        {% set slotCfg = schedule.coverageSlots[slotKey] %}
-                                                        {% set dayRule = slotCfg.byDay[day.dayOfWeek ~ ''] ?? null %}
-                                                        {% set isSlotInactive = dayRule is null or (not dayRule.hasRule and dayRule.minStaff <= 0) %}
-                                                        <button
-                                                            type="button"
-                                                            class="schedule-slot-pill"
-                                                            data-coverage-slot-btn
-                                                            data-day="{{ day.dayOfWeek }}"
-                                                            data-slot="{{ slotKey }}"
-                                                            data-state="{{ isSlotInactive ? 'inactive' : 'ok' }}"
-                                                            aria-pressed="false"
-                                                            {% if isSlotInactive %}hidden{% endif %}
-                                                        >
-                                                            <span class="schedule-slot-dot" aria-hidden="true"></span>
-                                                            <span class="schedule-slot-count tabular-nums" data-slot-count>{{ slotCfg.shortLabel }} 0/{{ dayRule ? dayRule.minStaff : 0 }}</span>
-                                                        </button>
-                                                    {% endfor %}
-                                                </div>
+                                                ></div>
                                             {% endif %}
                                         </th>
                                     {% endfor %}
@@ -1613,8 +1650,12 @@
                             <li class="schedule-used-code-item">
                                 <span class="schedule-code-badge schedule-code-badge--{{ ub.cssSlug }}">{{ ub.code }}</span>
                                 <span class="schedule-used-code-meaning">= {{ ub.fullName }}</span>
-                                {% if schedule.canEditAny or schedule.hasSensitiveAccess %}
-                                    <span class="badge badge-muted">{{ ub.effectSummary }}</span>
+                                {% if (schedule.canEditAny or schedule.hasSensitiveAccess) and (ub.effectExplanation != '' or ub.effectSummary != '') %}
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'used-code-' ~ ub.cssSlug,
+                                        label: ub.code ~ ' - ' ~ ub.fullName,
+                                        text: ub.effectExplanation != '' ? ub.effectExplanation : ub.effectSummary,
+                                    }, with_context: false) }}
                                 {% endif %}
                             </li>
                         {% endfor %}
@@ -1746,6 +1787,45 @@
                 {% endif %}
             {% endfor %}
         </datalist>
+
+        <dialog id="schedule-live-coverage-dialog" class="app-dialog schedule-live-coverage-dialog" aria-labelledby="schedule-live-coverage-title">
+            <div class="schedule-dialog-shell">
+                <header class="schedule-dialog-header">
+                    <div class="schedule-dialog-header-text">
+                        <div class="live-coverage-dialog-title-row">
+                            <h2 id="schedule-live-coverage-title">Live-Besetzungspruefung - KW {{ schedule.weekNumber }}/{{ schedule.year }}</h2>
+                            <span class="badge badge-info" data-live-coverage-draft-badge hidden>Live-Entwurf</span>
+                        </div>
+                        <div class="live-coverage-summary-row" data-live-coverage-summary></div>
+                    </div>
+                    <button
+                        type="button"
+                        class="schedule-dialog-close-btn"
+                        data-dialog-close
+                        aria-label="Live-Besetzungspruefung schliessen"
+                    >&times;</button>
+                </header>
+
+                <div class="schedule-dialog-body live-coverage-dialog-body">
+                    <div class="live-coverage-tabs" role="tablist" aria-label="Wochentag auswaehlen" data-live-coverage-tabs></div>
+                    <div class="live-coverage-list" data-live-coverage-list></div>
+                </div>
+
+                <footer class="schedule-dialog-footer live-coverage-dialog-footer">
+                    {% if canViewAutomation %}
+                        <a
+                            class="btn btn-secondary"
+                            href="{{ path('app_automation_index', {
+                                facilityId: schedule.facilityId,
+                                week: schedule.weekNumber,
+                                _fragment: 'staffing-rules',
+                            }) }}"
+                        >Besetzungsregeln verwalten</a>
+                    {% endif %}
+                    <button type="button" class="btn btn-primary" data-dialog-close>Schliessen</button>
+                </footer>
+            </div>
+        </dialog>
 
         <dialog id="day-detail-dialog" class="app-dialog schedule-day-detail-dialog" aria-labelledby="day-detail-dialog-title">
             <form method="dialog" class="schedule-dialog-shell" data-day-detail-form>

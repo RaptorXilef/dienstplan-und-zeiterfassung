@@ -1,14 +1,17 @@
+import { bindInfoPopover } from '../ui/info-popover.ts';
 import { type BreakMode, completeShiftPair, lookupStatutoryBreakMinutes } from './auto-duration.ts';
 import {
   type CoverageCellInput,
-  type CoverageSlotKey,
+  type CoverageRuleConfig,
   doesBlocksCoverWindow,
-  evaluateCoverageSlotsForDay,
-  evaluateEligibleStaffForSlot,
+  evaluateCoverageRulesForDay,
+  evaluateEligibleStaffForRule,
   isFacilityFreeDayNotice,
   type MinuteInterval,
+  parseCoverageRuleConfigs,
   parseCoverageSlotConfigs,
   parseSchedulingProfileMeta,
+  selectVisibleDayBadges,
 } from './coverage-traffic-light.ts';
 import { DayDetailDialogController } from './day-detail-dialog.ts';
 import { computeEmployeeFairnessCounts } from './fairness-counter.ts';
@@ -36,6 +39,16 @@ import {
   PLANNING_MODE_STORAGE_KEY,
   parsePlanningMode,
 } from './live-auto-mode.ts';
+import { createLiveCoverageDialog, type LiveCoverageDialogDayMeta } from './live-coverage-dialog.ts';
+import {
+  applyLocalDraftToPayload,
+  buildCanonicalDraftFingerprint,
+  buildLocalDraftStorageKey,
+  clearLocalDraft,
+  extractLocalDraftRows,
+  loadRecoverableLocalDraft,
+  saveLocalDraft,
+} from './local-draft-recovery.ts';
 import {
   activateBasePlanningTool,
   type CellPlanningStatus,
@@ -706,7 +719,22 @@ export function initScheduleMatrix(root: HTMLElement): void {
       : null;
 
   const coverageSlotConfigs = parseCoverageSlotConfigs(root.dataset.coverageSlots);
+  const coverageRuleConfigs: CoverageRuleConfig[] = parseCoverageRuleConfigs(
+    root.dataset.coverageRules,
+    coverageSlotConfigs
+  );
   const fairnessWindowLabel = root.dataset.fairnessWindowLabel ?? '';
+  let currentServerRevision = root.dataset.serverRevision ?? '';
+  const localDraftUserKey = root.dataset.userKey ?? '';
+  const localDraftKey =
+    canEditAny && localDraftUserKey !== '' && facilityId !== '' && yearStr !== '' && weekStr !== ''
+      ? buildLocalDraftStorageKey(localDraftUserKey, facilityId, yearStr, weekStr)
+      : '';
+  const localDraftStatusEl = root.querySelector<HTMLElement>('[data-local-draft-status]');
+  const offlinePillEl = root.querySelector<HTMLElement>('[data-offline-pill]');
+  const localDraftBannerEl = root.querySelector<HTMLElement>('[data-local-draft-banner]');
+  const liveCoverageOpenBtn = root.querySelector<HTMLButtonElement>('[data-coverage-dialog-open]');
+  const liveCoverageDialogEl = document.getElementById('schedule-live-coverage-dialog');
   const facilityFreeKeywords: string[] = (() => {
     const raw = root.dataset.facilityFreeKeywords;
     if (!raw) {
@@ -728,7 +756,10 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
   const ghostHintsToggleButton = root.querySelector<HTMLButtonElement>('[data-ghost-hints-toggle]');
   const ghostCopyWeekButton = root.querySelector<HTMLButtonElement>('[data-ghost-copy-week]');
-  let activeCoverageFilter: { day: number; slot: CoverageSlotKey } | null = null;
+  let activeCoverageFilter: { day: number; rule: CoverageRuleConfig } | null = null;
+  let latestCoverageReport: WeekCoverageReportDto | null = null;
+  let isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  let localDraftSaveTimerId: number | null = null;
   let ghostHintsEnabled = false;
   try {
     ghostHintsEnabled = window.localStorage.getItem(GHOST_HINTS_STORAGE_KEY) === '1';
@@ -1126,7 +1157,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
   }
 
   window.addEventListener('beforeunload', (event: BeforeUnloadEvent) => {
-    if (!hasUnsavedEdits) {
+    if (!hasUnsavedEdits || root.dataset.submitting === '1') {
       return;
     }
 
@@ -1450,6 +1481,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
   }
 
   function renderCoverageReport(report: WeekCoverageReportDto | null): void {
+    latestCoverageReport = report;
     if (!coveragePanel || !report) {
       return;
     }
@@ -1817,11 +1849,33 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
       li.append(pill, meaning);
 
-      if (showEffectTag && badge.effectSummary !== '') {
-        const effectTag = document.createElement('span');
-        effectTag.className = 'badge badge-muted';
-        effectTag.textContent = badge.effectSummary;
-        li.append(effectTag);
+      const explanationText = (badge.effectExplanation ?? '').trim() || badge.effectSummary.trim();
+      if (showEffectTag && explanationText !== '') {
+        const tipId = `used-code-${safeSlug !== '' ? safeSlug : badge.code.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+        const tipWrap = document.createElement('span');
+        tipWrap.className = 'info-tip';
+        tipWrap.dataset.infoTip = '';
+
+        const tipBtn = document.createElement('button');
+        tipBtn.type = 'button';
+        tipBtn.className = 'info-tip-trigger';
+        tipBtn.setAttribute('aria-label', `Info: ${badge.code} - ${badge.fullName}`);
+        tipBtn.setAttribute('aria-expanded', 'false');
+        tipBtn.setAttribute('aria-controls', `info-tip-${tipId}`);
+        tipBtn.dataset.infoTipTrigger = '';
+        tipBtn.textContent = 'i';
+
+        const tipPanel = document.createElement('span');
+        tipPanel.id = `info-tip-${tipId}`;
+        tipPanel.className = 'info-tip-panel';
+        tipPanel.setAttribute('role', 'tooltip');
+        tipPanel.hidden = true;
+        tipPanel.dataset.infoTipPanel = '';
+        tipPanel.textContent = explanationText;
+
+        tipWrap.append(tipBtn, tipPanel);
+        li.append(tipWrap);
+        bindInfoPopover(tipWrap);
       }
 
       items.push(li);
@@ -2109,6 +2163,11 @@ export function initScheduleMatrix(root: HTMLElement): void {
   function markEditedAndSchedulePreview(allowLiveRecalc = true): void {
     hasUnsavedEdits = true;
     setStatus('unsaved', 'Ungespeichert');
+    scheduleLocalDraftAutoSave();
+
+    if (isOffline) {
+      return;
+    }
 
     if (liveAutoModeEnabled && allowLiveRecalc && liveRecalculateUrl !== '') {
       if (previewTimerId !== null) {
@@ -2171,6 +2230,11 @@ export function initScheduleMatrix(root: HTMLElement): void {
       const typed = data as SaveApiResponse;
       applyScheduleResponse(typed.schedule);
       hasUnsavedEdits = false;
+      if (typed.schedule.serverRevision !== undefined && typed.schedule.serverRevision !== '') {
+        currentServerRevision = typed.schedule.serverRevision;
+        root.dataset.serverRevision = currentServerRevision;
+      }
+      resetLocalDraftBaselineAndClear();
       setStatus('saved', 'Gespeichert');
 
       const pubStatus = typed.schedule.publicationStatus;
@@ -2276,6 +2340,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
       if (typed.assignedShiftsCount > 0) {
         hasUnsavedEdits = true;
+        scheduleLocalDraftAutoSave();
         setStatus('unsaved', 'Entwurf pruefen & speichern');
       } else {
         setStatus(hasUnsavedEdits ? 'unsaved' : 'idle', hasUnsavedEdits ? 'Ungespeichert' : 'Bereit');
@@ -2369,9 +2434,15 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
       if (hasUnsavedEdits) {
         syncAutomationToolbar();
+        scheduleLocalDraftAutoSave();
         void runPreview();
       } else {
         applyScheduleResponse(typed.schedule);
+        if (typed.schedule.serverRevision !== undefined && typed.schedule.serverRevision !== '') {
+          currentServerRevision = typed.schedule.serverRevision;
+          root.dataset.serverRevision = currentServerRevision;
+        }
+        resetLocalDraftBaselineAndClear();
         setStatus('idle', 'Bereit');
       }
 
@@ -2549,10 +2620,97 @@ export function initScheduleMatrix(root: HTMLElement): void {
   // 100-step Undo/Redo history (cleared cleanly on publish in schedule-actions.ts)
   const undoStorageKey =
     facilityId !== '' && yearStr !== '' && weekStr !== '' ? `schedule_undo:${facilityId}:${yearStr}:${weekStr}` : '';
-  const undoHistory = new UndoHistory<ScheduleRequestPayload>(collectPayload(), {
+  const initialServerPayload = collectPayload();
+  let localDraftBaselineFingerprint = buildCanonicalDraftFingerprint(extractLocalDraftRows(initialServerPayload));
+  const undoHistory = new UndoHistory<ScheduleRequestPayload>(initialServerPayload, {
     maxSteps: 100,
     storageKey: undoStorageKey !== '' ? undoStorageKey : undefined,
     storage: window.sessionStorage,
+  });
+
+  function updateLocalDraftStatusBadge(savedAtLabel: string | null): void {
+    if (!localDraftStatusEl) {
+      return;
+    }
+    if (savedAtLabel === null) {
+      localDraftStatusEl.textContent = '';
+      localDraftStatusEl.hidden = true;
+      return;
+    }
+    localDraftStatusEl.textContent = `Lokal gesichert · ${savedAtLabel}`;
+    localDraftStatusEl.hidden = false;
+  }
+
+  function clearLocalDraftAndUi(): void {
+    if (localDraftSaveTimerId !== null) {
+      window.clearTimeout(localDraftSaveTimerId);
+      localDraftSaveTimerId = null;
+    }
+    if (localDraftKey !== '') {
+      clearLocalDraft(window.localStorage, localDraftKey);
+    }
+    updateLocalDraftStatusBadge(null);
+    if (localDraftBannerEl) {
+      localDraftBannerEl.hidden = true;
+    }
+  }
+
+  function resetLocalDraftBaselineAndClear(): void {
+    localDraftBaselineFingerprint = buildCanonicalDraftFingerprint(extractLocalDraftRows(collectPayload()));
+    clearLocalDraftAndUi();
+  }
+
+  function persistLocalDraftNow(): void {
+    if (localDraftKey === '') {
+      return;
+    }
+    const result = saveLocalDraft(
+      window.localStorage,
+      localDraftKey,
+      extractLocalDraftRows(collectPayload()),
+      localDraftBaselineFingerprint,
+      currentServerRevision
+    );
+    if (result.saved) {
+      updateLocalDraftStatusBadge(result.savedAtLabel);
+    } else if (result.cleared) {
+      updateLocalDraftStatusBadge(null);
+    }
+  }
+
+  function scheduleLocalDraftAutoSave(): void {
+    if (localDraftKey === '') {
+      return;
+    }
+    if (localDraftSaveTimerId !== null) {
+      window.clearTimeout(localDraftSaveTimerId);
+    }
+    localDraftSaveTimerId = window.setTimeout(() => {
+      localDraftSaveTimerId = null;
+      persistLocalDraftNow();
+    }, 1200);
+  }
+
+  function syncOfflineUi(): void {
+    if (offlinePillEl) {
+      offlinePillEl.hidden = !isOffline;
+    }
+  }
+
+  syncOfflineUi();
+  window.addEventListener('offline', () => {
+    isOffline = true;
+    syncOfflineUi();
+    if (hasUnsavedEdits) {
+      persistLocalDraftNow();
+    }
+  });
+  window.addEventListener('online', () => {
+    isOffline = false;
+    syncOfflineUi();
+    if (hasUnsavedEdits) {
+      showToast('Wieder online - lokal gesicherter Entwurf kann gespeichert werden.', 'info');
+    }
   });
 
   function syncUndoRedoButtons(): void {
@@ -2753,9 +2911,9 @@ export function initScheduleMatrix(root: HTMLElement): void {
           6: 'Sa',
           7: 'So',
         };
-        const slotLabel = coverageSlotConfigs?.[activeCoverageFilter.slot]?.label ?? activeCoverageFilter.slot;
+        const rule = activeCoverageFilter.rule;
         const eligibleCount = root.querySelectorAll('[data-employee-row].is-coverage-eligible').length;
-        planningToolHint.textContent = `Filter aktiv: ${dayShortLabels[activeCoverageFilter.day] ?? `Tag ${activeCoverageFilter.day}`} ${slotLabel} - ${eligibleCount} geeignete Mitarbeitende hervorgehoben (Esc zum Beenden).`;
+        planningToolHint.textContent = `Filter aktiv: ${dayShortLabels[activeCoverageFilter.day] ?? `Tag ${activeCoverageFilter.day}`} ${rule.name} (${rule.scopeLabel}) - ${eligibleCount} geeignete Mitarbeitende hervorgehoben (Esc zum Beenden).`;
         planningToolHint.hidden = false;
       } else {
         planningToolHint.textContent = '';
@@ -2938,10 +3096,24 @@ export function initScheduleMatrix(root: HTMLElement): void {
       const parsedPrevEnd = prevLastEndRaw !== '' ? Number.parseInt(prevLastEndRaw, 10) : Number.NaN;
       const parsedPrevDay = prevLastDayRaw !== '' ? Number.parseInt(prevLastDayRaw, 10) : Number.NaN;
       const weekEarlyLate = countRowWeekEarlyLate(row);
+      const secondaryAreaIds: string[] = (() => {
+        const rawSec = row.dataset.secondaryAreaIds;
+        if (!rawSec) {
+          return [];
+        }
+        try {
+          const parsed: unknown = JSON.parse(rawSec);
+          return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === 'string' && s !== '') : [];
+        } catch {
+          return [];
+        }
+      })();
 
       inputs.push({
         staffId,
         day,
+        areaId: row.dataset.areaId && row.dataset.areaId.trim() !== '' ? row.dataset.areaId.trim() : null,
+        secondaryAreaIds,
         isLocked: cell.dataset.cellLocked === '1' || row.dataset.canEdit !== '1',
         canEdit: row.dataset.canEdit === '1',
         isMinor: row.dataset.isMinor === '1',
@@ -2965,6 +3137,60 @@ export function initScheduleMatrix(root: HTMLElement): void {
     return inputs;
   }
 
+  const dialogWeekdays: LiveCoverageDialogDayMeta[] = (() => {
+    const shortLabels: Record<number, string> = {
+      1: 'Mo',
+      2: 'Di',
+      3: 'Mi',
+      4: 'Do',
+      5: 'Fr',
+      6: 'Sa',
+      7: 'So',
+    };
+    const metas: LiveCoverageDialogDayMeta[] = [];
+    for (let d = 1; d <= 7; d += 1) {
+      const bar = root.querySelector<HTMLElement>(`[data-coverage-slots-bar][data-day="${d}"]`);
+      metas.push({
+        day: d,
+        shortLabel: bar?.dataset.dayShort ?? shortLabels[d] ?? `T${d}`,
+        dateLabel: bar?.dataset.dayDate ?? '',
+        isWeekend: d >= 6,
+      });
+    }
+    return metas;
+  })();
+
+  const liveCoverageDialog =
+    liveCoverageDialogEl instanceof HTMLDialogElement
+      ? createLiveCoverageDialog({
+          dialog: liveCoverageDialogEl,
+          weekNumber: Number.parseInt(weekStr, 10) || 1,
+          year: Number.parseInt(yearStr, 10) || 2026,
+          weekdays: dialogWeekdays,
+          getRules: () => coverageRuleConfigs,
+          getDayRows: (day) => buildCoverageCellInputsForDay(day),
+          isDayHoliday: (day) => {
+            const noticeInput = root.querySelector<HTMLInputElement>(`[data-facility-notice-day="${day}"]`);
+            return isFacilityFreeDayNotice(noticeInput?.value ?? '', facilityFreeKeywords);
+          },
+          isWeekendVisible: () => isWeekendVisible,
+          isDraftLive: () => hasUnsavedEdits || isOffline,
+          getServerReport: () => latestCoverageReport,
+          onHighlightRule: (day, rule) => {
+            activeCoverageFilter = { day, rule };
+            applyCoverageFilterHighlights();
+            const firstEligible = root.querySelector<HTMLTableRowElement>('[data-employee-row].is-coverage-eligible');
+            firstEligible?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          },
+        })
+      : null;
+
+  if (liveCoverageOpenBtn && liveCoverageDialog) {
+    liveCoverageOpenBtn.addEventListener('click', () => {
+      liveCoverageDialog.openForDay();
+    });
+  }
+
   function applyCoverageFilterHighlights(): void {
     const allRows = Array.from(root.querySelectorAll<HTMLTableRowElement>('[data-employee-row]'));
     const allCells = Array.from(root.querySelectorAll<HTMLElement>('[data-day-cell]'));
@@ -2975,28 +3201,30 @@ export function initScheduleMatrix(root: HTMLElement): void {
       cell.classList.remove('is-coverage-eligible-cell');
     }
 
-    const allSlotButtons = root.querySelectorAll<HTMLButtonElement>('[data-coverage-slot-btn]');
-    for (const btn of allSlotButtons) {
+    const allRuleButtons = root.querySelectorAll<HTMLButtonElement>('[data-coverage-slot-btn]');
+    for (const btn of allRuleButtons) {
       const btnDay = Number.parseInt(btn.dataset.day ?? '0', 10);
-      const btnSlot = btn.dataset.slot;
+      const btnRuleId = btn.dataset.ruleId ?? '';
       const isPressed =
-        activeCoverageFilter !== null && activeCoverageFilter.day === btnDay && activeCoverageFilter.slot === btnSlot;
+        activeCoverageFilter !== null &&
+        activeCoverageFilter.day === btnDay &&
+        activeCoverageFilter.rule.id === btnRuleId;
       btn.setAttribute('aria-pressed', isPressed ? 'true' : 'false');
     }
 
-    if (activeCoverageFilter === null || !coverageSlotConfigs) {
+    if (activeCoverageFilter === null) {
       delete root.dataset.coverageFilterDay;
-      delete root.dataset.coverageFilterSlot;
+      delete root.dataset.coverageFilterRule;
       applyToolState(toolState);
       return;
     }
 
-    const { day, slot } = activeCoverageFilter;
+    const { day, rule } = activeCoverageFilter;
     root.dataset.coverageFilterDay = String(day);
-    root.dataset.coverageFilterSlot = slot;
+    root.dataset.coverageFilterRule = rule.id;
 
     const dayInputs = buildCoverageCellInputsForDay(day);
-    const eligibility = evaluateEligibleStaffForSlot(day, coverageSlotConfigs[slot], dayInputs);
+    const eligibility = evaluateEligibleStaffForRule(day, rule, dayInputs);
     const eligibleSet = new Set(eligibility.filter((item) => item.eligible).map((item) => item.staffId));
 
     for (const row of allRows) {
@@ -3015,10 +3243,38 @@ export function initScheduleMatrix(root: HTMLElement): void {
     applyToolState(toolState);
   }
 
+  function createAllOkCheckIcon(): SVGSVGElement {
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNs, 'svg');
+    svg.setAttribute('width', '12');
+    svg.setAttribute('height', '12');
+    svg.setAttribute('viewBox', '0 0 12 12');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svgNs, 'path');
+    path.setAttribute('d', 'M2.25 6.25L4.75 8.75L9.75 3.5');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.8');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.append(path);
+    return svg;
+  }
+
   function updateCoverageTrafficLights(): void {
-    if (!coverageSlotConfigs) {
+    if (coverageRuleConfigs.length === 0) {
       return;
     }
+
+    const dayShortLabels: Record<number, string> = {
+      1: 'Mo',
+      2: 'Di',
+      3: 'Mi',
+      4: 'Do',
+      5: 'Fr',
+      6: 'Sa',
+      7: 'So',
+    };
 
     for (let day = 1; day <= 7; day += 1) {
       const bar = root.querySelector<HTMLElement>(`[data-coverage-slots-bar][data-day="${day}"]`);
@@ -3029,27 +3285,114 @@ export function initScheduleMatrix(root: HTMLElement): void {
       const noticeInput = root.querySelector<HTMLInputElement>(`[data-facility-notice-day="${day}"]`);
       const isHoliday = isFacilityFreeDayNotice(noticeInput?.value ?? '', facilityFreeKeywords);
       const dayInputs = buildCoverageCellInputsForDay(day);
-      const evaluations = evaluateCoverageSlotsForDay(day, coverageSlotConfigs, dayInputs, isHoliday);
+      const evaluations = evaluateCoverageRulesForDay(day, coverageRuleConfigs, dayInputs, isHoliday);
+      const dayLabel = bar.dataset.dayShort ?? dayShortLabels[day] ?? `Tag ${day}`;
+      const projection = selectVisibleDayBadges(evaluations, dayLabel);
 
-      for (const evaluation of evaluations) {
-        const btn = bar.querySelector<HTMLButtonElement>(`[data-coverage-slot-btn][data-slot="${evaluation.slot}"]`);
-        if (!btn) {
-          continue;
-        }
-        btn.hidden = evaluation.state === 'inactive';
-        btn.dataset.state = evaluation.state;
-        btn.setAttribute('aria-label', evaluation.ariaLabel);
-        btn.title = evaluation.tooltip;
-        const countEl = btn.querySelector<HTMLElement>('[data-slot-count]');
-        if (countEl) {
+      const children: HTMLElement[] = [];
+
+      if (projection.mode === 'holiday') {
+        const holBtn = document.createElement('button');
+        holBtn.type = 'button';
+        holBtn.className = 'schedule-slot-pill schedule-slot-pill--holiday';
+        holBtn.dataset.coverageHolidayBtn = '';
+        holBtn.dataset.day = String(day);
+        holBtn.dataset.state = 'holiday';
+        holBtn.setAttribute(
+          'aria-label',
+          `Frei - Feiertag / Einrichtungsfrei am ${dayLabel}. Klicken fuer Live-Details`
+        );
+        holBtn.title = `Feiertag / Einrichtungsfrei am ${dayLabel}`;
+        holBtn.textContent = 'Frei';
+        holBtn.addEventListener('click', () => {
+          liveCoverageDialog?.openForDay(day);
+        });
+        children.push(holBtn);
+      } else if (projection.mode === 'all_ok') {
+        const okBtn = document.createElement('button');
+        okBtn.type = 'button';
+        okBtn.className = 'schedule-slot-pill schedule-slot-pill--all-ok';
+        okBtn.dataset.coverageAllOkBtn = '';
+        okBtn.dataset.day = String(day);
+        okBtn.dataset.state = 'ok';
+        okBtn.setAttribute('aria-label', projection.allOkAriaLabel);
+        okBtn.title = projection.allOkAriaLabel;
+
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'schedule-slot-count';
+        labelSpan.textContent = projection.allOkLabel;
+
+        okBtn.append(createAllOkCheckIcon(), labelSpan);
+        okBtn.addEventListener('click', () => {
+          liveCoverageDialog?.openForDay(day);
+        });
+        children.push(okBtn);
+      } else if (projection.mode === 'open') {
+        for (const evaluation of projection.visible) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'schedule-slot-pill';
+          btn.dataset.coverageSlotBtn = '';
+          btn.dataset.day = String(day);
+          btn.dataset.ruleId = evaluation.rule.id;
+          btn.dataset.state = evaluation.state;
+          const isPressed =
+            activeCoverageFilter !== null &&
+            activeCoverageFilter.day === day &&
+            activeCoverageFilter.rule.id === evaluation.rule.id;
+          btn.setAttribute('aria-pressed', isPressed ? 'true' : 'false');
+          btn.setAttribute('aria-label', evaluation.ariaLabel);
+          btn.title = evaluation.tooltip;
+
+          const dot = document.createElement('span');
+          dot.className = 'schedule-slot-dot';
+          dot.setAttribute('aria-hidden', 'true');
+
+          const countEl = document.createElement('span');
+          countEl.className = 'schedule-slot-count tabular-nums';
+          countEl.dataset.slotCount = '';
           countEl.textContent = evaluation.badgeText;
+
+          btn.append(dot, countEl);
+          btn.addEventListener('click', () => {
+            if (
+              activeCoverageFilter !== null &&
+              activeCoverageFilter.day === day &&
+              activeCoverageFilter.rule.id === evaluation.rule.id
+            ) {
+              activeCoverageFilter = null;
+            } else {
+              activeCoverageFilter = { day, rule: evaluation.rule };
+            }
+            applyCoverageFilterHighlights();
+          });
+          children.push(btn);
+        }
+
+        if (projection.overflowCount > 0) {
+          const overflowBtn = document.createElement('button');
+          overflowBtn.type = 'button';
+          overflowBtn.className = 'schedule-slot-pill schedule-slot-pill--overflow';
+          overflowBtn.dataset.coverageOverflowBtn = '';
+          overflowBtn.dataset.day = String(day);
+          overflowBtn.dataset.state = 'under';
+          overflowBtn.setAttribute('aria-label', projection.overflowAriaLabel);
+          overflowBtn.title = projection.overflowAriaLabel;
+          overflowBtn.textContent = projection.overflowLabel;
+          overflowBtn.addEventListener('click', () => {
+            liveCoverageDialog?.openForDay(day);
+          });
+          children.push(overflowBtn);
         }
       }
+
+      bar.replaceChildren(...children);
     }
 
     if (activeCoverageFilter !== null) {
       applyCoverageFilterHighlights();
     }
+    liveCoverageDialog?.refreshIfOpen();
   }
 
   function updateFairnessCounters(): void {
@@ -3765,22 +4108,46 @@ export function initScheduleMatrix(root: HTMLElement): void {
     redoButton.addEventListener('click', performRedo);
   }
 
-  // Clickable coverage slot traffic-light buttons in day headers
-  const coverageSlotButtons = root.querySelectorAll<HTMLButtonElement>('[data-coverage-slot-btn]');
-  for (const slotBtn of coverageSlotButtons) {
-    slotBtn.addEventListener('click', () => {
-      const day = Number.parseInt(slotBtn.dataset.day ?? '0', 10);
-      const slot = slotBtn.dataset.slot;
-      if (day < 1 || day > 7 || (slot !== 'early' && slot !== 'core' && slot !== 'late')) {
-        return;
+  // Local auto-draft recovery banner check on initial boot
+  if (localDraftKey !== '' && localDraftBannerEl) {
+    const recoverable = loadRecoverableLocalDraft(
+      window.localStorage,
+      localDraftKey,
+      localDraftBaselineFingerprint,
+      currentServerRevision
+    );
+    if (recoverable !== null) {
+      const messageEl = localDraftBannerEl.querySelector<HTMLElement>('[data-local-draft-message]');
+      const conflictEl = localDraftBannerEl.querySelector<HTMLElement>('[data-local-draft-conflict]');
+      const restoreBtn = localDraftBannerEl.querySelector<HTMLButtonElement>('[data-local-draft-restore]');
+      const discardBtn = localDraftBannerEl.querySelector<HTMLButtonElement>('[data-local-draft-discard]');
+
+      if (messageEl) {
+        messageEl.textContent = `Nicht gespeicherten Entwurf von ${recoverable.savedAtLabel} Uhr gefunden.`;
       }
-      if (activeCoverageFilter !== null && activeCoverageFilter.day === day && activeCoverageFilter.slot === slot) {
-        activeCoverageFilter = null;
-      } else {
-        activeCoverageFilter = { day, slot };
+      if (conflictEl) {
+        conflictEl.hidden = !recoverable.hasServerConflict;
       }
-      applyCoverageFilterHighlights();
-    });
+      localDraftBannerEl.hidden = false;
+
+      if (restoreBtn) {
+        restoreBtn.addEventListener('click', () => {
+          const merged = applyLocalDraftToPayload(collectPayload(), recoverable.draft.rows);
+          applySnapshotToDom(merged);
+          pushUndoSnapshot();
+          localDraftBannerEl.hidden = true;
+          updateLocalDraftStatusBadge(recoverable.savedAtLabel);
+          showToast(`Lokaler Entwurf von ${recoverable.savedAtLabel} Uhr wiederhergestellt.`, 'success');
+        });
+      }
+
+      if (discardBtn) {
+        discardBtn.addEventListener('click', () => {
+          clearLocalDraftAndUi();
+          showToast('Lokaler Entwurf verworfen.', 'info');
+        });
+      }
+    }
   }
 
   // Previous-week ghost hints toggle + week/row 1-click copy triggers

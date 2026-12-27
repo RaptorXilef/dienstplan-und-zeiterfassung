@@ -6,7 +6,7 @@
   <header class="my-week-header">
     <div class="my-week-header-main">
       <div class="my-week-title-row">
-        <h2 class="my-week-heading">Meine Woche</h2>
+        <h2 class="my-week-heading">{{ cardsHeading|default('Meine Woche') }}</h2>
         <span class="my-week-kw-pill tabular-nums">
           KW {{ schedule.weekNumber }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }})
         </span>

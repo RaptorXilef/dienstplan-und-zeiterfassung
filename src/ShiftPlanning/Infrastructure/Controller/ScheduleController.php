@@ -253,7 +253,14 @@ final class ScheduleController extends AbstractController
         $areaId = $rawArea !== '' ? $this->parseAreaId($rawArea) : null;
 
         $rawView = strtolower(trim($request->query->getString('view', 'standard')));
-        $viewMode = $rawView === 'simple' ? 'simple' : 'standard';
+        $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
+        $viewMode = match ($rawView) {
+            'simple' => 'simple',
+            'personal' => $isEmployeeViewer ? 'standard' : 'personal',
+            default => 'standard',
+        };
+        $rawLayout = strtolower(trim($request->query->getString('layout', 'compact')));
+        $printLayout = ($viewMode === 'simple' && !$isEmployeeViewer && $rawLayout === 'detail') ? 'detail' : 'compact';
         $compactNames = $request->query->getBoolean('compact', false);
 
         if ($viewMode === 'simple' && $areaId !== null && $actor->highestRole() === UserRole::Planer) {
@@ -298,7 +305,6 @@ final class ScheduleController extends AbstractController
             || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject);
 
         $linkedStaffId = $actor->getLinkedStaffId();
-        $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
         $employeesCanViewTeamSchedule = $facility === null || $facility->employeesCanViewTeamSchedule;
 
         $canUseDirectShiftActions = $schedule->workspaceLoaded
@@ -322,7 +328,7 @@ final class ScheduleController extends AbstractController
 
         $canDownloadWeeklyPdf = $schedule->workspaceLoaded && !$isEmployeeViewer;
 
-        $simpleSchedule = ($viewMode === 'simple' && $schedule->workspaceLoaded && $schedule->isWeekPublishedForViewer)
+        $simpleSchedule = ($viewMode === 'simple' && $printLayout === 'compact' && $schedule->workspaceLoaded && $schedule->isWeekPublishedForViewer)
             ? $this->simpleScheduleBuilder->build(
                 schedule: $schedule,
                 actor: $actor,
@@ -331,10 +337,75 @@ final class ScheduleController extends AbstractController
             )
             : null;
 
+        /** @var list<array{id: string, displayName: string}> $selectableStaff */
+        $selectableStaff = [];
+        $personalRow = null;
+        $isoWeekObj = new IsoWeek($year, $week);
+        $personalCalendarYear = (int) $isoWeekObj->thursday()->format('Y');
+        $personalCalendarMonth = (int) $isoWeekObj->thursday()->format('n');
+
+        if ($viewMode === 'personal' && !$isEmployeeViewer && $schedule->workspaceLoaded) {
+            foreach ($schedule->rows as $candidateRow) {
+                $selectableStaff[] = [
+                    'id' => $candidateRow->staffId,
+                    'displayName' => $candidateRow->displayName,
+                ];
+            }
+            usort(
+                $selectableStaff,
+                static fn (array $a, array $b): int => strcasecmp($a['displayName'], $b['displayName']),
+            );
+
+            $requestedStaffRaw = trim($request->query->getString('staff'));
+            if ($requestedStaffRaw === '') {
+                $requestedStaffRaw = trim($request->query->getString('staffId'));
+            }
+
+            if ($requestedStaffRaw !== '') {
+                foreach ($schedule->rows as $candidateRow) {
+                    if ($candidateRow->staffId === $requestedStaffRaw) {
+                        $personalRow = $candidateRow;
+                        break;
+                    }
+                }
+            }
+
+            if ($personalRow === null && $linkedStaffId !== null) {
+                $linkedStr = $linkedStaffId->toString();
+                foreach ($schedule->rows as $candidateRow) {
+                    if ($candidateRow->staffId === $linkedStr) {
+                        $personalRow = $candidateRow;
+                        break;
+                    }
+                }
+            }
+
+            if ($personalRow === null) {
+                foreach ($schedule->rows as $candidateRow) {
+                    if ($candidateRow->isActive) {
+                        $personalRow = $candidateRow;
+                        break;
+                    }
+                }
+            }
+
+            if ($personalRow === null && $schedule->rows !== []) {
+                $personalRow = $schedule->rows[0];
+            }
+        }
+
+        $actorUserIdHash = substr(hash('sha256', $actor->getActorUserId()->toString()), 0, 12);
+
         return $this->render('schedule/week.html.twig', [
             'schedule' => $schedule,
             'viewMode' => $viewMode,
+            'printLayout' => $printLayout,
             'simpleSchedule' => $simpleSchedule,
+            'personalRow' => $personalRow,
+            'selectableStaff' => $selectableStaff,
+            'personalCalendarYear' => $personalCalendarYear,
+            'personalCalendarMonth' => $personalCalendarMonth,
+            'actorUserIdHash' => $actorUserIdHash,
             'compactNames' => $compactNames && !$isEmployeeViewer,
             'canDownloadWeeklyPdf' => $canDownloadWeeklyPdf,
             'csrfTokenId' => $this->csrfTokenId($parsedFacilityId, $year, $week),

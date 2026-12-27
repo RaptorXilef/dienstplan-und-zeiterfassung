@@ -15,7 +15,7 @@
 
 ## Checkliste
 
-- [ ] **25A - Wochenplan-UX, problemorientierte Ampeln, klare 3 Ansichtsmodi, vereinte Live-Besetzungspruefung & Ausfallschutz (Auto-Draft)**
+- [x] **25A - Wochenplan-UX, problemorientierte Ampeln, klare 3 Ansichtsmodi, vereinte Live-Besetzungspruefung & Ausfallschutz (Auto-Draft)**
 - [ ] **25B - Regel-Studio & Automatisierung aufraeumen: 5 ruhige Tabs, "Jeder Bereich einzeln", Sa/So, einheitliche Fairness-Limits mit dynamischem Ausblenden, vereinte Tagesvorlagen & Ungespeichert-Schutz**
 
 ---
@@ -77,3 +77,12 @@
 ## Umsetzungsprotokoll (append-only)
 
 _(Eintraege werden nach Abschluss der Teilphasen hier angehaengt.)_
+
+### Phase 25A (Wochenplan-UX, problemorientierte Ampeln, 3 Ansichtsmodi, vereinte Live-Besetzungspruefung & Auto-Draft)
+
+- **Problemorientierte Ampeln im Tageskopf (`CoverageSlotDefinitionResolver::resolveRuleDefinitions()`, `assets/schedule/coverage-traffic-light.ts`):** Bewertet alle aktiven Besetzungsregeln inkl. Bereichsregeln und Zweitbereichen (`allowSecondaryAreas`), kompaktes Format ohne doppeltes `(-N)` (z. B. `F 0/1`, `KrK 1/2`), Prioritaet Rot (`under`) -> Gelb (`tight`), max. 3-4 Badges (bei > 4: Top 3 + `+N`), automatisches Verschwinden/Nachruecken nach Erfuellung, einzelner gruener Haken (`OK`) bei voller Erfuellung sowie neutrales `Frei` bei Feiertag/Einrichtungsfrei. WCAG-2.5.3-konformes `aria-label`-Prefix.
+- **Vereinte Live-Besetzungspruefung direkt im Wochenplan (`assets/schedule/live-coverage-dialog.ts`, `#schedule-live-coverage-dialog`):** Oeffnet per `Alle Regeln live pruefen`, gruenem `OK`-Haken, `Frei` oder `+N`-Badge als `<dialog class="app-dialog">` mit Wochen-Summen-Pills, `Live-Entwurf`-Badge, Tages-Tabs, Min-/Ideal-/Max-/Fachkraft-/Schluessel-Aufschluesselung, Zeitfenster-Luecken und 1-Klick-Button `Einspringer zeigen`.
+- **Entschlackte Code-Legende (`ScheduleCodeDefinition::effectExplanationText()`, `ScheduleCodeBadgeView::$effectExplanation`, `assets/ui/info-popover.ts`):** Ruhige Badges (`U = Urlaub`) mit `(i)`-Hover-/Fokus-/Klick-Popover fuer Klartext-Auswirkungen auf Urlaubs- und Stundenkonto. `bindInfoPopover()` bindet dynamisch nach Live-Previews erzeugte Popovers zentral inkl. `pruneDetachedControllers()`.
+- **3 flache Ansichtsmodi (`ScheduleController::week()`, `templates/schedule/_schedule_mode_switcher.html.twig`, `_schedule_personal_view.html.twig`, `_schedule_simple_view.html.twig`, `ReportingController`):** Fuer Planung/Leitung getrennt in `Planungsmodus` (inkl. Direktlink `Drucken / PDF`), `Einzelansicht` (`?view=personal&staff=...`, mit Personenauswahl & `Woche | Monat | Jahr`-Umschalter; auch aus `calendar_month`/`calendar_year` verlinkt) und `Druck & Aushang` (`?view=simple&layout=compact|detail` mit `Kompakt (Aushang)` vs. `Detail-Plan` und direkten `Drucken`-/`PDF speichern`-Buttons). `ROLE_MITARBEITER` behaelt unveraendert seine gewohnte Einzelansicht.
+- **Lokaler Ausfallschutz / Auto-Draft (`assets/schedule/local-draft-recovery.ts`, `schedule-matrix.ts`, `schedule-actions.ts`, `WeekScheduleCalculatorService::computeServerRevision()`):** DSGVO-minimales `localStorage`-Schema (`schedule_autodraft_v1:<userKey>:<facilityId>:<year>:<week>`, ausschliesslich Schichtbloecke, `planningStatus` und Gleitzeit-Flag/Label; 0 Namen/Notizen/Ereignisse), `1200 ms`-Debounce, Statuspille `Lokal gesichert · HH:MM`, Offline-Pille, Wiederherstellungs-/Verwerfen-Banner mit `hasServerConflict`-Warnung, automatische Bereinigung bei Speichern/Freigeben sowie `beforeunload`-Schutz (ausgesetzt waehrend Freigabe-Submit).
+- **CSP, Print & Tests:** 0 neue Routen, 0 neue Migrationen, 0 `innerHTML`, 0 Inline-`style=`, `@media print` blendet Mode-Switcher, Auto-Draft-/Offline-UI, `Alle Regeln live pruefen` und `.info-tip` aus. Abgesichert durch `tests/Frontend/coverage-traffic-light.test.ts`, `tests/Frontend/local-draft-recovery.test.ts`, `tests/Unit/SharedKernel/Domain/ScheduleCodeCatalogTest.php`, `tests/Unit/ShiftPlanning/Domain/CoverageSlotDefinitionResolverTest.php`, `tests/Functional/ShiftPlanning/ScheduleWorkflowTest.php` und `tests/E2E/schedule.spec.ts`.

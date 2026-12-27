@@ -255,6 +255,40 @@ final readonly class ScheduleCodeDefinition
         return implode(' | ', $parts);
     }
 
+    public function effectExplanationText(): string
+    {
+        $parts = [];
+
+        if ($this->counter !== ScheduleCodeCounter::None && $this->effectiveCounterDelta() > 0.0) {
+            $delta = self::formatGermanFactor($this->effectiveCounterDelta());
+            $parts[] = match ($this->counter) {
+                ScheduleCodeCounter::Urlaub => sprintf('Urlaubskonto: -%s Tag', $delta),
+                ScheduleCodeCounter::Azv => sprintf('AZV-Konto: -%s Tag', $delta),
+                ScheduleCodeCounter::Rt => sprintf('Regenerationstage: -%s Tag', $delta),
+                ScheduleCodeCounter::Krank,
+                ScheduleCodeCounter::KindKrank,
+                ScheduleCodeCounter::KrankArbeit,
+                ScheduleCodeCounter::KrankOhneAttest,
+                ScheduleCodeCounter::Bildungsurlaub => sprintf('Jahreszaehler %s: +%s Tag', $this->counter->shortLabel(), $delta),
+            };
+        } elseif ($this->effect === ScheduleCodeEffect::HintOnly) {
+            $parts[] = 'Kein Kontoabzug';
+        }
+
+        $parts[] = match ($this->effect) {
+            ScheduleCodeEffect::HintOnly => 'Stundenkonto: keine Auswirkung (nur Hinweis / Badge)',
+            ScheduleCodeEffect::PaidNeutralDay => 'Stundenkonto: +/- 0 h (wird als Sollzeit gutgeschrieben)',
+            ScheduleCodeEffect::PartialPaidAbsence => sprintf(
+                'Stundenkonto: %d %% der Tages-Sollzeit gutgeschrieben',
+                (int) round($this->effectiveAbsenceFraction() * 100.0),
+            ),
+            ScheduleCodeEffect::TargetReduction => 'Stundenkonto: reduziert die Tages-/Wochen-Sollzeit',
+            ScheduleCodeEffect::NoBreakOverride => 'Pause: kein automatischer Pausenabzug an diesem Tag',
+        };
+
+        return implode(' - ', $parts);
+    }
+
     public function effectiveAbsenceFraction(): float
     {
         return match ($this->effect) {

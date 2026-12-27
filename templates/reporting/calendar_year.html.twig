@@ -33,6 +33,18 @@
             </div>
 
             <div class="cal-header-controls no-print">
+                {% if canPlanTeamSchedule|default(false) %}
+                    {{ include('schedule/_schedule_mode_switcher.html.twig', {
+                        facilityId: calendar.facilityId,
+                        year: calendar.year == calendar.todayYear ? calendar.todayIsoYear : calendar.year,
+                        weekNumber: calendar.year == calendar.todayYear ? calendar.todayIsoWeek : 1,
+                        activeMode: 'personal',
+                        selectedAreaId: null,
+                        detailLevel: null,
+                        showWeekend: false,
+                        personalStaffId: calendar.staffId,
+                    }, with_context: false) }}
+                {% endif %}
                 <nav class="cal-view-switcher" aria-label="Kalenderansicht wechseln">
                     <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page">Jahr</span>
                     <a
@@ -46,7 +58,13 @@
                     >Monat</a>
                     <a
                         class="cal-view-switcher-item"
-                        href="{{ path('app_schedule_week', {
+                        href="{{ path('app_schedule_week', canPlanTeamSchedule|default(false) ? {
+                            facilityId: calendar.facilityId,
+                            year: calendar.year == calendar.todayYear ? calendar.todayIsoYear : calendar.year,
+                            week: calendar.year == calendar.todayYear ? calendar.todayIsoWeek : 1,
+                            view: 'personal',
+                            staff: calendar.staffId,
+                        } : {
                             facilityId: calendar.facilityId,
                             year: calendar.year == calendar.todayYear ? calendar.todayIsoYear : calendar.year,
                             week: calendar.year == calendar.todayYear ? calendar.todayIsoWeek : 1,

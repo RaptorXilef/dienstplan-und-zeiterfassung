@@ -13,6 +13,7 @@ use App\ShiftPlanning\Domain\WeekPublicationStatus;
 /**
  * @phpstan-import-type KeywordColorGroup from FacilitySummary
  * @phpstan-import-type CoverageSlotMap from CoverageSlotDefinitionResolver
+ * @phpstan-import-type CoverageRuleConfig from CoverageSlotDefinitionResolver
  */
 final readonly class WeekScheduleView
 {
@@ -31,6 +32,7 @@ final readonly class WeekScheduleView
      * @param list<array{code: string, fullName: string, label: string, effectSummary: string, cssSlug: string, origin: string}> $suggestedCodeOptions
      * @param list<array{id: string, label: string, mode: string, startTime: ?string, endTime: ?string, sortOrder: int}>         $facilityTimeTemplates
      * @param ?CoverageSlotMap                                                                                                   $coverageSlots
+     * @param ?list<CoverageRuleConfig>                                                                                          $coverageRules
      * @param list<string>                                                                                                       $facilityFreeKeywords
      */
     public function __construct(
@@ -86,6 +88,8 @@ final readonly class WeekScheduleView
         public array $facilityTimeTemplates = [],
         public bool $canEditFacilityTemplates = false,
         public ?array $coverageSlots = null,
+        public ?array $coverageRules = null,
+        public string $serverRevision = '',
         public string $fairnessWindowLabel = '',
         public array $facilityFreeKeywords = ['feiertag', 'frei'],
         public string $defaultPlanningMode = 'rules',
@@ -172,6 +176,8 @@ final readonly class WeekScheduleView
             'facilityTimeTemplates' => $this->facilityTimeTemplates,
             'canEditFacilityTemplates' => $this->canEditFacilityTemplates,
             'coverageSlots' => $this->coverageSlots,
+            'coverageRules' => $this->coverageRules,
+            'serverRevision' => $this->serverRevision,
             'fairnessWindowLabel' => $this->fairnessWindowLabel,
             'facilityFreeKeywords' => $this->facilityFreeKeywords,
             'defaultPlanningMode' => $this->defaultPlanningMode,

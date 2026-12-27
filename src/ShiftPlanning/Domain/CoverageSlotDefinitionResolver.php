@@ -34,6 +34,23 @@ use App\SharedKernel\Domain\AreaId;
  *     core: CoverageSlotConfig,
  *     late: CoverageSlotConfig,
  * }
+ * @phpstan-type CoverageRuleConfig array{
+ *     id: string,
+ *     name: string,
+ *     shortLabel: string,
+ *     areaId: ?string,
+ *     areaName: ?string,
+ *     scopeLabel: string,
+ *     weekdays: list<int>,
+ *     startMinutes: int,
+ *     endMinutes: int,
+ *     minStaff: int,
+ *     idealStaff: ?int,
+ *     maxStaff: ?int,
+ *     minQualifiedAdults: int,
+ *     requireKeyHolder: bool,
+ *     slotKey: 'early'|'core'|'late'|null,
+ * }
  * @phpstan-type SchedulingProfileMeta array{
  *     allowedWeekdays: list<int>,
  *     earliestStartMinutes: int,
@@ -122,6 +139,160 @@ final readonly class CoverageSlotDefinitionResolver
                 fallbackMinStaff: 1,
             ),
         ];
+    }
+
+    /**
+     * Resolves all active staffing rules (facility-wide + area-specific) for live
+     * client-side problem-oriented traffic lights and the live coverage detail dialog.
+     * Falls back to Frueh/Kern/Spaet defaults when no active custom rules exist.
+     *
+     * @param array<string, string> $areaNamesById
+     *
+     * @return list<CoverageRuleConfig>
+     */
+    public function resolveRuleDefinitions(
+        AutomationConfigRecord $config,
+        array $areaNamesById,
+        ?AreaId $selectedAreaId = null,
+    ): array {
+        $fairness = $config->effectiveFairnessPolicy();
+        $earlyShiftType = $this->resolveShiftType($config->shiftTypes, $fairness->earlyShiftTypeCode, ['fruehdienst', 'fd', 'early']);
+        $coreShiftType = $this->resolveShiftType($config->shiftTypes, 'kernzeit', ['kernzeit', 'kz', 'core']);
+        $lateShiftType = $this->resolveShiftType($config->shiftTypes, $fairness->lateShiftTypeCode, ['spaetdienst', 'sd', 'late']);
+
+        $activeRules = [];
+        foreach ($config->staffingRules as $rule) {
+            if (!$rule->isActive) {
+                continue;
+            }
+            $activeRules[] = $rule;
+        }
+
+        if ($activeRules === []) {
+            $slots = $this->resolveSlotDefinitions($config, $selectedAreaId);
+
+            return [
+                [
+                    'id' => 'default-early',
+                    'name' => 'Fruehdienst (Standard)',
+                    'shortLabel' => 'F',
+                    'areaId' => null,
+                    'areaName' => null,
+                    'scopeLabel' => 'Gesamthaus',
+                    'weekdays' => self::WORKDAYS,
+                    'startMinutes' => $slots['early']['startMinutes'],
+                    'endMinutes' => $slots['early']['endMinutes'],
+                    'minStaff' => $slots['early']['byDay'][1]['minStaff'],
+                    'idealStaff' => $slots['early']['byDay'][1]['idealStaff'],
+                    'maxStaff' => null,
+                    'minQualifiedAdults' => 0,
+                    'requireKeyHolder' => false,
+                    'slotKey' => 'early',
+                ],
+                [
+                    'id' => 'default-core',
+                    'name' => 'Kernzeit (Standard)',
+                    'shortLabel' => 'K',
+                    'areaId' => null,
+                    'areaName' => null,
+                    'scopeLabel' => 'Gesamthaus',
+                    'weekdays' => self::WORKDAYS,
+                    'startMinutes' => $slots['core']['startMinutes'],
+                    'endMinutes' => $slots['core']['endMinutes'],
+                    'minStaff' => $slots['core']['byDay'][1]['minStaff'],
+                    'idealStaff' => $slots['core']['byDay'][1]['idealStaff'],
+                    'maxStaff' => null,
+                    'minQualifiedAdults' => 0,
+                    'requireKeyHolder' => false,
+                    'slotKey' => 'core',
+                ],
+                [
+                    'id' => 'default-late',
+                    'name' => 'Spaetdienst (Standard)',
+                    'shortLabel' => 'S',
+                    'areaId' => null,
+                    'areaName' => null,
+                    'scopeLabel' => 'Gesamthaus',
+                    'weekdays' => self::WORKDAYS,
+                    'startMinutes' => $slots['late']['startMinutes'],
+                    'endMinutes' => $slots['late']['endMinutes'],
+                    'minStaff' => $slots['late']['byDay'][1]['minStaff'],
+                    'idealStaff' => $slots['late']['byDay'][1]['idealStaff'],
+                    'maxStaff' => null,
+                    'minQualifiedAdults' => 0,
+                    'requireKeyHolder' => false,
+                    'slotKey' => 'late',
+                ],
+            ];
+        }
+
+        $filteredRules = [];
+        foreach ($activeRules as $rule) {
+            if ($selectedAreaId !== null && $rule->areaId !== null && !$rule->areaId->equals($selectedAreaId)) {
+                continue;
+            }
+            $filteredRules[] = $rule;
+        }
+
+        usort(
+            $filteredRules,
+            static function (StaffingRuleRecord $a, StaffingRuleRecord $b): int {
+                $aStart = ($a->startHour * 60) + $a->startMinute;
+                $bStart = ($b->startHour * 60) + $b->startMinute;
+                if ($aStart !== $bStart) {
+                    return $aStart <=> $bStart;
+                }
+
+                $aEnd = ($a->endHour * 60) + $a->endMinute;
+                $bEnd = ($b->endHour * 60) + $b->endMinute;
+                if ($aEnd !== $bEnd) {
+                    return $aEnd <=> $bEnd;
+                }
+
+                $aIsArea = $a->areaId !== null ? 1 : 0;
+                $bIsArea = $b->areaId !== null ? 1 : 0;
+                if ($aIsArea !== $bIsArea) {
+                    return $aIsArea <=> $bIsArea;
+                }
+
+                return strcmp($a->name, $b->name);
+            },
+        );
+
+        /** @var list<CoverageRuleConfig> $resolved */
+        $resolved = [];
+        /** @var array<string, int> $usedShortLabels */
+        $usedShortLabels = [];
+
+        foreach ($filteredRules as $rule) {
+            $areaIdStr = $rule->areaId?->toString();
+            $areaName = $areaIdStr !== null ? ($areaNamesById[$areaIdStr] ?? 'Bereich') : null;
+            $scopeLabel = $areaName ?? 'Gesamthaus';
+            $slotKey = $this->classifyRuleSlot($rule, $earlyShiftType, $coreShiftType, $lateShiftType);
+            $baseShort = $this->deriveBaseShortLabel($rule, $slotKey, $areaName);
+            $shortLabel = $this->disambiguateShortLabel($baseShort, $usedShortLabels);
+            $usedShortLabels[$shortLabel] = ($usedShortLabels[$shortLabel] ?? 0) + 1;
+
+            $resolved[] = [
+                'id' => $rule->id,
+                'name' => $rule->name,
+                'shortLabel' => $shortLabel,
+                'areaId' => $areaIdStr,
+                'areaName' => $areaName,
+                'scopeLabel' => $scopeLabel,
+                'weekdays' => $rule->weekdays,
+                'startMinutes' => ($rule->startHour * 60) + $rule->startMinute,
+                'endMinutes' => ($rule->endHour * 60) + $rule->endMinute,
+                'minStaff' => $rule->minStaff,
+                'idealStaff' => $rule->idealStaff,
+                'maxStaff' => $rule->maxStaff,
+                'minQualifiedAdults' => $rule->minQualifiedAdults,
+                'requireKeyHolder' => $rule->requireKeyHolder,
+                'slotKey' => $slotKey,
+            ];
+        }
+
+        return $resolved;
     }
 
     /**
@@ -358,5 +529,89 @@ final readonly class CoverageSlotDefinitionResolver
         $ascii = str_replace(['ä', 'ö', 'ü', 'ß'], ['ae', 'oe', 'ue', 'ss'], $lower);
 
         return preg_replace('/[^a-z0-9]+/', '', $ascii) ?? '';
+    }
+
+    /**
+     * @param 'early'|'core'|'late'|null $slotKey
+     */
+    private function deriveBaseShortLabel(StaffingRuleRecord $rule, ?string $slotKey, ?string $areaName): string
+    {
+        if ($rule->areaId === null && $slotKey !== null) {
+            return match ($slotKey) {
+                'early' => 'F',
+                'core' => 'K',
+                'late' => 'S',
+            };
+        }
+
+        $slotInitial = match ($slotKey) {
+            'early' => 'F',
+            'core' => 'K',
+            'late' => 'S',
+            null => null,
+        };
+
+        if ($areaName !== null && $slotInitial !== null) {
+            $areaPrefix = $this->extractAsciiPrefix($areaName, 2);
+            if ($areaPrefix !== '') {
+                return $areaPrefix.$slotInitial;
+            }
+        }
+
+        $asciiName = str_replace(
+            ['Ä', 'Ö', 'Ü', 'ä', 'ö', 'ü', 'ß'],
+            ['Ae', 'Oe', 'Ue', 'ae', 'oe', 'ue', 'ss'],
+            trim($rule->name),
+        );
+        $words = preg_split('/[^A-Za-z0-9]+/', $asciiName, -1, PREG_SPLIT_NO_EMPTY);
+        if (is_array($words) && count($words) >= 2) {
+            $initials = '';
+            foreach (array_slice($words, 0, 3) as $word) {
+                $initials .= strtoupper(substr($word, 0, 1));
+            }
+
+            return $initials;
+        }
+
+        $prefix = $this->extractAsciiPrefix($rule->name, 3);
+
+        return $prefix !== '' ? $prefix : 'R';
+    }
+
+    private function extractAsciiPrefix(string $raw, int $maxLength): string
+    {
+        $ascii = str_replace(
+            ['Ä', 'Ö', 'Ü', 'ä', 'ö', 'ü', 'ß'],
+            ['Ae', 'Oe', 'Ue', 'ae', 'oe', 'ue', 'ss'],
+            trim($raw),
+        );
+        $clean = preg_replace('/[^A-Za-z0-9]+/', '', $ascii) ?? '';
+        if ($clean === '') {
+            return '';
+        }
+
+        $slice = substr($clean, 0, max(1, $maxLength));
+
+        return strtoupper(substr($slice, 0, 1)).substr($slice, 1);
+    }
+
+    /**
+     * @param array<string, int> $usedShortLabels
+     */
+    private function disambiguateShortLabel(string $baseShort, array $usedShortLabels): string
+    {
+        if (!isset($usedShortLabels[$baseShort])) {
+            return $baseShort;
+        }
+
+        $trimmedBase = substr($baseShort, 0, 2);
+        for ($suffix = 2; $suffix <= 99; ++$suffix) {
+            $candidate = $trimmedBase.$suffix;
+            if (!isset($usedShortLabels[$candidate])) {
+                return $candidate;
+            }
+        }
+
+        return $baseShort;
     }
 }

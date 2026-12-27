@@ -15,6 +15,7 @@ final readonly class ScheduleCodeBadgeView
         public string $effectSummary,
         public string $origin,
         public bool $isSensitive,
+        public string $effectExplanation = '',
     ) {
     }
 
@@ -27,6 +28,7 @@ final readonly class ScheduleCodeBadgeView
             effectSummary: $definition->effectSummaryLabel(),
             origin: $definition->origin->value,
             isSensitive: $definition->isSensitive,
+            effectExplanation: $definition->effectExplanationText(),
         );
     }
 
@@ -36,6 +38,7 @@ final readonly class ScheduleCodeBadgeView
      *     fullName: string,
      *     cssSlug: string,
      *     effectSummary: string,
+     *     effectExplanation: string,
      *     origin: string,
      *     isSensitive: bool,
      * }
@@ -47,6 +50,7 @@ final readonly class ScheduleCodeBadgeView
             'fullName' => $this->fullName,
             'cssSlug' => $this->cssSlug,
             'effectSummary' => $this->effectSummary,
+            'effectExplanation' => $this->effectExplanation,
             'origin' => $this->origin,
             'isSensitive' => $this->isSensitive,
         ];

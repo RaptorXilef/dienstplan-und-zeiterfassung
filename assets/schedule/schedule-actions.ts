@@ -1,3 +1,4 @@
+import { buildLocalDraftStorageKey, clearLocalDraft } from './local-draft-recovery.ts';
 import { normalizeTimeInput } from './time-input.ts';
 import { clearPersistedUndoHistory } from './undo-history.ts';
 
@@ -164,11 +165,16 @@ function initSchedulePublishDialog(root: HTMLElement): void {
 
   if (publishForm) {
     publishForm.addEventListener('submit', () => {
+      root.dataset.submitting = '1';
       const facilityId = root.dataset.facilityId ?? '';
       const year = root.dataset.year ?? '';
       const week = root.dataset.week ?? '';
+      const userKey = root.dataset.userKey ?? '';
       if (facilityId !== '' && year !== '' && week !== '') {
         clearPersistedUndoHistory(`schedule_undo:${facilityId}:${year}:${week}`, window.sessionStorage);
+        if (userKey !== '') {
+          clearLocalDraft(window.localStorage, buildLocalDraftStorageKey(userKey, facilityId, year, week));
+        }
       }
     });
   }

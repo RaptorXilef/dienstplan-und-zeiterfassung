@@ -1,0 +1,67 @@
+{# Flat 3-mode top-level navigation for Planners / Leads / Admins.
+   Expected variables:
+   - facilityId (string)
+   - year (int)
+   - weekNumber (int)
+   - activeMode ('plan'|'personal'|'print')
+   - selectedAreaId (?string)
+   - detailLevel (?int)
+   - showWeekend (bool)
+   - personalStaffId (?string) #}
+<nav class="cal-view-switcher schedule-mode-switcher" aria-label="Ansichtsmodus wechseln" data-schedule-mode-switcher data-schedule-view-switcher>
+  {% if activeMode == 'plan' %}
+    <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page" data-schedule-mode="plan">Planungsmodus</span>
+  {% else %}
+    <a
+      class="cal-view-switcher-item"
+      data-schedule-mode="plan"
+      data-schedule-view-standard-link
+      href="{{ path('app_schedule_week', {
+        facilityId: facilityId,
+        year: year,
+        week: weekNumber,
+        area: selectedAreaId ?? null,
+        detail: detailLevel ?? null,
+        weekend: showWeekend ? 1 : null,
+      }) }}"
+    >Planungsmodus</a>
+  {% endif %}
+
+  {% if activeMode == 'personal' %}
+    <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page" data-schedule-mode="personal">Einzelansicht</span>
+  {% else %}
+    <a
+      class="cal-view-switcher-item"
+      data-schedule-mode="personal"
+      data-schedule-view-personal-link
+      href="{{ path('app_schedule_week', {
+        facilityId: facilityId,
+        year: year,
+        week: weekNumber,
+        view: 'personal',
+        staff: personalStaffId ?? null,
+        area: selectedAreaId ?? null,
+        weekend: showWeekend ? 1 : null,
+      }) }}"
+    >Einzelansicht</a>
+  {% endif %}
+
+  {% if activeMode == 'print' %}
+    <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page" data-schedule-mode="print">Druck &amp; Aushang</span>
+  {% else %}
+    <a
+      class="cal-view-switcher-item"
+      data-schedule-mode="print"
+      data-schedule-view-simple-link
+      href="{{ path('app_schedule_week', {
+        facilityId: facilityId,
+        year: year,
+        week: weekNumber,
+        view: 'simple',
+        area: selectedAreaId ?? null,
+        detail: detailLevel ?? null,
+        weekend: showWeekend ? 1 : null,
+      }) }}"
+    >Druck &amp; Aushang</a>
+  {% endif %}
+</nav>
