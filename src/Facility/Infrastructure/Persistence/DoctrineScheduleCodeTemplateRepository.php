@@ -8,12 +8,27 @@ use App\Facility\Application\Port\ScheduleCodeTemplateRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\ScheduleCodeTemplateEntity;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Events;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Service\ResetInterface;
 
-final readonly class DoctrineScheduleCodeTemplateRepository implements ScheduleCodeTemplateRepositoryInterface
+#[AsDoctrineListener(event: Events::onClear)]
+#[AsDoctrineListener(event: Events::postFlush)]
+final class DoctrineScheduleCodeTemplateRepository implements ScheduleCodeTemplateRepositoryInterface, ResetInterface
 {
+    private ?int $cachedRequestObjectId = null;
+
+    /** @var array<string, list<ScheduleCodeTemplateEntity>> */
+    private array $byCarrierId = [];
+
+    /** @var array<string, list<ScheduleCodeTemplateEntity>> */
+    private array $byFacilityId = [];
+
     public function __construct(
-        private EntityManagerInterface $entityManager,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly ?RequestStack $requestStack = null,
     ) {
     }
 
@@ -24,22 +39,42 @@ final readonly class DoctrineScheduleCodeTemplateRepository implements ScheduleC
 
     public function findByCarrierId(CarrierId $carrierId): array
     {
+        $cacheActive = $this->isRequestCacheActive();
+        $key = $carrierId->toString();
+        if ($cacheActive && array_key_exists($key, $this->byCarrierId)) {
+            return $this->byCarrierId[$key];
+        }
+
         /** @var list<ScheduleCodeTemplateEntity> $results */
         $results = $this->entityManager->getRepository(ScheduleCodeTemplateEntity::class)->findBy(
-            ['carrierId' => $carrierId->toString()],
+            ['carrierId' => $key],
             ['sortOrder' => 'ASC', 'code' => 'ASC'],
         );
+
+        if ($cacheActive) {
+            $this->byCarrierId[$key] = $results;
+        }
 
         return $results;
     }
 
     public function findByFacilityId(FacilityId $facilityId): array
     {
+        $cacheActive = $this->isRequestCacheActive();
+        $key = $facilityId->toString();
+        if ($cacheActive && array_key_exists($key, $this->byFacilityId)) {
+            return $this->byFacilityId[$key];
+        }
+
         /** @var list<ScheduleCodeTemplateEntity> $results */
         $results = $this->entityManager->getRepository(ScheduleCodeTemplateEntity::class)->findBy(
-            ['facilityId' => $facilityId->toString()],
+            ['facilityId' => $key],
             ['sortOrder' => 'ASC', 'code' => 'ASC'],
         );
+
+        if ($cacheActive) {
+            $this->byFacilityId[$key] = $results;
+        }
 
         return $results;
     }
@@ -50,32 +85,55 @@ final readonly class DoctrineScheduleCodeTemplateRepository implements ScheduleC
             return [];
         }
 
+        $cacheActive = $this->isRequestCacheActive();
         $idStrings = array_values(array_unique(array_map(
             static fn (CarrierId $id): string => $id->toString(),
             $carrierIds,
         )));
 
-        /** @var list<ScheduleCodeTemplateEntity> $rows */
-        $rows = $this->entityManager
-            ->createQueryBuilder()
-            ->select('t')
-            ->from(ScheduleCodeTemplateEntity::class, 't')
-            ->where('t.carrierId IN (:carrierIds)')
-            ->setParameter('carrierIds', $idStrings)
-            ->orderBy('t.sortOrder', \SortDirection::Ascending)
-            ->addOrderBy('t.code', \SortDirection::Ascending)
-            ->getQuery()
-            ->getResult();
+        $missingIds = $cacheActive
+            ? array_values(array_filter(
+                $idStrings,
+                fn (string $id): bool => !array_key_exists($id, $this->byCarrierId),
+            ))
+            : $idStrings;
+
+        $fetched = [];
+        if ($missingIds !== []) {
+            /** @var list<ScheduleCodeTemplateEntity> $rows */
+            $rows = $this->entityManager
+                ->createQueryBuilder()
+                ->select('t')
+                ->from(ScheduleCodeTemplateEntity::class, 't')
+                ->where('t.carrierId IN (:carrierIds)')
+                ->setParameter('carrierIds', $missingIds)
+                ->orderBy('t.sortOrder', \SortDirection::Ascending)
+                ->addOrderBy('t.code', \SortDirection::Ascending)
+                ->getQuery()
+                ->getResult();
+
+            foreach ($missingIds as $missingId) {
+                $fetched[$missingId] = [];
+            }
+            foreach ($rows as $row) {
+                $cid = $row->getCarrierIdString();
+                if ($cid !== null) {
+                    $fetched[$cid][] = $row;
+                }
+            }
+
+            if ($cacheActive) {
+                foreach ($fetched as $cid => $entities) {
+                    $this->byCarrierId[$cid] = $entities;
+                }
+            }
+        }
 
         $grouped = [];
         foreach ($idStrings as $carrierIdString) {
-            $grouped[$carrierIdString] = [];
-        }
-        foreach ($rows as $row) {
-            $cid = $row->getCarrierIdString();
-            if ($cid !== null) {
-                $grouped[$cid][] = $row;
-            }
+            $grouped[$carrierIdString] = $cacheActive
+                ? ($this->byCarrierId[$carrierIdString] ?? [])
+                : ($fetched[$carrierIdString] ?? []);
         }
 
         return $grouped;
@@ -87,32 +145,55 @@ final readonly class DoctrineScheduleCodeTemplateRepository implements ScheduleC
             return [];
         }
 
+        $cacheActive = $this->isRequestCacheActive();
         $idStrings = array_values(array_unique(array_map(
             static fn (FacilityId $id): string => $id->toString(),
             $facilityIds,
         )));
 
-        /** @var list<ScheduleCodeTemplateEntity> $rows */
-        $rows = $this->entityManager
-            ->createQueryBuilder()
-            ->select('t')
-            ->from(ScheduleCodeTemplateEntity::class, 't')
-            ->where('t.facilityId IN (:facilityIds)')
-            ->setParameter('facilityIds', $idStrings)
-            ->orderBy('t.sortOrder', \SortDirection::Ascending)
-            ->addOrderBy('t.code', \SortDirection::Ascending)
-            ->getQuery()
-            ->getResult();
+        $missingIds = $cacheActive
+            ? array_values(array_filter(
+                $idStrings,
+                fn (string $id): bool => !array_key_exists($id, $this->byFacilityId),
+            ))
+            : $idStrings;
+
+        $fetched = [];
+        if ($missingIds !== []) {
+            /** @var list<ScheduleCodeTemplateEntity> $rows */
+            $rows = $this->entityManager
+                ->createQueryBuilder()
+                ->select('t')
+                ->from(ScheduleCodeTemplateEntity::class, 't')
+                ->where('t.facilityId IN (:facilityIds)')
+                ->setParameter('facilityIds', $missingIds)
+                ->orderBy('t.sortOrder', \SortDirection::Ascending)
+                ->addOrderBy('t.code', \SortDirection::Ascending)
+                ->getQuery()
+                ->getResult();
+
+            foreach ($missingIds as $missingId) {
+                $fetched[$missingId] = [];
+            }
+            foreach ($rows as $row) {
+                $fid = $row->getFacilityIdString();
+                if ($fid !== null) {
+                    $fetched[$fid][] = $row;
+                }
+            }
+
+            if ($cacheActive) {
+                foreach ($fetched as $fid => $entities) {
+                    $this->byFacilityId[$fid] = $entities;
+                }
+            }
+        }
 
         $grouped = [];
         foreach ($idStrings as $facilityIdString) {
-            $grouped[$facilityIdString] = [];
-        }
-        foreach ($rows as $row) {
-            $fid = $row->getFacilityIdString();
-            if ($fid !== null) {
-                $grouped[$fid][] = $row;
-            }
+            $grouped[$facilityIdString] = $cacheActive
+                ? ($this->byFacilityId[$facilityIdString] ?? [])
+                : ($fetched[$facilityIdString] ?? []);
         }
 
         return $grouped;
@@ -122,11 +203,46 @@ final readonly class DoctrineScheduleCodeTemplateRepository implements ScheduleC
     {
         $this->entityManager->persist($template);
         $this->entityManager->flush();
+        $this->reset();
     }
 
     public function remove(ScheduleCodeTemplateEntity $template): void
     {
         $this->entityManager->remove($template);
         $this->entityManager->flush();
+        $this->reset();
+    }
+
+    public function reset(): void
+    {
+        $this->cachedRequestObjectId = null;
+        $this->byCarrierId = [];
+        $this->byFacilityId = [];
+    }
+
+    public function onClear(): void
+    {
+        $this->reset();
+    }
+
+    public function postFlush(): void
+    {
+        $this->reset();
+    }
+
+    private function isRequestCacheActive(): bool
+    {
+        if ($this->requestStack === null) {
+            return true;
+        }
+
+        $request = $this->requestStack->getCurrentRequest();
+        $requestObjectId = $request !== null ? spl_object_id($request) : null;
+        if ($requestObjectId !== $this->cachedRequestObjectId) {
+            $this->reset();
+            $this->cachedRequestObjectId = $requestObjectId;
+        }
+
+        return $requestObjectId !== null;
     }
 }

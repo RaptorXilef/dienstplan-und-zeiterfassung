@@ -11,6 +11,7 @@ use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityTypeDirectoryInterface;
 use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
+use App\Facility\Application\Port\FacilityTypeRepositoryInterface;
 use App\Facility\Application\Port\ScheduleCodeTemplateRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\CarrierEntity;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityAreaEntity;
@@ -29,6 +30,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
         private FacilityTypeDirectoryInterface $facilityTypeDirectory,
         private ?CarrierRepositoryInterface $carrierRepository = null,
         private ?ScheduleCodeTemplateRepositoryInterface $scheduleCodeRepository = null,
+        private ?FacilityTypeRepositoryInterface $facilityTypeRepository = null,
     ) {
     }
 
@@ -103,8 +105,14 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
 
         /** @var array<string, string> $typeLabelsByCode */
         $typeLabelsByCode = [];
-        foreach ($this->facilityTypeDirectory->listAll() as $facilityType) {
-            $typeLabelsByCode[strtolower($facilityType->code)] = $facilityType->name;
+        if ($this->facilityTypeRepository !== null) {
+            foreach ($this->facilityTypeRepository->findAllOrdered() as $facilityType) {
+                $typeLabelsByCode[strtolower($facilityType->getCode())] = $facilityType->getName();
+            }
+        } else {
+            foreach ($this->facilityTypeDirectory->listAll() as $facilityType) {
+                $typeLabelsByCode[strtolower($facilityType->code)] = $facilityType->name;
+            }
         }
 
         /** @var array<string, CarrierId> $distinctCarrierIds */

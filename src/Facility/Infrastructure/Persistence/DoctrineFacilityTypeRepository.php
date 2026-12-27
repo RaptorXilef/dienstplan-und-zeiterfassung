@@ -8,9 +8,15 @@ use App\Contracts\Facility\FacilityType;
 use App\Facility\Application\Port\FacilityTypeRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityTypeEntity;
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Events;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Service\ResetInterface;
 
-final readonly class DoctrineFacilityTypeRepository implements FacilityTypeRepositoryInterface
+#[AsDoctrineListener(event: Events::onClear)]
+#[AsDoctrineListener(event: Events::postFlush)]
+final class DoctrineFacilityTypeRepository implements FacilityTypeRepositoryInterface, ResetInterface
 {
     private const array DEFAULT_TYPES = [
         [
@@ -36,8 +42,21 @@ final readonly class DoctrineFacilityTypeRepository implements FacilityTypeRepos
         ],
     ];
 
+    private ?int $cachedRequestObjectId = null;
+
+    private bool $defaultsSeeded = false;
+
+    /** @var list<FacilityTypeEntity>|null */
+    private ?array $allOrdered = null;
+
+    /** @var array<string, FacilityTypeEntity> */
+    private array $byCode = [];
+
+    private ?FacilityTypeEntity $defaultType = null;
+
     public function __construct(
-        private EntityManagerInterface $entityManager,
+        private readonly EntityManagerInterface $entityManager,
+        private readonly ?RequestStack $requestStack = null,
     ) {
     }
 
@@ -48,12 +67,20 @@ final readonly class DoctrineFacilityTypeRepository implements FacilityTypeRepos
 
     public function findByCode(string $code): ?FacilityTypeEntity
     {
-        $this->ensureDefaultsSeeded();
-
         $normalized = FacilityType::normalizeCode($code);
         if ($normalized === '') {
+            $this->ensureDefaultsSeeded();
+
             return null;
         }
+
+        if ($this->isRequestCacheActive()) {
+            $this->findAllOrdered();
+
+            return $this->byCode[$normalized] ?? null;
+        }
+
+        $this->ensureDefaultsSeeded();
 
         /** @var FacilityTypeEntity|null $entity */
         $entity = $this->entityManager
@@ -70,6 +97,12 @@ final readonly class DoctrineFacilityTypeRepository implements FacilityTypeRepos
 
     public function findDefault(): ?FacilityTypeEntity
     {
+        if ($this->isRequestCacheActive()) {
+            $this->findAllOrdered();
+
+            return $this->defaultType;
+        }
+
         $this->ensureDefaultsSeeded();
 
         /** @var FacilityTypeEntity|null $entity */
@@ -96,7 +129,10 @@ final readonly class DoctrineFacilityTypeRepository implements FacilityTypeRepos
 
     public function findAllOrdered(): array
     {
-        $this->ensureDefaultsSeeded();
+        $cacheActive = $this->isRequestCacheActive();
+        if ($cacheActive && $this->allOrdered !== null) {
+            return $this->allOrdered;
+        }
 
         /** @var list<FacilityTypeEntity> $types */
         $types = $this->entityManager
@@ -107,6 +143,14 @@ final readonly class DoctrineFacilityTypeRepository implements FacilityTypeRepos
             ->addOrderBy('ft.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
+
+        if ($types === []) {
+            $types = $this->seedDefaultTypes();
+        }
+
+        if ($cacheActive) {
+            $this->hydrateCache($types);
+        }
 
         return $types;
     }
@@ -134,6 +178,7 @@ final readonly class DoctrineFacilityTypeRepository implements FacilityTypeRepos
     {
         $this->entityManager->persist($facilityType);
         $this->entityManager->flush();
+        $this->reset();
     }
 
     public function setAsDefault(FacilityTypeEntity $target): void
@@ -162,6 +207,8 @@ final readonly class DoctrineFacilityTypeRepository implements FacilityTypeRepos
 
             $this->entityManager->flush();
         });
+
+        $this->reset();
     }
 
     public function deleteAndReassignFacilities(FacilityTypeEntity $typeToDelete, FacilityTypeEntity $fallbackType): int
@@ -189,11 +236,23 @@ final readonly class DoctrineFacilityTypeRepository implements FacilityTypeRepos
             $this->entityManager->flush();
         });
 
+        $this->reset();
+
         return $reassignedCount;
     }
 
     public function ensureDefaultsSeeded(): void
     {
+        if ($this->isRequestCacheActive()) {
+            if ($this->defaultsSeeded) {
+                return;
+            }
+
+            $this->findAllOrdered();
+
+            return;
+        }
+
         $count = (int) $this->entityManager
             ->createQueryBuilder()
             ->select('COUNT(ft.id)')
@@ -205,7 +264,51 @@ final readonly class DoctrineFacilityTypeRepository implements FacilityTypeRepos
             return;
         }
 
+        $this->seedDefaultTypes();
+    }
+
+    public function reset(): void
+    {
+        $this->cachedRequestObjectId = null;
+        $this->defaultsSeeded = false;
+        $this->allOrdered = null;
+        $this->byCode = [];
+        $this->defaultType = null;
+    }
+
+    public function onClear(): void
+    {
+        $this->reset();
+    }
+
+    public function postFlush(): void
+    {
+        $this->reset();
+    }
+
+    private function isRequestCacheActive(): bool
+    {
+        if ($this->requestStack === null) {
+            return true;
+        }
+
+        $request = $this->requestStack->getCurrentRequest();
+        $requestObjectId = $request !== null ? spl_object_id($request) : null;
+        if ($requestObjectId !== $this->cachedRequestObjectId) {
+            $this->reset();
+            $this->cachedRequestObjectId = $requestObjectId;
+        }
+
+        return $requestObjectId !== null;
+    }
+
+    /**
+     * @return list<FacilityTypeEntity>
+     */
+    private function seedDefaultTypes(): array
+    {
         $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $seeded = [];
         foreach (self::DEFAULT_TYPES as $seed) {
             $entity = new FacilityTypeEntity(
                 id: $seed['id'],
@@ -216,8 +319,36 @@ final readonly class DoctrineFacilityTypeRepository implements FacilityTypeRepos
                 now: $now,
             );
             $this->entityManager->persist($entity);
+            $seeded[] = $entity;
         }
 
         $this->entityManager->flush();
+
+        return $seeded;
+    }
+
+    /**
+     * @param list<FacilityTypeEntity> $types
+     */
+    private function hydrateCache(array $types): void
+    {
+        $this->defaultsSeeded = true;
+        $this->allOrdered = $types;
+        $this->byCode = [];
+        $this->defaultType = null;
+
+        foreach ($types as $type) {
+            $normalized = FacilityType::normalizeCode($type->getCode());
+            if ($normalized !== '') {
+                $this->byCode[$normalized] = $type;
+            }
+            if ($this->defaultType === null && $type->isDefault()) {
+                $this->defaultType = $type;
+            }
+        }
+
+        if ($this->defaultType === null && $types !== []) {
+            $this->defaultType = $types[0];
+        }
     }
 }

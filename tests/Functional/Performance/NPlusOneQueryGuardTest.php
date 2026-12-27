@@ -82,7 +82,7 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         $this->seedStaffAndSecondments($workspaceRepo, $secondmentRepo, $facility->getId(), $sourceFacility->getId(), $carrier->getIdString(), $admin->getIdString(), 8);
         [$qLarge, $sqlLarge] = $this->measureGetQueries(sprintf('/facilities/%s/schedule/2026/24', $facility->getIdString()));
 
-        $this->assertConstantQueryBudget('Weekly schedule (staff + secondments)', $qSmall, $qLarge, 82, $sqlSmall, $sqlLarge);
+        $this->assertConstantQueryBudget('Weekly schedule (staff + secondments)', $qSmall, $qLarge, 42, $sqlSmall, $sqlLarge);
     }
 
     public function testBulkMonthlyTimesheetWithSignaturesScalesInConstantQueries(): void
@@ -106,7 +106,7 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         $this->seedSignaturesForStaff($signatureRepo, $facility->getId(), $admin->getId(), array_slice($largeStaff, 2), 2026, 6);
         [$qLarge, $sqlLarge] = $this->measureGetQueries(sprintf('/facilities/%s/reports/timesheet/bulk/2026/6', $facility->getIdString()));
 
-        $this->assertConstantQueryBudget('Bulk monthly timesheet (with EES signatures)', $qSmall, $qLarge, 65, $sqlSmall, $sqlLarge);
+        $this->assertConstantQueryBudget('Bulk monthly timesheet (with EES signatures)', $qSmall, $qLarge, 36, $sqlSmall, $sqlLarge);
     }
 
     public function testFunctionOverviewWithPhotosScalesInConstantQueriesForFacilityAndCarrier(): void
@@ -128,8 +128,8 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         [$qFacLarge, $sqlFacLarge] = $this->measureGetQueries(sprintf('/facilities/%s/functions?show_photos=1', $facility->getIdString()));
         [$qCarLarge, $sqlCarLarge] = $this->measureGetQueries(sprintf('/carriers/%s/functions?show_photos=1', $carrier->getIdString()));
 
-        $this->assertConstantQueryBudget('Facility function overview (show_photos=1)', $qFacSmall, $qFacLarge, 52, $sqlFacSmall, $sqlFacLarge);
-        $this->assertConstantQueryBudget('Carrier function overview (show_photos=1)', $qCarSmall, $qCarLarge, 52, $sqlCarSmall, $sqlCarLarge);
+        $this->assertConstantQueryBudget('Facility function overview (show_photos=1)', $qFacSmall, $qFacLarge, 26, $sqlFacSmall, $sqlFacLarge);
+        $this->assertConstantQueryBudget('Carrier function overview (show_photos=1)', $qCarSmall, $qCarLarge, 25, $sqlCarSmall, $sqlCarLarge);
     }
 
     public function testAdminSupportInboxWithTagsAndMessagesScalesInConstantQueries(): void
@@ -146,7 +146,7 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         $this->seedSupportTickets($reporter->getId(), $admin->getId(), $tags, 3, 8);
         [$qLarge, $sqlLarge] = $this->measureGetQueries('/admin/support');
 
-        $this->assertConstantQueryBudget('Admin support inbox (tickets + tags + messages)', $qSmall, $qLarge, 25, $sqlSmall, $sqlLarge);
+        $this->assertConstantQueryBudget('Admin support inbox (tickets + tags + messages)', $qSmall, $qLarge, 20, $sqlSmall, $sqlLarge);
     }
 
     public function testAdminNotificationsWithAssignedSupportTicketsScalesInConstantQueries(): void
@@ -168,7 +168,7 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         $this->seedSupportTickets($reporter->getId(), $admin->getId(), $tags, 3, 8);
         [$qLarge, $sqlLarge] = $this->measureGetQueries('/notifications');
 
-        $this->assertConstantQueryBudget('Admin notifications + assigned support tickets', $qSmall, $qLarge, 25, $sqlSmall, $sqlLarge);
+        $this->assertConstantQueryBudget('Admin notifications + assigned support tickets', $qSmall, $qLarge, 18, $sqlSmall, $sqlLarge);
     }
 
     public function testStaffListWithIncomingSecondmentsScalesInConstantQueries(): void
@@ -191,7 +191,7 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         $this->seedStaffAndSecondments($workspaceRepo, $secondmentRepo, $facility->getId(), $sourceFacility->getId(), $carrier->getIdString(), $admin->getIdString(), 8);
         [$qLarge, $sqlLarge] = $this->measureGetQueries(sprintf('/facilities/%s/staff', $facility->getIdString()));
 
-        $this->assertConstantQueryBudget('Staff list (own staff + incoming secondments)', $qSmall, $qLarge, 72, $sqlSmall, $sqlLarge);
+        $this->assertConstantQueryBudget('Staff list (own staff + incoming secondments)', $qSmall, $qLarge, 33, $sqlSmall, $sqlLarge);
     }
 
     public function testFacilityListScalesInConstantQueriesForCarrierAndAdmin(): void
@@ -216,7 +216,7 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         $this->seedCarrierFacilitiesWithLeadApproval($carrier->getId(), $carrierUser->getId(), $approverManager, 3, 8);
         [$qLarge, $sqlLarge] = $this->measureGetQueries('/facilities');
 
-        $this->assertConstantQueryBudget('Facility list (carrier + lead approval policy)', $qSmall, $qLarge, 25, $sqlSmall, $sqlLarge);
+        $this->assertConstantQueryBudget('Facility list (carrier + lead approval policy)', $qSmall, $qLarge, 20, $sqlSmall, $sqlLarge);
     }
 
     public function testRegelStudioScalesInConstantQueriesWithStaffAndRuleTemplates(): void
@@ -243,7 +243,7 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         $this->seedFacilityStaffWithRuleProfiles($workspaceRepo, $facility->getId(), 'Kita Regel-Studio Budget', 8, $smallStaff);
         [$qLarge, $sqlLarge] = $this->measureGetQueries(sprintf('/facilities/%s/automation', $facility->getIdString()));
 
-        $this->assertConstantQueryBudget('Regel-Studio (staff + rule templates + effective profiles)', $qSmall, $qLarge, 55, $sqlSmall, $sqlLarge);
+        $this->assertConstantQueryBudget('Regel-Studio (staff + rule templates + effective profiles)', $qSmall, $qLarge, 25, $sqlSmall, $sqlLarge);
     }
 
     /**
