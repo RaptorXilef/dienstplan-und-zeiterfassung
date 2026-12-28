@@ -616,8 +616,9 @@
     border-color: var(--status-warning);
 
     & .cap-day-own-badge {
-      background-color: var(--status-warning);
-      color: var(--text-on-accent);
+      background-color: var(--status-warning-bg);
+      color: var(--status-warning-text);
+      border: 1px solid var(--status-warning);
     }
   }
 
@@ -639,6 +640,7 @@
 
     & .cap-day-own-badge {
       background-color: var(--surface-card);
+      border-color: transparent;
       color: var(--accent-primary);
     }
   }

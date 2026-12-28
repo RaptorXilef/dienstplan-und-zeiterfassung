@@ -15,6 +15,45 @@ test.describe('Weekly schedule, 3 view modes, live coverage dialog and print vie
     await expect(page.locator('[data-schedule-matrix]')).toContainText(fixture.employeeDisplayName);
     await expect(page.locator('[data-schedule-mode-switcher]')).toBeVisible();
 
+    // Planning matrix clarity guard: visible micro-labels, distinct input borders, and column dividers
+    const firstTimeLabel = page.locator('.schedule-field-group--time .schedule-field-label').first();
+    const firstNoteLabel = page.locator('.schedule-field-group--note .schedule-field-label').first();
+    await expect(firstTimeLabel).toBeVisible();
+    await expect(firstTimeLabel).toHaveText('Zeit (von - bis)');
+    await expect(firstNoteLabel).toBeVisible();
+    await expect(firstNoteLabel).toHaveText('Notiz / Code');
+
+    const matrixVisualStyles = await page.evaluate(() => {
+      const timeInput = document.querySelector('.schedule-time-input');
+      const noteInput = document.querySelector('.schedule-note-input');
+      const stickyCell = document.querySelector('.schedule-table tbody .schedule-sticky-col');
+      const dayCell = document.querySelector('.schedule-table tbody .schedule-day-cell');
+      if (!timeInput || !noteInput || !stickyCell || !dayCell) {
+        return null;
+      }
+
+      const timeStyle = getComputedStyle(timeInput);
+      const noteStyle = getComputedStyle(noteInput);
+      const stickyStyle = getComputedStyle(stickyCell);
+      const dayStyle = getComputedStyle(dayCell);
+
+      return {
+        timeBorderStyle: timeStyle.borderRightStyle,
+        timeBorderWidth: timeStyle.borderRightWidth,
+        noteBorderStyle: noteStyle.borderRightStyle,
+        noteBorderWidth: noteStyle.borderRightWidth,
+        stickyBorderRightWidth: stickyStyle.borderRightWidth,
+        dayBorderRightWidth: dayStyle.borderRightWidth,
+      };
+    });
+    expect(matrixVisualStyles).not.toBeNull();
+    expect(matrixVisualStyles?.timeBorderStyle).toBe('solid');
+    expect(matrixVisualStyles?.timeBorderWidth).not.toBe('0px');
+    expect(matrixVisualStyles?.noteBorderStyle).toBe('dashed');
+    expect(matrixVisualStyles?.noteBorderWidth).not.toBe('0px');
+    expect(matrixVisualStyles?.stickyBorderRightWidth).not.toBe('0px');
+    expect(matrixVisualStyles?.dayBorderRightWidth).not.toBe('0px');
+
     // Regression guard: empty / unpinned cells must NEVER show the "Fixiert" badge visually
     const visiblePinnedBadges = page.locator('[data-pinned-badge]:visible');
     await expect(visiblePinnedBadges).toHaveCount(0);

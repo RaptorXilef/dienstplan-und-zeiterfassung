@@ -1380,30 +1380,33 @@
                                                 {% if row.canEdit %}
                                                     {% set isSecondmentBlockedDay = day.isSecondedOut or day.isOutsideSecondmentRange %}
                                                     <div class="schedule-day-editor">
-                                                        <div class="schedule-time-pair">
-                                                            <input
-                                                                class="schedule-time-input"
-                                                                type="text"
-                                                                inputmode="numeric"
-                                                                maxlength="5"
-                                                                placeholder="von"
-                                                                aria-label="{{ row.displayName }} {{ dayMeta.shortLabel }} Block 1 von"
-                                                                data-field="block1Start"
-                                                                value="{{ day.block1 ? (day.block1.start ?? '') : '' }}"
-                                                                {% if isSecondmentBlockedDay %}disabled{% endif %}
-                                                            >
-                                                            <span class="schedule-time-sep">-</span>
-                                                            <input
-                                                                class="schedule-time-input"
-                                                                type="text"
-                                                                inputmode="numeric"
-                                                                maxlength="5"
-                                                                placeholder="bis"
-                                                                aria-label="{{ row.displayName }} {{ dayMeta.shortLabel }} Block 1 bis"
-                                                                data-field="block1End"
-                                                                value="{{ day.block1 ? (day.block1.end ?? '') : '' }}"
-                                                                {% if isSecondmentBlockedDay %}disabled{% endif %}
-                                                            >
+                                                        <div class="schedule-field-group schedule-field-group--time">
+                                                            <span class="schedule-field-label" aria-hidden="true">Zeit (von - bis)</span>
+                                                            <div class="schedule-time-pair">
+                                                                <input
+                                                                    class="schedule-time-input"
+                                                                    type="text"
+                                                                    inputmode="numeric"
+                                                                    maxlength="5"
+                                                                    placeholder="von"
+                                                                    aria-label="{{ row.displayName }} {{ dayMeta.shortLabel }} Block 1 von"
+                                                                    data-field="block1Start"
+                                                                    value="{{ day.block1 ? (day.block1.start ?? '') : '' }}"
+                                                                    {% if isSecondmentBlockedDay %}disabled{% endif %}
+                                                                >
+                                                                <span class="schedule-time-sep">-</span>
+                                                                <input
+                                                                    class="schedule-time-input"
+                                                                    type="text"
+                                                                    inputmode="numeric"
+                                                                    maxlength="5"
+                                                                    placeholder="bis"
+                                                                    aria-label="{{ row.displayName }} {{ dayMeta.shortLabel }} Block 1 bis"
+                                                                    data-field="block1End"
+                                                                    value="{{ day.block1 ? (day.block1.end ?? '') : '' }}"
+                                                                    {% if isSecondmentBlockedDay %}disabled{% endif %}
+                                                                >
+                                                            </div>
                                                         </div>
 
                                                         <div
@@ -1445,49 +1448,52 @@
                                                             >Vorw.: {{ day.previousWeekBlock1.start ?? '' }}-{{ day.previousWeekBlock1.end ?? '' }}{% if day.previousWeekBlock2 is not null or day.previousWeekAdditionalBlocks is not empty %} +{{ (day.previousWeekBlock2 is not null ? 1 : 0) + (day.previousWeekAdditionalBlocks|length) }}{% endif %}</div>
                                                         {% endif %}
 
-                                                        <div class="schedule-note-row">
-                                                            <input
-                                                                class="schedule-note-input"
-                                                                type="text"
-                                                                list="schedule-note-suggestions"
-                                                                placeholder="Notiz / Code"
-                                                                aria-label="{{ row.displayName }} {{ dayMeta.shortLabel }} Tagesnotiz"
-                                                                data-field="dayNote"
-                                                                data-note-group="{{ day.colorKey ?? '' }}"
-                                                                data-note-color="{{ day.colorHex ?? '' }}"
-                                                                value="{{ day.dayNote ?? '' }}"
-                                                                {% if isSecondmentBlockedDay %}disabled{% endif %}
-                                                            >
-                                                            <div class="schedule-note-actions">
-                                                                {% if not isCellLocked %}
-                                                                    <button
-                                                                        type="button"
-                                                                        class="schedule-cell-swap-btn"
-                                                                        data-cell-swap-btn
-                                                                        draggable="true"
-                                                                        aria-pressed="false"
-                                                                        title="Dienst tauschen oder verschieben (Klick fuer Tastatur-Tausch oder Ziehen)"
-                                                                        aria-label="Dienst von {{ row.displayName }} am {{ dayMeta.shortLabel }} tauschen oder verschieben"
-                                                                    >&harr;</button>
-                                                                    {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer %}
+                                                        <div class="schedule-field-group schedule-field-group--note">
+                                                            <span class="schedule-field-label" aria-hidden="true">Notiz / Code</span>
+                                                            <div class="schedule-note-row">
+                                                                <input
+                                                                    class="schedule-note-input"
+                                                                    type="text"
+                                                                    list="schedule-note-suggestions"
+                                                                    placeholder="Notiz / Code"
+                                                                    aria-label="{{ row.displayName }} {{ dayMeta.shortLabel }} Tagesnotiz"
+                                                                    data-field="dayNote"
+                                                                    data-note-group="{{ day.colorKey ?? '' }}"
+                                                                    data-note-color="{{ day.colorHex ?? '' }}"
+                                                                    value="{{ day.dayNote ?? '' }}"
+                                                                    {% if isSecondmentBlockedDay %}disabled{% endif %}
+                                                                >
+                                                                <div class="schedule-note-actions">
+                                                                    {% if not isCellLocked %}
                                                                         <button
                                                                             type="button"
-                                                                            class="schedule-cell-replacement-btn no-print"
-                                                                            data-cell-replacement-btn
-                                                                            title="Ersatz fuer diesen Dienst suchen"
-                                                                            aria-label="Ersatz suchen fuer {{ row.displayName }} am {{ dayMeta.shortLabel }} {{ dayMeta.dateLabel }}"
-                                                                            {% if day.block1 is null or not day.block1.start or not day.block1.end %}hidden{% endif %}
-                                                                        >Ersatz</button>
+                                                                            class="schedule-cell-swap-btn"
+                                                                            data-cell-swap-btn
+                                                                            draggable="true"
+                                                                            aria-pressed="false"
+                                                                            title="Dienst tauschen oder verschieben (Klick fuer Tastatur-Tausch oder Ziehen)"
+                                                                            aria-label="Dienst von {{ row.displayName }} am {{ dayMeta.shortLabel }} tauschen oder verschieben"
+                                                                        >&harr;</button>
+                                                                        {% if schedule.canEditAny and schedule.workspaceLoaded and not isEmployeeViewer %}
+                                                                            <button
+                                                                                type="button"
+                                                                                class="schedule-cell-replacement-btn no-print"
+                                                                                data-cell-replacement-btn
+                                                                                title="Ersatz fuer diesen Dienst suchen"
+                                                                                aria-label="Ersatz suchen fuer {{ row.displayName }} am {{ dayMeta.shortLabel }} {{ dayMeta.dateLabel }}"
+                                                                                {% if day.block1 is null or not day.block1.start or not day.block1.end %}hidden{% endif %}
+                                                                            >Ersatz</button>
+                                                                        {% endif %}
                                                                     {% endif %}
-                                                                {% endif %}
-                                                                <button
-                                                                    type="button"
-                                                                    class="schedule-detail-btn{% if day.hasOverrides %} has-overrides{% endif %}"
-                                                                    data-day-detail-open
-                                                                    title="Block 2, Tagesereignisse, Pausen- und Stundenkorrekturen bearbeiten"
-                                                                    aria-label="Details fuer {{ row.displayName }} am {{ dayMeta.shortLabel }} bearbeiten"
-                                                                    {% if isSecondmentBlockedDay %}disabled{% endif %}
-                                                                >...</button>
+                                                                    <button
+                                                                        type="button"
+                                                                        class="schedule-detail-btn{% if day.hasOverrides %} has-overrides{% endif %}"
+                                                                        data-day-detail-open
+                                                                        title="Block 2, Tagesereignisse, Pausen- und Stundenkorrekturen bearbeiten"
+                                                                        aria-label="Details fuer {{ row.displayName }} am {{ dayMeta.shortLabel }} bearbeiten"
+                                                                        {% if isSecondmentBlockedDay %}disabled{% endif %}
+                                                                    >...</button>
+                                                                </div>
                                                             </div>
                                                         </div>
 

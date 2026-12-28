@@ -1142,6 +1142,7 @@
 
   .schedule-col-today {
     background-color: #ffffff;
+    box-shadow: none;
   }
 
   .is-drop-target,
@@ -1391,6 +1392,11 @@
   .schedule-table thead th {
     position: static;
     white-space: normal;
+  }
+
+  .schedule-table tbody tr > th,
+  .schedule-table tbody tr > td {
+    background-color: #ffffff;
   }
 
   .timesheet-density-normal .timesheet-table {

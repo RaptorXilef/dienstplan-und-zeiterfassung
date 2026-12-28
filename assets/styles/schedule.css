@@ -745,9 +745,9 @@
 
     & th,
     & td {
-      padding: 0.55rem 0.6rem;
+      padding: 0.45rem 0.55rem;
       border-bottom: 1px solid var(--border-subtle);
-      border-right: 0;
+      border-right: 1px solid var(--matrix-border-day);
       vertical-align: top;
       transition: background-color 110ms ease;
     }
@@ -764,8 +764,8 @@
       white-space: nowrap;
       text-align: left;
       padding-block: 0.68rem;
-      border-bottom: 1px solid var(--border-subtle);
-      box-shadow: 0 1px 0 var(--border-subtle);
+      border-bottom: 2px solid var(--matrix-border-row);
+      box-shadow: 0 1px 0 var(--matrix-border-row);
     }
   }
 
@@ -794,16 +794,23 @@
     min-width: 13rem;
     max-width: 15.5rem;
     background-color: var(--surface-card);
-    border-right: 0;
     box-shadow: 4px 0 12px -4px color-mix(in srgb, var(--text-primary) 8%, transparent);
   }
 
+  :where(.schedule-employee-row:nth-child(even) > td) {
+    background-color: var(--matrix-row-alt);
+  }
+
+  :where(.schedule-employee-row:nth-child(even)) > .schedule-sticky-col {
+    background-color: var(--matrix-row-alt);
+  }
+
   :where(.schedule-employee-row:hover > td) {
-    background-color: color-mix(in srgb, var(--accent-primary) 3%, var(--surface-card));
+    background-color: color-mix(in srgb, var(--accent-primary) 7%, var(--surface-card));
   }
 
   :where(.schedule-employee-row:hover) > .schedule-sticky-col {
-    background-color: color-mix(in srgb, var(--accent-primary) 4%, var(--surface-card));
+    background-color: color-mix(in srgb, var(--accent-primary) 8%, var(--surface-card));
   }
 
   .schedule-facility-notice-row td {
@@ -817,20 +824,26 @@
   .schedule-facility-notice-input {
     width: 100%;
     padding: 0.3rem 0.45rem;
-    border: 1px solid transparent;
+    border: 1px dashed var(--border-strong);
     border-radius: var(--radius-sm);
     font: inherit;
     font-size: 0.82rem;
-    background-color: var(--surface-card);
+    background-color: var(--surface-input-note);
     color: var(--text-primary);
-    transition: border-color 120ms ease;
+    transition:
+      border-color 120ms ease,
+      background-color 120ms ease;
 
     &:hover {
-      border-color: var(--border-strong);
+      border-style: solid;
+      border-color: var(--accent-primary);
     }
 
     &:focus,
     &:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 1px;
+      border-style: solid;
       border-color: var(--accent-primary);
     }
   }
@@ -847,11 +860,15 @@
     border-left: 3px solid var(--status-danger);
   }
 
+  .schedule-table .schedule-sticky-col {
+    border-right: 2px solid var(--matrix-border-row);
+  }
+
   .schedule-table thead .schedule-sticky-col {
     z-index: var(--z-sticky);
     background-color: var(--surface-subtle);
     box-shadow:
-      inset 0 -1px 0 var(--border-subtle),
+      inset 0 -1px 0 var(--matrix-border-row),
       4px 0 12px -4px color-mix(in srgb, var(--text-primary) 8%, transparent);
   }
 
@@ -907,12 +924,15 @@
   }
 
   .schedule-table thead th.schedule-col-today {
-    background-color: color-mix(in srgb, var(--accent-primary) 10%, var(--surface-subtle));
+    background-color: color-mix(in srgb, var(--accent-primary) 16%, var(--surface-subtle));
     color: var(--accent-primary);
+    box-shadow:
+      inset 0 3px 0 0 var(--accent-primary),
+      0 1px 0 var(--matrix-border-row);
   }
 
   .schedule-weekend-col {
-    background-color: color-mix(in srgb, var(--status-neutral) 5%, var(--surface-subtle));
+    background-color: color-mix(in srgb, var(--status-neutral) 9%, var(--surface-subtle));
 
     &[hidden] {
       display: none;
@@ -920,7 +940,8 @@
   }
 
   .schedule-col-today {
-    background-color: color-mix(in srgb, var(--accent-primary) 4%, var(--surface-card));
+    background-color: color-mix(in srgb, var(--accent-primary) 8%, var(--surface-card));
+    box-shadow: inset 2px 0 0 0 color-mix(in srgb, var(--accent-primary) 55%, transparent);
   }
 
   .schedule-weekend-optin {
@@ -1105,7 +1126,20 @@
 
   .schedule-day-editor {
     display: grid;
-    gap: 0.32rem;
+    gap: 0.28rem;
+  }
+
+  .schedule-field-group {
+    display: grid;
+    gap: 0.14rem;
+  }
+
+  .schedule-field-label {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.1;
+    color: var(--text-muted);
+    letter-spacing: 0.01em;
   }
 
   .schedule-time-pair {
@@ -1119,14 +1153,14 @@
     width: 100%;
     min-width: 3.6rem;
     padding: 0.28rem 0.32rem;
-    border: 1px solid transparent;
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
     font: inherit;
     font-size: 0.84rem;
-    font-weight: 600;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     text-align: center;
-    background-color: var(--surface-subtle);
+    background-color: var(--surface-input-time);
     color: var(--text-primary);
     transition:
       background-color 120ms ease,
@@ -1134,17 +1168,21 @@
       box-shadow 120ms ease;
 
     &:hover {
-      border-color: var(--border-strong);
-      background-color: var(--surface-card);
+      border-color: var(--accent-primary);
+      background-color: var(--surface-input-time);
     }
 
     &:focus,
     &:focus-visible {
-      outline: 2px solid var(--focus-ring);
+      outline: 2px solid var(--accent-primary);
       outline-offset: 1px;
       border-color: var(--accent-primary);
-      background-color: var(--surface-card);
+      background-color: var(--surface-input-time);
     }
+  }
+
+  input[data-time-input] {
+    font-variant-numeric: tabular-nums;
   }
 
   .schedule-time-sep {
@@ -1205,22 +1243,27 @@
     width: 100%;
     min-width: 0;
     padding: 0.26rem 0.4rem;
-    border: 1px solid transparent;
+    border: 1px dashed var(--border-strong);
     border-radius: var(--radius-sm);
     font: inherit;
     font-size: 0.78rem;
-    background-color: var(--note-tint, var(--surface-subtle));
+    font-weight: 400;
+    background-color: var(--note-tint, var(--surface-input-note));
     color: var(--text-primary);
     transition:
       background-color 120ms ease,
       border-color 120ms ease;
 
     &:hover {
-      border-color: var(--border-strong);
+      border-style: solid;
+      border-color: var(--accent-primary);
     }
 
     &:focus,
     &:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 1px;
+      border-style: solid;
       border-color: var(--accent-primary);
       background-color: var(--note-tint, var(--surface-card));
     }
@@ -1337,6 +1380,21 @@
     background-color: color-mix(in srgb, var(--surface-subtle) 55%, var(--surface-card));
   }
 
+  .schedule-table th:last-child,
+  .schedule-table td:last-child {
+    border-right: 0;
+  }
+
+  .schedule-table tbody .schedule-facility-notice-row > th,
+  .schedule-table tbody .schedule-facility-notice-row > td {
+    border-bottom: 2px solid var(--border-strong);
+  }
+
+  .schedule-table tbody .schedule-employee-row > th,
+  .schedule-table tbody .schedule-employee-row > td {
+    border-bottom: 2px solid var(--matrix-border-row);
+  }
+
   .schedule-table thead th.schedule-metric-col {
     text-align: right;
     background-color: var(--surface-subtle);
@@ -1344,7 +1402,7 @@
 
   .schedule-table thead th[data-weekend-col] + .schedule-metric-col,
   .schedule-table tbody td.schedule-day-cell + .schedule-metric-col {
-    border-left: 1px solid var(--border-subtle);
+    border-left: 2px solid var(--matrix-border-row);
   }
 
   .schedule-table tbody tr:last-child > th,
@@ -1422,14 +1480,14 @@
   @media screen {
     :root[data-theme="dark"]
       :is(.schedule-note-input, .schedule-readonly-note, .schedule-legend-chip)[data-note-color] {
-      background-color: color-mix(in srgb, var(--note-tint) 22%, var(--surface-card));
+      background-color: color-mix(in srgb, var(--note-tint) 24%, var(--surface-input-note));
     }
   }
 
   @media screen and (prefers-color-scheme: dark) {
     :root[data-theme="system"]
       :is(.schedule-note-input, .schedule-readonly-note, .schedule-legend-chip)[data-note-color] {
-      background-color: color-mix(in srgb, var(--note-tint) 22%, var(--surface-card));
+      background-color: color-mix(in srgb, var(--note-tint) 24%, var(--surface-input-note));
     }
   }
 
@@ -2998,7 +3056,7 @@
     & td {
       padding: 0.55rem 0.65rem;
       border-bottom: 1px solid var(--border-subtle);
-      border-right: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--matrix-border-day);
       vertical-align: top;
       text-align: left;
     }
