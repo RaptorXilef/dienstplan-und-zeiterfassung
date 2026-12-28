@@ -1,13 +1,13 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Kontosicherheit &amp; MFA - Dienstplan &amp; Zeiterfassung{% endblock %}
+{% block title %}Mein Konto, Einstellungen &amp; Sicherheit - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
     <div class="settings-container">
         <section class="page-header">
             <div>
-                <h1>Kontosicherheit &amp; Zwei-Faktor-Authentifizierung</h1>
-                <p class="text-muted">Schuetzen Sie Ihr Konto mit Authenticator-App (TOTP) und Passkeys und verwalten Sie Zugangsdaten, Profil und Benachrichtigungen.</p>
+                <h1>Mein Konto, Einstellungen &amp; Sicherheit</h1>
+                <p class="text-muted">Schuetzen Sie Ihr Konto mit Authenticator-App (TOTP) und Passkeys und verwalten Sie Zugangsdaten, Kiosk-PIN, Startseite, Design und Benachrichtigungen.</p>
             </div>
             {% if not setupRequired and not mustChangePassword %}
                 <div class="card-actions">
@@ -73,6 +73,10 @@
                     <span class="badge {{ passkeyCount > 0 ? 'badge-success-soft' : 'badge-muted' }}">
                         {{ passkeyCount }} Passkey{{ passkeyCount == 1 ? '' : 's' }}
                     </span>
+                    {% if not setupRequired %}
+                        <a class="badge badge-info badge-jump-link" href="#security-kiosk-pin-card">Kiosk-PIN</a>
+                        <a class="badge badge-info badge-jump-link" href="#security-start-page-card">Startseite</a>
+                    {% endif %}
                 </div>
             </div>
             <dl class="meta-list">
@@ -91,7 +95,7 @@
             </dl>
         </section>
 
-        <div class="section-tabs-root"{% if not setupRequired %} data-section-tabs="account-security"{% endif %}>
+        <div class="section-tabs-root"{% if not setupRequired %} data-section-tabs="account-security" data-unsaved-root{% endif %}>
             {% if not setupRequired %}
                 <div class="section-tabs" role="tablist" aria-label="Konto- und Sicherheitsbereiche">
                     <button
@@ -525,7 +529,7 @@
                             </span>
                         </div>
 
-                        <form method="post" action="{{ path('identity_security_session_timeout_save') }}" class="form-stack">
+                        <form method="post" action="{{ path('identity_security_session_timeout_save') }}" class="form-stack" data-track-unsaved>
                             <input type="hidden" name="_token" value="{{ csrf_token('identity_security_session_timeout') }}">
 
                             <div class="settings-list">
@@ -550,7 +554,9 @@
                                             max="{{ idleTimeoutSettings.maxSeconds }}"
                                             placeholder="Systemstandard ({{ idleTimeoutSettings.normalDefaultSeconds }} s)"
                                             value="{{ user.idleTimeoutSeconds ?? '' }}"
+                                            data-seconds-preview="account-idle-timeout-preview"
                                         >
+                                        <span id="account-idle-timeout-preview" class="form-hint seconds-preview-hint" aria-live="polite"></span>
                                     </div>
                                 </div>
                             </div>
@@ -580,7 +586,9 @@
                                                     max="{{ idleWarningMaxSeconds }}"
                                                     placeholder="Systemstandard ({{ idleTimeoutSettings.warningDefaultSeconds }} s)"
                                                     value="{{ user.idleWarningSeconds ?? '' }}"
+                                                    data-seconds-preview="account-idle-warning-preview"
                                                 >
+                                                <span id="account-idle-warning-preview" class="form-hint seconds-preview-hint" aria-live="polite"></span>
                                             </div>
                                         </div>
                                     </div>
@@ -613,7 +621,7 @@
                             </div>
                         </div>
 
-                        <form method="post" action="{{ path('identity_security_password_change') }}" class="form-stack">
+                        <form method="post" action="{{ path('identity_security_password_change') }}" class="form-stack" data-track-unsaved>
                             <input type="hidden" name="_token" value="{{ csrf_token('identity_security_password_change') }}">
                             <div class="settings-list">
                                 <div class="setting-row">
@@ -730,7 +738,7 @@
                             </div>
                         {% endif %}
 
-                        <form method="post" action="{{ path('identity_security_email_change') }}" class="form-stack">
+                        <form method="post" action="{{ path('identity_security_email_change') }}" class="form-stack" data-track-unsaved>
                             <input type="hidden" name="_token" value="{{ csrf_token('identity_security_email_change') }}">
                             <div class="settings-list">
                                 <div class="setting-row">
@@ -811,7 +819,7 @@
                         deleteCsrfToken: csrf_token('identity_security_avatar_delete'),
                     }, false) }}
 
-                    <section class="card">
+                    <section class="card" id="security-kiosk-pin-card">
                         <div class="card-header">
                             <div>
                                 <h2 class="label-with-tip">
@@ -842,7 +850,7 @@
                             </p>
                         {% endif %}
 
-                        <form method="post" action="{{ path('identity_security_kiosk_pin_save') }}" class="form-stack">
+                        <form method="post" action="{{ path('identity_security_kiosk_pin_save') }}" class="form-stack" data-track-unsaved>
                             <input type="hidden" name="_token" value="{{ csrf_token('identity_security_kiosk_pin_save') }}">
                             <div class="settings-list">
                                 <div class="setting-row">
@@ -900,16 +908,28 @@
                         </form>
 
                         {% if hasKioskPin or kioskEnrollmentCount > 0 %}
-                            <form method="post" action="{{ path('identity_security_kiosk_pin_delete') }}" class="mfa-subaction">
-                                <input type="hidden" name="_token" value="{{ csrf_token('identity_security_kiosk_pin_delete') }}">
-                                <button type="submit" class="btn btn-danger">
+                            <div class="mfa-subaction">
+                                <button type="button" class="btn btn-danger" data-dialog-open="dialog-confirm-delete-kiosk-pin">
                                     Kiosk-PIN loeschen &amp; alle Geraete widerrufen
                                 </button>
-                            </form>
+                            </div>
+                            <dialog id="dialog-confirm-delete-kiosk-pin" class="app-dialog" aria-labelledby="dialog-confirm-delete-kiosk-pin-title">
+                                <h3 id="dialog-confirm-delete-kiosk-pin-title">Kiosk-PIN loeschen &amp; Geraete widerrufen?</h3>
+                                <p>
+                                    Ihre Kiosk-PIN wird sofort geloescht und alle <strong>{{ kioskEnrollmentCount }}</strong> gemerkten Kiosk-Geraete werden unverzueglich widerrufen.
+                                </p>
+                                <form method="post" action="{{ path('identity_security_kiosk_pin_delete') }}" class="form-stack">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_kiosk_pin_delete') }}">
+                                    <div class="form-actions">
+                                        <button type="submit" class="btn btn-danger">Kiosk-PIN verbindlich loeschen</button>
+                                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                    </div>
+                                </form>
+                            </dialog>
                         {% endif %}
                     </section>
 
-                    <section class="card">
+                    <section class="card" id="security-start-page-card">
                         <div class="card-header">
                             <div>
                                 <h2 class="label-with-tip">
@@ -931,7 +951,7 @@
                             </div>
                         </div>
 
-                        <form method="post" action="{{ path('identity_security_start_page_save') }}" class="form-stack">
+                        <form method="post" action="{{ path('identity_security_start_page_save') }}" class="form-stack" data-track-unsaved>
                             <input type="hidden" name="_token" value="{{ csrf_token('identity_security_start_page_save') }}">
                             <div class="settings-list">
                                 <div class="setting-row">
@@ -989,7 +1009,7 @@
                             </div>
                         </div>
 
-                        <form method="post" action="{{ path('identity_security_theme_save') }}" class="form-stack">
+                        <form method="post" action="{{ path('identity_security_theme_save') }}" class="form-stack" data-track-unsaved>
                             <input type="hidden" name="_token" value="{{ csrf_token('identity_security_theme_save') }}">
                             <div class="settings-list">
                                 <div class="setting-row">
@@ -1053,7 +1073,7 @@
                             </div>
 
                             {% if remoteWorkAllowed %}
-                                <form method="post" action="{{ path('identity_security_work_location_preferences') }}" class="form-stack">
+                                <form method="post" action="{{ path('identity_security_work_location_preferences') }}" class="form-stack" data-track-unsaved>
                                     <input type="hidden" name="_token" value="{{ csrf_token('identity_security_work_location_preferences') }}">
                                     <div class="settings-list">
                                         <div class="setting-row">
@@ -1158,7 +1178,7 @@
                             </div>
                         {% endif %}
 
-                        <form method="post" action="{{ path('identity_security_mail_preferences') }}" class="form-stack">
+                        <form method="post" action="{{ path('identity_security_mail_preferences') }}" class="form-stack" data-track-unsaved>
                             <input type="hidden" name="_token" value="{{ csrf_token('identity_security_mail_preferences') }}">
 
                             <div class="settings-list">
@@ -1333,6 +1353,8 @@
                         </form>
                     </section>
                 </section>
+
+                {{ include('_partials/_unsaved_changes_dialog.html.twig', {dialog_id: 'security-unsaved-dialog'}, with_context: false) }}
             {% endif %}
         </div>
     </div>

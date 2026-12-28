@@ -191,7 +191,8 @@ final readonly class SupportTicketService
         $ticket->updateUrgency($newUrgency, $now);
         $ticket->assignAdmin($newAssigneeId, $now);
         $ticket->changeStatus($newStatus, $adminActor->getActorUserId(), $now);
-        $ticket->updateNotes($internalNote, $reporterReply, $now);
+        $effectiveReporterReply = $reporterReply ?? $ticket->getReporterReply();
+        $ticket->updateNotes($internalNote, $effectiveReporterReply, $now);
 
         $this->ticketRepository->save($ticket);
 

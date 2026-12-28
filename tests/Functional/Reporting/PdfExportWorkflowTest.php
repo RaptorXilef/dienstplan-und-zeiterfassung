@@ -122,7 +122,7 @@ final class PdfExportWorkflowTest extends DatabaseWebTestCase
         $areaUrl = sprintf('/facilities/%s/reports/areas/2026/10?area=%s&compact=1&weekend=1', $facility->getIdString(), $areaEg->getId()->toString());
         $this->client->request('GET', $areaUrl);
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Als PDF herunterladen');
+        self::assertSelectorTextContains('body', 'Als PDF speichern');
 
         $this->client->request(
             'GET',
@@ -134,7 +134,7 @@ final class PdfExportWorkflowTest extends DatabaseWebTestCase
         $periodUrl = sprintf('/facilities/%s/reports/employee-schedule/%s?from=2026-03-02&to=2026-03-08', $facility->getIdString(), $staff->id->toString());
         $this->client->request('GET', $periodUrl);
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Als PDF herunterladen');
+        self::assertSelectorTextContains('body', 'Als PDF speichern');
 
         $this->client->request(
             'GET',
@@ -146,7 +146,7 @@ final class PdfExportWorkflowTest extends DatabaseWebTestCase
         $annualUrl = sprintf('/facilities/%s/reports/annual/2026', $facility->getIdString());
         $this->client->request('GET', $annualUrl);
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Als PDF herunterladen');
+        self::assertSelectorTextContains('body', 'Als PDF speichern');
 
         $this->client->request('GET', $annualUrl.'/pdf');
         $this->assertValidPdfDownloadResponse($this->client->getResponse(), 'jahreszusammenfassung-2025-2026');

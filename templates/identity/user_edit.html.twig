@@ -31,6 +31,7 @@
             data-account-form
             data-lifecycle-retention-group
             data-lifecycle-default-reference="{{ todayIso }}"
+            data-track-unsaved
         >
             <input type="hidden" name="_token" value="{{ csrf_token('identity_user_edit_' ~ targetUser.idString) }}">
             <input type="hidden" name="lifecycle_submitted" value="1">
@@ -709,12 +710,16 @@
           </div>
         </div>
         <form
+          id="account-promote-form"
           method="post"
           action="{{ path('app_identity_users_promote', {id: targetUser.idString}) }}"
           class="form-stack"
           data-account-promote-form
           data-current-facility-id="{{ targetUser.facilityIdString ?? '' }}"
           data-fixed-carrier-id="{{ targetCurrentCarrierId ?? (actorCarrierSummary ? actorCarrierSummary.id.toString : '') }}"
+          data-current-role-label="{{ targetUser.highestRole.label }}"
+          data-has-linked-staff="{{ targetUser.linkedStaffIdString ? '1' : '0' }}"
+          data-track-unsaved
         >
           <input type="hidden" name="_token" value="{{ csrf_token('identity_user_promote_' ~ targetUser.idString) }}">
 
@@ -863,9 +868,24 @@
           </fieldset>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Rollen-Aufstieg durchfuehren</button>
+            <button type="button" class="btn btn-primary" data-promote-confirm-open>Rollen-Aufstieg durchfuehren</button>
           </div>
         </form>
+
+        <dialog id="dialog-confirm-promote-user" class="app-dialog" aria-labelledby="dialog-confirm-promote-user-title" data-promote-confirm-dialog>
+          <h3 id="dialog-confirm-promote-user-title">Rollen-Aufstieg verbindlich durchfuehren?</h3>
+          <p>
+            Das Konto <strong>{{ targetUser.displayName }}</strong> (<code>{{ targetUser.email }}</code>) wird umgestellt:
+            <strong data-promote-summary-roles>{{ targetUser.highestRole.label }}</strong>.
+          </p>
+          <p class="text-muted" data-promote-summary-staff-link>
+            Login, Passwort, MFA/Passkeys sowie historische Dienstplan- und Zeitdaten bleiben vollstaendig erhalten.
+          </p>
+          <div class="form-actions">
+            <button type="submit" form="account-promote-form" class="btn btn-primary">Rollen-Aufstieg verbindlich durchfuehren</button>
+            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          </div>
+        </dialog>
       </section>
     {% endif %}
 
@@ -876,11 +896,38 @@
                 <p class="setting-effect">
                     <strong>Auswirkung:</strong> Sperrt den Zugang dieses Kontos sofort. Vor Erreichen des Loeschdatums ist jederzeit eine Reaktivierung moeglich.
                 </p>
-                <form method="post" action="{{ path('app_identity_users_toggle_active', {id: targetUser.idString}) }}" class="inline-form">
-                    <input type="hidden" name="_token" value="{{ csrf_token('identity_user_toggle_' ~ targetUser.idString) }}">
-                    <input type="hidden" name="active" value="0">
-                    <button type="submit" class="btn btn-danger">Konto sofort sperren</button>
-                </form>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-danger" data-dialog-open="dialog-confirm-lock-user">
+                        Konto sofort sperren
+                    </button>
+                </div>
+
+                <dialog id="dialog-confirm-lock-user" class="app-dialog" aria-labelledby="dialog-confirm-lock-user-title">
+                    <h3 id="dialog-confirm-lock-user-title">Konto sofort sperren?</h3>
+                    <p>
+                        Der Zugang fuer <strong>{{ targetUser.displayName }}</strong> (<code>{{ targetUser.email }}</code>) wird sofort gesperrt.
+                        Vor Erreichen des geplanten Loeschdatums ist jederzeit wieder eine Reaktivierung moeglich.
+                    </p>
+                    <form method="post" action="{{ path('app_identity_users_toggle_active', {id: targetUser.idString}) }}" class="form-stack">
+                        <input type="hidden" name="_token" value="{{ csrf_token('identity_user_toggle_' ~ targetUser.idString) }}">
+                        <input type="hidden" name="active" value="0">
+                        <div class="form-field">
+                            <label for="user-edit-lock-reason">Sperrgrund (optional)</label>
+                            <input
+                                id="user-edit-lock-reason"
+                                name="reason"
+                                type="text"
+                                maxlength="255"
+                                value="{{ targetUser.deactivationReason ?? '' }}"
+                                placeholder="z. B. Ausgeschieden oder temporaere Sperre"
+                            >
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-danger">Konto verbindlich sperren</button>
+                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                        </div>
+                    </form>
+                </dialog>
             {% else %}
                 <p class="setting-effect">
                     <strong>Auswirkung:</strong> Reaktiviert das gesperrte Konto sofort und setzt Sperrzeitpunkt, geplantes Loeschdatum sowie ein abgelaufenes Austrittsdatum zurueck.

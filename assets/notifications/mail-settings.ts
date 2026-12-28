@@ -1,3 +1,5 @@
+import { serializeTrackedEntries } from '../ui/unsaved-changes.ts';
+
 interface CronRevealPreset {
   name?: string;
   title?: string;
@@ -132,6 +134,28 @@ function renderRevealedCronConfig(container: HTMLElement, payload: CronRevealRes
   container.hidden = false;
 }
 
+export function shouldShowCustomCronSecretRow(customCronEnabled: boolean, hasStoredSecret: boolean): boolean {
+  return customCronEnabled || hasStoredSecret;
+}
+
+export function isMailSettingsDirty(baselineSnapshot: string, currentSnapshot: string): boolean {
+  return baselineSnapshot !== currentSnapshot;
+}
+
+function serializeMailFormState(form: HTMLFormElement): string {
+  const entries: Array<readonly [string, string]> = [];
+  const formData = new FormData(form);
+  for (const [key, value] of formData.entries()) {
+    if (key === '_token') {
+      continue;
+    }
+    if (typeof value === 'string') {
+      entries.push([key, value]);
+    }
+  }
+  return serializeTrackedEntries(entries);
+}
+
 export function initMailSettingsForm(form: HTMLFormElement): void {
   const driverSelect = form.querySelector<HTMLSelectElement>('[data-mail-driver-select]');
   if (driverSelect) {
@@ -164,9 +188,74 @@ export function initMailSettingsForm(form: HTMLFormElement): void {
     syncDriverFields();
   }
 
+  const customCronCheckbox = form.querySelector<HTMLInputElement>('#mail-custom-cron-enabled');
+  const customCronSecretRow = form.querySelector<HTMLElement>('[data-mail-custom-cron-secret-row]');
   const generateBtn = form.querySelector<HTMLButtonElement>('[data-mail-generate-cron-secret]');
   const secretInput = form.querySelector<HTMLInputElement>('[data-mail-cron-secret-input]');
   const generateStatus = form.querySelector<HTMLElement>('[data-mail-generate-cron-secret-status]');
+
+  const syncCustomCronFields = (): void => {
+    if (!customCronCheckbox || !customCronSecretRow) {
+      return;
+    }
+
+    const enabled = customCronCheckbox.checked;
+    const hasStoredSecret = customCronSecretRow.dataset.hasCronSecret === '1';
+    customCronSecretRow.hidden = !shouldShowCustomCronSecretRow(enabled, hasStoredSecret);
+
+    if (secretInput) {
+      secretInput.disabled = !enabled;
+    }
+    if (generateBtn) {
+      generateBtn.disabled = !enabled;
+    }
+  };
+
+  if (customCronCheckbox && customCronSecretRow) {
+    customCronCheckbox.addEventListener('change', syncCustomCronFields);
+    syncCustomCronFields();
+  }
+
+  const baselineSnapshot = serializeMailFormState(form);
+  let formIsDirty = false;
+  const testDirtyWarning = document.querySelector<HTMLElement>('[data-mail-test-dirty-warning]');
+  const testForm = document.querySelector<HTMLFormElement>('[data-mail-test-form]');
+  const testUnsavedDialog = document.querySelector<HTMLDialogElement>('[data-mail-test-unsaved-dialog]');
+  const testConfirmSendBtn =
+    testUnsavedDialog?.querySelector<HTMLButtonElement>('[data-mail-test-confirm-send]') ?? null;
+
+  const syncDirtyState = (): void => {
+    formIsDirty = isMailSettingsDirty(baselineSnapshot, serializeMailFormState(form));
+    if (testDirtyWarning) {
+      testDirtyWarning.hidden = !formIsDirty;
+    }
+  };
+
+  form.addEventListener('input', syncDirtyState);
+  form.addEventListener('change', syncDirtyState);
+
+  if (testForm) {
+    let allowDirtyTestSubmit = false;
+    testForm.addEventListener('submit', (event: SubmitEvent) => {
+      if (!formIsDirty || allowDirtyTestSubmit) {
+        allowDirtyTestSubmit = false;
+        return;
+      }
+
+      if (testUnsavedDialog && !testUnsavedDialog.open) {
+        event.preventDefault();
+        testUnsavedDialog.showModal();
+      }
+    });
+
+    testConfirmSendBtn?.addEventListener('click', () => {
+      allowDirtyTestSubmit = true;
+      if (testUnsavedDialog?.open) {
+        testUnsavedDialog.close();
+      }
+      testForm.requestSubmit();
+    });
+  }
 
   if (generateBtn && secretInput) {
     generateBtn.addEventListener('click', () => {
@@ -180,6 +269,7 @@ export function initMailSettingsForm(form: HTMLFormElement): void {
       }
 
       secretInput.value = generateCryptoHexSecret(24);
+      secretInput.dispatchEvent(new Event('input', { bubbles: true }));
       setStatusNotice(
         generateStatus,
         'Neues 48-Zeichen-Cron-Geheimnis wurde erzeugt. Klicken Sie unten auf "E-Mail-Konfiguration speichern", um es verschluesselt zu uebernehmen.',

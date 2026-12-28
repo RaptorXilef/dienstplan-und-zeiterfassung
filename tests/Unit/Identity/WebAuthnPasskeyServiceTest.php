@@ -459,9 +459,26 @@ final class WebAuthnPasskeyServiceTest extends TestCase
                 $this->entries[] = $entry;
             }
 
-            public function findLatest(int $limit = 100, ?string $actionFilter = null, ?array $actionFilters = null): array
-            {
+            public function findLatest(
+                int $limit = 100,
+                ?string $actionFilter = null,
+                ?array $actionFilters = null,
+                ?string $search = null,
+                ?\DateTimeImmutable $from = null,
+                ?\DateTimeImmutable $to = null,
+                int $offset = 0,
+            ): array {
                 return $this->entries;
+            }
+
+            public function countFiltered(
+                ?string $actionFilter = null,
+                ?array $actionFilters = null,
+                ?string $search = null,
+                ?\DateTimeImmutable $from = null,
+                ?\DateTimeImmutable $to = null,
+            ): int {
+                return count($this->entries);
             }
         };
 

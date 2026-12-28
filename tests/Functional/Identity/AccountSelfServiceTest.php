@@ -388,7 +388,7 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('.flash-success', 'Globale Sicherheitsrichtlinie');
         self::assertSelectorTextContains('body', 'SHA-512');
-        self::assertSelectorTextContains('body', 'Durch Systemrichtlinie festgelegt');
+        self::assertSelectorTextContains('body', 'Systemweit fest vorgegeben');
 
         /** @var SecurityAuditLogRepositoryInterface $auditRepo */
         $auditRepo = static::getContainer()->get(SecurityAuditLogRepositoryInterface::class);

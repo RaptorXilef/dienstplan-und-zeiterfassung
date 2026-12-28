@@ -9,8 +9,13 @@
         <section class="page-header no-print">
             <div>
                 <h1>Jahreswechsel-Assistent: {{ srcLabel }} -&gt; {{ tgtLabel }}</h1>
-                <p class="text-muted">
-                    {{ preview.facilityName }} - Stichtag {{ preview.cutoffDateLabel }} ({{ preview.sourcePeriodDisplayLabel ?: preview.sourceYear }} -&gt; {{ preview.targetPeriodDisplayLabel ?: preview.targetYear }})
+                <p class="text-muted label-with-tip">
+                    <span>{{ preview.facilityName }} - Stichtag {{ preview.cutoffDateLabel }} ({{ preview.sourcePeriodDisplayLabel ?: preview.sourceYear }} -&gt; {{ preview.targetPeriodDisplayLabel ?: preview.targetYear }})</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: 'rollover-cutoff-tip',
+                        label: 'Jahresabschluss-Stichtag',
+                        text: 'Der Stichtag bestimmt das Ende des Abrechnungsjahres (z. B. 31.12. fuer Kalenderjahr oder 31.07. fuer Schul-/Kitajahr). Alle Endsalden werden zu diesem Stichtag berechnet und in das Folgejahr uebertragen.',
+                    }, with_context: false) }}
                 </p>
             </div>
             <div class="card-actions">
@@ -64,7 +69,14 @@
 
                     <label class="checkbox-field">
                         <input type="checkbox" name="carry_over_leave" value="1" {% if preview.options.carryOverLeave %}checked{% endif %}>
-                        <span>Resturlaub am Jahresende als Resturlaub Vorjahr uebernehmen</span>
+                        <span class="label-with-tip">
+                            <span>Resturlaub am Jahresende als Resturlaub Vorjahr uebernehmen</span>
+                            {{ include('_partials/_info_tip.html.twig', {
+                                id: 'rollover-carryover-tip',
+                                label: 'Uebertrag ins Folgejahr',
+                                text: 'Uebertraegt positive oder offene Endsalden als Startwert in das neue Jahr. Bei deaktivierter Option starten alle Mitarbeitenden im Zieljahr mit 0 Tagen bzw. ihrem regulaeren Vertragswert.',
+                            }, with_context: false) }}
+                        </span>
                     </label>
 
                     <label class="checkbox-field">
@@ -75,11 +87,18 @@
                     {% if preview.showAzvColumn %}
                         <label class="checkbox-field">
                             <input type="checkbox" name="carry_over_azv" value="1" {% if preview.options.carryOverAzv %}checked{% endif %}>
-                            <span>
-                                Rest-AZV-Tage uebernehmen (deaktiviert = auf Vertragswert zuruecksetzen)
-                                {% if not preview.azvEnabled %}
-                                    <span class="badge badge-muted">Konto deaktiviert - Altbestand</span>
-                                {% endif %}
+                            <span class="label-with-tip">
+                                <span>
+                                    Rest-AZV-Tage uebernehmen (deaktiviert = auf Vertragswert zuruecksetzen)
+                                    {% if not preview.azvEnabled %}
+                                        <span class="badge badge-muted">Konto deaktiviert - Altbestand</span>
+                                    {% endif %}
+                                </span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'rollover-azv-tip',
+                                    label: 'AZV-Tage',
+                                    text: 'Arbeitszeitverkuerzungstage (tarifliche bzw. vertragliche Zusatz-Freitage). Wenn deaktiviert, werden im Zieljahr wieder die normalen Vertragstage gesetzt.',
+                                }, with_context: false) }}
                             </span>
                         </label>
                     {% endif %}
@@ -87,11 +106,18 @@
                     {% if preview.showRtColumn %}
                         <label class="checkbox-field">
                             <input type="checkbox" name="carry_over_regeneration" value="1" {% if preview.options.carryOverRegeneration %}checked{% endif %}>
-                            <span>
-                                Rest-Regenerationstage (RT) uebernehmen (deaktiviert = auf Vertragswert zuruecksetzen)
-                                {% if not preview.rtEnabled %}
-                                    <span class="badge badge-muted">Konto deaktiviert - Altbestand</span>
-                                {% endif %}
+                            <span class="label-with-tip">
+                                <span>
+                                    Rest-Regenerationstage (RT) uebernehmen (deaktiviert = auf Vertragswert zuruecksetzen)
+                                    {% if not preview.rtEnabled %}
+                                        <span class="badge badge-muted">Konto deaktiviert - Altbestand</span>
+                                    {% endif %}
+                                </span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'rollover-rt-tip',
+                                    label: 'Regenerationstage (RT)',
+                                    text: 'Tarifliche Regenerationstage (z. B. TVoeD SuE). Wenn deaktiviert, werden im Zieljahr wieder die regulaeren Vertragstage gesetzt.',
+                                }, with_context: false) }}
                             </span>
                         </label>
                     {% endif %}
@@ -125,14 +151,25 @@
 
                 {% if preview.targetYearHasExistingData %}
                     <dialog id="rollover-overwrite-dialog" class="app-dialog" aria-labelledby="rollover-overwrite-title">
-                        <h3 id="rollover-overwrite-title">Zieljahr {{ preview.targetYear }} ueberschreiben?</h3>
+                        <h3 id="rollover-overwrite-title">Startsalden fuer Zieljahr {{ preview.targetYear }} aktualisieren?</h3>
                         <p>
-                            Fuer das Planungsjahr <strong>{{ preview.targetYear }}</strong> existieren bereits
-                            {{ preview.existingTargetStaffCount }} Mitarbeitende und {{ preview.existingTargetWeekCount }} Wochenplaene.
-                            Durch das Fortfahren werden diese Daten durch die neuen Startwerte aus {{ preview.sourceYear }} ersetzt.
+                            Fuer <strong>{{ preview.includedStaffCount }} Mitarbeitende</strong> werden die Startsalden im Zieljahr
+                            <strong>{{ preview.targetYear }}</strong> mit den Endsalden aus <strong>{{ srcLabel }}</strong> aktualisiert.
+                            Die <strong>{{ preview.existingTargetWeekCount }} bereits geplanten Wochenplaene</strong> (sowie vorhandene Gutschriften und die Automatisierungs-Konfiguration)
+                            <strong>bleiben vollstaendig erhalten</strong>.
                         </p>
+                        <ul class="dialog-summary-list">
+                            <li><strong>Urlaub (Resturlaub Vorjahr):</strong> {{ preview.options.carryOverLeave ? 'wird uebertragen' : 'wird auf 0 gesetzt' }}</li>
+                            <li><strong>Mehrzeit / Ueberstunden:</strong> {{ preview.options.carryOverOvertime ? 'wird uebertragen' : 'wird auf 0:00 gesetzt' }}</li>
+                            {% if preview.showAzvColumn %}
+                                <li><strong>AZV-Tage:</strong> {{ preview.options.carryOverAzv ? 'Restbestand wird uebertragen' : 'wird auf Vertragswert zurueckgesetzt' }}</li>
+                            {% endif %}
+                            {% if preview.showRtColumn %}
+                                <li><strong>Regenerationstage (RT):</strong> {{ preview.options.carryOverRegeneration ? 'Restbestand wird uebertragen' : 'wird auf Vertragswert zurueckgesetzt' }}</li>
+                            {% endif %}
+                        </ul>
                         <div class="form-actions">
-                            <button type="button" class="btn btn-danger" data-rollover-confirm-overwrite>Ja, Zieljahr {{ preview.targetYear }} ueberschreiben</button>
+                            <button type="button" class="btn btn-primary" data-rollover-confirm-overwrite>Ja, Startsalden fuer {{ preview.targetYear }} aktualisieren</button>
                             <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
                         </div>
                     </dialog>

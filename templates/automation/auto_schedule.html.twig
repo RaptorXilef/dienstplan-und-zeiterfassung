@@ -13,6 +13,7 @@
             </p>
         </div>
         <div class="card-actions">
+            <a class="btn btn-secondary" href="{{ path('app_schedule_week', {facilityId: facilityId, year: view.facility.planningYear, week: view.defaultFromWeek}) }}">Zum Wochenplan</a>
             <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: facilityId, week: view.defaultFromWeek}) }}">Regeln &amp; Profile</a>
             {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
                 <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
@@ -64,7 +65,14 @@
                         <input id="auto-to-week" name="to_week" type="number" min="1" max="{{ view.weeksInYear }}" required value="{{ view.defaultToWeek }}">
                     </div>
                     <div class="form-field">
-                        <label for="auto-conflict-mode">Konfliktverhalten</label>
+                        <label for="auto-conflict-mode" class="label-with-tip">
+                            <span>Konfliktverhalten</span>
+                            {{ include('_partials/_info_tip.html.twig', {
+                                id: 'auto-schedule-conflict-mode-tip',
+                                label: 'Konfliktverhalten',
+                                text: 'Legt fest, ob bereits manuell eingetragene Schichten unveraendert geschuetzt bleiben (Standard) oder ob nur Abwesenheiten und Feiertage geschuetzt und bestehende Schichten neu verteilt werden duerfen.',
+                            }, with_context: false) }}
+                        </label>
                         <select id="auto-conflict-mode" name="conflict_mode">
                             {% for mode in conflictModes %}
                                 <option value="{{ mode.value }}" {% if view.draft is not null and view.draft.conflictMode == mode %}selected{% endif %}>{{ mode.label }}</option>
@@ -72,7 +80,14 @@
                         </select>
                     </div>
                     <div class="form-field">
-                        <label for="auto-planning-mode">Planungsmodus</label>
+                        <label for="auto-planning-mode" class="label-with-tip">
+                            <span>Planungsmodus</span>
+                            {{ include('_partials/_info_tip.html.twig', {
+                                id: 'auto-schedule-planning-mode-tip',
+                                label: 'Planungsmodus',
+                                text: 'Steuert die Schwerpunktsetzung der automatischen Berechnung - z. B. moeglichst ausgeglichene Verteilung, strikte Besetzungsabdeckung oder staerkere Beruecksichtigung von Wunschtagen.',
+                            }, with_context: false) }}
+                        </label>
                         <select id="auto-planning-mode" name="planning_mode">
                             {% set selectedPlanningMode = view.draft is not null ? view.draft.planningMode : view.config.defaultPlanningMode %}
                             {% for mode in planningModes %}
@@ -167,6 +182,11 @@
                     <span class="badge badge-success-soft">Optimal: {{ draft.totalOptimalCount }}</span>
                     <span class="badge badge-warning">Unter Ideal: {{ draft.totalBelowIdealCount }}</span>
                     <span class="badge badge-danger-soft">Verstoesse: {{ draft.totalViolationCount }}</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: 'auto-schedule-coverage-status-tip',
+                        label: 'Bedeutung von Optimal, Unter Ideal und Verstoesse',
+                        text: 'Optimal: Alle Mindest- und Idealbesetzungen sind erfuellt. Unter Ideal: Mindestbesetzung ist gedeckt, aber Ziel-/Idealwert nicht voll erreicht. Verstoesse: Mindestbesetzung, Qualifikation oder gesetzliche Ruhezeit/Pause ist unterschritten.',
+                    }, with_context: false) }}
                     {% if diag.preferencesFulfilled > 0 or diag.preferencesMissed > 0 %}
                         <span class="badge">Wunschtage erfuellt: {{ diag.preferencesFulfilled }} / {{ diag.preferencesFulfilled + diag.preferencesMissed }}</span>
                     {% endif %}

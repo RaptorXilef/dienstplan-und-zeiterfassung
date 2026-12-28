@@ -51,8 +51,13 @@
                         autofocus
                         placeholder="{{ totpDigits == 8 ? '12345678' : '123456' }}"
                     >
-                    <span class="text-muted">
-                        Standard: TOTP (RFC 6238) - {{ totpConfig.algorithm.displayLabel }}, {{ totpConfig.digits }} Stellen, {{ totpConfig.period }} Sekunden
+                    <span class="text-muted label-with-tip">
+                        <span>Zeitbasierter Einmalcode ({{ totpConfig.digits }} Stellen, alle {{ totpConfig.period }} Sek.)</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: 'mfa-verify-totp-tip',
+                            label: 'TOTP Einmalcode (RFC 6238)',
+                            text: 'Oeffnen Sie Ihre Authenticator-App auf dem Smartphone (Standard TOTP / RFC 6238, ' ~ totpConfig.algorithm.displayLabel ~ ') und geben Sie die aktuell angezeigte Zahlenfolge ein.',
+                        }, with_context: false) }}
                     </span>
                 </div>
 

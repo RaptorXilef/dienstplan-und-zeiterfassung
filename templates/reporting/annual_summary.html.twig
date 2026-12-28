@@ -6,18 +6,25 @@
     {% set periodHeading = summary.cutoffIsCalendarYear
         ? (summary.periodDisplayLabel ?: summary.year)
         : ((summary.periodDisplayLabel ?: summary.year) ~ ', Stichtag ' ~ summary.cutoffDateLabel) %}
+    {% set periodStartYear = summary.periodStartIso ? (summary.periodStartIso|slice(0, 4) + 0) : summary.year %}
+    {% set periodStartMonth = summary.periodStartIso ? (summary.periodStartIso|slice(5, 2) + 0) : 1 %}
     <div class="report-page report-print-landscape">
         <section class="page-header no-print">
             <div>
                 <h1>Jahreszusammenfassung {{ summary.periodKey ?: summary.year }}: {{ summary.facilityName }}</h1>
-                <p class="text-muted">
-                    Zeitraum: {{ summary.periodDisplayLabel ?: summary.year }} (Stichtag {{ summary.cutoffDateLabel }}{% if summary.cutoffIsOverridden %}, Einrichtung{% endif %})
+                <p class="text-muted label-with-tip">
+                    <span>Zeitraum: {{ summary.periodDisplayLabel ?: summary.year }} (Stichtag {{ summary.cutoffDateLabel }}{% if summary.cutoffIsOverridden %}, Einrichtung{% endif %})</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: 'annual-summary-cutoff-tip',
+                        label: 'Jahresabschluss-Stichtag',
+                        text: 'Der Stichtag legt Beginn und Ende der 12-Monats-Periode fest (z. B. 31.12. fuer Kalenderjahr oder 31.07. fuer Kita-/Schuljahr). Alle Jahreswerte und Links beziehen sich auf diesen Zeitraum.',
+                    }, with_context: false) }}
                 </p>
             </div>
             <div class="card-actions">
                 {% if summary.workspaceLoaded %}
-                    <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
-                    <a class="btn btn-secondary" href="{{ path('app_reporting_annual_pdf', {facilityId: summary.facilityId, year: summary.year}) }}">Als PDF herunterladen</a>
+                    <button type="button" class="btn btn-primary" data-print-trigger>Drucken</button>
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_annual_pdf', {facilityId: summary.facilityId, year: summary.year}) }}">Als PDF speichern</a>
                     {% if canRunYearRollover %}
                         <a class="btn btn-primary" href="{{ path('app_reporting_year_rollover_preview', {facilityId: summary.facilityId, sourceYear: summary.year}) }}">Jahreswechsel {{ summary.periodKey ?: summary.year }} -&gt; {{ summary.nextPeriodKey ?: summary.targetRolloverYear }}</a>
                     {% endif %}
@@ -68,22 +75,94 @@
                                     <th scope="col" class="num-col">Soll gesamt</th>
                                     <th scope="col" class="num-col">Ist gesamt</th>
                                     <th scope="col" class="num-col">Mehrzeit Start</th>
-                                    <th scope="col" class="num-col">Gutschriften</th>
+                                    <th scope="col" class="num-col">
+                                        <span class="label-with-tip">
+                                            <span>Gutschriften</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'annual-col-credits-tip',
+                                                label: 'Manuelle Mehrzeit-Gutschriften',
+                                                text: 'Summe aller manuell durch die Leitung vergebenen Mehrzeit-Gutschriften im gewaehlten Jahreszeitraum (z. B. fuer Elternabende oder Sonderdienste).',
+                                            }, with_context: false) }}
+                                        </span>
+                                    </th>
                                     <th scope="col" class="num-col">Mehrzeit Ende</th>
                                     <th scope="col" class="num-col">Urlaub (Start -&gt; Ende)</th>
                                     {% if summary.showAzvColumn %}
-                                        <th scope="col" class="num-col">AZV (Start -&gt; Ende)</th>
+                                        <th scope="col" class="num-col">
+                                            <span class="label-with-tip">
+                                                <span>AZV (Start -&gt; Ende)</span>
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                    id: 'annual-col-azv-tip',
+                                                    label: 'AZV-Tage',
+                                                    text: 'Arbeitszeitverkuerzungstage (Startanspruch -> verbleibender Restbestand am Periodenende).',
+                                                }, with_context: false) }}
+                                            </span>
+                                        </th>
                                     {% endif %}
                                     {% if summary.showRtColumn %}
-                                        <th scope="col" class="num-col">RT (Start -&gt; Ende)</th>
+                                        <th scope="col" class="num-col">
+                                            <span class="label-with-tip">
+                                                <span>RT (Start -&gt; Ende)</span>
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                    id: 'annual-col-rt-tip',
+                                                    label: 'Regenerationstage (RT)',
+                                                    text: 'Tarifliche Regenerationstage, z. B. nach TVoeD SuE (Startanspruch -> verbleibender Restbestand).',
+                                                }, with_context: false) }}
+                                            </span>
+                                        </th>
                                     {% endif %}
                                     {% if summary.showBuColumn %}
-                                        <th scope="col" class="num-col">BU</th>
+                                        <th scope="col" class="num-col">
+                                            <span class="label-with-tip">
+                                                <span>BU</span>
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                    id: 'annual-col-bu-tip',
+                                                    label: 'Bildungsurlaub (BU)',
+                                                    text: 'Gezaehlte Tage mit Bildungsurlaub / gesetzlicher Bildungsfreistellung im Jahreszeitraum.',
+                                                }, with_context: false) }}
+                                            </span>
+                                        </th>
                                     {% endif %}
-                                    <th scope="col" class="num-col">K</th>
-                                    <th scope="col" class="num-col">KK</th>
-                                    <th scope="col" class="num-col">KA</th>
-                                    <th scope="col" class="num-col">KO</th>
+                                    <th scope="col" class="num-col">
+                                        <span class="label-with-tip">
+                                            <span>K</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'annual-col-k-tip',
+                                                label: 'Krankheitstage (K)',
+                                                text: 'Gezaehlte eigene Krankheitstage (mit oder ohne Attest, je nach Einrichtungskonfiguration).',
+                                            }, with_context: false) }}
+                                        </span>
+                                    </th>
+                                    <th scope="col" class="num-col">
+                                        <span class="label-with-tip">
+                                            <span>KK</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'annual-col-kk-tip',
+                                                label: 'Kind krank (KK)',
+                                                text: 'Gezaehlte Tage wegen Erkrankung eines Kindes (Kinderkrankentage).',
+                                            }, with_context: false) }}
+                                        </span>
+                                    </th>
+                                    <th scope="col" class="num-col">
+                                        <span class="label-with-tip">
+                                            <span>KA</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'annual-col-ka-tip',
+                                                label: 'Krank mit Attest (KA)',
+                                                text: 'Gezaehlte Krankheitstage mit aerztlicher Arbeitsunfaehigkeitsbescheinigung (Attest).',
+                                            }, with_context: false) }}
+                                        </span>
+                                    </th>
+                                    <th scope="col" class="num-col">
+                                        <span class="label-with-tip">
+                                            <span>KO</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'annual-col-ko-tip',
+                                                label: 'Krank ohne Attest (KO)',
+                                                text: 'Gezaehlte Krankheitstage ohne aerztliches Attest (Karenztage).',
+                                            }, with_context: false) }}
+                                        </span>
+                                    </th>
                                     {% for col in summary.customCounterColumns %}
                                         <th scope="col" class="num-col" title="{{ col.fullName }}">
                                             {{ col.code }}
@@ -96,7 +175,7 @@
                                 {% for row in summary.rows %}
                                     <tr>
                                         <th scope="row">
-                                            <a class="report-link" href="{{ path('app_reporting_timesheet', {facilityId: summary.facilityId, staffId: row.staffId, year: summary.year, month: 1}) }}">{{ row.displayName }}</a>
+                                            <a class="report-link" href="{{ path('app_reporting_timesheet', {facilityId: summary.facilityId, staffId: row.staffId, year: periodStartYear, month: periodStartMonth}) }}">{{ row.displayName }}</a>
                                             {% if not row.isActive %}
                                                 <span class="badge badge-muted">Inaktiv</span>
                                             {% endif %}

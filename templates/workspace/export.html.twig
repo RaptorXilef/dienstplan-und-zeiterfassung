@@ -3,23 +3,37 @@
 {% block title %}Datenexport (AES-256): {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
-    <section class="page-header">
-        <div>
-            <h1>Datenexport (AES-256 ZIP)</h1>
-            <p class="text-muted">{{ facility.name }} - Passwortgeschuetzte Traeger-Backups, DSGVO Art. 15/20 Auskuenfte und Jahreszusammenfassungen</p>
-        </div>
-        <div class="card-actions">
-            {% if canManageSettings %}
-                <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facility.id.toString}) }}">Einstellungen &amp; Export-Passwort</a>
-            {% endif %}
-        </div>
-    </section>
+        <section class="page-header">
+            <div>
+                <h1 class="label-with-tip">
+                    <span>Datenexport (AES-256 ZIP)</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: 'export-aes256-tip',
+                        label: 'AES-256 ZIP-Verschluesselung',
+                        text: 'Starke Industriestandard-Verschluesselung fuer ZIP-Archive. Ohne das richtige Passwort lassen sich die enthaltenen Dateien nicht oeffnen - auch wenn das Archiv verschickt oder gespeichert wird.',
+                    }, with_context: false) }}
+                </h1>
+                <p class="text-muted">{{ facility.name }} - Passwortgeschuetzte Traeger-Backups, DSGVO Art. 15/20 Auskuenfte und Jahreszusammenfassungen</p>
+            </div>
+            <div class="card-actions">
+                {% if canManageSettings %}
+                    <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facility.id.toString, _fragment: 'tab-export-passwort'}) }}">Einstellungen &amp; Export-Passwort</a>
+                {% endif %}
+            </div>
+        </section>
 
     <div class="settings-grid">
         <section class="card">
             <h2>Export konfigurieren &amp; herunterladen</h2>
-            <p class="text-muted">
-                Jedes heruntergeladene ZIP-Archiv wird immer mit <strong>AES-256</strong> verschluesselt und enthaelt lesbare UTF-8-JSON-Dateien sowie eine <code>manifest.json</code> mit SHA-256-Pruefsummen. Unverschluesselte ZIP-Exporte sind systemseitig ausgeschlossen.
+            <p class="text-muted label-with-tip">
+                <span>
+                    Jedes heruntergeladene ZIP-Archiv wird immer mit <strong>AES-256</strong> verschluesselt und enthaelt lesbare UTF-8-JSON-Dateien sowie eine <code>manifest.json</code> mit SHA-256-Pruefsummen. Unverschluesselte ZIP-Exporte sind systemseitig ausgeschlossen.
+                </span>
+                {{ include('_partials/_info_tip.html.twig', {
+                    id: 'export-manifest-sha256-tip',
+                    label: 'manifest.json und SHA-256-Pruefsummen',
+                    text: 'Die Datei manifest.json listet jede Datei im Archiv samt SHA-256-Fingerabdruck auf. Damit laesst sich spaeter jederzeit nachweisen, dass das Datenpaket unveraendert und vollstaendig ist.',
+                }, with_context: false) }}
             </p>
             <p class="text-muted">
                 Standard-Passwortstatus:
@@ -85,7 +99,14 @@
                 </fieldset>
 
                 <fieldset class="automation-fieldset" data-export-section="single_employee" hidden>
-                    <legend>Einzelmitarbeiter-Auswahl (DSGVO Art. 15/20)</legend>
+                    <legend class="label-with-tip">
+                        <span>Einzelmitarbeiter-Auswahl (DSGVO Art. 15/20)</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: 'export-gdpr-art15-tip',
+                            label: 'DSGVO Art. 15 und 20 Auskunft',
+                            text: 'Gesetzliches Auskunfts- und Datenuebertragbarkeitsrecht: Erstellt ein isoliertes Datenpaket fuer genau eine Person - garantiert ohne Daten anderer Kolleginnen oder Einrichtungen.',
+                        }, with_context: false) }}
+                    </legend>
                     <p class="text-muted">
                         Enthaelt ausschliesslich die Daten dieser einzelnen Person im angegebenen Zeitraum (Stammdaten, eigene Dienste, Stempelzeiten, Mehrzeit-Gutschriften, eigene Antraege) - null Daten von Kolleginnen oder anderen Einrichtungen.
                     </p>
@@ -127,7 +148,14 @@
                 </fieldset>
 
                 <fieldset class="automation-fieldset">
-                    <legend>ZIP-Verschluesselungspasswort (AES-256)</legend>
+                    <legend class="label-with-tip">
+                        <span>ZIP-Verschluesselungspasswort (AES-256)</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: 'export-fail-closed-tip',
+                            label: 'Fail-Closed Passwortschutz',
+                            text: 'Fail-Closed bedeutet: Fehlt ein gueltiges Passwort, wird der Download aus Sicherheitsgruenden abgelehnt - es wird niemals versehentlich ein ungeschuetztes Archiv erzeugt.',
+                        }, with_context: false) }}
+                    </legend>
                     <p class="text-muted" data-export-password-hint-default>
                         {% if hasStoredDefaultPassword %}
                             Optional: Lassen Sie die Felder leer, um das hinterlegte Standard-Passwort (<strong>{{ exportPasswordStatusLabel }}</strong>) zu verwenden, oder geben Sie ein einmaliges Passwort (mind. {{ minPasswordLength }} Zeichen) fuer diesen Download ein.
@@ -141,29 +169,43 @@
                     <div class="form-row">
                         <div class="form-field">
                             <label for="export-one-time-password">Einmal-Passwort (mind. {{ minPasswordLength }} Zeichen)</label>
-                            <input
-                                id="export-one-time-password"
-                                name="one_time_password"
-                                type="password"
-                                minlength="{{ minPasswordLength }}"
-                                autocomplete="new-password"
-                                data-export-password-input
-                                {% if not hasStoredDefaultPassword %}required{% endif %}
-                            >
+                            <div class="form-stack">
+                                <input
+                                    id="export-one-time-password"
+                                    name="one_time_password"
+                                    type="password"
+                                    minlength="{{ minPasswordLength }}"
+                                    autocomplete="new-password"
+                                    data-export-password-input
+                                    {% if not hasStoredDefaultPassword %}required{% endif %}
+                                >
+                                <div class="inline-form">
+                                    <button type="button" class="btn btn-secondary" data-password-toggle data-password-target="export-one-time-password" aria-pressed="false">Anzeigen</button>
+                                    <button type="button" class="btn btn-secondary" data-password-generate data-password-target="export-one-time-password">Sicheres Passwort erzeugen</button>
+                                </div>
+                            </div>
                         </div>
                         <div class="form-field">
                             <label for="export-one-time-password-confirm">Einmal-Passwort bestaetigen</label>
-                            <input
-                                id="export-one-time-password-confirm"
-                                name="one_time_password_confirm"
-                                type="password"
-                                minlength="{{ minPasswordLength }}"
-                                autocomplete="new-password"
-                                data-export-password-input
-                                {% if not hasStoredDefaultPassword %}required{% endif %}
-                            >
+                            <div class="form-stack">
+                                <input
+                                    id="export-one-time-password-confirm"
+                                    name="one_time_password_confirm"
+                                    type="password"
+                                    minlength="{{ minPasswordLength }}"
+                                    autocomplete="new-password"
+                                    data-export-password-input
+                                    {% if not hasStoredDefaultPassword %}required{% endif %}
+                                >
+                                <div class="inline-form">
+                                    <button type="button" class="btn btn-secondary" data-password-toggle data-password-target="export-one-time-password-confirm" aria-pressed="false">Anzeigen</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
+                    <p class="form-hint">
+                        Bitte geben Sie das Einmal-Passwort auf einem sicheren, getrennten Weg an die empfangende Person weiter.
+                    </p>
                 </fieldset>
 
                 <div class="form-actions">
@@ -175,7 +217,16 @@
         <section class="card">
             <h2>Sicherheit &amp; Datenschutz-Garantien</h2>
             <ul class="detail-list">
-                <li><strong>AES-256 ZIP-Verschluesselung:</strong> Jede Datei inkl. <code>manifest.json</code> wird mit <code>ZipArchive::EM_AES_256</code> verschluesselt (entpackbar z. B. mit 7-Zip, macOS Archive Utility oder WinRAR).</li>
+                <li>
+                    <span class="label-with-tip">
+                        <span><strong>AES-256 ZIP-Verschluesselung:</strong> Jede Datei inkl. <code>manifest.json</code> wird mit starkem AES-256 verschluesselt (entpackbar z. B. mit 7-Zip, macOS Archive Utility oder WinRAR).</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: 'export-zip-em-aes256-tip',
+                            label: 'Technisches Verfahren ZipArchive::EM_AES_256',
+                            text: 'Technischer Hinweis fuer IT-Pruefungen: Alle Archiv-Eintraege werden serverseitig mit PHP ZipArchive::EM_AES_256 (WinZip AE-2 / AES-256) statt des veralteten ZipCrypto-Verfahrens verschluesselt.',
+                        }, with_context: false) }}
+                    </span>
+                </li>
                 <li><strong>Keine Zugangsdaten im Export:</strong> Passwort-Hashes, TOTP-Geheimnisse, Recovery-Codes, Passkeys, Kiosk-PIN-Hashes, Mail-API-Keys und Export-Passwoerter werden niemals exportiert.</li>
                 <li><strong>Strikte Mandantentrennung:</strong> Jeder Export enthaelt ausschliesslich Daten dieser Einrichtung; der Einzelmitarbeiter-Export enthaelt null Kolleginnen-Daten.</li>
                 <li><strong>Audit-Protokoll:</strong> Jeder Download wird revisionssicher im Sicherheits-Audit-Log protokolliert (ohne Passwoerter).</li>

@@ -15,5 +15,24 @@ interface SecurityAuditLogRepositoryInterface
      *
      * @return list<SecurityAuditLogEntity>
      */
-    public function findLatest(int $limit = 200, ?string $actionFilter = null, ?array $actionFilters = null): array;
+    public function findLatest(
+        int $limit = 200,
+        ?string $actionFilter = null,
+        ?array $actionFilters = null,
+        ?string $search = null,
+        ?\DateTimeImmutable $from = null,
+        ?\DateTimeImmutable $to = null,
+        int $offset = 0,
+    ): array;
+
+    /**
+     * @param list<string>|null $actionFilters
+     */
+    public function countFiltered(
+        ?string $actionFilter = null,
+        ?array $actionFilters = null,
+        ?string $search = null,
+        ?\DateTimeImmutable $from = null,
+        ?\DateTimeImmutable $to = null,
+    ): int;
 }

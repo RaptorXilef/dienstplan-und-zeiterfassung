@@ -20,6 +20,8 @@ final class AuditLogController extends AbstractController
     ) {
     }
 
+    private const int PAGE_SIZE = 200;
+
     #[Route('/admin/audit-log', name: 'app_admin_audit_log_index', methods: ['GET'])]
     public function index(Request $request): Response
     {
@@ -27,16 +29,49 @@ final class AuditLogController extends AbstractController
 
         $actionFilter = trim($request->query->getString('action'));
         $rawCategory = trim($request->query->getString('category'));
-        $categoryFilter = $rawCategory === 'ees' ? 'ees' : '';
+        $categoryFilter = in_array($rawCategory, ['ees', 'users_roles', 'export'], true) ? $rawCategory : '';
+        $searchFilter = trim($request->query->getString('q'));
+        $fromRaw = trim($request->query->getString('from'));
+        $toRaw = trim($request->query->getString('to'));
 
-        $actionFilters = ($actionFilter === '' && $categoryFilter === 'ees')
-            ? SecurityAuditAction::eesActionValues()
-            : null;
+        $fromDate = $this->parseDateBoundary($fromRaw, endOfDay: false);
+        $toDate = $this->parseDateBoundary($toRaw, endOfDay: true);
+        $fromFilter = $fromDate?->format('Y-m-d') ?? '';
+        $toFilter = $toDate?->format('Y-m-d') ?? '';
+
+        $actionFilters = null;
+        if ($actionFilter === '' && $categoryFilter !== '') {
+            $actionFilters = match ($categoryFilter) {
+                'ees' => SecurityAuditAction::eesActionValues(),
+                'users_roles' => SecurityAuditAction::userAndRoleActionValues(),
+                'export' => SecurityAuditAction::exportActionValues(),
+            };
+        }
+
+        $effectiveActionFilter = $actionFilter !== '' ? $actionFilter : null;
+        $effectiveSearch = $searchFilter !== '' ? $searchFilter : null;
+
+        $totalMatching = $this->auditLogRepository->countFiltered(
+            actionFilter: $effectiveActionFilter,
+            actionFilters: $actionFilters,
+            search: $effectiveSearch,
+            from: $fromDate,
+            to: $toDate,
+        );
+
+        $totalPages = max(1, (int) ceil($totalMatching / self::PAGE_SIZE));
+        $requestedPage = max(1, $request->query->getInt('page', 1));
+        $page = min($requestedPage, $totalPages);
+        $offset = ($page - 1) * self::PAGE_SIZE;
 
         $entries = $this->auditLogRepository->findLatest(
-            limit: 200,
-            actionFilter: $actionFilter !== '' ? $actionFilter : null,
+            limit: self::PAGE_SIZE,
+            actionFilter: $effectiveActionFilter,
             actionFilters: $actionFilters,
+            search: $effectiveSearch,
+            from: $fromDate,
+            to: $toDate,
+            offset: $offset,
         );
 
         $actionLabels = [];
@@ -56,10 +91,32 @@ final class AuditLogController extends AbstractController
             'entries' => $entries,
             'actionFilter' => $actionFilter,
             'categoryFilter' => $categoryFilter,
+            'searchFilter' => $searchFilter,
+            'fromFilter' => $fromFilter,
+            'toFilter' => $toFilter,
+            'totalMatching' => $totalMatching,
+            'page' => $page,
+            'totalPages' => $totalPages,
+            'pageSize' => self::PAGE_SIZE,
             'actions' => SecurityAuditAction::cases(),
             'actionLabels' => $actionLabels,
             'metadataSummaries' => $metadataSummaries,
         ]);
+    }
+
+    private function parseDateBoundary(string $raw, bool $endOfDay): ?\DateTimeImmutable
+    {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw) !== 1) {
+            return null;
+        }
+
+        $suffix = $endOfDay ? ' 23:59:59' : ' 00:00:00';
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $raw.$suffix, new \DateTimeZone('UTC'));
+        if ($parsed === false || $parsed->format('Y-m-d') !== $raw) {
+            return null;
+        }
+
+        return $parsed;
     }
 
     /**

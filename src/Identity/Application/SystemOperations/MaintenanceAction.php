@@ -11,4 +11,5 @@ enum MaintenanceAction: string
     case RotateEncryptionKey = 'encryption_key.rotate';
     case EncryptLegacyFields = 'encryption.encrypt_legacy';
     case EmergencyBreachReset = 'breach_reset';
+    case RunAccountRetention = 'account_retention.run';
 }

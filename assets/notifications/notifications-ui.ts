@@ -7,6 +7,7 @@ export function initNotificationsUi(): void {
   const selectAllCheckbox = root.querySelector<HTMLInputElement>('[data-notifications-select-all]');
   const itemCheckboxes = Array.from(root.querySelectorAll<HTMLInputElement>('[data-notification-checkbox]'));
   const deleteSelectedBtn = root.querySelector<HTMLButtonElement>('[data-notifications-delete-selected-btn]');
+  const deleteSelectedCountEl = root.querySelector<HTMLElement>('[data-notifications-delete-selected-count]');
 
   if (itemCheckboxes.length === 0) {
     return;
@@ -24,6 +25,10 @@ export function initNotificationsUi(): void {
       deleteSelectedBtn.disabled = selectedCount === 0;
       deleteSelectedBtn.textContent =
         selectedCount > 0 ? `Ausgewaehlte loeschen (${selectedCount})` : 'Ausgewaehlte loeschen';
+    }
+
+    if (deleteSelectedCountEl) {
+      deleteSelectedCountEl.textContent = String(selectedCount);
     }
   };
 

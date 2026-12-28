@@ -371,9 +371,14 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
             'assigned_admin_user_id' => $adminA->getIdString(),
             'new_tags' => 'Wochenplan',
             'internal_note' => 'STRENG GEHEIME ADMIN NOTIZ 42',
-            'reporter_reply' => 'Wir pruefen den Druckfehler gerade.',
         ]));
         self::assertResponseRedirects('/admin/support/'.$ticketA->getId());
+
+        $detailCrawlerAMsg = $this->client->request('GET', '/admin/support/'.$ticketA->getId());
+        $this->client->submit($detailCrawlerAMsg->selectButton('Nachricht an Melder senden')->form([
+            'body' => 'Wir pruefen den Druckfehler gerade.',
+        ]));
+        self::assertResponseRedirects('/admin/support/'.$ticketA->getId().'#messages');
 
         // Admin B immediately sees "In Arbeit - Admin Alpha" on /admin/support
         $this->loginUserWithMfa($adminB);
@@ -395,7 +400,6 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
             'assigned_admin_user_id' => $adminB->getIdString(),
             'new_tags' => 'Kalender',
             'internal_note' => '',
-            'reporter_reply' => '',
         ]));
         self::assertResponseRedirects('/admin/support/'.$ticketB->getId());
 
@@ -406,11 +410,16 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
         $updateFormA2['assigned_admin_user_id'] = $adminB->getIdString();
         $updateFormA2['new_tags'] = 'PDF-Export, Dark Mode';
         $updateFormA2['internal_note'] = 'STRENG GEHEIME ADMIN NOTIZ 42';
-        $updateFormA2['reporter_reply'] = 'Korrektur ist in Arbeit und folgt heute.';
         $this->client->submit($updateFormA2);
         self::assertResponseRedirects('/admin/support/'.$ticketA->getId());
 
-        // Verify Reporter A sees reporter_reply and NEVER internal_note!
+        $detailCrawlerA2Msg = $this->client->request('GET', '/admin/support/'.$ticketA->getId());
+        $this->client->submit($detailCrawlerA2Msg->selectButton('Nachricht an Melder senden')->form([
+            'body' => 'Korrektur ist in Arbeit und folgt heute.',
+        ]));
+        self::assertResponseRedirects('/admin/support/'.$ticketA->getId().'#messages');
+
+        // Verify Reporter A sees canonical admin message and NEVER internal_note!
         $this->loginUserWithMfa($empA);
         $this->client->request('GET', '/support');
         self::assertResponseIsSuccessful();
@@ -447,7 +456,6 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
         $detailCrawlerBResolves = $this->client->request('GET', '/admin/support/'.$ticketA->getId());
         $resolveForm = $detailCrawlerBResolves->selectButton('Aenderungen speichern')->form();
         $resolveForm['status'] = SupportTicketStatus::Resolved->value;
-        $resolveForm['reporter_reply'] = 'Der PDF-Druckfehler wurde behoben.';
         $this->client->submit($resolveForm);
         self::assertResponseRedirects('/admin/support/'.$ticketA->getId());
 
@@ -465,8 +473,11 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
 
         // Reporter A received SupportTicketResolved notification (still unread!)
         $empANotifs = $notifRepo->findForUser($empA->getId(), onlyUnread: true);
-        self::assertCount(1, $empANotifs);
-        self::assertSame(NotificationType::SupportTicketResolved, $empANotifs[0]->getType());
+        $resolvedNotifs = array_values(array_filter(
+            $empANotifs,
+            static fn (NotificationEntity $n): bool => $n->getType() === NotificationType::SupportTicketResolved,
+        ));
+        self::assertCount(1, $resolvedNotifs);
     }
 
     public function testGdprCleanupAnonymizesReporterAndClearsStaleAdminReferences(): void
@@ -515,7 +526,6 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
             'assigned_admin_user_id' => $adminToDeactivate->getIdString(),
             'new_tags' => '',
             'internal_note' => '',
-            'reporter_reply' => '',
         ]));
 
         $this->loginUserWithMfa($adminToDemote);
@@ -526,7 +536,6 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
             'assigned_admin_user_id' => $adminToDemote->getIdString(),
             'new_tags' => '',
             'internal_note' => '',
-            'reporter_reply' => '',
         ]));
 
         // Post chat messages from deleted admin, deleted reporter, and retention-anonymized reporter
@@ -795,7 +804,6 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
             'assigned_admin_user_id' => '',
             'new_tags' => '',
             'internal_note' => 'GEHEIME INTERNE ANALYSE 999',
-            'reporter_reply' => '',
         ]));
 
         $detailA2 = $this->client->request('GET', '/admin/support/'.$ticketA->getId());
@@ -852,7 +860,6 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
             'assigned_admin_user_id' => $adminA->getIdString(),
             'new_tags' => '',
             'internal_note' => 'GEHEIME INTERNE ANALYSE 999',
-            'reporter_reply' => '',
         ]));
 
         $this->loginUserWithMfa($empA);

@@ -528,7 +528,7 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
         }
         $this->loginUserWithMfa($greta);
         $securityCrawler3 = $this->client->request('GET', '/account/security');
-        $deleteForm = $securityCrawler3->selectButton('Profilbild entfernen')->form();
+        $deleteForm = $securityCrawler3->selectButton('Profilbild verbindlich entfernen')->form();
         $this->client->submit($deleteForm);
         self::assertResponseRedirects('/account/security');
 

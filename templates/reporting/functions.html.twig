@@ -24,7 +24,14 @@
       </div>
     </section>
 
-    <section class="card no-print" aria-label="Filter fuer Funktionsuebersicht">
+    <details class="card no-print settings-collapsible" aria-label="Filter fuer Funktionsuebersicht"{% if report.groups is empty %} open{% endif %}>
+      <summary class="settings-collapsible-summary">
+        <span class="settings-collapsible-title">
+          Filter ({{ report.selectedFunctionCodes|length }} Funktionen{% if report.showsFacilityFilter %}, {{ report.activeFacilityCount }}/{{ report.scopedFacilityCount }} {{ terms.unitPlural }}{% endif %})
+        </span>
+        <span class="text-muted">Funktionen, {{ report.showsFacilityFilter ? (terms.unitPlural ~ ' & ') : '' }}Profilbilder anpassen</span>
+      </summary>
+      <div class="settings-collapsible-body">
       <form method="get" action="{{ formActionUrl }}" class="form-stack function-filter-form" data-functions-filter-form>
         <input type="hidden" name="filter_submitted" value="1">
 
@@ -93,11 +100,15 @@
             <span>Profilbild anzeigen</span>
           </label>
           <div class="card-actions">
+            <span class="badge badge-warning" data-functions-filter-dirty hidden role="status">
+              Filter geaendert - Filter anwenden
+            </span>
             <button type="submit" class="btn btn-primary function-filter-btn">Filter anwenden</button>
           </div>
         </div>
       </form>
-    </section>
+      </div>
+    </details>
 
     <article class="card report-sheet function-overview-sheet" data-function-overview-sheet>
       <header class="report-sheet-header">
@@ -134,7 +145,14 @@
           {% endif %}
         </dl>
         {% if report.isPlanerAreaScoped %}
-          <p class="text-muted">Hinweis: Ansicht ist auf Ihre freigegebenen Bereiche begrenzt.</p>
+          <p class="text-muted label-with-tip">
+            <span>Hinweis: Ansicht ist auf Ihre freigegebenen Bereiche begrenzt.</span>
+            {{ include('_partials/_info_tip.html.twig', {
+              id: 'functions-area-scoped-tip',
+              label: 'Bereichs-Eingrenzung',
+              text: 'Ihr Dienstplaner-Konto ist auf ausgewaehlte Gruppen bzw. Bereiche eingeschraenkt. Es werden daher ausschliesslich aktive Mitarbeitende dieser Bereiche angezeigt.',
+            }, with_context: false) }}
+          </p>
         {% endif %}
       </header>
 
@@ -188,7 +206,14 @@
                             {% if member.isExpired %}
                               <span class="badge badge-danger-soft">Abgelaufen</span>
                             {% elseif member.isExpiringSoon %}
-                              <span class="badge badge-warning">Laeuft bald ab</span>
+                              <span class="label-with-tip">
+                                <span class="badge badge-warning">Laeuft bald ab</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                  id: 'fn-expiring-tip-' ~ group.code ~ '-' ~ loop.index,
+                                  label: 'Warnfrist fuer ablaufende Funktionen',
+                                  text: 'Hinweis: Zertifikate und Funktionen mit Ablaufdatum werden in den letzten 60 Tagen vor Ablauf als "Laeuft bald ab" markiert.',
+                                }, with_context: false) }}
+                              </span>
                             {% endif %}
                           </div>
                         {% endif %}

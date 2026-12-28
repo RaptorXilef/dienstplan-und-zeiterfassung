@@ -13,8 +13,8 @@
             </div>
             <div class="card-actions">
                 {% if report.workspaceLoaded %}
-                    <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
-                    <a class="btn btn-secondary" href="{{ path('app_reporting_employee_schedule_pdf', {facilityId: report.facilityId, staffId: report.staffId, from: report.fromIso, to: report.toIso}) }}">Als PDF herunterladen</a>
+                    <button type="button" class="btn btn-primary" data-print-trigger>Drucken</button>
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_employee_schedule_pdf', {facilityId: report.facilityId, staffId: report.staffId, from: report.fromIso, to: report.toIso}) }}">Als PDF speichern</a>
                 {% endif %}
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: report.facilityId, year: report.planningYear}) }}">Alle Berichte</a>
             </div>
@@ -77,7 +77,14 @@
                             </div>
                         {% endif %}
                         <div>
-                            <dt>Gesamt (Netto / Pause)</dt>
+                            <dt class="label-with-tip">
+                                <span>Gesamt (Netto / Pause)</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'emp-schedule-net-break-tip',
+                                    label: 'Nettoarbeitszeit und Pause',
+                                    text: 'Netto ist die anrechenbare Arbeitszeit nach Abzug der gesetzlichen oder geplanten Pausen (ArbZG / JArbSchG). Pause zeigt die summierte Pausenzeit in Minuten.',
+                                }, with_context: false) }}
+                            </dt>
                             <dd>{{ report.totalNetFormatted }} h / {{ report.totalBreakMinutes }} min</dd>
                         </div>
                     </dl>

@@ -181,7 +181,7 @@ final class AvatarUploadWebpAndCropperWorkflowTest extends DatabaseWebTestCase
 
         // 5. Delete avatar removes .webp cleanly
         $crawler3 = $this->client->request('GET', '/account/security');
-        $deleteForm = $crawler3->selectButton('Profilbild entfernen')->form();
+        $deleteForm = $crawler3->selectButton('Profilbild verbindlich entfernen')->form();
         $this->client->submit($deleteForm);
         self::assertResponseRedirects('/account/security');
         self::assertFileDoesNotExist($storedWebpPath);

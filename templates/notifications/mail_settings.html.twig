@@ -131,12 +131,12 @@
                 <p class="setting-effect label-with-tip">
                     <span>
                         <strong>Auswirkung (Zustellbarkeit &amp; Spam-Schutz):</strong>
-                        Ausgehende E-Mails werden geordnet ueber die Warteschlange (<code>mail_outbox</code>) mit Prioritaeten und Drosselung zugestellt.
+                        Ausgehende E-Mails werden geordnet ueber die Versand-Warteschlange mit Prioritaeten und Drosselung zugestellt.
                     </span>
                     {{ include('_partials/_info_tip.html.twig', {
                         id: 'mail-spam-protection-tip',
-                        label: 'Spam-Schutz und Provider-Hinweise',
-                        text: 'Fuer hohe Zustellbarkeit: SPF-, DKIM- und DMARC-Eintraege fuer Ihre Absender-Domain pruefen und eine echte Absender-Adresse (From) passend zum Postfach nutzen (Antworten optional per Reply-To umleiten). Anbieter-Hinweise: IONOS & Strato (SMTP Port 587 STARTTLS, moderate Stundenlimits 60-120/h), Google / Google Workspace (OAuth2 oder App-Passwort, strenges Tageslimit), Microsoft 365 / Exchange (Microsoft Graph API empfohlen statt SMTP AUTH), Brevo & Resend (HTTPS-API mit eigener verifizierter Domain fuer Massenversand wie Dienstplan-Freigaben).',
+                        label: 'Spam-Schutz, Versand-Warteschlange und Provider-Hinweise',
+                        text: 'Technischer Hintergrund: Die Versand-Warteschlange (Tabelle mail_outbox) versendet E-Mails priorisiert und gedrosselt. Fuer hohe Zustellbarkeit SPF-, DKIM- und DMARC-Eintraege fuer Ihre Absender-Domain pruefen und eine echte Absender-Adresse (From) passend zum Postfach nutzen (Antworten optional per Reply-To umleiten). Anbieter-Hinweise: IONOS & Strato (SMTP Port 587 STARTTLS, moderate Stundenlimits 60-120/h), Google / Google Workspace (OAuth2 oder App-Passwort, strenges Tageslimit), Microsoft 365 / Exchange (Microsoft Graph API empfohlen statt SMTP AUTH), Brevo & Resend (HTTPS-API mit eigener verifizierter Domain fuer Massenversand wie Dienstplan-Freigaben).',
                     }, with_context: false) }}
                 </p>
             </div>
@@ -157,7 +157,7 @@
                         {{ effectiveStatus.globalFallbackAllowed ? 'Fallback erlaubt' : 'Fallback gesperrt' }}
                     </span>
                 </div>
-                <form method="post" action="{{ fallbackToggleRoute }}" class="form-stack">
+                <form method="post" action="{{ fallbackToggleRoute }}" class="form-stack" data-track-unsaved>
                     <input type="hidden" name="_token" value="{{ csrf_token('mail_settings_toggle_global_fallback') }}">
                     <div class="settings-list">
                         <div class="setting-row">
@@ -201,12 +201,24 @@
                             text: 'Nur Admins und Superadmins koennen diese Freigabe erteilen. Ist sie aktiv UND der globale System-Fallback vom Superadmin eingeschaltet, springt die System-E-Mail ein, solange kein eigener Einrichtungs- oder Traeger-Ausgang aktiv ist.',
                         }, with_context: false) }}
                     </h2>
-                    <span class="badge {{ tenantFallbackAllowed ? 'badge-info' : 'badge-muted' }}">
-                        {{ tenantFallbackAllowed ? 'System-Fallback freigegeben' : 'System-Fallback aus (Standard)' }}
-                    </span>
+                    <div class="badge-group">
+                        {% if not effectiveStatus.globalFallbackAllowed %}
+                            <span class="badge badge-danger-soft">Global gesperrt</span>
+                        {% endif %}
+                        <span class="badge {{ tenantFallbackAllowed ? 'badge-info' : 'badge-muted' }}">
+                            {{ tenantFallbackAllowed ? 'System-Fallback freigegeben' : 'System-Fallback aus (Standard)' }}
+                        </span>
+                    </div>
                 </div>
+                {% if not effectiveStatus.globalFallbackAllowed %}
+                    <div class="banner banner-warning" role="status">
+                        <div>
+                            <strong>Aktuell ohne Wirkung:</strong> Globaler Fallback ist durch den Superadmin gesperrt. Diese lokale Option greift erst wieder, sobald der globale Master-Schalter aktiviert wird.
+                        </div>
+                    </div>
+                {% endif %}
                 {% if tenantFallbackToggleRoute is not null and tenantFallbackCsrfTokenId is not null %}
-                    <form method="post" action="{{ tenantFallbackToggleRoute }}" class="form-stack">
+                    <form method="post" action="{{ tenantFallbackToggleRoute }}" class="form-stack" data-track-unsaved>
                         <input type="hidden" name="_token" value="{{ csrf_token(tenantFallbackCsrfTokenId) }}">
                         <div class="settings-list">
                             <div class="setting-row">
@@ -249,18 +261,67 @@
             </section>
         {% endif %}
 
-        <section class="card">
-            <div class="card-header">
-                <div>
-                    <h2>Ausgangsserver &amp; Zugangsdaten</h2>
-                    <p class="setting-effect">
-                        <strong>Auswirkung:</strong> Alle Passwoerter, OAuth2-Secrets, Refresh-Tokens und API-Schluessel werden mit <code>APP_ENCRYPTION_KEY</code> (AES-256-GCM) verschluesselt gespeichert und niemals im Klartext ausgegeben.
-                    </p>
-                </div>
+        <div class="section-tabs-root" data-section-tabs="mail-settings" data-unsaved-root>
+            <div class="section-tabs" role="tablist" aria-label="E-Mail-Konfiguration Bereiche">
+                <button
+                    type="button"
+                    id="mail-tab-btn-versand"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="true"
+                    aria-controls="mail-tab-versand"
+                    data-tab-target="mail-tab-versand"
+                    data-tab-key="versand"
+                    tabindex="0"
+                >
+                    Versand &amp; Test
+                </button>
+                <button
+                    type="button"
+                    id="mail-tab-btn-ausloeser"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="mail-tab-ausloeser"
+                    data-tab-target="mail-tab-ausloeser"
+                    data-tab-key="ausloeser"
+                    tabindex="-1"
+                >
+                    Ausloeser &amp; Limits
+                </button>
+                <button
+                    type="button"
+                    id="mail-tab-btn-cron"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="mail-tab-cron"
+                    data-tab-target="mail-tab-cron"
+                    data-tab-key="cron"
+                    tabindex="-1"
+                >
+                    Cron &amp; Zuruecksetzen
+                </button>
             </div>
 
-            <form method="post" action="{{ saveRoute }}" class="form-stack" data-mail-settings-form>
+            <form id="mail-settings-form" method="post" action="{{ saveRoute }}" class="form-stack" data-mail-settings-form data-track-unsaved>
                 <input type="hidden" name="_token" value="{{ csrf_token(saveCsrfTokenId) }}">
+
+                <section
+                    id="mail-tab-versand"
+                    class="section-tab-panel"
+                    role="tabpanel"
+                    aria-labelledby="mail-tab-btn-versand"
+                >
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2>Ausgangsserver &amp; Zugangsdaten</h2>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Alle Passwoerter, OAuth2-Secrets, Erneuerungstokens und API-Schluessel werden mit <code>APP_ENCRYPTION_KEY</code> (AES-256-GCM) verschluesselt gespeichert und niemals im Klartext ausgegeben.
+                                </p>
+                            </div>
+                        </div>
 
                 <div class="settings-list">
                     <div class="setting-row">
@@ -527,8 +588,8 @@
                                     </div>
                                     <div class="setting-row-control">
                                         <select id="mail-smtp-encryption" name="smtp_encryption">
-                                            <option value="tls" {% if transportSettings.smtpEncryption == 'tls' %}selected{% endif %}>STARTTLS (tls - Port 587)</option>
-                                            <option value="ssl" {% if transportSettings.smtpEncryption == 'ssl' %}selected{% endif %}>SMTPS / implizites TLS (ssl - Port 465)</option>
+                                            <option value="tls" {% if transportSettings.smtpEncryption == 'tls' %}selected{% endif %}>Standard-Verschluesselung (STARTTLS, Port 587)</option>
+                                            <option value="ssl" {% if transportSettings.smtpEncryption == 'ssl' %}selected{% endif %}>Direkte Verschluesselung (SSL/TLS, Port 465)</option>
                                             <option value="none" {% if transportSettings.smtpEncryption == 'none' %}selected{% endif %}>Keine (nur lokales Relay)</option>
                                         </select>
                                     </div>
@@ -655,7 +716,14 @@
                             data-driver-section="smtp_oauth2"
                             {% if selectedDriver != 'smtp_oauth2' %}hidden{% endif %}
                         >
-                            <label for="mail-oauth-refresh-token">OAuth2 Refresh-Token (fuer Delegated Flow)</label>
+                            <label for="mail-oauth-refresh-token" class="label-with-tip">
+                                <span>OAuth2 Erneuerungstoken (Refresh-Token)</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'mail-oauth-refresh-token-tip',
+                                    label: 'OAuth2 Erneuerungstoken',
+                                    text: 'Dauerhafter Zugangsschluessel fuer delegierte Postfaecher (Delegated Flow, z. B. bei Google Workspace oder Microsoft 365). Damit holt die Anwendung automatisch frische kurzlebige Zugriffstokens ab, ohne ein normales Passwort zu speichern.',
+                                }, with_context: false) }}
+                            </label>
                             {% if secretPresence.oauthRefreshToken %}
                                 <span class="badge badge-success-soft">Gespeichert (leer lassen zum Beibehalten)</span>
                             {% endif %}
@@ -780,10 +848,29 @@
                         Nutzt das fest hinterlegte System-Kommando <code>/usr/sbin/sendmail -bs</code> ohne externe Zugangsdaten. Keine zusaetzlichen Server-Parameter erforderlich.
                     </p>
                 </fieldset>
+                    </section>
+                </section>
+
+                <section
+                    id="mail-tab-ausloeser"
+                    class="section-tab-panel"
+                    role="tabpanel"
+                    aria-labelledby="mail-tab-btn-ausloeser"
+                    hidden
+                >
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2>Ausloeser &amp; Versand-Limits</h2>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Legt fest, welche Benachrichtigungsarten ueber diesen Ausgang versendet werden und wie viele E-Mails pro Lauf, Stunde und Tag zulaessig sind.
+                                </p>
+                            </div>
+                        </div>
 
                 <fieldset class="automation-fieldset">
                     <legend class="label-with-tip">
-                        <span>Erlaubte E-Mail-Ausloeser (Trigger)</span>
+                        <span>Erlaubte E-Mail-Ausloeser</span>
                         {{ include('_partials/_info_tip.html.twig', {
                             id: 'mail-triggers-overview',
                             label: 'E-Mail-Ausloeser',
@@ -929,8 +1016,19 @@
                         </div>
                     </details>
                 </fieldset>
+                    </section>
+                </section>
 
+                <section
+                    id="mail-tab-cron"
+                    class="section-tab-panel"
+                    role="tabpanel"
+                    aria-labelledby="mail-tab-btn-cron"
+                    hidden
+                >
                 {% if scopeType.value != 'global_fallback' %}
+                    {% set showCustomCronSecretRow = (config is not null and config.customCronEnabled) or hasCustomCronSecret %}
+                    <section class="card">
                     <fieldset class="automation-fieldset">
                         <legend class="label-with-tip">
                             <span>Eigener Mail-Cronjob (Opt-In, Standard AUS)</span>
@@ -964,7 +1062,12 @@
                                 </div>
                             </div>
 
-                            <div class="setting-row">
+                            <div
+                                class="setting-row"
+                                data-mail-custom-cron-secret-row
+                                data-has-cron-secret="{{ hasCustomCronSecret ? '1' : '0' }}"
+                                {% if not showCustomCronSecretRow %}hidden{% endif %}
+                            >
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title">
                                         <label for="mail-custom-cron-secret" class="label-with-tip">
@@ -1020,16 +1123,29 @@
                             </div>
                         </div>
                     </fieldset>
+                    </section>
+                {% else %}
+                    <section class="card">
+                        <h2>Mail-Cronjob &amp; Zuruecksetzen</h2>
+                        <p class="text-muted">
+                            Der globale System-Ausgang wird zentral ueber den globalen Mail-Cronjob versendet. Bei Bedarf koennen Sie unten die gespeicherte Konfiguration zuruecksetzen.
+                        </p>
+                    </section>
                 {% endif %}
+                </section>
 
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary">E-Mail-Konfiguration speichern</button>
-                </div>
+                <section
+                    class="card mail-settings-save-bar"
+                    data-tab-visible-for="{{ scopeType.value == 'global_fallback' ? 'versand,ausloeser' : 'versand,ausloeser,cron' }}"
+                >
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">E-Mail-Konfiguration speichern</button>
+                    </div>
+                </section>
             </form>
-        </section>
 
         {% if scopeType.value != 'global_fallback' and hasCustomCronSecret and cronRevealRoute is not null %}
-            <section class="card">
+            <section class="card" data-tab-visible-for="cron" hidden>
                 <div class="card-header">
                     <div>
                         <h2 class="label-with-tip">
@@ -1103,7 +1219,7 @@
             </section>
         {% endif %}
 
-        <section class="card">
+        <section class="card" data-tab-visible-for="versand">
             <div class="card-header">
                 <div>
                     <h2 class="label-with-tip">
@@ -1112,7 +1228,7 @@
                             id: 'mail-test-send-tip',
                             label: 'Test-Mail senden',
                             text: 'Sendet eine echte Test-E-Mail direkt ueber die aktuell gespeicherte Konfiguration dieser Ebene (auch bevor der Ausgang produktiv aktiviert wird). Fehlermeldungen werden automatisch von Passwoertern und Tokens bereinigt.',
-                        }, false) }}
+                        }, with_context: false) }}
                     </h2>
                     <p class="setting-effect">
                         <strong>Auswirkung:</strong> Prueft den aktuell gespeicherten Versandweg mit einer Test-E-Mail, noch bevor der Ausgang produktiv geschaltet wird.
@@ -1124,7 +1240,12 @@
                     Speichern Sie zuerst oben eine E-Mail-Konfiguration, um eine Test-Mail ueber diese Ebene zu versenden.
                 </p>
             {% else %}
-                <form method="post" action="{{ testRoute }}" class="form-stack">
+                <div class="banner banner-warning" data-mail-test-dirty-warning hidden role="status">
+                    <div>
+                        <strong>Ungespeicherte Aenderungen:</strong> Sie haben Aenderungen an den Serverdaten vorgenommen, die noch nicht gespeichert wurden. Die Test-Mail nutzt die zuletzt gespeicherte Konfiguration - bitte speichern Sie zuerst.
+                    </div>
+                </div>
+                <form method="post" action="{{ testRoute }}" class="form-stack" data-mail-test-form>
                     <input type="hidden" name="_token" value="{{ csrf_token(testCsrfTokenId) }}">
                     <div class="setting-row">
                         <div class="setting-row-meta">
@@ -1151,11 +1272,23 @@
                         <button type="submit" class="btn btn-secondary">Test-Mail senden</button>
                     </div>
                 </form>
+
+                <dialog id="mail-test-unsaved-dialog" class="app-dialog" aria-labelledby="mail-test-unsaved-title" data-mail-test-unsaved-dialog>
+                    <h3 id="mail-test-unsaved-title">Ungespeicherte Aenderungen vor Test-Mail</h3>
+                    <p>
+                        Sie haben Aenderungen an der E-Mail-Konfiguration vorgenommen, die noch nicht gespeichert wurden.
+                        Die Test-Mail prueft ausschliesslich die <strong>zuletzt gespeicherte</strong> Konfiguration.
+                    </p>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-primary" data-dialog-close>Abbrechen &amp; zuerst speichern</button>
+                        <button type="button" class="btn btn-secondary" data-mail-test-confirm-send>Trotzdem Test-Mail senden</button>
+                    </div>
+                </dialog>
             {% endif %}
         </section>
 
         {% if hasSavedConfig %}
-            <section class="card">
+            <section class="card" data-tab-visible-for="cron" hidden>
                 <div class="card-header">
                     <div>
                         <h2>Konfiguration zuruecksetzen</h2>
@@ -1199,5 +1332,8 @@
                 </dialog>
             </section>
         {% endif %}
+
+            {{ include('_partials/_unsaved_changes_dialog.html.twig', {dialog_id: 'mail-settings-unsaved-dialog'}, with_context: false) }}
+        </div>
     </div>
 {% endblock %}

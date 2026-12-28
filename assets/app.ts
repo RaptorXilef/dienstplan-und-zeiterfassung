@@ -19,6 +19,7 @@ import { initScheduleCodeForms } from './facility/schedule-code-form.ts';
 import { initTerminologyControls } from './facility/terminology-controls.ts';
 import { initAccountForm, initLifecycleRetentionGroup } from './identity/account-form.ts';
 import { initAccountPromoteForm } from './identity/account-promote.ts';
+import { initAccountsListFilter } from './identity/accounts-list-filter.ts';
 import { initAuthIdleAutoRefresh } from './identity/auth-idle-refresh.ts';
 import { initKioskLoginUi } from './identity/kiosk-login.ts';
 import { initPermissionGroupForm } from './identity/permission-group-form.ts';
@@ -46,6 +47,7 @@ import { initTimeTrackingUi } from './time-tracking/clock-ui.ts';
 import { initOvertimeCreditsUi } from './time-tracking/overtime-credits.ts';
 import { initAppShell } from './ui/app-shell.ts';
 import { initInfoPopovers } from './ui/info-popover.ts';
+import { initSecondsPreviews } from './ui/seconds-preview.ts';
 import { initSectionTabs } from './ui/section-tabs.ts';
 import { initStaffWizard } from './ui/staff-wizard.ts';
 import { initThemeSwitcher } from './ui/theme-switcher.ts';
@@ -90,6 +92,24 @@ function initDialogs(): void {
       }
     });
   }
+
+  const detailsTriggers = document.querySelectorAll<HTMLElement>('[data-details-open]');
+  for (const trigger of detailsTriggers) {
+    const targetId = trigger.dataset.detailsOpen;
+    if (!targetId) {
+      continue;
+    }
+
+    trigger.addEventListener('click', () => {
+      const target = document.getElementById(targetId);
+      if (target instanceof HTMLDetailsElement) {
+        target.open = true;
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const firstField = target.querySelector<HTMLElement>('input:not([type="hidden"]), select, textarea');
+        firstField?.focus();
+      }
+    });
+  }
 }
 
 function initWorkspace(): void {
@@ -99,6 +119,7 @@ function initWorkspace(): void {
   initAppShell();
   initThemeSwitcher();
   initInfoPopovers();
+  initSecondsPreviews();
   initSectionTabs();
   initRuleStudio();
   initStaffingRuleForms();
@@ -162,6 +183,7 @@ function initWorkspace(): void {
   }
 
   initStaffListFilter();
+  initAccountsListFilter();
 
   for (const mobilityForm of document.querySelectorAll<HTMLFormElement>('[data-mobility-form]')) {
     initStaffMobilityForm(mobilityForm);

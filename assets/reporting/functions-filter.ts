@@ -13,6 +13,23 @@ export function applyGroupSelection(checkboxes: Iterable<FilterCheckboxLike>, ch
   return changed;
 }
 
+export function isFunctionsFilterDirty(
+  initialStates: ReadonlyArray<boolean>,
+  currentStates: ReadonlyArray<boolean>
+): boolean {
+  if (initialStates.length !== currentStates.length) {
+    return true;
+  }
+
+  for (let index = 0; index < initialStates.length; index += 1) {
+    if (initialStates[index] !== currentStates[index]) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function getGroupCheckboxes(form: HTMLFormElement, groupName: string): HTMLInputElement[] {
   const all = form.querySelectorAll<HTMLInputElement>('input[type="checkbox"][data-filter-group]');
   const matched: HTMLInputElement[] = [];
@@ -27,6 +44,22 @@ function getGroupCheckboxes(form: HTMLFormElement, groupName: string): HTMLInput
 export function initFunctionOverviewFilter(): void {
   const forms = document.querySelectorAll<HTMLFormElement>('[data-functions-filter-form]');
   for (const form of forms) {
+    const allCheckboxes = Array.from(form.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+    const initialStates = allCheckboxes.map((checkbox) => checkbox.checked);
+    const dirtyBadge = form.querySelector<HTMLElement>('[data-functions-filter-dirty]');
+
+    const syncDirtyNotice = (): void => {
+      if (!dirtyBadge) {
+        return;
+      }
+      const currentStates = allCheckboxes.map((checkbox) => checkbox.checked);
+      dirtyBadge.hidden = !isFunctionsFilterDirty(initialStates, currentStates);
+    };
+
+    for (const checkbox of allCheckboxes) {
+      checkbox.addEventListener('change', syncDirtyNotice);
+    }
+
     const selectAllButtons = form.querySelectorAll<HTMLButtonElement>('[data-select-all-target]');
     for (const button of selectAllButtons) {
       const target = button.dataset.selectAllTarget;
@@ -36,6 +69,7 @@ export function initFunctionOverviewFilter(): void {
 
       button.addEventListener('click', () => {
         applyGroupSelection(getGroupCheckboxes(form, target), true);
+        syncDirtyNotice();
       });
     }
 
@@ -48,7 +82,10 @@ export function initFunctionOverviewFilter(): void {
 
       button.addEventListener('click', () => {
         applyGroupSelection(getGroupCheckboxes(form, target), false);
+        syncDirtyNotice();
       });
     }
+
+    syncDirtyNotice();
   }
 }

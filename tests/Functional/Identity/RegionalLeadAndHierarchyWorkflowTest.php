@@ -136,7 +136,7 @@ final class RegionalLeadAndHierarchyWorkflowTest extends DatabaseWebTestCase
         $this->client->loginUser($carrierUser);
         $crawler = $this->client->request('GET', '/accounts');
         self::assertResponseIsSuccessful();
-        $csrfCreate = (string) $crawler->filter('input[name="_token"]')->first()->attr('value');
+        $csrfCreate = (string) $crawler->filter('form[action="/accounts/create"] input[name="_token"]')->first()->attr('value');
 
         // Carrier submits RegionalLead with tampered foreign carrier_id -> hard-locked to own carrier1, succeeds for A & B
         $this->client->request('POST', '/accounts/create', [
@@ -171,7 +171,7 @@ final class RegionalLeadAndHierarchyWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('Kita Beta', $accountsHtml);
 
         // Cross-carrier facility assignment by Carrier -> rejected with 403
-        $csrfCreate = (string) $crawler->filter('input[name="_token"]')->first()->attr('value');
+        $csrfCreate = (string) $crawler->filter('form[action="/accounts/create"] input[name="_token"]')->first()->attr('value');
         $this->client->request('POST', '/accounts/create', [
             '_token' => $csrfCreate,
             'email' => 'rl-cross@example.test',
@@ -216,7 +216,7 @@ final class RegionalLeadAndHierarchyWorkflowTest extends DatabaseWebTestCase
             $roleValues,
         );
 
-        $rlCsrf = (string) $crawler->filter('input[name="_token"]')->first()->attr('value');
+        $rlCsrf = (string) $crawler->filter('form[action="/accounts/create"] input[name="_token"]')->first()->attr('value');
 
         foreach (
             [
@@ -302,7 +302,7 @@ final class RegionalLeadAndHierarchyWorkflowTest extends DatabaseWebTestCase
             static fn ($node): string => (string) $node->attr('value'),
         );
         self::assertSame([UserRole::Planer->value, UserRole::Mitarbeiter->value], $lRoles);
-        $lCsrf = (string) $lCrawler->filter('input[name="_token"]')->first()->attr('value');
+        $lCsrf = (string) $lCrawler->filter('form[action="/accounts/create"] input[name="_token"]')->first()->attr('value');
 
         $this->client->request('POST', '/accounts/create', [
             '_token' => $lCsrf,

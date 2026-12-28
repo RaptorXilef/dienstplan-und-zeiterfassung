@@ -60,6 +60,9 @@ final class SystemMaintenanceWorkflowTest extends DatabaseWebTestCase
             $this->client->request('POST', '/admin/system/breach-reset');
             self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
+            $this->client->request('POST', '/admin/system/account-retention/run');
+            self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+
             $this->client->request('POST', '/admin/system/step-up/passkey/options', [], [], ['CONTENT_TYPE' => 'application/json'], '{}');
             self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
@@ -135,6 +138,17 @@ final class SystemMaintenanceWorkflowTest extends DatabaseWebTestCase
         $this->client->followRedirect();
         self::assertSelectorTextContains('body', 'Passkey-Bestaetigung ist ungueltig');
 
+        // 5. Account retention run without Step-Up -> fails cleanly and writes Step-Up failure audit entry
+        $retentionToken = (string) $crawler->filter('form[action="/admin/system/account-retention/run"] input[name="_token"]')->attr('value');
+        $this->client->request('POST', '/admin/system/account-retention/run', [
+            '_token' => $retentionToken,
+            'current_password' => 'SuperPassword123!',
+            'totp_code' => '',
+        ]);
+        self::assertResponseRedirects('/admin/system');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('body', 'TOTP-Code oder Ihrem Passkey');
+
         $this->entityManager->clear();
         /** @var UserRepositoryInterface $userRepo */
         $userRepo = static::getContainer()->get(UserRepositoryInterface::class);
@@ -143,10 +157,42 @@ final class SystemMaintenanceWorkflowTest extends DatabaseWebTestCase
         /** @var SecurityAuditLogRepositoryInterface $auditRepo */
         $auditRepo = static::getContainer()->get(SecurityAuditLogRepositoryInterface::class);
         $failedEntries = $auditRepo->findLatest(20, SecurityAuditAction::SystemMaintenanceStepUpFailed->value);
-        self::assertCount(4, $failedEntries);
+        self::assertCount(5, $failedEntries);
         self::assertCount(0, $auditRepo->findLatest(10, SecurityAuditAction::EmergencyBreachMfaReset->value));
         self::assertCount(0, $auditRepo->findLatest(10, SecurityAuditAction::EncryptionKeyRotated->value));
         self::assertCount(0, $auditRepo->findLatest(10, SecurityAuditAction::SystemCacheClearedViaBrowser->value));
+        self::assertCount(0, $auditRepo->findLatest(10, SecurityAuditAction::RetentionRunExecuted->value));
+    }
+
+    public function testAccountRetentionRunWithPasswordAndFreshTotpSucceedsAndAudits(): void
+    {
+        $superAdmin = $this->createUser(
+            email: 'retention-stepup-super@example.test',
+            displayName: 'Retention Superadmin',
+            plainPassword: 'SuperPassword123!',
+            role: UserRole::SuperAdmin,
+        );
+        $plainSecret = $this->enrollTotpForUser($superAdmin);
+        $this->loginUserWithMfa($superAdmin);
+
+        $crawler = $this->client->request('GET', '/admin/system');
+        self::assertResponseIsSuccessful();
+        $token = (string) $crawler->filter('#dialog-step-up-retention form[action="/admin/system/account-retention/run"] input[name="_token"]')->attr('value');
+
+        /** @var TotpService $totpService */
+        $totpService = static::getContainer()->get(TotpService::class);
+        $this->client->request('POST', '/admin/system/account-retention/run', [
+            '_token' => $token,
+            'current_password' => 'SuperPassword123!',
+            'totp_code' => $totpService->computeCode($plainSecret),
+        ]);
+        self::assertResponseRedirects('/admin/system');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('body', 'Aufbewahrungspruefung');
+
+        /** @var SecurityAuditLogRepositoryInterface $auditRepo */
+        $auditRepo = static::getContainer()->get(SecurityAuditLogRepositoryInterface::class);
+        self::assertNotEmpty($auditRepo->findLatest(10, SecurityAuditAction::RetentionRunExecuted->value));
     }
 
     public function testEncryptionKeyRotationViaBrowserWithPasswordAndFreshTotpReEncryptsSecretsAndAudits(): void

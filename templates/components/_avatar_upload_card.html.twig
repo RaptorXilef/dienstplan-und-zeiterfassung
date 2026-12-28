@@ -61,9 +61,25 @@
     </form>
 
     {% if hasAvatar %}
-        <form method="post" action="{{ deleteAction }}" class="mfa-subaction">
-            <input type="hidden" name="_token" value="{{ deleteCsrfToken }}">
-            <button type="submit" class="btn btn-danger">Profilbild entfernen</button>
-        </form>
+        {% set deleteDialogId = inputId ~ '-delete-dialog' %}
+        <div class="mfa-subaction">
+            <button type="button" class="btn btn-danger" data-dialog-open="{{ deleteDialogId }}">
+                Profilbild entfernen
+            </button>
+        </div>
+        <dialog id="{{ deleteDialogId }}" class="app-dialog" aria-labelledby="{{ deleteDialogId }}-title">
+            <h3 id="{{ deleteDialogId }}-title">Profilbild entfernen?</h3>
+            <p>
+                Das hochgeladene Profilbild fuer <strong>{{ displayName }}</strong> wird dauerhaft geloescht.
+                Stattdessen werden wieder die Initialen (<strong>{{ initials }}</strong>) angezeigt.
+            </p>
+            <form method="post" action="{{ deleteAction }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ deleteCsrfToken }}">
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-danger">Profilbild verbindlich entfernen</button>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
+        </dialog>
     {% endif %}
 </section>

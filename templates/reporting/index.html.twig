@@ -6,8 +6,13 @@
     <section class="page-header no-print">
         <div>
             <h1>Berichte &amp; Auswertungen: {{ facility.name }}</h1>
-            <p class="text-muted">
-                Jahr {{ year }} (Jahresabschluss-Stichtag: {{ cutoffDate.formatShortDescription }})
+            <p class="text-muted label-with-tip">
+                <span>Jahr {{ year }} (Jahresabschluss-Stichtag: {{ cutoffDate.formatShortDescription }})</span>
+                {{ include('_partials/_info_tip.html.twig', {
+                    id: 'reporting-hub-cutoff-tip',
+                    label: 'Jahresabschluss-Stichtag',
+                    text: 'Der Stichtag bestimmt, wann das Abrechnungsjahr fuer Jahreszusammenfassung und Jahreswechsel endet (z. B. 31.12. fuer Kalenderjahr oder 31.07. fuer Kita-/Schuljahr).',
+                }, with_context: false) }}
             </p>
         </div>
         <div class="card-actions">
@@ -41,7 +46,14 @@
                 <article id="calendar" class="card">
                     <div class="card-header">
                         <h2>{{ calendarStaff|length > 1 ? 'Mitarbeiter-Kalender (Jahr / Monat)' : 'Mein Kalender (Jahr / Monat)' }}</h2>
-                        <span class="badge">12-Monate-Grid</span>
+                        <span class="label-with-tip">
+                            <span class="badge">12-Monate-Grid</span>
+                            {{ include('_partials/_info_tip.html.twig', {
+                                id: 'reporting-hub-calendar-grid-tip',
+                                label: '12-Monate-Grid',
+                                text: 'Zeigt alle 12 Monate des gewaehlten Jahres kompakt auf einer Seite - ideal fuer Urlaubs- und Abwesenheitsueberblick.',
+                            }, with_context: false) }}
+                        </span>
                     </div>
                     <p class="text-muted">
                         Kompakte Jahresuebersicht und klassischer Mo-So-Monatskalender mit Soll-/Ist-Zeiten, Homeoffice, Abwesenheiten, Terminen und 2-Spur-Tagestimeline.
@@ -97,7 +109,14 @@
                 <article class="card">
                     <div class="card-header">
                         <h2>Monatliche Zeiterfassung</h2>
-                        <span class="badge">DIN A4 Hochformat</span>
+                        <span class="label-with-tip">
+                            <span class="badge">DIN A4 Hochformat</span>
+                            {{ include('_partials/_info_tip.html.twig', {
+                                id: 'reporting-hub-a4-portrait-tip',
+                                label: 'DIN A4 Hochformat',
+                                text: 'Druck- und PDF-Layout ist optimiert fuer sauberen Seitenumbruch auf DIN A4 Hochformat inklusive Unterschriftszeilen.',
+                            }, with_context: false) }}
+                        </span>
                     </div>
                     <p class="text-muted">
                         Stundennachweis pro Mitarbeiter mit Block 1 &amp; 2, Pause, SOLL/IST, laufender Mehrzeit, Bemerkungen und Unterschriftszeilen.

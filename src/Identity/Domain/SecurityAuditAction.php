@@ -228,4 +228,50 @@ enum SecurityAuditAction: string
             self::FacilityEesVisibilityUpdated->value,
         ];
     }
+
+    /**
+     * @return list<string>
+     */
+    public static function userAndRoleActionValues(): array
+    {
+        return [
+            self::UserCreated->value,
+            self::UserUpdated->value,
+            self::UserActivated->value,
+            self::UserDeactivated->value,
+            self::UserDeleted->value,
+            self::UserDelegatedPermissionsUpdated->value,
+            self::UserEmailChangedByAdmin->value,
+            self::UserAutoDeactivated->value,
+            self::UserRetentionAnonymized->value,
+            self::UserPromoted->value,
+            self::PermissionGroupCreated->value,
+            self::PermissionGroupUpdated->value,
+            self::PermissionGroupDeleted->value,
+            self::CliSuperAdminCreated->value,
+            self::CliAdminCreated->value,
+            self::MfaTotpEnabled->value,
+            self::MfaTotpDisabled->value,
+            self::MfaRecoveryCodesRegenerated->value,
+            self::MfaRecoveryCodeUsed->value,
+            self::MfaVerificationFailed->value,
+            self::MfaAdminReset->value,
+            self::PasskeyRegistered->value,
+            self::PasskeyDeleted->value,
+            self::PasskeyLoginSucceeded->value,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function exportActionValues(): array
+    {
+        return [
+            self::FacilityDataExported->value,
+            self::ExportPasswordUpdated->value,
+            self::EncryptionKeyRotated->value,
+            self::LegacyFieldsEncrypted->value,
+        ];
+    }
 }

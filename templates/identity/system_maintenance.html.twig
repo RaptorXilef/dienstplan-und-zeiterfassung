@@ -133,16 +133,13 @@
         <article class="card">
             <div class="card-header">
                 <h2 class="label-with-tip">
-                    <span>Verschluesselung &amp; MFA-Status</span>
+                    <span>MFA-Abdeckung &amp; Verschluesselungspruefung</span>
                     {{ include('_partials/_info_tip.html.twig', {
                         id: 'sys-maint-key-status',
                         label: 'Verschluesselungsschluessel und MFA-Status',
                         text: 'Beispiel Produktivbetrieb: Ein eigener APP_ENCRYPTION_KEY in .env.prod.local trennt die Datenbank-Verschluesselung sauber vom Session-Secret (APP_SECRET) und erlaubt geplante Schluesselrotationen.',
                     }, with_context: false) }}
                 </h2>
-                <span class="badge {{ usesDedicatedEncryptionKey ? 'badge-success-soft' : 'badge-warning' }}">
-                    {{ usesDedicatedEncryptionKey ? 'APP_ENCRYPTION_KEY aktiv' : 'Fallback: APP_SECRET' }}
-                </span>
             </div>
             <dl class="meta-list">
                 <div>
@@ -159,29 +156,15 @@
                 </div>
                 {% if encryptionDryRun is not null %}
                     <div>
-                        <dt>Verschluesselte Secrets &amp; Felder geprueft</dt>
-                        <dd>{{ encryptionDryRun.totalInspected }}</dd>
-                    </div>
-                    <div>
                         <dt>Neuverschluesselung noetig</dt>
-                        <dd>{{ encryptionDryRun.rotatedCount }} (aktuell: {{ encryptionDryRun.alreadyCurrentCount }})</dd>
-                    </div>
-                    <div>
-                        <dt>Feldverschluesselung (v2 AES-256-GCM)</dt>
-                        <dd>
-                            {% if encryptionDryRun.legacyPlaintextCount == 0 %}
-                                <span class="badge badge-success-soft">Alle sensiblen Datenbankfelder vollstaendig v2-verschluesselt</span>
-                            {% else %}
-                                <span class="badge badge-warning">{{ encryptionDryRun.legacyPlaintextCount }} Alt-Felder im Klartext gefunden</span>
-                            {% endif %}
-                        </dd>
+                        <dd>{{ encryptionDryRun.rotatedCount }} offen ({{ encryptionDryRun.alreadyCurrentCount }} aktuell)</dd>
                     </div>
                 {% endif %}
             </dl>
 
             {% if encryptionDryRunError %}
                 <div class="flash flash-error" role="alert">
-                    Dry-Run-Pruefung fehlgeschlagen: {{ encryptionDryRunError }}
+                    Testlauf-Pruefung fehlgeschlagen: {{ encryptionDryRunError }}
                 </div>
             {% endif %}
         </article>
@@ -233,7 +216,7 @@
                         text: 'Beispiel: Nach Aenderungen an Server-Konfigurationsdateien (.env.prod.local) oder einem Update sorgt das Leeren dafuer, dass alle Vorlagen und Einstellungen frisch geladen werden.',
                     }, with_context: false) }}
                 </h2>
-                <span class="badge badge-muted">PSR-6 &amp; Twig</span>
+                <span class="badge badge-muted">Cache-Speicher &amp; Vorlagen</span>
             </div>
             <p class="setting-effect">
                 <strong>Auswirkung:</strong> Leert die Symfony-Cache-Pools sowie zwischengespeicherte Twig-Templates sicher im laufenden Betrieb - ohne Datenverlust und ohne laufende Sitzungen abzumelden.
@@ -252,7 +235,7 @@
                     {{ include('_partials/_info_tip.html.twig', {
                         id: 'sys-maint-encryption',
                         label: 'Verschluesselung und Schluesselrotation',
-                        text: 'Beispiel: Bei einem Schluesselwechsel zuerst einen Dry-Run starten, um alle Datensaetze gefahrlos zu pruefen, bevor die eigentliche Umverschluesselung in der Datenbank erfolgt.',
+                        text: 'Beispiel: Bei einem Schluesselwechsel zuerst einen Testlauf (Dry-Run) starten, um alle Datensaetze gefahrlos zu pruefen, bevor die eigentliche Umverschluesselung in der Datenbank erfolgt.',
                     }, with_context: false) }}
                 </h2>
                 <span class="badge {{ encryptionDryRun is not null and encryptionDryRun.rotatedCount > 0 ? 'badge-warning' : 'badge-success-soft' }}">
@@ -295,7 +278,7 @@
                         text: 'Beispiel Sicherheitsvorfall: Nur einsetzen, wenn ein Server-Backup oder Schluessel kompromittiert wurde. Betroffene Konten muessen danach beim naechsten Login ihre Authenticator-App neu koppeln.',
                     }, with_context: false) }}
                 </h2>
-                <span class="badge badge-danger-soft">Incident Response</span>
+                <span class="badge badge-danger-soft">Sicherheitsnotfall</span>
             </div>
             <p class="setting-effect">
                 <strong>Auswirkung:</strong> Loescht gespeicherte TOTP-Secrets und Wiederherstellungscodes der gewaehlten Kontengruppe unwiderruflich. Passkeys bleiben standardmaessig erhalten und koennen optional einbezogen werden.
@@ -340,7 +323,7 @@
 
         <dl class="meta-list">
             <div>
-                <dt>Pruefdatum (Dry-Run)</dt>
+                <dt>Pruefdatum (Testlauf)</dt>
                 <dd><code>{{ retentionPreview.evaluatedDate }}</code></dd>
             </div>
             <div>
@@ -397,13 +380,14 @@
                 </table>
             </div>
         {% else %}
-            <p class="text-muted">Aktuell stehen laut Dry-Run-Vorschau keine Konten zur sofortigen Sperrung oder Anonymisierung an.</p>
+            <p class="text-muted">Aktuell stehen laut Testlauf-Vorschau keine Konten zur sofortigen Sperrung oder Anonymisierung an.</p>
         {% endif %}
 
-        <form method="post" action="{{ path('app_admin_system_account_retention_run') }}" class="card-actions">
-            <input type="hidden" name="_token" value="{{ csrf_token('admin_system_account_retention_run') }}">
-            <button type="submit" class="btn btn-primary">Aufbewahrungspruefung jetzt manuell ausfuehren</button>
-        </form>
+        <div class="card-actions">
+            <button type="button" class="btn btn-primary" data-dialog-open="dialog-step-up-retention">
+                Aufbewahrungspruefung jetzt manuell ausfuehren
+            </button>
+        </div>
     </section>
 
     {# Dialog 1: Run pending migrations #}
@@ -476,8 +460,8 @@
             </div>
 
             <label class="checkbox-field">
-                <input type="checkbox" name="dry_run" value="1">
-                Nur Dry-Run ausfuehren (keine Datenbankaenderung)
+                <input type="checkbox" name="dry_run" value="1" checked>
+                Nur Testlauf (Dry-Run) ausfuehren - keine Datenbankaenderung
             </label>
 
             {{ include('identity/_step_up_fields.html.twig', {
@@ -562,6 +546,38 @@
 
             <div class="form-actions">
                 <button type="submit" class="btn btn-danger">Notfall-MFA-Reset verbindlich ausfuehren</button>
+                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+            </div>
+        </form>
+    </dialog>
+
+    {# Dialog 5: Account retention & DSGVO anonymization run #}
+    <dialog id="dialog-step-up-retention" class="app-dialog" aria-labelledby="dialog-retention-title">
+        <h2 id="dialog-retention-title">Aufbewahrungspruefung verbindlich ausfuehren</h2>
+        <p class="setting-effect">
+            <strong>Vorschau (Pruefdatum {{ retentionPreview.evaluatedDate }}):</strong>
+            <strong>{{ retentionPreview.lockedCount }}</strong> Konto/Konten werden nach ueberschrittenem Austrittsdatum gesperrt,
+            <strong>{{ retentionPreview.anonymizedCount }}</strong> Konto/Konten werden unwiderruflich DSGVO-anonymisiert.
+        </p>
+        {% if retentionDueToday == 0 %}
+            <p class="text-muted">Aktuell sind keine Konten faellig; der Lauf prueft lediglich den aktuellen Stand.</p>
+        {% endif %}
+        <form method="post" action="{{ path('app_admin_system_account_retention_run') }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('admin_system_account_retention_run') }}">
+
+            {{ include('identity/_step_up_fields.html.twig', {
+                actionKey: actionRunRetention,
+                idPrefix: 'step-up-retention',
+                actorHasTotp: actorHasTotp,
+                actorTotpDigits: actorTotpDigits,
+                actorHasPasskeys: actorHasPasskeys,
+                stepUpPasskeyCsrfToken: stepUpPasskeyCsrfToken,
+            }) }}
+
+            <div class="form-actions">
+                <button type="submit" class="btn {{ retentionPreview.anonymizedCount > 0 ? 'btn-danger' : 'btn-primary' }}">
+                    Aufbewahrungspruefung verbindlich ausfuehren
+                </button>
                 <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
             </div>
         </form>

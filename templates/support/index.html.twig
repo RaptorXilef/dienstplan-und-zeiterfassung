@@ -65,7 +65,14 @@
           </div>
 
           <div class="form-field">
-            <label for="support-urgency">Dringlichkeit</label>
+            <label for="support-urgency" class="label-with-tip">
+              <span>Dringlichkeit</span>
+              {{ include('_partials/_info_tip.html.twig', {
+                id: 'support-urgency-tip',
+                label: 'Dringlichkeit waehlen',
+                text: 'Kritisch: Dienstplanung oder Stempeluhr blockiert. Hoch: Wichtige Funktion gestoert. Normal: Alltagshilfe oder Fehler mit Umgehung. Niedrig: Idee oder Wunsch.',
+              }, with_context: false) }}
+            </label>
             <select id="support-urgency" name="urgency" required>
               {% for urgency in urgencies %}
                 <option value="{{ urgency.value }}" {% if formValues.urgency == urgency.value %}selected{% endif %}>

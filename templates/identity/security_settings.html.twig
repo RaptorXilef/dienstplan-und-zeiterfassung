@@ -16,7 +16,7 @@
             </div>
         </section>
 
-        <form method="post" action="{{ path('app_admin_security_settings_update') }}" class="form-stack">
+        <form method="post" action="{{ path('app_admin_security_settings_update') }}" class="form-stack" data-track-unsaved>
             <input type="hidden" name="_token" value="{{ csrf_token('admin_security_settings_update') }}">
 
             <section class="card">
@@ -196,7 +196,9 @@
                                 max="{{ idleBounds.maxAllowed }}"
                                 required
                                 value="{{ settings.idleTimeoutDefaultSeconds }}"
+                                data-seconds-preview="idle-timeout-default-preview"
                             >
+                            <span id="idle-timeout-default-preview" class="form-hint seconds-preview-hint" aria-live="polite"></span>
                         </div>
                     </div>
 
@@ -225,7 +227,9 @@
                                 max="{{ idleBounds.maxAllowed }}"
                                 required
                                 value="{{ settings.kioskIdleTimeoutDefaultSeconds }}"
+                                data-seconds-preview="kiosk-idle-timeout-default-preview"
                             >
+                            <span id="kiosk-idle-timeout-default-preview" class="form-hint seconds-preview-hint" aria-live="polite"></span>
                         </div>
                     </div>
                 </div>
@@ -259,7 +263,9 @@
                                         max="{{ idleBounds.maxMinAllowed }}"
                                         required
                                         value="{{ settings.idleTimeoutMinSeconds }}"
+                                        data-seconds-preview="idle-timeout-min-preview"
                                     >
+                                    <span id="idle-timeout-min-preview" class="form-hint seconds-preview-hint" aria-live="polite"></span>
                                 </div>
                             </div>
 
@@ -288,7 +294,9 @@
                                         max="{{ idleBounds.maxAllowed }}"
                                         required
                                         value="{{ settings.idleTimeoutMaxSeconds }}"
+                                        data-seconds-preview="idle-timeout-max-preview"
                                     >
+                                    <span id="idle-timeout-max-preview" class="form-hint seconds-preview-hint" aria-live="polite"></span>
                                 </div>
                             </div>
 
@@ -317,7 +325,9 @@
                                         max="{{ idleBounds.warningMax }}"
                                         required
                                         value="{{ settings.idleWarningDefaultSeconds }}"
+                                        data-seconds-preview="idle-warning-default-preview"
                                     >
+                                    <span id="idle-warning-default-preview" class="form-hint seconds-preview-hint" aria-live="polite"></span>
                                 </div>
                             </div>
                         </div>
@@ -329,47 +339,5 @@
                 </div>
             </section>
         </form>
-
-        <section class="card">
-            <h2>Aktuelle Richtlinie im Ueberblick</h2>
-            <dl class="meta-list">
-                <div>
-                    <dt>Standard</dt>
-                    <dd>TOTP (RFC 6238)</dd>
-                </div>
-                <div>
-                    <dt>Algorithmus</dt>
-                    <dd>{{ settings.defaultTotpAlgorithm.displayLabel }}</dd>
-                </div>
-                <div>
-                    <dt>Codelänge</dt>
-                    <dd>{{ settings.defaultTotpDigits }} Stellen</dd>
-                </div>
-                <div>
-                    <dt>Intervall</dt>
-                    <dd>{{ settings.defaultTotpPeriod }} Sekunden</dd>
-                </div>
-                <div>
-                    <dt>Benutzer-Auswahl bei Einrichtung</dt>
-                    <dd>{{ settings.allowUserTotpOverride ? 'Erlaubt' : 'Durch Systemrichtlinie festgelegt' }}</dd>
-                </div>
-                <div>
-                    <dt>Idle-Timeout-Grenzen</dt>
-                    <dd class="tabular-nums">{{ settings.idleTimeoutMinSeconds }} - {{ settings.idleTimeoutMaxSeconds }} Sekunden</dd>
-                </div>
-                <div>
-                    <dt>Standard (Normale Sitzung)</dt>
-                    <dd class="tabular-nums">{{ settings.idleTimeoutDefaultSeconds }} Sekunden</dd>
-                </div>
-                <div>
-                    <dt>Standard (Kiosk-Stempeluhr)</dt>
-                    <dd class="tabular-nums">{{ settings.kioskIdleTimeoutDefaultSeconds }} Sekunden</dd>
-                </div>
-                <div>
-                    <dt>Standard-Vorwarnzeit</dt>
-                    <dd class="tabular-nums">{{ settings.idleWarningDefaultSeconds }} Sekunden</dd>
-                </div>
-            </dl>
-        </section>
     </div>
 {% endblock %}

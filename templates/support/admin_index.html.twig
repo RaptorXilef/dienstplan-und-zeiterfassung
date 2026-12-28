@@ -50,7 +50,14 @@
         </div>
 
         <div class="form-field">
-          <label for="support-filter-urgency">Dringlichkeit</label>
+          <label for="support-filter-urgency" class="label-with-tip">
+            <span>Dringlichkeit</span>
+            {{ include('_partials/_info_tip.html.twig', {
+              id: 'support-admin-index-urgency-tip',
+              label: 'Dringlichkeits-Filter',
+              text: 'Filtert Tickets nach gemeldeter oder durch Admins angepasster Dringlichkeit (Kritisch bis Niedrig).',
+            }, with_context: false) }}
+          </label>
           <select id="support-filter-urgency" name="urgency">
             <option value="all" {% if filterUrgency == 'all' %}selected{% endif %}>Alle Dringlichkeiten</option>
             {% for urgency in urgencies %}

@@ -3,288 +3,300 @@
 {% block title %}Berechtigungsgruppen - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
-    <div class="settings-container">
-        <section class="page-header">
-            <div>
-                <h1>Berechtigungsgruppen</h1>
-                <p class="text-muted">Superadmin-Verwaltung wiederverwendbarer Rechte-Profile innerhalb der jeweiligen Rollen-Obergrenze.</p>
-            </div>
-            <div class="card-actions">
-                <a class="btn btn-secondary" href="{{ path('app_identity_users_index') }}">Zu Benutzerkonten</a>
-            </div>
-        </section>
+  <div class="settings-container">
+    <section class="page-header">
+      <div>
+        <h1>Berechtigungsgruppen</h1>
+        <p class="text-muted">Superadmin-Verwaltung wiederverwendbarer Rechte-Profile innerhalb der jeweiligen Rollen-Obergrenze.</p>
+      </div>
+      <div class="card-actions">
+        <button type="button" class="btn btn-primary" data-details-open="permission-group-create-details">
+          + Neue Berechtigungsgruppe
+        </button>
+        <a class="btn btn-secondary" href="{{ path('app_identity_users_index') }}">Zu Benutzerkonten</a>
+      </div>
+    </section>
 
-        <section class="card">
-            <div class="card-header">
-                <div>
-                    <h2 class="label-with-tip">
-                        <span>Neue Berechtigungsgruppe anlegen</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'pg-overview-info',
-                            label: 'Wofuer sind Berechtigungsgruppen?',
-                            text: 'Berechtigungsgruppen buendeln ein passendes Rechtepaket fuer eine Basis-Rolle (z. B. "Stellvertretende Leitung" fuer Dienstplaner oder "Traeger - Vollverwaltung" fuer Traeger). So lassen sich Rechte einheitlich auf mehrere Konten uebertragen.',
-                        }, false) }}
-                    </h2>
-                    <p class="setting-effect">
-                        <strong>Auswirkung:</strong> Erstellt ein wiederverwendbares Rechte-Profil, das bei Benutzerkonten der gewaehlten Zielrolle zugewiesen werden kann.
-                    </p>
-                </div>
-            </div>
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="label-with-tip">
+            <span>Vorhandene Berechtigungsgruppen</span>
+            {{ include('_partials/_info_tip.html.twig', {
+              id: 'pg-overview-info',
+              label: 'Wofuer sind Berechtigungsgruppen?',
+              text: 'Berechtigungsgruppen buendeln ein passendes Rechtepaket fuer eine Basis-Rolle (z. B. "Stellvertretende Leitung" fuer Dienstplaner oder "Traeger - Vollverwaltung" fuer Traeger). So lassen sich Rechte einheitlich auf mehrere Konten uebertragen.',
+            }, with_context: false) }}
+          </h2>
+          <p class="setting-effect">
+            <strong>Auswirkung:</strong> Aenderungen an einer Gruppe wirken sofort fuer alle Benutzerkonten, denen diese Gruppe zugewiesen ist.
+          </p>
+        </div>
+        <span class="badge badge-muted tabular-nums">{{ groups|length }} Gruppen</span>
+      </div>
 
-            <form method="post" action="{{ path('app_admin_permission_groups_create') }}" class="form-stack" data-permission-group-form>
-                <input type="hidden" name="_token" value="{{ csrf_token('permission_group_create') }}">
+      {% if groups is empty %}
+        <p class="text-muted">Noch keine benutzerdefinierten Berechtigungsgruppen angelegt. Ohne Gruppe gelten die deterministischen Standardrechte pro Rolle.</p>
+      {% else %}
+        <div class="form-stack">
+          {% for group in groups %}
+            {% set allowedPerms = allowedByRole[group.targetRole.value] ?? [] %}
+            <details class="automation-item-card settings-collapsible">
+              <summary class="settings-collapsible-summary">
+                <span class="settings-collapsible-title">{{ group.name }}</span>
+                <span class="badge-group">
+                  <span class="badge badge-muted">Zielrolle: {{ group.targetRole.label }}</span>
+                  <span class="badge badge-info tabular-nums">{{ group.permissionValues|length }} Rechte</span>
+                  {% if group.systemDefault %}
+                    <span class="badge-inherited">
+                      {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
+                      System-Standard
+                    </span>
+                  {% endif %}
+                </span>
+              </summary>
 
-                <div class="settings-list">
-                    <div class="setting-row">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="group-role" class="label-with-tip">
-                                    <span>1. Zielrolle zuerst waehlen</span>
-                                    {{ include('_partials/_info_tip.html.twig', {
-                                        id: 'pg-create-role',
-                                        label: 'Zielrolle',
-                                        text: 'Legt fest, fuer welche Basis-Rolle diese Gruppe gilt. Unten werden automatisch nur die Berechtigungen eingeblendet, die fuer diese Rolle sicherheitstechnisch zulaessig sind (z. B. kein Mitarbeitende-Loeschen fuer Dienstplaner).',
-                                    }, false) }}
-                                </label>
-                            </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Filtert die Auswahl unten automatisch auf Berechtigungen innerhalb der Sicherheits-Obergrenze dieser Basis-Rolle.
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <select id="group-role" name="target_role" required data-pg-role>
-                                {% for role in roles %}
-                                    <option value="{{ role.value }}">{{ role.label }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="setting-row">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="group-name">Name</label>
-                            </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Anzeigename der Gruppe in der Benutzerkonten-Verwaltung.
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <input id="group-name" name="name" type="text" required maxlength="160" placeholder="z. B. Stellvertretende Leitung">
-                        </div>
-                    </div>
-
-                    <div class="setting-row">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="group-code" class="label-with-tip">
-                                    <span>Code (eindeutiger Slug)</span>
-                                    {{ include('_partials/_info_tip.html.twig', {
-                                        id: 'pg-create-code',
-                                        label: 'Code',
-                                        text: 'Eindeutige technische Kennung aus Kleinbuchstaben, Ziffern, Bindestrichen oder Unterstrichen (z. B. traeger_vollzugriff).',
-                                    }, false) }}
-                                </label>
-                            </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Eindeutige technische Kennung fuer Audit-Log und interne Zuordnung.
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <input id="group-code" name="code" type="text" required maxlength="80" pattern="[a-z0-9][a-z0-9_-]*" placeholder="z. B. planer_stellvertretung">
-                        </div>
-                    </div>
-
-                    <div class="setting-row">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="group-description">Beschreibung (optional)</label>
-                            </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Kurzer Erklaerungstext fuer Admins zur vorgesehenen Verwendung dieser Gruppe.
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <input id="group-description" name="description" type="text" maxlength="500" placeholder="Kurzer Hinweis fuer Admins, wofuer diese Gruppe gedacht ist">
-                        </div>
-                    </div>
+              <div class="settings-collapsible-body">
+                <div class="card-header">
+                  <div>
+                    <h3 class="label-with-tip">
+                      <span>{{ group.name }}</span>
+                      {{ include('_partials/_info_tip.html.twig', {
+                        id: 'pg-edit-scope-' ~ group.id,
+                        label: 'Wirkung der Berechtigungsgruppe ' ~ group.name,
+                        text: 'Aenderungen an dieser Gruppe gelten nach dem Speichern automatisch fuer alle Benutzerkonten mit der Zielrolle ' ~ group.targetRole.label ~ ', denen diese Gruppe zugeordnet ist.',
+                      }, with_context: false) }}
+                    </h3>
+                  </div>
+                  {% if not group.systemDefault %}
+                    <button type="button" class="btn btn-danger" data-dialog-open="delete-group-{{ group.id }}">Loeschen</button>
+                  {% endif %}
                 </div>
 
-                <fieldset class="automation-fieldset">
-                    <legend class="label-with-tip">
-                        <span>Zulaessige Berechtigungen fuer die gewaehlte Zielrolle</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'pg-create-permissions',
-                            label: 'Zulaessige Berechtigungen',
-                            text: 'Es werden nur Berechtigungen innerhalb der Rollen-Obergrenze angeboten und zusaetzlich serverseitig geprueft.',
-                        }, false) }}
-                    </legend>
+                <form method="post" action="{{ path('app_admin_permission_groups_update', {id: group.id}) }}" class="form-stack" data-track-unsaved>
+                  <input type="hidden" name="_token" value="{{ csrf_token('permission_group_update_' ~ group.id) }}">
+
+                  <div class="settings-list">
+                    <div class="setting-row">
+                      <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                          <label for="group-name-{{ group.id }}">Name</label>
+                        </div>
+                        <p class="setting-effect">
+                          <strong>Auswirkung:</strong> Aktualisiert den Anzeigenamen dieser Berechtigungsgruppe in der Kontoverwaltung.
+                        </p>
+                      </div>
+                      <div class="setting-row-control">
+                        <input id="group-name-{{ group.id }}" name="name" type="text" required maxlength="160" value="{{ group.name }}">
+                      </div>
+                    </div>
+                  </div>
+
+                  <details class="settings-advanced"{% if group.description %} open{% endif %}>
+                    <summary>Erweiterte Angaben (Technischer Code &amp; Beschreibung)</summary>
+                    <div class="settings-advanced-body">
+                      <div class="settings-list">
+                        <div class="setting-row">
+                          <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                              <span>Technischer Code / Slug</span>
+                            </div>
+                            <p class="setting-effect">
+                              <strong>Auswirkung:</strong> Stabiler System-Schluessel fuer Audit-Log und interne Zuordnung (nachtraeglich unveraenderlich).
+                            </p>
+                          </div>
+                          <div class="setting-row-control">
+                            <code>{{ group.code }}</code>
+                          </div>
+                        </div>
+
+                        <div class="setting-row">
+                          <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                              <label for="group-desc-{{ group.id }}">Beschreibung (optional)</label>
+                            </div>
+                            <p class="setting-effect">
+                              <strong>Auswirkung:</strong> Interne Erlaeuterung fuer Admins zum vorgesehenen Einsatz dieser Gruppe.
+                            </p>
+                          </div>
+                          <div class="setting-row-control">
+                            <input id="group-desc-{{ group.id }}" name="description" type="text" maxlength="500" value="{{ group.description ?? '' }}">
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </details>
+
+                  <fieldset class="automation-fieldset">
+                    <legend>Zulaessige Berechtigungen fuer {{ group.targetRole.label }}</legend>
                     <div class="checkbox-grid">
-                        {% for perm in allPermissions %}
-                            <div
-                                class="label-with-tip"
-                                data-pg-perm-item
-                                data-allowed-roles="{{ (allowedRoleValuesByPermission[perm.value] ?? [])|join(' ') }}"
-                            >
-                                <label class="checkbox-field">
-                                    <input type="checkbox" name="permissions[]" value="{{ perm.value }}">
-                                    <span>{{ perm.label }}</span>
-                                </label>
-                                {{ include('_partials/_info_tip.html.twig', {
-                                    id: 'pg-create-perm-' ~ perm.value|replace({'.': '-'}),
-                                    label: perm.label,
-                                    text: perm.description,
-                                }, false) }}
-                            </div>
-                        {% endfor %}
+                      {% for perm in allowedPerms %}
+                        <div class="label-with-tip">
+                          <label class="checkbox-field">
+                            <input type="checkbox" name="permissions[]" value="{{ perm.value }}" {% if perm.value in group.permissionValues %}checked{% endif %}>
+                            <span>{{ perm.label }}</span>
+                          </label>
+                          {{ include('_partials/_info_tip.html.twig', {
+                            id: 'pg-edit-' ~ group.id ~ '-' ~ perm.value|replace({'.': '-'}),
+                            label: perm.label,
+                            text: perm.description,
+                          }, with_context: false) }}
+                        </div>
+                      {% endfor %}
                     </div>
-                </fieldset>
+                  </fieldset>
 
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary">Berechtigungsgruppe anlegen</button>
-                </div>
-            </form>
-        </section>
+                  <div class="form-actions">
+                    <button type="submit" class="btn btn-secondary">Gruppe speichern</button>
+                  </div>
+                </form>
 
-        <section class="card">
-            <div class="card-header">
-                <div>
-                    <h2>Vorhandene Berechtigungsgruppen</h2>
-                    <p class="setting-effect">
-                        <strong>Auswirkung:</strong> Aenderungen an einer Gruppe wirken sofort fuer alle Benutzerkonten, denen diese Gruppe zugewiesen ist.
+                {% if not group.systemDefault %}
+                  <dialog id="delete-group-{{ group.id }}" class="app-dialog" aria-labelledby="delete-group-title-{{ group.id }}">
+                    <h3 id="delete-group-title-{{ group.id }}">Berechtigungsgruppe loeschen?</h3>
+                    <p>
+                      Soll die Gruppe <strong>{{ group.name }}</strong> geloescht werden? Zugewiesene Konten fallen auf die Standardrechte ihrer Rolle zurueck.
                     </p>
+                    <div class="form-actions">
+                      <form method="post" action="{{ path('app_admin_permission_groups_delete', {id: group.id}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('permission_group_delete_' ~ group.id) }}">
+                        <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
+                      </form>
+                      <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                    </div>
+                  </dialog>
+                {% endif %}
+              </div>
+            </details>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+
+    <details id="permission-group-create-details" class="card settings-collapsible">
+      <summary class="settings-collapsible-summary">
+        <span class="settings-collapsible-title">Neue Berechtigungsgruppe anlegen</span>
+        <span class="text-muted">Neues Rechte-Profil fuer eine Basis-Rolle erstellen</span>
+      </summary>
+      <div class="settings-collapsible-body">
+        <p class="setting-effect">
+          <strong>Auswirkung:</strong> Erstellt ein wiederverwendbares Rechte-Profil, das bei Benutzerkonten der gewaehlten Zielrolle zugewiesen werden kann.
+        </p>
+
+        <form method="post" action="{{ path('app_admin_permission_groups_create') }}" class="form-stack" data-permission-group-form data-track-unsaved>
+          <input type="hidden" name="_token" value="{{ csrf_token('permission_group_create') }}">
+
+          <div class="settings-list">
+            <div class="setting-row">
+              <div class="setting-row-meta">
+                <div class="setting-row-title">
+                  <label for="group-role" class="label-with-tip">
+                    <span>1. Zielrolle zuerst waehlen</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'pg-create-role',
+                      label: 'Zielrolle',
+                      text: 'Legt fest, fuer welche Basis-Rolle diese Gruppe gilt. Unten werden automatisch nur die Berechtigungen eingeblendet, die fuer diese Rolle sicherheitstechnisch zulaessig sind (z. B. kein Mitarbeitende-Loeschen fuer Dienstplaner).',
+                    }, with_context: false) }}
+                  </label>
                 </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Filtert die Auswahl unten automatisch auf Berechtigungen innerhalb der Sicherheits-Obergrenze dieser Basis-Rolle.
+                </p>
+              </div>
+              <div class="setting-row-control">
+                <select id="group-role" name="target_role" required data-pg-role>
+                  {% for role in roles %}
+                    <option value="{{ role.value }}">{{ role.label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
             </div>
 
-            {% if groups is empty %}
-                <p class="text-muted">Noch keine benutzerdefinierten Berechtigungsgruppen angelegt. Ohne Gruppe gelten die deterministischen Standardrechte pro Rolle.</p>
-            {% else %}
-                <div class="form-stack">
-                    {% for group in groups %}
-                        {% set allowedPerms = allowedByRole[group.targetRole.value] ?? [] %}
-                        <article class="automation-item-card">
-                            <div class="card-header">
-                                <div>
-                                    <h3 class="label-with-tip">
-                                        <span>{{ group.name }}</span>
-                                        {{ include('_partials/_info_tip.html.twig', {
-                                            id: 'pg-edit-scope-' ~ group.id,
-                                            label: 'Wirkung der Berechtigungsgruppe ' ~ group.name,
-                                            text: 'Aenderungen an dieser Gruppe gelten nach dem Speichern automatisch fuer alle Benutzerkonten mit der Zielrolle ' ~ group.targetRole.label ~ ', denen diese Gruppe zugeordnet ist.',
-                                        }, with_context: false) }}
-                                    </h3>
-                                    <div class="badge-group">
-                                        <span class="badge badge-muted">Zielrolle: {{ group.targetRole.label }}</span>
-                                        {% if group.systemDefault %}
-                                            <span class="badge-inherited">
-                                                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
-                                                System-Standard
-                                            </span>
-                                        {% endif %}
-                                    </div>
-                                </div>
-                                {% if not group.systemDefault %}
-                                    <button type="button" class="btn btn-danger" data-dialog-open="delete-group-{{ group.id }}">Loeschen</button>
-                                {% endif %}
-                            </div>
-
-                            <form method="post" action="{{ path('app_admin_permission_groups_update', {id: group.id}) }}" class="form-stack">
-                                <input type="hidden" name="_token" value="{{ csrf_token('permission_group_update_' ~ group.id) }}">
-
-                                <div class="settings-list">
-                                    <div class="setting-row">
-                                        <div class="setting-row-meta">
-                                            <div class="setting-row-title">
-                                                <label for="group-name-{{ group.id }}">Name</label>
-                                            </div>
-                                            <p class="setting-effect">
-                                                <strong>Auswirkung:</strong> Aktualisiert den Anzeigenamen dieser Berechtigungsgruppe in der Kontoverwaltung.
-                                            </p>
-                                        </div>
-                                        <div class="setting-row-control">
-                                            <input id="group-name-{{ group.id }}" name="name" type="text" required maxlength="160" value="{{ group.name }}">
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <details class="settings-advanced"{% if group.description %} open{% endif %}>
-                                    <summary>Erweiterte Angaben (Technischer Code &amp; Beschreibung)</summary>
-                                    <div class="settings-advanced-body">
-                                        <div class="settings-list">
-                                            <div class="setting-row">
-                                                <div class="setting-row-meta">
-                                                    <div class="setting-row-title">
-                                                        <span>Technischer Code / Slug</span>
-                                                    </div>
-                                                    <p class="setting-effect">
-                                                        <strong>Auswirkung:</strong> Stabiler System-Schluessel fuer Audit-Log und interne Zuordnung (nachtraeglich unveraenderlich).
-                                                    </p>
-                                                </div>
-                                                <div class="setting-row-control">
-                                                    <code>{{ group.code }}</code>
-                                                </div>
-                                            </div>
-
-                                            <div class="setting-row">
-                                                <div class="setting-row-meta">
-                                                    <div class="setting-row-title">
-                                                        <label for="group-desc-{{ group.id }}">Beschreibung (optional)</label>
-                                                    </div>
-                                                    <p class="setting-effect">
-                                                        <strong>Auswirkung:</strong> Interne Erlaeuterung fuer Admins zum vorgesehenen Einsatz dieser Gruppe.
-                                                    </p>
-                                                </div>
-                                                <div class="setting-row-control">
-                                                    <input id="group-desc-{{ group.id }}" name="description" type="text" maxlength="500" value="{{ group.description ?? '' }}">
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </details>
-
-                                <fieldset class="automation-fieldset">
-                                    <legend>Zulaessige Berechtigungen fuer {{ group.targetRole.label }}</legend>
-                                    <div class="checkbox-grid">
-                                        {% for perm in allowedPerms %}
-                                            <div class="label-with-tip">
-                                                <label class="checkbox-field">
-                                                    <input type="checkbox" name="permissions[]" value="{{ perm.value }}" {% if perm.value in group.permissionValues %}checked{% endif %}>
-                                                    <span>{{ perm.label }}</span>
-                                                </label>
-                                                {{ include('_partials/_info_tip.html.twig', {
-                                                    id: 'pg-edit-' ~ group.id ~ '-' ~ perm.value|replace({'.': '-'}),
-                                                    label: perm.label,
-                                                    text: perm.description,
-                                                }, with_context: false) }}
-                                            </div>
-                                        {% endfor %}
-                                    </div>
-                                </fieldset>
-
-                                <div class="form-actions">
-                                    <button type="submit" class="btn btn-secondary">Gruppe speichern</button>
-                                </div>
-                            </form>
-
-                            {% if not group.systemDefault %}
-                                <dialog id="delete-group-{{ group.id }}" class="app-dialog" aria-labelledby="delete-group-title-{{ group.id }}">
-                                    <h3 id="delete-group-title-{{ group.id }}">Berechtigungsgruppe loeschen?</h3>
-                                    <p>
-                                        Soll die Gruppe <strong>{{ group.name }}</strong> geloescht werden? Zugewiesene Konten fallen auf die Standardrechte ihrer Rolle zurueck.
-                                    </p>
-                                    <div class="form-actions">
-                                        <form method="post" action="{{ path('app_admin_permission_groups_delete', {id: group.id}) }}">
-                                            <input type="hidden" name="_token" value="{{ csrf_token('permission_group_delete_' ~ group.id) }}">
-                                            <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
-                                        </form>
-                                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                    </div>
-                                </dialog>
-                            {% endif %}
-                        </article>
-                    {% endfor %}
+            <div class="setting-row">
+              <div class="setting-row-meta">
+                <div class="setting-row-title">
+                  <label for="group-name">Name</label>
                 </div>
-            {% endif %}
-        </section>
-    </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Anzeigename der Gruppe in der Benutzerkonten-Verwaltung.
+                </p>
+              </div>
+              <div class="setting-row-control">
+                <input id="group-name" name="name" type="text" required maxlength="160" placeholder="z. B. Stellvertretende Leitung">
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-row-meta">
+                <div class="setting-row-title">
+                  <label for="group-code" class="label-with-tip">
+                    <span>Code (eindeutiger Slug)</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'pg-create-code',
+                      label: 'Code',
+                      text: 'Eindeutige technische Kennung aus Kleinbuchstaben, Ziffern, Bindestrichen oder Unterstrichen (z. B. traeger_vollzugriff).',
+                    }, with_context: false) }}
+                  </label>
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Eindeutige technische Kennung fuer Audit-Log und interne Zuordnung.
+                </p>
+              </div>
+              <div class="setting-row-control">
+                <input id="group-code" name="code" type="text" required maxlength="80" pattern="[a-z0-9][a-z0-9_-]*" placeholder="z. B. planer_stellvertretung">
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-row-meta">
+                <div class="setting-row-title">
+                  <label for="group-description">Beschreibung (optional)</label>
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Kurzer Erklaerungstext fuer Admins zur vorgesehenen Verwendung dieser Gruppe.
+                </p>
+              </div>
+              <div class="setting-row-control">
+                <input id="group-description" name="description" type="text" maxlength="500" placeholder="Kurzer Hinweis fuer Admins, wofuer diese Gruppe gedacht ist">
+              </div>
+            </div>
+          </div>
+
+          <fieldset class="automation-fieldset">
+            <legend class="label-with-tip">
+              <span>Zulaessige Berechtigungen fuer die gewaehlte Zielrolle</span>
+              {{ include('_partials/_info_tip.html.twig', {
+                id: 'pg-create-permissions',
+                label: 'Zulaessige Berechtigungen',
+                text: 'Es werden nur Berechtigungen innerhalb der Rollen-Obergrenze angeboten und zusaetzlich serverseitig geprueft.',
+              }, with_context: false) }}
+            </legend>
+            <div class="checkbox-grid">
+              {% for perm in allPermissions %}
+                <div
+                  class="label-with-tip"
+                  data-pg-perm-item
+                  data-allowed-roles="{{ (allowedRoleValuesByPermission[perm.value] ?? [])|join(' ') }}"
+                >
+                  <label class="checkbox-field">
+                    <input type="checkbox" name="permissions[]" value="{{ perm.value }}">
+                    <span>{{ perm.label }}</span>
+                  </label>
+                  {{ include('_partials/_info_tip.html.twig', {
+                    id: 'pg-create-perm-' ~ perm.value|replace({'.': '-'}),
+                    label: perm.label,
+                    text: perm.description,
+                  }, with_context: false) }}
+                </div>
+              {% endfor %}
+            </div>
+          </fieldset>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Berechtigungsgruppe anlegen</button>
+          </div>
+        </form>
+      </div>
+    </details>
+  </div>
 {% endblock %}

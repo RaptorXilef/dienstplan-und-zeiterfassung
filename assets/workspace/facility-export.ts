@@ -1,3 +1,5 @@
+import { wirePasswordFieldHelpers } from '../identity/email-mode-helper.ts';
+
 export function initFacilityExportForm(form: HTMLFormElement): void {
   const modeRadios = form.querySelectorAll<HTMLInputElement>('[data-export-mode-radio]');
   const yearsSection = form.querySelector<HTMLElement>('[data-export-section="years"]');
@@ -68,4 +70,5 @@ export function initFacilityExportForm(form: HTMLFormElement): void {
 
   syncYearScope();
   syncMode();
+  wirePasswordFieldHelpers(form);
 }

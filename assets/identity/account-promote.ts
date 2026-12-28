@@ -12,10 +12,38 @@ export function initAccountPromoteForm(form: HTMLFormElement): void {
   const detachRadio = form.querySelector<HTMLInputElement>('[data-promote-staff-link-detach]');
   const currentFacilityId = form.dataset.currentFacilityId ?? '';
   const fixedCarrierId = form.dataset.fixedCarrierId ?? '';
+  const currentRoleLabel = form.dataset.currentRoleLabel ?? '';
+  const hasLinkedStaff = form.dataset.hasLinkedStaff === '1';
+  const confirmOpenBtn = form.querySelector<HTMLButtonElement>('[data-promote-confirm-open]');
+  const confirmDialog = document.querySelector<HTMLDialogElement>('[data-promote-confirm-dialog]');
+  const summaryRolesEl = confirmDialog?.querySelector<HTMLElement>('[data-promote-summary-roles]') ?? null;
+  const summaryStaffLinkEl = confirmDialog?.querySelector<HTMLElement>('[data-promote-summary-staff-link]') ?? null;
 
   if (!roleSelect) {
     return;
   }
+
+  const updateConfirmSummary = (): void => {
+    const selectedRoleOption = roleSelect.selectedOptions[0] ?? null;
+    const targetRoleLabel = (selectedRoleOption?.textContent ?? roleSelect.value).trim();
+
+    if (summaryRolesEl) {
+      summaryRolesEl.textContent =
+        currentRoleLabel !== '' ? `${currentRoleLabel} -> ${targetRoleLabel}` : targetRoleLabel;
+    }
+
+    if (summaryStaffLinkEl) {
+      if (!hasLinkedStaff) {
+        summaryStaffLinkEl.textContent = 'Es besteht keine Mitarbeiter-Verknuepfung fuer dieses Konto.';
+      } else if (keepRadio && !keepRadio.disabled && keepRadio.checked) {
+        summaryStaffLinkEl.textContent =
+          'Mitarbeiter-Verknuepfung bleibt fuer eigene Zeiterfassung/Antraege in der Stamm-Einrichtung erhalten.';
+      } else {
+        summaryStaffLinkEl.textContent =
+          'Mitarbeiter-Verknuepfung wird geloest; historische Dienstplan- und Zeitdaten bleiben vollstaendig erhalten.';
+      }
+    }
+  };
 
   const filterRegionalFacilities = (): void => {
     if (!regionalList) {
@@ -108,5 +136,15 @@ export function initAccountPromoteForm(form: HTMLFormElement): void {
     syncStaffLinkConstraint();
   });
   facilitySelect?.addEventListener('change', syncStaffLinkConstraint);
+  confirmOpenBtn?.addEventListener('click', () => {
+    if (!form.reportValidity()) {
+      return;
+    }
+    updateConfirmSummary();
+    if (confirmDialog && !confirmDialog.open) {
+      confirmDialog.showModal();
+    }
+  });
   syncVisibility();
+  updateConfirmSummary();
 }

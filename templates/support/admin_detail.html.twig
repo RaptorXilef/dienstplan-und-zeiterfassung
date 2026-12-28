@@ -109,7 +109,14 @@
       <section id="messages" class="card support-chat-card">
         <div class="card-header">
           <div>
-            <h2>Rueckfragen &amp; Verlauf mit meldender Person</h2>
+            <h2 class="label-with-tip">
+              <span>Rueckfragen &amp; Verlauf mit meldender Person</span>
+              {{ include('_partials/_info_tip.html.twig', {
+                id: 'support-admin-visibility-tip',
+                label: 'Sichtbarkeit fuer meldende Person',
+                text: 'Jede Nachricht in diesem Verlauf ist fuer die meldende Person unter /support sofort sichtbar und loest eine Benachrichtigung aus. Interne Analysen gehoeren ausschliesslich in das Feld "Interne Admin-Notiz".',
+              }, with_context: false) }}
+            </h2>
             <p class="text-muted">
               Alle Nachrichten hier sind fuer die meldende Person unter /support sichtbar. Interne Notizen gehoeren ausschliesslich in das Feld "Interne Admin-Notiz".
             </p>
@@ -141,7 +148,7 @@
         {% endif %}
 
         {% if ticket.status.value != 'resolved' %}
-          <form method="post" action="{{ path('app_admin_support_message_create', {id: ticket.id}) }}" class="form-stack support-chat-reply-form">
+          <form method="post" action="{{ path('app_admin_support_message_create', {id: ticket.id}) }}" class="form-stack support-chat-reply-form" data-track-unsaved>
             <input type="hidden" name="_token" value="{{ csrf_token('admin_support_message_' ~ ticket.id) }}">
             <div class="form-field">
               <label for="admin-support-message-body">Rueckfrage / Antwort an Melder senden</label>
@@ -179,7 +186,7 @@
         </div>
       </div>
 
-      <form method="post" action="{{ path('app_admin_support_update', {id: ticket.id}) }}" class="form-stack">
+      <form method="post" action="{{ path('app_admin_support_update', {id: ticket.id}) }}" class="form-stack" data-track-unsaved>
         <input type="hidden" name="_token" value="{{ csrf_token('admin_support_update_' ~ ticket.id) }}">
 
         <div class="form-row">
@@ -195,7 +202,14 @@
           </div>
 
           <div class="form-field">
-            <label for="ticket-urgency">Dringlichkeit</label>
+            <label for="ticket-urgency" class="label-with-tip">
+              <span>Dringlichkeit</span>
+              {{ include('_partials/_info_tip.html.twig', {
+                id: 'support-admin-detail-urgency-tip',
+                label: 'Dringlichkeit einstufen',
+                text: 'Steuert die Sortierung in der Admin-Liste und bei zugewiesenen Tickets unter /notifications (Kritisch / Hoch erscheinen immer zuerst).',
+              }, with_context: false) }}
+            </label>
             <select id="ticket-urgency" name="urgency" required>
               {% for urgency in urgencies %}
                 <option value="{{ urgency.value }}" {% if ticket.urgency.value == urgency.value %}selected{% endif %}>
@@ -254,7 +268,14 @@
         </div>
 
         <div class="form-field">
-          <label for="ticket-internal-note">Interne Admin-Notiz (nur fuer Administratoren sichtbar)</label>
+          <label for="ticket-internal-note" class="label-with-tip">
+            <span>Interne Admin-Notiz (nur fuer Administratoren sichtbar)</span>
+            {{ include('_partials/_info_tip.html.twig', {
+              id: 'support-admin-internal-note-tip',
+              label: 'Interne Admin-Notiz',
+              text: 'Bleibt strikt intern fuer System-Administratoren und Superadmins. Wird niemals an die meldende Person uebertragen oder unter /support angezeigt.',
+            }, with_context: false) }}
+          </label>
           <textarea
             id="ticket-internal-note"
             name="internal_note"
@@ -266,15 +287,16 @@
           </p>
         </div>
 
-        <div class="form-field">
-          <label for="ticket-reporter-reply">Rueckmeldung an meldende Person (sichtbar unter /support)</label>
-          <textarea
-            id="ticket-reporter-reply"
-            name="reporter_reply"
-            rows="4"
-            placeholder="Kurze Rueckmeldung zur Loesung oder zum aktuellen Stand..."
-          >{{ ticket.reporterReply ?? '' }}</textarea>
-        </div>
+        {% if ticket.reporterReply %}
+          <div class="support-reporter-reply" data-legacy-reporter-reply>
+            <strong>Fruehere Rueckmeldung (Alttext, nur lesend):</strong>
+            <p>{{ ticket.reporterReply }}</p>
+          </div>
+        {% endif %}
+
+        <p class="form-help">
+          Oeffentliche Antworten an die meldende Person senden Sie ausschliesslich links im <a href="#messages">Nachrichtenverlauf</a>.
+        </p>
 
         <div class="form-actions">
           <button type="submit" class="btn btn-primary touch-action">Aenderungen speichern</button>

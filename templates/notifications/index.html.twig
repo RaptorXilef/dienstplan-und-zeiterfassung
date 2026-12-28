@@ -5,7 +5,14 @@
 {% block body %}
     <section class="page-header">
         <div>
-            <h1>Benachrichtigungen</h1>
+            <h1 class="label-with-tip">
+                <span>Benachrichtigungen</span>
+                {{ include('_partials/_info_tip.html.twig', {
+                    id: 'notifications-retention-tip',
+                    label: 'Aufbewahrung gelesener Meldungen',
+                    text: 'Gelesene Meldungen bleiben in Ihrer Uebersicht sichtbar, bis Sie einzelne Eintraege oder alle gelesenen Meldungen selbst loeschen. Die zugrunde liegenden Antraege, Dienstplaene und Zeiten bleiben dabei immer erhalten.',
+                }, with_context: false) }}
+            </h1>
             <p class="text-muted">
                 Ueberblick ueber Tauschanfragen, Zeitanpassungen und Entscheidungen zu Ihren Antraegen. Gelesene Meldungen bleiben sichtbar, bis Sie sie loeschen.
             </p>
@@ -107,9 +114,10 @@
                         <input type="hidden" name="_token" value="{{ csrf_token('notification_delete_selected') }}">
                         <input type="hidden" name="filter" value="{{ filter }}">
                         <button
-                            type="submit"
+                            type="button"
                             class="btn btn-danger touch-action"
                             data-notifications-delete-selected-btn
+                            data-dialog-open="notifications-delete-selected-dialog"
                             disabled
                         >
                             Ausgewaehlte loeschen
@@ -183,6 +191,17 @@
                 {% endfor %}
             </div>
         {% endif %}
+
+        <dialog id="notifications-delete-selected-dialog" class="app-dialog" aria-labelledby="notifications-delete-selected-title">
+            <h2 id="notifications-delete-selected-title">Ausgewaehlte Benachrichtigungen loeschen?</h2>
+            <p class="text-muted">
+                Es werden <strong data-notifications-delete-selected-count>0</strong> ausgewaehlte Benachrichtigung(en) dauerhaft aus Ihrer Uebersicht entfernt.
+            </p>
+            <div class="form-actions">
+                <button type="submit" form="notifications-bulk-delete-form" class="btn btn-danger touch-action">Ausgewaehlte dauerhaft loeschen</button>
+                <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
+            </div>
+        </dialog>
 
         <dialog id="notifications-delete-read-dialog" class="app-dialog" aria-labelledby="notifications-delete-read-title">
             <h2 id="notifications-delete-read-title">Alle gelesenen Benachrichtigungen loeschen?</h2>

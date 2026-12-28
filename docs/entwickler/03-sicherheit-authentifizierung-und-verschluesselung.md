@@ -877,4 +877,45 @@ Phase 26C fuehrt **keine neue Datenbank-Migration** und **keine neuen Symfony-Ro
 
 ---
 
+## 18. Phase 26D: Step-Up fuer Aktion #5, 6 `<dialog>`-Schutznetze, Dry-Run-Standard & O(1)-Audit-Log-Filterung
+
+Phase 26D fuehrt **keine neue Datenbank-Migration** und **keine neuen Symfony-Routen** ein, schliesst jedoch Sicherheits- und Bedienschutzluecken im Admin-, Profil-, Mail-, Bericht- und Benachrichtigungsbereich (Cluster C).
+
+### Step-Up-Pflicht auf `POST /admin/system/account-retention/run` & Dry-Run-Standard
+
+- **Neues Enum-Case (`MaintenanceAction::RunAccountRetention = 'account_retention.run'`):** `SystemMaintenanceController::index()` uebergibt `actionRunRetention` an `templates/identity/system_maintenance.html.twig`.
+- **Serverseitige Step-Up-Pruefung (`verifyStepUpOrFlash()`):** `SystemMaintenanceController::runAccountRetention()` prueft nach `requireSuperAdmin()` und `assertValidFormCsrf('admin_system_account_retention_run')` zwingend `$this->verifyStepUpOrFlash($actor, MaintenanceAction::RunAccountRetention, $request)` (Passwort + frischer TOTP-Code oder frische WebAuthn-Passkey-Assertion). Bei fehlender/fehlerhafter Bestaetigung wird der Lauf abgewiesen, ein `SystemMaintenanceStepUpFailed`-Audit-Eintrag geschrieben und auf `/admin/system` zurueckgeleitet.
+- **Vorschau-Dialog (`#dialog-step-up-retention`):** Der Button `Aufbewahrungspruefung jetzt manuell ausfuehren` oeffnet statt eines Sofort-POSTs den `<dialog class="app-dialog">` mit den konkreten Live-Zahlen (`retentionPreview.lockedCount`, `retentionPreview.anonymizedCount`, `evaluatedDate`) sowie `identity/_step_up_fields.html.twig` (bei `anonymizedCount > 0` mit `btn-danger`).
+- **Dry-Run-Standard bei Schluesselrotation (`#dialog-step-up-rotate`):** Die Checkbox `input[name="dry_run"]` ist standardmaessig `checked` (`Nur Testlauf (Dry-Run) ausfuehren - keine Datenbankaenderung`), sodass versehentliche produktive Rotationen ohne vorherigen Testlauf ausgeschlossen sind.
+
+### 6 neu abgesicherte `<dialog class="app-dialog">`-Aktionen (+ Mail-Test-Schutz)
+
+Alle folgenden destruktiven oder weitreichenden Aktionen erfordern statt eines Sofort-Submits einen expliziten In-App-Bestaetigungsdialog (0 `confirm()`/`alert()`):
+
+1. **Kiosk-PIN loeschen & Geraete widerrufen:** `#dialog-confirm-delete-kiosk-pin` in `templates/identity/security.html.twig` -> `POST /account/security/kiosk-pin/delete` (zeigt `kioskEnrollmentCount`).
+2. **Profilbild entfernen:** `#<inputId>-delete-dialog` in `templates/components/_avatar_upload_card.html.twig` -> `deleteAction` (genutzt auf `/account/security` und `/accounts/{id}/edit`).
+3. **Ausgewaehlte Benachrichtigungen loeschen:** `#notifications-delete-selected-dialog` in `templates/notifications/index.html.twig` -> `POST /notifications/delete-selected` (dynamischer Zaehler `[data-notifications-delete-selected-count]`).
+4. **Rollen-Aufstieg durchfuehren:** `#dialog-confirm-promote-user` in `templates/identity/user_edit.html.twig` -> `POST /accounts/{id}/promote` (Zusammenfassung von Ausgangs-/Zielrolle und Mitarbeiter-Verknuepfung via `account-promote.ts`).
+5. **Konto sofort sperren:** `#dialog-confirm-lock-user` in `templates/identity/user_edit.html.twig` -> `POST /accounts/{id}/toggle-active` (`active=0`, inkl. optionalem `reason`-Feld).
+6. **Traeger-Export-Passwort entfernen:** `#dialog-confirm-clear-carrier-export-pw` in `templates/facility/carrier_export_password.html.twig` -> `POST /carriers/{id}/export-password` (`action=clear`, Fail-Closed-Hinweis).
+
+Zusaetzlich faengt `#mail-test-unsaved-dialog` in `templates/notifications/mail_settings.html.twig` (ueber `assets/notifications/mail-settings.ts`) den Versand einer Test-Mail ab, solange am Hauptformular ungespeicherte Aenderungen bestehen.
+
+### Erweiterte O(1)-Filterung & Paginierung auf `/admin/audit-log`
+
+- **`SecurityAuditAction`:** Ergaenzt um die statischen Kategorielisten `userAndRoleActionValues()` (24 Aktionen rund um Benutzer, Rollen, Berechtigungsgruppen, MFA und Passkeys) und `exportActionValues()` (`FacilityDataExported`, `ExportPasswordUpdated`, `EncryptionKeyRotated`, `LegacyFieldsEncrypted`) neben `eesActionValues()`.
+- **`SecurityAuditLogRepositoryInterface` & `DoctrineSecurityAuditLogRepository`:**
+  - `findLatest(int $limit = 200, ?string $actionFilter = null, ?array $actionFilters = null, ?string $search = null, ?\DateTimeImmutable $from = null, ?\DateTimeImmutable $to = null, int $offset = 0): array`
+  - `countFiltered(?string $actionFilter = null, ?array $actionFilters = null, ?string $search = null, ?\DateTimeImmutable $from = null, ?\DateTimeImmutable $to = null): int`
+  - Gemeinsame `applyFilters()`-Methode mit escaptem Wildcard-`LIKE` (`\\`, `%`, `_`) ueber `LOWER(COALESCE(a.actorEmail, ''))`, `LOWER(COALESCE(a.targetId, ''))`, `LOWER(a.action)` und `LOWER(a.targetType)` sowie parametrisierten UTC-Grenzen (`from >=`, `to <=`).
+- **`AuditLogController`:** Konstante `PAGE_SIZE = 200`, Whitelist-Validierung fuer `category` (`ees`, `users_roles`, `export`), strikte Datums-Grenzpruefung in `parseDateBoundary()` (`!Y-m-d H:i:s` in `UTC`, `00:00:00` bzw. `23:59:59`), O(1)-Abfragepaar (`countFiltered()` + `findLatest()`), Clamping von `page` auf `[1, totalPages]`, deutsche Zeitstempel (`d.m.Y H:i:s UTC`).
+
+### Schutz bestehender `reporter_reply`-Alttexte (`SupportTicketService` & `AdminSupportController`)
+
+- `AdminSupportController::update()` uebergibt `reporterReply: null`, sobald das entfernte Formularfeld `reporter_reply` nicht im POST enthalten ist.
+- `SupportTicketService::updateTicket()` erhaelt ueber `$effectiveReporterReply = $reporterReply ?? $ticket->getReporterReply()` vorhandene Alttexte lesend ohne Datenverlust; oeffentliche Antworten laufen einheitlich ueber `POST /admin/support/{id}/messages`.
+- **Absicherung durch Tests:** `tests/Functional/Phase26DWorkflowTest.php`, `tests/Functional/Identity/SystemMaintenanceWorkflowTest.php`, `tests/Functional/Identity/AccountSelfServiceTest.php`, `tests/Functional/Identity/RegionalLeadAndHierarchyWorkflowTest.php`, `tests/Functional/Support/SupportTicketsAndAdminSilenceWorkflowTest.php`, `tests/Functional/Reporting/PdfExportWorkflowTest.php`, `tests/Functional/AvatarUploadWebpAndCropperWorkflowTest.php`, `tests/Functional/KioskLoginAndAvatarWorkflowTest.php`, `tests/Unit/Identity/StepUpAuthenticatorTest.php` und `tests/Unit/Identity/WebAuthnPasskeyServiceTest.php`.
+
+---
+
 **Zurueck:** [02 - Domain-Rechenkern & Datenmodell](02-domain-rechenkern-und-datenmodell.md) | **Weiter:** [04 - Frontend, Styling & CSP](04-frontend-styling-und-csp.md)

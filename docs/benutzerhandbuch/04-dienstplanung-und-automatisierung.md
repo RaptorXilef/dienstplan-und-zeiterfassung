@@ -393,7 +393,7 @@ Zaehl- und Limit-Regeln sind nicht mehr starr an Kalenderwoche oder Kalendermona
 
 ### Mehrwochen-Auto-Scheduler (`/facilities/{facilityId}/automation/auto-schedule`)
 
-Der Auto-Scheduler erstellt auf Knopfdruck einen vollstaendigen Dienstplan-Entwurf fuer eine einzelne Woche oder einen ganzen Wochenbereich (z. B. KW 10 bis KW 14):
+Der Auto-Scheduler erstellt auf Knopfdruck einen vollstaendigen Dienstplan-Entwurf fuer eine einzelne Woche oder einen ganzen Wochenbereich (z. B. KW 10 bis KW 14). Oben rechts fuehrt der Direktlink **`Zum Wochenplan`** sofort in die entsprechende Zielwoche; Klartext-`(i)`-Hilfen erklaeren **`Konfliktverhalten`** (Schutz manueller Schichten vs. Neuverteilung unter Erhalt von Abwesenheiten/Feiertagen), **`Planungsmodus`** (Schwerpunktsetzung der Berechnung) sowie die drei Status-Badges der Entwurfsvorschau (**`Optimal`**: Mindest- und Idealbesetzung erfuellt, **`Unter Ideal`**: Mindestbesetzung gedeckt, Zielwert noch nicht erreicht, **`Verstoesse`**: Mindestbesetzung, Qualifikation oder gesetzliche Ruhezeit/Pause unterschritten):
 
 1. Waehle Start- und End-Kalenderwoche sowie den Konfliktmodus (vorhandene Eintraege schuetzen oder neu verteilen).
 2. **Strikte Wochenend-Schutzregel (Standard: nur Montag bis Freitag):** Selbst wenn fuer eine Woche bereits Samstag/Sonntag eingeblendet oder manuelle Event-Schichten eingetragen sind, plant der Auto-Scheduler standardmaessig **ausschliesslich Montag bis Freitag**. Samstag und Sonntag bleiben 100 % manuell und bestehende Wochenend-Schichten werden niemals ueberschrieben oder geloescht - ihre Ruhezeiten (z. B. Sonntagabend -> Montagfrueh bzw. Freitagabend -> Samstagfrueh) werden vom Solver dennoch exakt beruecksichtigt.

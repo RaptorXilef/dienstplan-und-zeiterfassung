@@ -146,7 +146,9 @@ final class AdminSupportController extends AbstractController
                 selectedTagIds: array_values(array_unique($selectedTagIds)),
                 rawNewTags: $request->request->getString('new_tags', ''),
                 internalNote: $request->request->getString('internal_note', ''),
-                reporterReply: $request->request->getString('reporter_reply', ''),
+                reporterReply: $request->request->has('reporter_reply')
+                    ? $request->request->getString('reporter_reply')
+                    : null,
             );
 
             $this->addFlash(

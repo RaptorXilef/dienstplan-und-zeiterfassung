@@ -144,6 +144,7 @@ final class SystemMaintenanceController extends AbstractController
             'actionRotateKey' => MaintenanceAction::RotateEncryptionKey->value,
             'actionEncryptLegacy' => MaintenanceAction::EncryptLegacyFields->value,
             'actionBreachReset' => MaintenanceAction::EmergencyBreachReset->value,
+            'actionRunRetention' => MaintenanceAction::RunAccountRetention->value,
         ]);
     }
 
@@ -424,6 +425,10 @@ final class SystemMaintenanceController extends AbstractController
     {
         $actor = $this->requireSuperAdmin();
         $this->assertValidFormCsrf($request, 'admin_system_account_retention_run');
+
+        if (!$this->verifyStepUpOrFlash($actor, MaintenanceAction::RunAccountRetention, $request)) {
+            return $this->redirectToRoute('app_admin_system_index');
+        }
 
         $result = $this->processAccountRetentionHandler->handle(new ProcessAccountRetentionCommand(
             dryRun: false,
