@@ -325,7 +325,11 @@ final class MfaEnforcementWorkflowTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
 
         $resetAdminAction = sprintf('/accounts/%s/reset-mfa', $admin->getIdString());
-        $resetAdminToken = (string) $crawler->filter(sprintf('form[action="%s"] input[name="_token"]', $resetAdminAction))->attr('value');
+        $resetAdminToken = (string) $crawler->filter(sprintf(
+            'button[data-row-dialog-target="reset-mfa-dialog"][data-row-action="%s"]',
+            $resetAdminAction,
+        ))->attr('data-row-csrf');
+        self::assertNotSame('', $resetAdminToken);
         $this->client->request('POST', $resetAdminAction, [
             '_token' => $resetAdminToken,
         ]);
@@ -333,7 +337,11 @@ final class MfaEnforcementWorkflowTest extends DatabaseWebTestCase
 
         $crawler = $this->client->request('GET', '/accounts');
         $resetLeitungAction = sprintf('/accounts/%s/reset-mfa', $leitung->getIdString());
-        $resetLeitungToken = (string) $crawler->filter(sprintf('form[action="%s"] input[name="_token"]', $resetLeitungAction))->attr('value');
+        $resetLeitungToken = (string) $crawler->filter(sprintf(
+            'button[data-row-dialog-target="reset-mfa-dialog"][data-row-action="%s"]',
+            $resetLeitungAction,
+        ))->attr('data-row-csrf');
+        self::assertNotSame('', $resetLeitungToken);
         $this->client->request('POST', $resetLeitungAction, [
             '_token' => $resetLeitungToken,
         ]);

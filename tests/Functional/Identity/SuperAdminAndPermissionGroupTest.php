@@ -220,7 +220,11 @@ final class SuperAdminAndPermissionGroupTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
 
         $toggleAction = sprintf('/accounts/%s/toggle-active', $super2->getIdString());
-        $toggleToken = (string) $crawler->filter(sprintf('form[action="%s"] input[name="_token"]', $toggleAction))->attr('value');
+        $toggleToken = (string) $crawler->filter(sprintf(
+            'button[data-row-dialog-target="deactivate-user-dialog"][data-row-action="%s"]',
+            $toggleAction,
+        ))->attr('data-row-csrf');
+        self::assertNotSame('', $toggleToken);
         $this->client->request('POST', $toggleAction, [
             '_token' => $toggleToken,
             'active' => '0',
@@ -236,7 +240,11 @@ final class SuperAdminAndPermissionGroupTest extends DatabaseWebTestCase
         // Delete deactivated SuperAdmin 2
         $crawler = $this->client->request('GET', '/accounts');
         $deleteAction = sprintf('/accounts/%s/delete', $super2->getIdString());
-        $deleteToken = (string) $crawler->filter(sprintf('form[action="%s"] input[name="_token"]', $deleteAction))->attr('value');
+        $deleteToken = (string) $crawler->filter(sprintf(
+            'button[data-row-dialog-target="delete-user-dialog"][data-row-action="%s"]',
+            $deleteAction,
+        ))->attr('data-row-csrf');
+        self::assertNotSame('', $deleteToken);
         $this->client->request('POST', $deleteAction, [
             '_token' => $deleteToken,
         ]);

@@ -148,10 +148,16 @@ final class FlexibleTerminologyWorkflowTest extends DatabaseWebTestCase
         $customPreset = $catalog->findPresetByCode('energie_waerme');
         self::assertNotNull($customPreset);
 
-        // Delete custom preset via its dialog form -> succeeds
-        $deleteFormNode = $crawler->filter(sprintf('#delete-preset-%s form', $customPreset->id));
-        self::assertCount(1, $deleteFormNode);
-        $this->client->submit($deleteFormNode->form());
+        // Delete custom preset via its shared row-dialog trigger -> succeeds
+        $deleteTrigger = $crawler->filter(sprintf(
+            'button[data-row-dialog-target="delete-preset-dialog"][data-row-action="/admin/terminology/presets/%s/delete"]',
+            $customPreset->id,
+        ));
+        self::assertCount(1, $deleteTrigger);
+        $deleteAction = (string) $deleteTrigger->attr('data-row-action');
+        $deleteCsrf = (string) $deleteTrigger->attr('data-row-csrf');
+        self::assertNotSame('', $deleteCsrf);
+        $this->client->request('POST', $deleteAction, ['_token' => $deleteCsrf]);
         self::assertResponseRedirects('/admin/terminology');
         $this->client->followRedirect();
         self::assertNull($catalog->findPresetByCode('energie_waerme'));

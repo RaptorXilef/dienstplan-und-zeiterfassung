@@ -197,22 +197,17 @@
                                                     </div>
                                                     {% if ev.enteredByEmployee %}
                                                         <div>
-                                                            <button type="button" class="btn btn-danger" data-dialog-open="delete-my-event-{{ ev.id }}">Entfernen</button>
-                                                            <dialog id="delete-my-event-{{ ev.id }}" class="app-dialog" aria-labelledby="delete-me-title-{{ ev.id }}">
-                                                                <h3 id="delete-me-title-{{ ev.id }}">Eigenes Ereignis entfernen?</h3>
-                                                                <p>Soll das Ereignis <strong>{{ ev.pillLabel }}</strong> am {{ day.shortLabel }} {{ day.dateLabel }} entfernt werden?</p>
-                                                                <div class="form-actions">
-                                                                    <form method="post" action="{{ path('app_schedule_my_events_delete', {facilityId: facilityId}) }}">
-                                                                        <input type="hidden" name="_token" value="{{ csrf_token('schedule_my_events_delete_' ~ ev.id) }}">
-                                                                        <input type="hidden" name="year" value="{{ view.year }}">
-                                                                        <input type="hidden" name="week" value="{{ view.weekNumber }}">
-                                                                        <input type="hidden" name="day_of_week" value="{{ day.dayOfWeek }}">
-                                                                        <input type="hidden" name="event_id" value="{{ ev.id }}">
-                                                                        <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
-                                                                    </form>
-                                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                                                </div>
-                                                            </dialog>
+                                                            <button
+                                                                type="button"
+                                                                class="btn btn-danger"
+                                                                data-row-dialog-target="delete-my-event-dialog"
+                                                                data-row-action="{{ path('app_schedule_my_events_delete', {facilityId: facilityId}) }}"
+                                                                data-row-csrf="{{ csrf_token('schedule_my_events_delete_' ~ ev.id) }}"
+                                                                data-row-text-label="{{ ev.pillLabel }}"
+                                                                data-row-text-day="{{ day.shortLabel }} {{ day.dateLabel }}"
+                                                                data-row-field-day_of_week="{{ day.dayOfWeek }}"
+                                                                data-row-field-event_id="{{ ev.id }}"
+                                                            >Entfernen</button>
                                                         </div>
                                                     {% endif %}
                                                 </div>
@@ -225,6 +220,21 @@
                     </tbody>
                 </table>
             </div>
+            <dialog id="delete-my-event-dialog" class="app-dialog" aria-labelledby="delete-my-event-dialog-title">
+                <h3 id="delete-my-event-dialog-title">Eigenes Ereignis entfernen?</h3>
+                <p>Soll das Ereignis <strong data-dialog-text="label">-</strong> am <span data-dialog-text="day">-</span> entfernt werden?</p>
+                <div class="form-actions">
+                    <form method="post" action="">
+                        <input type="hidden" name="_token" value="">
+                        <input type="hidden" name="year" value="{{ view.year }}">
+                        <input type="hidden" name="week" value="{{ view.weekNumber }}">
+                        <input type="hidden" name="day_of_week" value="">
+                        <input type="hidden" name="event_id" value="">
+                        <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                    </form>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+            </dialog>
         </section>
     {% endif %}
 {% endblock %}

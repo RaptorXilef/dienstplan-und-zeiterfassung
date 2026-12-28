@@ -51,6 +51,7 @@ import { initInfoPopovers } from './ui/info-popover.ts';
 import { initSecondsPreviews } from './ui/seconds-preview.ts';
 import { initSectionTabs } from './ui/section-tabs.ts';
 import { initStaffWizard } from './ui/staff-wizard.ts';
+import { initTableRowDialogs } from './ui/table-row-dialogs.ts';
 import { initThemeSwitcher } from './ui/theme-switcher.ts';
 import { initUnsavedChangesGuard } from './ui/unsaved-changes.ts';
 import { initFacilityExportForm } from './workspace/facility-export.ts';
@@ -162,6 +163,7 @@ function initWorkspace(): void {
   const root = document.documentElement;
   root.dataset.appReady = 'true';
   initDialogs();
+  initTableRowDialogs();
   initDeployConfirmDialog();
   wirePasswordFieldHelpers(document);
   initAppShell();

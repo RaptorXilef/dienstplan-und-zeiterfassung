@@ -227,18 +227,15 @@
                       <td>{{ st.sortOrder }}</td>
                       {% if hub.canManageFacilityRules %}
                         <td>
-                          <button type="button" class="btn btn-danger" data-dialog-open="delete-shift-type-{{ st.id }}">Entfernen</button>
-                          <dialog id="delete-shift-type-{{ st.id }}" class="app-dialog" aria-labelledby="delete-st-title-{{ st.id }}">
-                            <h3 id="delete-st-title-{{ st.id }}">Schichttyp entfernen?</h3>
-                            <p>Soll der Schichttyp <strong>{{ st.name }}</strong> ({{ st.timeRangeLabel }}) entfernt werden?</p>
-                            <div class="form-actions">
-                              <form method="post" action="{{ path('app_automation_shift_type_delete', {facilityId: facilityId, shiftTypeId: st.id}) }}">
-                                <input type="hidden" name="_token" value="{{ csrf_token('automation_shift_type_delete_' ~ st.id) }}">
-                                <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
-                              </form>
-                              <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                            </div>
-                          </dialog>
+                          <button
+                            type="button"
+                            class="btn btn-danger"
+                            data-row-dialog-target="delete-shift-type-dialog"
+                            data-row-action="{{ path('app_automation_shift_type_delete', {facilityId: facilityId, shiftTypeId: st.id}) }}"
+                            data-row-csrf="{{ csrf_token('automation_shift_type_delete_' ~ st.id) }}"
+                            data-row-text-name="{{ st.name }}"
+                            data-row-text-range="{{ st.timeRangeLabel }}"
+                          >Entfernen</button>
                         </td>
                       {% endif %}
                     </tr>
@@ -246,6 +243,19 @@
                 </tbody>
               </table>
             </div>
+            {% if hub.canManageFacilityRules %}
+              <dialog id="delete-shift-type-dialog" class="app-dialog" aria-labelledby="delete-shift-type-dialog-title">
+                <h3 id="delete-shift-type-dialog-title">Schichttyp entfernen?</h3>
+                <p>Soll der Schichttyp <strong data-dialog-text="name">-</strong> (<span data-dialog-text="range">-</span>) entfernt werden?</p>
+                <div class="form-actions">
+                  <form method="post" action="">
+                    <input type="hidden" name="_token" value="">
+                    <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                  </form>
+                  <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+              </dialog>
+            {% endif %}
           {% endif %}
 
           {% if hub.canManageFacilityRules %}
@@ -377,18 +387,14 @@
                               {% if tpl.isActive %}Deaktivieren{% else %}Aktivieren{% endif %}
                             </button>
                           </form>
-                          <button type="button" class="btn btn-danger" data-dialog-open="delete-event-tpl-{{ tpl.id }}">Entfernen</button>
-                          <dialog id="delete-event-tpl-{{ tpl.id }}" class="app-dialog" aria-labelledby="delete-et-title-{{ tpl.id }}">
-                            <h3 id="delete-et-title-{{ tpl.id }}">Tagesereignis-Vorlage entfernen?</h3>
-                            <p>Soll die Vorlage <strong>{{ tpl.name }}</strong> entfernt werden? Bereits eingetragene Ereignisse im Dienstplan bleiben erhalten.</p>
-                            <div class="form-actions">
-                              <form method="post" action="{{ path('app_automation_event_template_delete', {facilityId: facilityId, templateId: tpl.id}) }}">
-                                <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_delete_' ~ tpl.id) }}">
-                                <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
-                              </form>
-                              <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                            </div>
-                          </dialog>
+                          <button
+                            type="button"
+                            class="btn btn-danger"
+                            data-row-dialog-target="delete-event-tpl-dialog"
+                            data-row-action="{{ path('app_automation_event_template_delete', {facilityId: facilityId, templateId: tpl.id}) }}"
+                            data-row-csrf="{{ csrf_token('automation_event_template_delete_' ~ tpl.id) }}"
+                            data-row-text-name="{{ tpl.name }}"
+                          >Entfernen</button>
                         </div>
                       </td>
                     {% endif %}
@@ -397,6 +403,19 @@
               </tbody>
             </table>
           </div>
+          {% if hub.canManageFacilityRules and eventTemplates is not empty %}
+            <dialog id="delete-event-tpl-dialog" class="app-dialog" aria-labelledby="delete-event-tpl-dialog-title">
+              <h3 id="delete-event-tpl-dialog-title">Tagesereignis-Vorlage entfernen?</h3>
+              <p>Soll die Vorlage <strong data-dialog-text="name">-</strong> entfernt werden? Bereits eingetragene Ereignisse im Dienstplan bleiben erhalten.</p>
+              <div class="form-actions">
+                <form method="post" action="">
+                  <input type="hidden" name="_token" value="">
+                  <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                </form>
+                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+              </div>
+            </dialog>
+          {% endif %}
 
           {% if hub.canManageFacilityRules %}
             <div class="automation-form-block">
@@ -670,19 +689,15 @@
                               <input type="hidden" name="_token" value="{{ csrf_token('automation_pattern_toggle_' ~ pattern.id) }}">
                               <button type="submit" class="btn btn-secondary">{{ pattern.isActive ? 'Deaktivieren' : 'Aktivieren' }}</button>
                             </form>
-                            <button type="button" class="btn btn-danger" data-dialog-open="delete-pattern-{{ pattern.id }}">Entfernen</button>
+                            <button
+                              type="button"
+                              class="btn btn-danger"
+                              data-row-dialog-target="delete-pattern-dialog"
+                              data-row-action="{{ path('app_automation_pattern_delete', {facilityId: facilityId, patternId: pattern.id}) }}"
+                              data-row-csrf="{{ csrf_token('automation_pattern_delete_' ~ pattern.id) }}"
+                              data-row-text-name="{{ pattern.name }}"
+                            >Entfernen</button>
                           </div>
-                          <dialog id="delete-pattern-{{ pattern.id }}" class="app-dialog" aria-labelledby="delete-pattern-title-{{ pattern.id }}">
-                            <h3 id="delete-pattern-title-{{ pattern.id }}">Muster entfernen?</h3>
-                            <p>Soll das wiederkehrende Muster <strong>{{ pattern.name }}</strong> entfernt werden?</p>
-                            <div class="form-actions">
-                              <form method="post" action="{{ path('app_automation_pattern_delete', {facilityId: facilityId, patternId: pattern.id}) }}">
-                                <input type="hidden" name="_token" value="{{ csrf_token('automation_pattern_delete_' ~ pattern.id) }}">
-                                <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
-                              </form>
-                              <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                            </div>
-                          </dialog>
                         </td>
                       {% endif %}
                     </tr>
@@ -690,6 +705,19 @@
                 </tbody>
               </table>
             </div>
+            {% if hub.canApplyAutomation %}
+              <dialog id="delete-pattern-dialog" class="app-dialog" aria-labelledby="delete-pattern-dialog-title">
+                <h3 id="delete-pattern-dialog-title">Muster entfernen?</h3>
+                <p>Soll das wiederkehrende Muster <strong data-dialog-text="name">-</strong> entfernt werden?</p>
+                <div class="form-actions">
+                  <form method="post" action="">
+                    <input type="hidden" name="_token" value="">
+                    <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                  </form>
+                  <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+              </dialog>
+            {% endif %}
 
             {% if hub.canApplyAutomation %}
               <div class="automation-form-block">

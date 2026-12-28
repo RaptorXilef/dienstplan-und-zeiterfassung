@@ -1,6 +1,6 @@
 # Phase 27: Finaler Pre-1.0-Feinschliff (P3-Audit-Abschluss)
 
-**Status:** `[ ]` Offen (letzter Feinschliff vor `composer check-release` & Tag `v1.0.0`)
+**Status:** `[x]` Abgeschlossen (alle Teilphasen 27A und 27B erledigt, alle 16 P3-Befunde umgesetzt)
 **Fokus:** Abarbeitung aller 16 `[P3]`-Befunde aus dem vollstaendigen 98-Routen-UX-Audit (`.cache/antigravity/26-audit-cluster-{a,b,c}.md`): saubere `<dialog>`-Struktur ausserhalb von Tabellen, Passwort-Anzeigen auf Auth-Seiten, mobile Tabellen-Ergaenzungen, ruhige Alltagsformulierungen und konsistente Navigation beim Einrichtungs-/Jahreswechsel.
 
 ---
@@ -8,7 +8,7 @@
 ## Checkliste
 
 - [x] **27A - Navigation, Terminologie, Auth/Support-Alltagsfeinschliff & Kiosk-/Kalender-Details**
-- [ ] **27B - `<dialog>`-Bereinigung ausserhalb von Tabellen-Zellen (`<td>`) & mobile/formale Abschluss-Haertung**
+- [x] **27B - `<dialog>`-Bereinigung ausserhalb von Tabellen-Zellen (`<td>`) & mobile/formale Abschluss-Haertung**
 
 ---
 
@@ -50,4 +50,9 @@
 - **Auth, Support, MFA & Deploy:** `wirePasswordFieldHelpers(document)` aktiviert `data-password-toggle` ("Anzeigen") auf `login.html.twig`, `reset_password.html.twig` und `setup.html.twig` (idempotente Bindings). `support/index.html.twig` klappt den vorausgefuellten Pfad in `<details>` (`Technische Details (optional, bereits vorausgefuellt)`) ein; `support/admin_index.html.twig` zeigt Trefferanzahl und Sortierhinweis im Kopf; `mfa_verify.html.twig` haelt RFC-6238-Details ruhig im `(i)`-Tooltip (`mfa-verify-totp-tip`); `security.html.twig` nutzt `"eigene persoenliche E-Mail-Adresse"`; `deploy.html.twig` hebt `Status pruefen (Vorschau)` als ersten Schritt hervor und bestaetigt Migrationen per `#deploy-migrate-confirm-dialog`.
 - **Absicherung & Doku-Sync:** Neue/erweiterte Tests (`tests/Functional/Phase27AWorkflowTest.php`, `tests/Unit/SharedKernel/AppShellNavigationBuilderTest.php`, `tests/Frontend/{email-mode-helper,kiosk-login,release-calendar,requests-ui,unsaved-changes}.test.ts`) sowie Aktualisierung von `docs/benutzerhandbuch/{01,02,04,05,06}-*.md` und `docs/entwickler/04-frontend-styling-und-csp.md` (inkl. Nachtrag zum vorangegangenen Wochenplan-Commit `c9ccf272`: kompakte tagesgruppierte Live-Hinweise, Pin-Pinsel `manual/pinned -> auto`, `Alle Fixierungen loesen (N)`-Dialog und Toolbar-Button `Rest automatisch ergaenzen`).
 
-_(Eintraege werden nach Abschluss von 27A und 27B hier angehaengt.)_
+### Phase 27B (Responsive Team-Stempelzeiten-Tabelle & zentrale `<dialog>`-Konsolidierung ausserhalb von `<td>`) - abgeschlossen
+
+- **Mobile Team-Stempelzeiten (`templates/time_tracking/overview.html.twig`, `assets/styles/app.css`):** Die 10-Spalten-Uebersicht wurde auf `responsive-table responsive-table-wide` mit `data-label`-Attributen in allen 10 Zellen umgestellt (`@media screen and (max-width: 1024px)` bzw. `@media screen and (max-width: 768px)` mit `minmax(0, 1fr)`, `min-width: 0`, `overflow-wrap: anywhere` und `flex-wrap: wrap` auf `.inline-form`, Variante-A-Tokens ohne Hex-Farben/`!important`) - 0 horizontales Scrollen auf Tablets und Smartphones.
+- **Zentrale `<dialog class="app-dialog">`-Konsolidierung (`assets/ui/table-row-dialogs.ts`, `assets/app.ts`):** Neues CSP-konformes Modul (`extractRowDialogPayload()`, `applyRowDialogPayload()`, `initTableRowDialogs()`, 0 `innerHTML`, Fokus-Ruecksprung via `WeakMap`, dynamische `action`, `_token`, `data-row-text-*`, `data-row-field-*`, `data-row-checks-*`, `data-row-section-*`, `data-row-details-open` und `data-row-submit-*`). Saubere Integration via `CustomEvent('row-dialog:populated')` in `assets/facility/schedule-code-form.ts` und `assets/automation/staffing-rule-form.ts` sowie ohne Dirty-Fehlwarnungen in `assets/ui/unsaved-changes.ts`.
+- **0 `<dialog>` in `<td>` / `<tbody>` ueber alle 14 bereinigten Templates:** Alle 8 Audit-Seiten (`schedule_codes_carrier`, `schedule_codes_facility`, `staff/index`, `identity/users`, `facility/types`, `facility/terminology_admin`, `identity/security`, `support/admin_index`) sowie 6 weitere Templates (`absence_requests/index`, `automation/_employee_profiles`, `automation/_staffing_rules`, `automation/index`, `schedule/my_events`, `staff/mobility`) konsolidieren ihre Bestaetigungs- und Bearbeitungsdialoge nun sauber ausserhalb der Tabellen.
+- **Tests & Doku-Sync:** Neue Suiten `tests/Frontend/table-row-dialogs.test.ts` und `tests/Functional/Phase27BWorkflowTest.php` (inkl. Global-Guard ueber alle Twig-Templates und Anpassung der 10 betroffenen Functional-Tests) sowie Aktualisierung von `docs/benutzerhandbuch/05-stempeluhr-kiosk-und-antraege.md`, `docs/entwickler/04-frontend-styling-und-csp.md` und `docs/todo/04-roadmap-und-workflow.md`. Phase 27 ist damit vollstaendig abgeschlossen und bereit fuer Archivierung, `composer check-release`, finale manuelle QA und Tag `v1.0.0`.

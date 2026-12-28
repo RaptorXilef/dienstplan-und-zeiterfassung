@@ -221,7 +221,14 @@
                                             {% if canEditStaff %}
                                                 <a class="btn btn-secondary" href="{{ path('app_staff_edit', {id: facility.id.toString, staffId: member.id.toString}) }}">Bearbeiten</a>
                                                 {% if member.isActive %}
-                                                    <button type="button" class="btn btn-secondary" data-dialog-open="deactivate-staff-{{ member.id.toString }}">Deaktivieren</button>
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-secondary"
+                                                        data-row-dialog-target="deactivate-staff-dialog"
+                                                        data-row-action="{{ path('app_staff_toggle_active', {id: facility.id.toString, staffId: member.id.toString}) }}"
+                                                        data-row-csrf="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}"
+                                                        data-row-text-name="{{ member.displayName }}"
+                                                    >Deaktivieren</button>
                                                 {% else %}
                                                     <form method="post" action="{{ path('app_staff_toggle_active', {id: facility.id.toString, staffId: member.id.toString}) }}">
                                                         <input type="hidden" name="_token" value="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}">
@@ -233,39 +240,16 @@
                                                 <a class="btn btn-secondary" href="{{ path('app_staff_mobility_index', {id: facility.id.toString, staffId: member.id.toString}) }}">Versetzen / Abordnen</a>
                                             {% endif %}
                                             {% if canDeleteStaff %}
-                                                <button type="button" class="btn btn-danger" data-dialog-open="delete-staff-{{ member.id.toString }}">Entfernen</button>
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-danger"
+                                                    data-row-dialog-target="delete-staff-dialog"
+                                                    data-row-action="{{ path('app_staff_delete', {id: facility.id.toString, staffId: member.id.toString}) }}"
+                                                    data-row-csrf="{{ csrf_token('staff_delete_' ~ member.id.toString) }}"
+                                                    data-row-text-name="{{ member.displayName }}"
+                                                >Entfernen</button>
                                             {% endif %}
                                         </div>
-                                        {% if canEditStaff and member.isActive %}
-                                            <dialog id="deactivate-staff-{{ member.id.toString }}" class="app-dialog" aria-labelledby="deactivate-staff-title-{{ member.id.toString }}">
-                                                <h3 id="deactivate-staff-title-{{ member.id.toString }}">Mitarbeiter deaktivieren?</h3>
-                                                <p>
-                                                    <strong>{{ member.displayName }}</strong> wird als inaktiv markiert und erscheint nicht mehr in der aktiven Wochenplanung; historische Dienstplaene und Zeiten bleiben vollstaendig erhalten.
-                                                </p>
-                                                <div class="form-actions">
-                                                    <form method="post" action="{{ path('app_staff_toggle_active', {id: facility.id.toString, staffId: member.id.toString}) }}">
-                                                        <input type="hidden" name="_token" value="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}">
-                                                        <button type="submit" class="btn btn-primary">Jetzt deaktivieren</button>
-                                                    </form>
-                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                                </div>
-                                            </dialog>
-                                        {% endif %}
-                                        {% if canDeleteStaff %}
-                                            <dialog id="delete-staff-{{ member.id.toString }}" class="app-dialog" aria-labelledby="delete-staff-title-{{ member.id.toString }}">
-                                                <h3 id="delete-staff-title-{{ member.id.toString }}">Mitarbeiter entfernen?</h3>
-                                                <p>
-                                                    Soll <strong>{{ member.displayName }}</strong> inklusive zugehoeriger Wochenzeilen aus diesem Arbeitsbereich entfernt werden?
-                                                </p>
-                                                <div class="form-actions">
-                                                    <form method="post" action="{{ path('app_staff_delete', {id: facility.id.toString, staffId: member.id.toString}) }}">
-                                                        <input type="hidden" name="_token" value="{{ csrf_token('staff_delete_' ~ member.id.toString) }}">
-                                                        <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
-                                                    </form>
-                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                                </div>
-                                            </dialog>
-                                        {% endif %}
                                     </td>
                                 {% endif %}
                             </tr>
@@ -444,7 +428,14 @@
                                             {% endif %}
                                             <a class="btn btn-secondary" href="{{ path('app_staff_edit', {id: facility.id.toString, staffId: member.id.toString}) }}">Bearbeiten</a>
                                             {% if member.isActive %}
-                                                <button type="button" class="btn btn-secondary" data-dialog-open="deactivate-staff-plan-{{ member.id.toString }}">Deaktivieren</button>
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-secondary"
+                                                    data-row-dialog-target="deactivate-staff-dialog"
+                                                    data-row-action="{{ path('app_staff_toggle_active', {id: facility.id.toString, staffId: member.id.toString}) }}"
+                                                    data-row-csrf="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}"
+                                                    data-row-text-name="{{ member.displayName }}"
+                                                >Deaktivieren</button>
                                             {% else %}
                                                 <form method="post" action="{{ path('app_staff_toggle_active', {id: facility.id.toString, staffId: member.id.toString}) }}">
                                                     <input type="hidden" name="_token" value="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}">
@@ -452,21 +443,6 @@
                                                 </form>
                                             {% endif %}
                                         </div>
-                                        {% if member.isActive %}
-                                            <dialog id="deactivate-staff-plan-{{ member.id.toString }}" class="app-dialog" aria-labelledby="deactivate-staff-plan-title-{{ member.id.toString }}">
-                                                <h3 id="deactivate-staff-plan-title-{{ member.id.toString }}">Mitarbeiter deaktivieren?</h3>
-                                                <p>
-                                                    <strong>{{ member.displayName }}</strong> wird als inaktiv markiert und erscheint nicht mehr in der aktiven Wochenplanung; historische Dienstplaene und Zeiten bleiben vollstaendig erhalten.
-                                                </p>
-                                                <div class="form-actions">
-                                                    <form method="post" action="{{ path('app_staff_toggle_active', {id: facility.id.toString, staffId: member.id.toString}) }}">
-                                                        <input type="hidden" name="_token" value="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}">
-                                                        <button type="submit" class="btn btn-primary">Jetzt deaktivieren</button>
-                                                    </form>
-                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                                </div>
-                                            </dialog>
-                                        {% endif %}
                                     </td>
                                 {% endif %}
                             </tr>
@@ -480,6 +456,39 @@
                 </table>
                 </div>
             </section>
+        {% endif %}
+    {% endif %}
+
+    {% if listResult.workspaceLoaded %}
+        {% if canEditStaff and (listResult.detailMembers is not empty or listResult.planningMembers is not empty) %}
+            <dialog id="deactivate-staff-dialog" class="app-dialog" aria-labelledby="deactivate-staff-dialog-title">
+                <h3 id="deactivate-staff-dialog-title">Mitarbeiter deaktivieren?</h3>
+                <p>
+                    <strong data-dialog-text="name">-</strong> wird als inaktiv markiert und erscheint nicht mehr in der aktiven Wochenplanung; historische Dienstplaene und Zeiten bleiben vollstaendig erhalten.
+                </p>
+                <div class="form-actions">
+                    <form method="post" action="">
+                        <input type="hidden" name="_token" value="">
+                        <button type="submit" class="btn btn-primary">Jetzt deaktivieren</button>
+                    </form>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+            </dialog>
+        {% endif %}
+        {% if listResult.includesSensitiveBalances and canDeleteStaff and listResult.detailMembers is not empty %}
+            <dialog id="delete-staff-dialog" class="app-dialog" aria-labelledby="delete-staff-dialog-title">
+                <h3 id="delete-staff-dialog-title">Mitarbeiter entfernen?</h3>
+                <p>
+                    Soll <strong data-dialog-text="name">-</strong> inklusive zugehoeriger Wochenzeilen aus diesem Arbeitsbereich entfernt werden?
+                </p>
+                <div class="form-actions">
+                    <form method="post" action="">
+                        <input type="hidden" name="_token" value="">
+                        <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                    </form>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+            </dialog>
         {% endif %}
     {% endif %}
 

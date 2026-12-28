@@ -174,34 +174,25 @@
                             <input type="hidden" name="redirect_staff_id" value="{{ staff.id.toString }}">
                             <label class="sr-only" for="shorten-date-{{ sec.id }}">Neues Enddatum</label>
                             <input id="shorten-date-{{ sec.id }}" type="date" name="shorten_to_date" min="{{ sec.startDate }}" max="{{ sec.endDate }}" value="{{ todayIso >= sec.startDate and todayIso < sec.endDate ? todayIso : sec.startDate }}">
-                            <button type="button" class="btn btn-secondary" data-dialog-open="shorten-secondment-dialog-{{ sec.id }}">Vorzeitig beenden</button>
+                            <button
+                              type="button"
+                              class="btn btn-secondary"
+                              data-row-dialog-target="shorten-secondment-dialog"
+                              data-row-submit-form="shorten-secondment-form-{{ sec.id }}"
+                              data-row-text-target="{{ item.targetFacilityName }}"
+                              data-row-text-range="{{ sec.startDateGerman }} - {{ sec.endDateGerman }}"
+                            >Vorzeitig beenden</button>
                           </form>
-                          <dialog id="shorten-secondment-dialog-{{ sec.id }}" class="app-dialog" aria-labelledby="shorten-secondment-title-{{ sec.id }}">
-                            <h3 id="shorten-secondment-title-{{ sec.id }}">Abordnung vorzeitig beenden?</h3>
-                            <p>
-                              Die Abordnung nach <strong>{{ item.targetFacilityName }}</strong> ({{ sec.startDateGerman }} - {{ sec.endDateGerman }}) wird zum gewaehlten Datum beendet; ab dem Folgetag ist {{ staff.displayName }} wieder regulaer in {{ facility.name }} planbar.
-                            </p>
-                            <div class="form-actions">
-                              <button type="submit" form="shorten-secondment-form-{{ sec.id }}" class="btn btn-primary">Jetzt vorzeitig beenden</button>
-                              <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                            </div>
-                          </dialog>
                         {% endif %}
-                        <button type="button" class="btn btn-danger" data-dialog-open="cancel-secondment-dialog-{{ sec.id }}">Stornieren</button>
-                        <dialog id="cancel-secondment-dialog-{{ sec.id }}" class="app-dialog" aria-labelledby="cancel-secondment-title-{{ sec.id }}">
-                          <h3 id="cancel-secondment-title-{{ sec.id }}">Abordnung stornieren?</h3>
-                          <p>
-                            Die Abordnung nach <strong>{{ item.targetFacilityName }}</strong> ({{ sec.startDateGerman }} - {{ sec.endDateGerman }}) wird vollstaendig aufgehoben und die Aushilfszeile im Zielplan entfernt.
-                          </p>
-                          <div class="form-actions">
-                            <form method="post" action="{{ path('app_staff_secondment_cancel', {id: facility.id.toString, secondmentId: sec.id}) }}">
-                              <input type="hidden" name="_token" value="{{ csrf_token('staff_secondment_cancel_' ~ sec.id) }}">
-                              <input type="hidden" name="redirect_staff_id" value="{{ staff.id.toString }}">
-                              <button type="submit" class="btn btn-danger">Abordnung stornieren</button>
-                            </form>
-                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                          </div>
-                        </dialog>
+                        <button
+                          type="button"
+                          class="btn btn-danger"
+                          data-row-dialog-target="cancel-secondment-dialog"
+                          data-row-action="{{ path('app_staff_secondment_cancel', {id: facility.id.toString, secondmentId: sec.id}) }}"
+                          data-row-csrf="{{ csrf_token('staff_secondment_cancel_' ~ sec.id) }}"
+                          data-row-text-target="{{ item.targetFacilityName }}"
+                          data-row-text-range="{{ sec.startDateGerman }} - {{ sec.endDateGerman }}"
+                        >Stornieren</button>
                       </div>
                     {% else %}
                       <span class="text-muted">-</span>
@@ -212,6 +203,30 @@
             </tbody>
           </table>
         </div>
+        <dialog id="shorten-secondment-dialog" class="app-dialog" aria-labelledby="shorten-secondment-dialog-title">
+          <h3 id="shorten-secondment-dialog-title">Abordnung vorzeitig beenden?</h3>
+          <p>
+            Die Abordnung nach <strong data-dialog-text="target">-</strong> (<span data-dialog-text="range">-</span>) wird zum gewaehlten Datum beendet; ab dem Folgetag ist {{ staff.displayName }} wieder regulaer in {{ facility.name }} planbar.
+          </p>
+          <div class="form-actions">
+            <button type="submit" form="" class="btn btn-primary">Jetzt vorzeitig beenden</button>
+            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          </div>
+        </dialog>
+        <dialog id="cancel-secondment-dialog" class="app-dialog" aria-labelledby="cancel-secondment-dialog-title">
+          <h3 id="cancel-secondment-dialog-title">Abordnung stornieren?</h3>
+          <p>
+            Die Abordnung nach <strong data-dialog-text="target">-</strong> (<span data-dialog-text="range">-</span>) wird vollstaendig aufgehoben und die Aushilfszeile im Zielplan entfernt.
+          </p>
+          <div class="form-actions">
+            <form method="post" action="">
+              <input type="hidden" name="_token" value="">
+              <input type="hidden" name="redirect_staff_id" value="{{ staff.id.toString }}">
+              <button type="submit" class="btn btn-danger">Abordnung stornieren</button>
+            </form>
+            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          </div>
+        </dialog>
       {% endif %}
     </section>
 

@@ -1234,28 +1234,32 @@
                                                 <button
                                                     type="button"
                                                     class="btn btn-danger touch-action"
-                                                    data-dialog-open="delete-quota-{{ rule.id }}"
+                                                    data-row-dialog-target="delete-quota-dialog"
+                                                    data-row-action="{{ path('app_absence_requests_quota_delete', {facilityId: hub.facilityId, ruleId: rule.id}) }}"
+                                                    data-row-csrf="{{ csrf_token('absence_quota_delete_' ~ rule.id) }}"
+                                                    data-row-text-name="{{ rule.name }}"
+                                                    data-row-text-period="{{ rule.periodLabel }}"
                                                 >Loeschen</button>
                                             </div>
-                                            <dialog id="delete-quota-{{ rule.id }}" class="app-dialog" aria-labelledby="delete-quota-title-{{ rule.id }}">
-                                                <h3 id="delete-quota-title-{{ rule.id }}">Kontingent-Regel loeschen?</h3>
-                                                <p class="text-muted">
-                                                    Die Regel <strong>{{ rule.name }}</strong> ({{ rule.periodLabel }}) wird dauerhaft entfernt und gilt nicht mehr fuer neue Antraege.
-                                                </p>
-                                                <div class="form-actions">
-                                                    <form method="post" action="{{ path('app_absence_requests_quota_delete', {facilityId: hub.facilityId, ruleId: rule.id}) }}">
-                                                        <input type="hidden" name="_token" value="{{ csrf_token('absence_quota_delete_' ~ rule.id) }}">
-                                                        <button type="submit" class="btn btn-danger touch-action">Regel endgueltig loeschen</button>
-                                                    </form>
-                                                    <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
-                                                </div>
-                                            </dialog>
                                         </td>
                                     </tr>
                                 {% endfor %}
                             </tbody>
                         </table>
                     </div>
+                    <dialog id="delete-quota-dialog" class="app-dialog" aria-labelledby="delete-quota-dialog-title">
+                        <h3 id="delete-quota-dialog-title">Kontingent-Regel loeschen?</h3>
+                        <p class="text-muted">
+                            Die Regel <strong data-dialog-text="name">-</strong> (<span data-dialog-text="period">-</span>) wird dauerhaft entfernt und gilt nicht mehr fuer neue Antraege.
+                        </p>
+                        <div class="form-actions">
+                            <form method="post" action="">
+                                <input type="hidden" name="_token" value="">
+                                <button type="submit" class="btn btn-danger touch-action">Regel endgueltig loeschen</button>
+                            </form>
+                            <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
+                        </div>
+                    </dialog>
                 {% endif %}
             </section>
         </div>

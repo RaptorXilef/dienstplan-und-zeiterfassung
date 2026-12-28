@@ -122,5 +122,12 @@ export function initStaffingRuleForms(): void {
       }
       syncScopeVisibility(form);
     });
+
+    form.addEventListener('row-dialog:populated', () => {
+      if (nameInput) {
+        nameInput.dataset.autofilled = 'false';
+      }
+      syncScopeVisibility(form);
+    });
   }
 }

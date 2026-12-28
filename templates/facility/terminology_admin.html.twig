@@ -62,7 +62,18 @@
                   <button
                     type="button"
                     class="btn btn-secondary"
-                    data-dialog-open="edit-preset-{{ preset.id }}"
+                    data-row-dialog-target="edit-preset-dialog"
+                    data-row-action="{{ path('app_admin_terminology_preset_update', {id: preset.id}) }}"
+                    data-row-csrf="{{ csrf_token('terminology_preset_update_' ~ preset.id) }}"
+                    data-row-text-label="{{ preset.label }}"
+                    data-row-field-label="{{ preset.label }}"
+                    data-row-field-sort_order="{{ preset.sortOrder }}"
+                    data-row-field-org_singular="{{ preset.orgSingular }}"
+                    data-row-field-org_plural="{{ preset.orgPlural }}"
+                    data-row-field-region_singular="{{ preset.regionSingular }}"
+                    data-row-field-region_plural="{{ preset.regionPlural }}"
+                    data-row-field-unit_singular="{{ preset.unitSingular }}"
+                    data-row-field-unit_plural="{{ preset.unitPlural }}"
                   >Bearbeiten</button>
                   {% if preset.isSystemDefault %}
                     <button type="button" class="btn btn-danger" disabled title="System-Standardvorlage ist geschuetzt.">
@@ -72,81 +83,14 @@
                     <button
                       type="button"
                       class="btn btn-danger"
-                      data-dialog-open="delete-preset-{{ preset.id }}"
+                      data-row-dialog-target="delete-preset-dialog"
+                      data-row-action="{{ path('app_admin_terminology_preset_delete', {id: preset.id}) }}"
+                      data-row-csrf="{{ csrf_token('terminology_preset_delete_' ~ preset.id) }}"
+                      data-row-text-label="{{ preset.label }}"
+                      data-row-text-code="{{ preset.code }}"
                     >Loeschen</button>
                   {% endif %}
                 </div>
-
-                <dialog id="edit-preset-{{ preset.id }}" class="app-dialog" aria-labelledby="edit-preset-title-{{ preset.id }}">
-                  <div class="dialog-header">
-                    <h3 id="edit-preset-title-{{ preset.id }}">Vorlage bearbeiten: {{ preset.label }}</h3>
-                    <button type="button" class="btn btn-secondary" data-dialog-close aria-label="Dialog schliessen">Schliessen</button>
-                  </div>
-                  <form method="post" action="{{ path('app_admin_terminology_preset_update', {id: preset.id}) }}" class="form-stack">
-                    <input type="hidden" name="_token" value="{{ csrf_token('terminology_preset_update_' ~ preset.id) }}">
-                    <div class="form-row">
-                      <div class="form-field">
-                        <label for="edit-preset-label-{{ preset.id }}">Name</label>
-                        <input id="edit-preset-label-{{ preset.id }}" name="label" type="text" required maxlength="120" value="{{ preset.label }}">
-                      </div>
-                      <div class="form-field">
-                        <label for="edit-preset-sort-{{ preset.id }}">Sortierung</label>
-                        <input id="edit-preset-sort-{{ preset.id }}" name="sort_order" type="number" min="0" max="9999" value="{{ preset.sortOrder }}">
-                      </div>
-                    </div>
-                    <div class="form-row">
-                      <div class="form-field">
-                        <label for="edit-preset-org-s-{{ preset.id }}">Ebene 1 Singular</label>
-                        <input id="edit-preset-org-s-{{ preset.id }}" name="org_singular" type="text" required maxlength="60" value="{{ preset.orgSingular }}">
-                      </div>
-                      <div class="form-field">
-                        <label for="edit-preset-org-p-{{ preset.id }}">Ebene 1 Plural</label>
-                        <input id="edit-preset-org-p-{{ preset.id }}" name="org_plural" type="text" required maxlength="60" value="{{ preset.orgPlural }}">
-                      </div>
-                    </div>
-                    <div class="form-row">
-                      <div class="form-field">
-                        <label for="edit-preset-reg-s-{{ preset.id }}">Ebene 2 Singular</label>
-                        <input id="edit-preset-reg-s-{{ preset.id }}" name="region_singular" type="text" required maxlength="60" value="{{ preset.regionSingular }}">
-                      </div>
-                      <div class="form-field">
-                        <label for="edit-preset-reg-p-{{ preset.id }}">Ebene 2 Plural</label>
-                        <input id="edit-preset-reg-p-{{ preset.id }}" name="region_plural" type="text" required maxlength="60" value="{{ preset.regionPlural }}">
-                      </div>
-                    </div>
-                    <div class="form-row">
-                      <div class="form-field">
-                        <label for="edit-preset-unit-s-{{ preset.id }}">Ebene 3 Singular</label>
-                        <input id="edit-preset-unit-s-{{ preset.id }}" name="unit_singular" type="text" required maxlength="60" value="{{ preset.unitSingular }}">
-                      </div>
-                      <div class="form-field">
-                        <label for="edit-preset-unit-p-{{ preset.id }}">Ebene 3 Plural</label>
-                        <input id="edit-preset-unit-p-{{ preset.id }}" name="unit_plural" type="text" required maxlength="60" value="{{ preset.unitPlural }}">
-                      </div>
-                    </div>
-                    <div class="form-actions">
-                      <button type="submit" class="btn btn-primary">Speichern</button>
-                      <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                    </div>
-                  </form>
-                </dialog>
-
-                {% if not preset.isSystemDefault %}
-                  <dialog id="delete-preset-{{ preset.id }}" class="app-dialog" aria-labelledby="delete-preset-title-{{ preset.id }}">
-                    <h3 id="delete-preset-title-{{ preset.id }}">Vorlage loeschen?</h3>
-                    <p>
-                      Soll die Vorlage <strong>{{ preset.label }}</strong> (<code>{{ preset.code }}</code>) geloescht werden?
-                      Bereits gespeicherte Bezeichnungen bestehender Mandanten bleiben vollstaendig erhalten.
-                    </p>
-                    <div class="form-actions">
-                      <form method="post" action="{{ path('app_admin_terminology_preset_delete', {id: preset.id}) }}">
-                        <input type="hidden" name="_token" value="{{ csrf_token('terminology_preset_delete_' ~ preset.id) }}">
-                        <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
-                      </form>
-                      <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                    </div>
-                  </dialog>
-                {% endif %}
               </td>
             </tr>
           {% endfor %}
@@ -154,6 +98,75 @@
       </table>
     </div>
   </section>
+
+  <dialog id="edit-preset-dialog" class="app-dialog" aria-labelledby="edit-preset-dialog-title">
+    <div class="dialog-header">
+      <h3 id="edit-preset-dialog-title">Vorlage bearbeiten: <span data-dialog-text="label">-</span></h3>
+      <button type="button" class="btn btn-secondary" data-dialog-close aria-label="Dialog schliessen">Schliessen</button>
+    </div>
+    <form method="post" action="" class="form-stack">
+      <input type="hidden" name="_token" value="">
+      <div class="form-row">
+        <div class="form-field">
+          <label for="edit-preset-label">Name</label>
+          <input id="edit-preset-label" name="label" type="text" required maxlength="120" value="">
+        </div>
+        <div class="form-field">
+          <label for="edit-preset-sort">Sortierung</label>
+          <input id="edit-preset-sort" name="sort_order" type="number" min="0" max="9999" value="0">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-field">
+          <label for="edit-preset-org-s">Ebene 1 Singular</label>
+          <input id="edit-preset-org-s" name="org_singular" type="text" required maxlength="60" value="">
+        </div>
+        <div class="form-field">
+          <label for="edit-preset-org-p">Ebene 1 Plural</label>
+          <input id="edit-preset-org-p" name="org_plural" type="text" required maxlength="60" value="">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-field">
+          <label for="edit-preset-reg-s">Ebene 2 Singular</label>
+          <input id="edit-preset-reg-s" name="region_singular" type="text" required maxlength="60" value="">
+        </div>
+        <div class="form-field">
+          <label for="edit-preset-reg-p">Ebene 2 Plural</label>
+          <input id="edit-preset-reg-p" name="region_plural" type="text" required maxlength="60" value="">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-field">
+          <label for="edit-preset-unit-s">Ebene 3 Singular</label>
+          <input id="edit-preset-unit-s" name="unit_singular" type="text" required maxlength="60" value="">
+        </div>
+        <div class="form-field">
+          <label for="edit-preset-unit-p">Ebene 3 Plural</label>
+          <input id="edit-preset-unit-p" name="unit_plural" type="text" required maxlength="60" value="">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Speichern</button>
+        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-preset-dialog" class="app-dialog" aria-labelledby="delete-preset-dialog-title">
+    <h3 id="delete-preset-dialog-title">Vorlage loeschen?</h3>
+    <p>
+      Soll die Vorlage <strong data-dialog-text="label">-</strong> (<code data-dialog-text="code">-</code>) geloescht werden?
+      Bereits gespeicherte Bezeichnungen bestehender Mandanten bleiben vollstaendig erhalten.
+    </p>
+    <div class="form-actions">
+      <form method="post" action="">
+        <input type="hidden" name="_token" value="">
+        <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
+      </form>
+      <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+    </div>
+  </dialog>
 
   {% for levelNumber, levelName in levelLabels %}
     {% set levelTerms = termsByLevel[levelNumber] ?? [] %}
@@ -205,23 +218,16 @@
                       Loeschen
                     </button>
                   {% else %}
-                    <button type="button" class="btn btn-danger" data-dialog-open="delete-term-{{ term.id }}">
+                    <button
+                      type="button"
+                      class="btn btn-danger"
+                      data-row-dialog-target="delete-term-dialog"
+                      data-row-action="{{ path('app_admin_terminology_term_delete', {id: term.id}) }}"
+                      data-row-csrf="{{ csrf_token('terminology_term_delete_' ~ term.id) }}"
+                      data-row-text-label="{{ term.singular }} / {{ term.plural }}"
+                    >
                       Loeschen
                     </button>
-
-                    <dialog id="delete-term-{{ term.id }}" class="app-dialog" aria-labelledby="delete-term-title-{{ term.id }}">
-                      <h3 id="delete-term-title-{{ term.id }}">Begriff loeschen?</h3>
-                      <p>
-                        Soll der Katalog-Begriff <strong>{{ term.singular }} / {{ term.plural }}</strong> entfernt werden?
-                      </p>
-                      <div class="form-actions">
-                        <form method="post" action="{{ path('app_admin_terminology_term_delete', {id: term.id}) }}">
-                          <input type="hidden" name="_token" value="{{ csrf_token('terminology_term_delete_' ~ term.id) }}">
-                          <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
-                        </form>
-                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                      </div>
-                    </dialog>
                   {% endif %}
                 </td>
               </tr>
@@ -231,6 +237,20 @@
       </div>
     </section>
   {% endfor %}
+
+  <dialog id="delete-term-dialog" class="app-dialog" aria-labelledby="delete-term-dialog-title">
+    <h3 id="delete-term-dialog-title">Begriff loeschen?</h3>
+    <p>
+      Soll der Katalog-Begriff <strong data-dialog-text="label">-</strong> entfernt werden?
+    </p>
+    <div class="form-actions">
+      <form method="post" action="">
+        <input type="hidden" name="_token" value="">
+        <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
+      </form>
+      <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+    </div>
+  </dialog>
 
   <div class="settings-grid">
     <details id="terminology-preset-create-details" class="card settings-collapsible">

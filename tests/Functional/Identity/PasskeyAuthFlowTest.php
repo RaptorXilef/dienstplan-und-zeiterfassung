@@ -111,7 +111,11 @@ final class PasskeyAuthFlowTest extends DatabaseWebTestCase
 
         $crawler = $this->client->request('GET', '/account/security');
         $deleteAction = sprintf('/account/security/passkeys/%s/delete', $passkeyId);
-        $deleteToken = (string) $crawler->filter(sprintf('form[action="%s"] input[name="_token"]', $deleteAction))->attr('value');
+        $deleteToken = (string) $crawler->filter(sprintf(
+            'button[data-row-dialog-target="delete-passkey-dialog"][data-row-action="%s"]',
+            $deleteAction,
+        ))->attr('data-row-csrf');
+        self::assertNotSame('', $deleteToken);
         $this->client->request('POST', $deleteAction, [
             '_token' => $deleteToken,
         ]);

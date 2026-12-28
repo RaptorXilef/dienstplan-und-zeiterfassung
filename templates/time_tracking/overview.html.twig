@@ -291,7 +291,7 @@
                 <p class="text-muted">Fuer die gewaehlten Filter wurden keine Stempelzeiten gefunden.</p>
             {% else %}
                 <div class="table-wrap">
-                    <table class="data-table">
+                    <table class="data-table responsive-table responsive-table-wide">
                         <thead>
                             <tr>
                                 <th scope="col">Mitarbeiter/in</th>
@@ -344,30 +344,30 @@
                         <tbody>
                             {% for record in overview.records %}
                                 <tr>
-                                    <td>
+                                    <td data-label="Mitarbeiter/in">
                                         <strong>{{ record.staffDisplayName }}</strong>
                                         {% if record.areaName %}
                                             <div class="text-muted">{{ record.areaName }}</div>
                                         {% endif %}
                                     </td>
-                                    <td>
+                                    <td data-label="Datum">
                                         <div>{{ record.workDateLabel }}</div>
                                         <span class="badge badge-muted">{{ record.status.label }}</span>
                                     </td>
-                                    <td>{{ record.plannedShiftSummary ?? '-' }}</td>
-                                    <td>
+                                    <td data-label="Plan">{{ record.plannedShiftSummary ?? '-' }}</td>
+                                    <td data-label="Abgerechnetes Ist">
                                         <strong>{{ record.segmentsSummary }}</strong>
                                         {% if record.hasRemoteWork %}
                                             <span class="badge badge-special">HO</span>
                                         {% endif %}
                                     </td>
-                                    <td>
+                                    <td data-label="Physische Anwesenheit">
                                         <span>{{ record.physicalSegmentsSummary }}</span>
                                         {% if record.hasPhysicalDeviation %}
                                             <div><span class="badge badge-muted">Abweichend von Abrechnung</span></div>
                                         {% endif %}
                                     </td>
-                                    <td>
+                                    <td data-label="Pause / Karenz">
                                         {{ record.rawStampedBreakMinutes }} / {{ record.effectiveBreakMinutes }} min
                                         {% if record.appliedBreakGraceMinutes > 0 %}
                                             <div><span class="badge badge-success-soft">-{{ record.appliedBreakGraceMinutes }}m Karenz</span></div>
@@ -376,8 +376,8 @@
                                             <div><span class="badge badge-warning">+{{ record.statutoryBreakTopUpMinutes }}m Pflicht</span></div>
                                         {% endif %}
                                     </td>
-                                    <td><strong>{{ record.netFormatted }}</strong></td>
-                                    <td>
+                                    <td data-label="Netto"><strong>{{ record.netFormatted }}</strong></td>
+                                    <td data-label="Spontane Mehrzeit / Grund">
                                         {% if record.spontaneousOvertimeMinutes > 0 or record.spontaneousOvertimeReason or record.statutoryBreakWarningTriggered or record.earlyStartMinutes > 0 or record.earlyStartReason %}
                                             {% if record.earlyStartMinutes > 0 or record.earlyStartReason %}
                                                 <div>
@@ -400,7 +400,7 @@
                                             <span class="text-muted">-</span>
                                         {% endif %}
                                     </td>
-                                    <td>
+                                    <td data-label="Vier-Augen-Status">
                                         <div class="badge-group">
                                             {% if record.hasSameDaySelfAdjustment %}
                                                 <span class="badge badge-info">Eigenanpassung (tagesgleich)</span>
@@ -424,7 +424,7 @@
                                             </div>
                                         {% endif %}
                                     </td>
-                                    <td>
+                                    <td data-label="Aktionen">
                                         <div class="inline-form">
                                             {% if record.dayTimeline is not null %}
                                                 <button type="button" class="btn btn-secondary touch-action" data-dialog-open="overview-timeline-{{ record.id }}">

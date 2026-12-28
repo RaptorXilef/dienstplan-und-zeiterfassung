@@ -98,8 +98,8 @@ final class FacilityTypesWorkflowTest extends DatabaseWebTestCase
         $crawler = $this->client->request('GET', '/admin/facility-types');
         self::assertSame(
             0,
-            $crawler->filter(sprintf('form[action="/admin/facility-types/%s/delete"]', $hortType->id))->count(),
-            'Active fallback type must not expose a delete form.',
+            $crawler->filter(sprintf('button[data-row-action="/admin/facility-types/%s/delete"]', $hortType->id))->count(),
+            'Active fallback type must not expose a delete trigger.',
         );
 
         // Confirm domain handler also rejects deleting active default type
@@ -114,12 +114,21 @@ final class FacilityTypesWorkflowTest extends DatabaseWebTestCase
 
         // 7. Delete custom type "foerderzentrum" -> facility is transactionally reassigned to fallback "hort"
         $crawler = $this->client->request('GET', '/admin/facility-types');
-        $deleteDialogText = $crawler->filter(sprintf('#delete-facility-type-%s', $customType->id))->text();
-        self::assertStringContainsString('1', $deleteDialogText);
+        $deleteTrigger = $crawler->filter(sprintf(
+            'button[data-row-dialog-target="delete-facility-type-dialog"][data-row-action="/admin/facility-types/%s/delete"]',
+            $customType->id,
+        ));
+        self::assertCount(1, $deleteTrigger);
+        self::assertSame('1', (string) $deleteTrigger->attr('data-row-text-count'));
+        self::assertSame('1', (string) $deleteTrigger->attr('data-row-section-has-assigned'));
+
+        $deleteDialogText = $crawler->filter('#delete-facility-type-dialog')->text();
         self::assertStringContainsString('Hort', $deleteDialogText);
 
-        $deleteForm = $crawler->filter(sprintf('form[action="/admin/facility-types/%s/delete"]', $customType->id))->form();
-        $this->client->submit($deleteForm);
+        $deleteAction = (string) $deleteTrigger->attr('data-row-action');
+        $deleteCsrf = (string) $deleteTrigger->attr('data-row-csrf');
+        self::assertNotSame('', $deleteCsrf);
+        $this->client->request('POST', $deleteAction, ['_token' => $deleteCsrf]);
         self::assertResponseRedirects('/admin/facility-types');
 
         $this->entityManager->clear();

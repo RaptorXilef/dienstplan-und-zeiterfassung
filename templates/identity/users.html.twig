@@ -196,7 +196,18 @@
                     <div class="inline-form">
                       <a class="btn btn-secondary" href="{{ path('app_identity_users_edit', {id: user.idString}) }}">Bearbeiten</a>
                       {% if isEffectivelyActive %}
-                        <button type="button" class="btn btn-secondary" data-dialog-open="deactivate-user-{{ user.idString }}">
+                        <button
+                          type="button"
+                          class="btn btn-secondary"
+                          data-row-dialog-target="deactivate-user-dialog"
+                          data-row-action="{{ path('app_identity_users_toggle_active', {id: user.idString}) }}"
+                          data-row-csrf="{{ csrf_token('identity_user_toggle_' ~ user.idString) }}"
+                          data-row-text-name="{{ user.displayName }}"
+                          data-row-text-email="{{ user.email }}"
+                          data-row-field-reason="{{ user.deactivationReason ?? '' }}"
+                          data-row-field-scheduled_deletion_at="{{ user.scheduledDeletionAtIso ?? '' }}"
+                          data-row-section-retention="{{ user.superAdmin ? '0' : '1' }}"
+                        >
                           Deaktivieren
                         </button>
                       {% else %}
@@ -208,99 +219,26 @@
                         </form>
                       {% endif %}
                       {% if canResetMfa and mfaStatus.hasAnyMfa %}
-                        <button type="button" class="btn btn-secondary" data-dialog-open="reset-mfa-{{ user.idString }}">MFA zuruecksetzen</button>
+                        <button
+                          type="button"
+                          class="btn btn-secondary"
+                          data-row-dialog-target="reset-mfa-dialog"
+                          data-row-action="{{ path('app_identity_users_reset_mfa', {id: user.idString}) }}"
+                          data-row-csrf="{{ csrf_token('identity_user_reset_mfa_' ~ user.idString) }}"
+                          data-row-text-name="{{ user.displayName }}"
+                          data-row-text-email="{{ user.email }}"
+                        >MFA zuruecksetzen</button>
                       {% endif %}
-                      <button type="button" class="btn btn-danger" data-dialog-open="delete-user-{{ user.idString }}">Loeschen</button>
+                      <button
+                        type="button"
+                        class="btn btn-danger"
+                        data-row-dialog-target="delete-user-dialog"
+                        data-row-action="{{ path('app_identity_users_delete', {id: user.idString}) }}"
+                        data-row-csrf="{{ csrf_token('identity_user_delete_' ~ user.idString) }}"
+                        data-row-text-name="{{ user.displayName }}"
+                        data-row-text-email="{{ user.email }}"
+                      >Loeschen</button>
                     </div>
-                    {% if isEffectivelyActive %}
-                      <dialog id="deactivate-user-{{ user.idString }}" class="app-dialog" aria-labelledby="deactivate-user-title-{{ user.idString }}">
-                        <h3 id="deactivate-user-title-{{ user.idString }}">Benutzerkonto deaktivieren</h3>
-                        <p class="setting-effect">
-                          <strong>Auswirkung:</strong> Sperrt den Zugang fuer <strong>{{ user.displayName }}</strong> ({{ user.email }}) sofort. Historische Berichte und Audit-Logs bleiben vollstaendig erhalten; eine Reaktivierung bleibt bis zur Anonymisierung moeglich.
-                        </p>
-                        <form
-                          method="post"
-                          action="{{ path('app_identity_users_toggle_active', {id: user.idString}) }}"
-                          class="form-stack"
-                          data-lifecycle-retention-group
-                          data-lifecycle-default-reference="{{ todayIso }}"
-                        >
-                          <input type="hidden" name="_token" value="{{ csrf_token('identity_user_toggle_' ~ user.idString) }}">
-                          <input type="hidden" name="active" value="0">
-
-                          <div class="form-field">
-                            <label for="deactivate-reason-{{ user.idString }}">Grund (optional)</label>
-                            <input
-                              id="deactivate-reason-{{ user.idString }}"
-                              name="reason"
-                              type="text"
-                              maxlength="255"
-                              placeholder="z. B. Austritt zum Monatsende"
-                              value="{{ user.deactivationReason ?? '' }}"
-                            >
-                          </div>
-
-                          {% if not user.superAdmin %}
-                            <div class="form-field">
-                              <label for="deactivate-deletion-{{ user.idString }}" class="label-with-tip">
-                                <span>Automatisches Loesch-/Anonymisierungsdatum (Standard: +10 Jahre)</span>
-                                {{ include('_partials/_info_tip.html.twig', {
-                                  id: 'deactivate-retention-' ~ user.idString,
-                                  label: 'Aufbewahrungsfrist und DSGVO-Anonymisierung',
-                                  text: 'Beispiel Austritt: Mit "+8 Jahre" oder "+10 Jahre" setzen Sie bequem die gesetzliche Aufbewahrungsfrist. Nach Ablauf anonymisiert der geplante Cron-Lauf das Konto unter Erhalt historischer Dienstplan- und Zeitberichte.',
-                                }, with_context: false) }}
-                              </label>
-                              <input
-                                id="deactivate-deletion-{{ user.idString }}"
-                                name="scheduled_deletion_at"
-                                type="date"
-                                value="{{ user.scheduledDeletionAtIso ?? '' }}"
-                                data-lifecycle-deletion-date
-                              >
-                              <div class="inline-form">
-                                <button type="button" class="btn btn-secondary" data-retention-preset-years="8">+ 8 Jahre</button>
-                                <button type="button" class="btn btn-secondary" data-retention-preset-years="10">+ 10 Jahre</button>
-                                <button type="button" class="btn btn-secondary" data-retention-clear>Leeren</button>
-                              </div>
-                            </div>
-                          {% endif %}
-
-                          <div class="form-actions">
-                            <button type="submit" class="btn btn-danger">Konto jetzt sperren</button>
-                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                          </div>
-                        </form>
-                      </dialog>
-                    {% endif %}
-                    {% if canResetMfa and mfaStatus.hasAnyMfa %}
-                      <dialog id="reset-mfa-{{ user.idString }}" class="app-dialog" aria-labelledby="reset-mfa-title-{{ user.idString }}">
-                        <h3 id="reset-mfa-title-{{ user.idString }}">MFA zuruecksetzen?</h3>
-                        <p>
-                          Sollen Authenticator-App, Wiederherstellungscodes und alle Passkeys fuer
-                          <strong>{{ user.displayName }}</strong> ({{ user.email }}) entfernt werden?
-                        </p>
-                        <div class="form-actions">
-                          <form method="post" action="{{ path('app_identity_users_reset_mfa', {id: user.idString}) }}">
-                            <input type="hidden" name="_token" value="{{ csrf_token('identity_user_reset_mfa_' ~ user.idString) }}">
-                            <button type="submit" class="btn btn-danger">MFA jetzt zuruecksetzen</button>
-                          </form>
-                          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                        </div>
-                      </dialog>
-                    {% endif %}
-                    <dialog id="delete-user-{{ user.idString }}" class="app-dialog" aria-labelledby="delete-user-title-{{ user.idString }}">
-                      <h3 id="delete-user-title-{{ user.idString }}">Benutzerkonto loeschen?</h3>
-                      <p>
-                        Soll das Konto <strong>{{ user.displayName }}</strong> ({{ user.email }}) endgueltig geloescht werden?
-                      </p>
-                      <div class="form-actions">
-                        <form method="post" action="{{ path('app_identity_users_delete', {id: user.idString}) }}">
-                          <input type="hidden" name="_token" value="{{ csrf_token('identity_user_delete_' ~ user.idString) }}">
-                          <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
-                        </form>
-                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                      </div>
-                    </dialog>
                   {% else %}
                     <span class="badge badge-muted">Geschuetzt</span>
                   {% endif %}
@@ -315,6 +253,94 @@
       </div>
     {% endif %}
   </section>
+
+  {% if users is not empty %}
+    <dialog id="deactivate-user-dialog" class="app-dialog" aria-labelledby="deactivate-user-dialog-title">
+      <h3 id="deactivate-user-dialog-title">Benutzerkonto deaktivieren</h3>
+      <p class="setting-effect">
+        <strong>Auswirkung:</strong> Sperrt den Zugang fuer <strong data-dialog-text="name">-</strong> (<span data-dialog-text="email">-</span>) sofort. Historische Berichte und Audit-Logs bleiben vollstaendig erhalten; eine Reaktivierung bleibt bis zur Anonymisierung moeglich.
+      </p>
+      <form
+        method="post"
+        action=""
+        class="form-stack"
+        data-lifecycle-retention-group
+        data-lifecycle-default-reference="{{ todayIso }}"
+      >
+        <input type="hidden" name="_token" value="">
+        <input type="hidden" name="active" value="0">
+
+        <div class="form-field">
+          <label for="deactivate-user-reason">Grund (optional)</label>
+          <input
+            id="deactivate-user-reason"
+            name="reason"
+            type="text"
+            maxlength="255"
+            placeholder="z. B. Austritt zum Monatsende"
+            value=""
+          >
+        </div>
+
+        <div class="form-field" data-dialog-section="retention">
+          <label for="deactivate-user-deletion" class="label-with-tip">
+            <span>Automatisches Loesch-/Anonymisierungsdatum (Standard: +10 Jahre)</span>
+            {{ include('_partials/_info_tip.html.twig', {
+              id: 'deactivate-user-retention-tip',
+              label: 'Aufbewahrungsfrist und DSGVO-Anonymisierung',
+              text: 'Beispiel Austritt: Mit "+8 Jahre" oder "+10 Jahre" setzen Sie bequem die gesetzliche Aufbewahrungsfrist. Nach Ablauf anonymisiert der geplante Cron-Lauf das Konto unter Erhalt historischer Dienstplan- und Zeitberichte.',
+            }, with_context: false) }}
+          </label>
+          <input
+            id="deactivate-user-deletion"
+            name="scheduled_deletion_at"
+            type="date"
+            value=""
+            data-lifecycle-deletion-date
+          >
+          <div class="inline-form">
+            <button type="button" class="btn btn-secondary" data-retention-preset-years="8">+ 8 Jahre</button>
+            <button type="button" class="btn btn-secondary" data-retention-preset-years="10">+ 10 Jahre</button>
+            <button type="button" class="btn btn-secondary" data-retention-clear>Leeren</button>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-danger">Konto jetzt sperren</button>
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="reset-mfa-dialog" class="app-dialog" aria-labelledby="reset-mfa-dialog-title">
+      <h3 id="reset-mfa-dialog-title">MFA zuruecksetzen?</h3>
+      <p>
+        Sollen Authenticator-App, Wiederherstellungscodes und alle Passkeys fuer
+        <strong data-dialog-text="name">-</strong> (<span data-dialog-text="email">-</span>) entfernt werden?
+      </p>
+      <div class="form-actions">
+        <form method="post" action="">
+          <input type="hidden" name="_token" value="">
+          <button type="submit" class="btn btn-danger">MFA jetzt zuruecksetzen</button>
+        </form>
+        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+      </div>
+    </dialog>
+
+    <dialog id="delete-user-dialog" class="app-dialog" aria-labelledby="delete-user-dialog-title">
+      <h3 id="delete-user-dialog-title">Benutzerkonto loeschen?</h3>
+      <p>
+        Soll das Konto <strong data-dialog-text="name">-</strong> (<span data-dialog-text="email">-</span>) endgueltig geloescht werden?
+      </p>
+      <div class="form-actions">
+        <form method="post" action="">
+          <input type="hidden" name="_token" value="">
+          <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
+        </form>
+        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+      </div>
+    </dialog>
+  {% endif %}
 
   <details id="accounts-create-details" class="card settings-collapsible">
     <summary class="settings-collapsible-summary">

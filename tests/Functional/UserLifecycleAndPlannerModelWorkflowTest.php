@@ -660,7 +660,11 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
         // 7. Deactivate again with scheduledDeletionAt = 2034-12-31, advance clock to 2034-12-31
         $this->loginUserWithMfa($superAdmin);
         $accountsCrawler2 = $this->client->request('GET', '/accounts?facility='.$facility->getIdString());
-        $deactivateToken = (string) $accountsCrawler2->filter(sprintf('form[action="%s"] input[name="_token"]', $toggleAction))->attr('value');
+        $deactivateToken = (string) $accountsCrawler2->filter(sprintf(
+            'button[data-row-dialog-target="deactivate-user-dialog"][data-row-action="%s"]',
+            $toggleAction,
+        ))->attr('data-row-csrf');
+        self::assertNotSame('', $deactivateToken);
 
         $this->client->request('POST', $toggleAction, [
             '_token' => $deactivateToken,

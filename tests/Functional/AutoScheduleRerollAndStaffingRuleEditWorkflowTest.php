@@ -510,13 +510,18 @@ final class AutoScheduleRerollAndStaffingRuleEditWorkflowTest extends DatabaseWe
         self::assertCount(1, $snapshot->automationConfig->staffingRules);
         $ruleId = $snapshot->automationConfig->staffingRules[0]->id;
 
-        // Verify "Bearbeiten" button and prefilled edit dialog exist
-        self::assertSelectorExists(sprintf('button[data-dialog-open="edit-rule-%s"]', $ruleId));
-        self::assertSelectorExists(sprintf('#edit-rule-%s', $ruleId));
-        $editToken = (string) $crawler->filter(sprintf('#edit-rule-%s input[name="_token"]', $ruleId))->attr('value');
+        // Verify "Bearbeiten" trigger button and shared external edit dialog exist
+        $updateUrl1 = sprintf('/facilities/%s/automation/staffing-rules/%s/update', $facility1->getIdString(), $ruleId);
+        $editTrigger = $crawler->filter(sprintf(
+            'button[data-row-dialog-target="edit-rule-dialog"][data-row-action="%s"]',
+            $updateUrl1,
+        ));
+        self::assertCount(1, $editTrigger);
+        self::assertSelectorExists('dialog#edit-rule-dialog');
+        $editToken = (string) $editTrigger->attr('data-row-csrf');
+        self::assertNotSame('', $editToken);
 
         // 2. Edit the rule (time window, area, min/ideal/max, qualified adults, key holder, weekdays)
-        $updateUrl1 = sprintf('/facilities/%s/automation/staffing-rules/%s/update', $facility1->getIdString(), $ruleId);
         $this->client->request('POST', $updateUrl1, [
             '_token' => $editToken,
             'name' => 'Kernzeit Elementar Angepasst',

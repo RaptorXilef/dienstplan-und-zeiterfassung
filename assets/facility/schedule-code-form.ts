@@ -159,6 +159,8 @@ export function initScheduleCodeForms(): void {
       syncPreview();
     });
 
+    form.addEventListener('row-dialog:populated', syncPreview);
+
     syncPreview();
   }
 }

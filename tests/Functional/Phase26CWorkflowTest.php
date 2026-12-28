@@ -395,7 +395,8 @@ final class Phase26CWorkflowTest extends DatabaseWebTestCase
         $quotasAfter = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertCount(1, $quotasAfter->filter('[data-quota-edit-trigger]'));
-        self::assertCount(1, $quotasAfter->filter('dialog[id^="delete-quota-"]'));
+        self::assertCount(1, $quotasAfter->filter('dialog#delete-quota-dialog'));
+        self::assertCount(1, $quotasAfter->filter('button[data-row-dialog-target="delete-quota-dialog"]'));
         self::assertStringContainsString('Sommerferien 2026', $quotasAfter->text());
 
         // 4. Sick leave tab: record KO sick leave -> tab=sick_leave shows link to tab=approvals, NOT duplicate button!

@@ -85,6 +85,14 @@
                     </thead>
                     <tbody>
                         {% for def in carrierCodes %}
+                            {% set currentFactor = def.effect.value == 'partial_paid_absence' ? def.absenceFraction : (def.counter.value != 'none' ? def.counterDelta : 1.0) %}
+                            {% set currentFactorFormatted = '1.0' %}
+                            {% for fVal in ['1.0', '0.75', '0.5', '0.25', '0.0'] %}
+                                {% if (currentFactor - (fVal + 0))|abs < 0.01 %}
+                                    {% set currentFactorFormatted = fVal %}
+                                {% endif %}
+                            {% endfor %}
+                            {% set hasAdvancedOptions = def.aliases is not empty or def.sortOrder > 0 or def.textColorHex is not null or def.badgeBackgroundHex is not null %}
                             <tr>
                                 <td>
                                     <span class="schedule-code-badge schedule-code-badge--{{ def.cssSlug }}">{{ def.code }}</span>
@@ -122,7 +130,25 @@
                                         <button
                                             type="button"
                                             class="btn btn-secondary"
-                                            data-dialog-open="edit-carrier-code-{{ def.id }}"
+                                            data-row-dialog-target="edit-carrier-code-dialog"
+                                            data-row-action="{{ path('app_carrier_schedule_codes_update', {carrierId: carrier.idString, templateId: def.id}) }}"
+                                            data-row-csrf="{{ csrf_token(csrfTokenId) }}"
+                                            data-row-text-code="{{ def.code }}"
+                                            data-row-field-code="{{ def.code }}"
+                                            data-row-field-full_name="{{ def.fullName }}"
+                                            data-row-field-effect="{{ def.effect.value }}"
+                                            data-row-field-counter="{{ def.counter.value }}"
+                                            data-row-field-factor="{{ currentFactorFormatted }}"
+                                            data-row-field-is_sensitive="{{ def.isSensitive ? '1' : '0' }}"
+                                            data-row-field-requestable_on_absence_hub="{{ def.requestableOnAbsenceHub ? '1' : '0' }}"
+                                            data-row-field-show_in_annual_summary="{{ def.showInAnnualSummary ? '1' : '0' }}"
+                                            data-row-field-aliases="{{ def.aliasesCsv }}"
+                                            data-row-field-sort_order="{{ def.sortOrder }}"
+                                            data-row-field-text_color_hex="{{ def.textColorHex ?? '#1d4ed8' }}"
+                                            data-row-field-use_custom_text_color="{{ def.textColorHex is not null ? '1' : '0' }}"
+                                            data-row-field-badge_background_hex="{{ def.badgeBackgroundHex ?? '#dbeafe' }}"
+                                            data-row-field-use_custom_bg_color="{{ def.badgeBackgroundHex is not null ? '1' : '0' }}"
+                                            data-row-details-open="{{ hasAdvancedOptions ? '1' : '0' }}"
                                         >Bearbeiten</button>
                                         <form method="post" action="{{ path('app_carrier_schedule_codes_toggle', {carrierId: carrier.idString, templateId: def.id}) }}">
                                             <input type="hidden" name="_token" value="{{ csrf_token(csrfTokenId) }}">
@@ -133,38 +159,13 @@
                                         <button
                                             type="button"
                                             class="btn btn-danger"
-                                            data-dialog-open="delete-carrier-code-{{ def.id }}"
+                                            data-row-dialog-target="delete-carrier-code-dialog"
+                                            data-row-action="{{ path('app_carrier_schedule_codes_delete', {carrierId: carrier.idString, templateId: def.id}) }}"
+                                            data-row-csrf="{{ csrf_token(csrfTokenId) }}"
+                                            data-row-text-code="{{ def.code }}"
+                                            data-row-text-name="{{ def.fullName }}"
                                         >Loeschen</button>
                                     </div>
-
-                                    <dialog id="edit-carrier-code-{{ def.id }}" class="app-dialog schedule-dialog" aria-labelledby="edit-carrier-code-title-{{ def.id }}">
-                                        <h3 id="edit-carrier-code-title-{{ def.id }}">{{ terms.orgSingular }}-Code "{{ def.code }}" bearbeiten</h3>
-                                        {{ include('facility/_schedule_code_form.html.twig', {
-                                            form_action: path('app_carrier_schedule_codes_update', {carrierId: carrier.idString, templateId: def.id}),
-                                            csrf_token_id: csrfTokenId,
-                                            form_prefix: 'carrier-code-edit-' ~ def.cssSlug,
-                                            template: def,
-                                            effects: effects,
-                                            counters: counters,
-                                            submit_label: 'Aenderungen speichern',
-                                            show_cancel_dialog: true,
-                                        }, with_context: false) }}
-                                    </dialog>
-
-                                    <dialog id="delete-carrier-code-{{ def.id }}" class="app-dialog" aria-labelledby="delete-carrier-code-title-{{ def.id }}">
-                                        <h3 id="delete-carrier-code-title-{{ def.id }}">{{ terms.orgSingular }}-Code loeschen?</h3>
-                                        <p>
-                                            Soll die {{ terms.orgSingular }}-Vorlage <strong>{{ def.code }}</strong> ({{ def.fullName }}) dauerhaft entfernt werden?
-                                            Bestehende Notiz-Texte in gespeicherten Wochenplaenen bleiben erhalten.
-                                        </p>
-                                        <div class="form-actions">
-                                            <form method="post" action="{{ path('app_carrier_schedule_codes_delete', {carrierId: carrier.idString, templateId: def.id}) }}">
-                                                <input type="hidden" name="_token" value="{{ csrf_token(csrfTokenId) }}">
-                                                <button type="submit" class="btn btn-danger">Dauerhaft loeschen</button>
-                                            </form>
-                                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                        </div>
-                                    </dialog>
                                 </td>
                             </tr>
                         {% endfor %}
@@ -173,6 +174,38 @@
             </div>
         {% endif %}
     </section>
+
+    {% if carrierCodes is not empty %}
+        <dialog id="edit-carrier-code-dialog" class="app-dialog schedule-dialog" aria-labelledby="edit-carrier-code-dialog-title">
+            <h3 id="edit-carrier-code-dialog-title">{{ terms.orgSingular }}-Code "<span data-dialog-text="code">-</span>" bearbeiten</h3>
+            {{ include('facility/_schedule_code_form.html.twig', {
+              form_action: '',
+              csrf_token_id: csrfTokenId,
+              form_prefix: 'carrier-code-edit',
+              template: null,
+              effects: effects,
+              counters: counters,
+              submit_label: 'Aenderungen speichern',
+              show_cancel_dialog: true,
+              track_unsaved: false,
+            }, with_context: false) }}
+        </dialog>
+
+        <dialog id="delete-carrier-code-dialog" class="app-dialog" aria-labelledby="delete-carrier-code-dialog-title">
+            <h3 id="delete-carrier-code-dialog-title">{{ terms.orgSingular }}-Code loeschen?</h3>
+            <p>
+                Soll die {{ terms.orgSingular }}-Vorlage <strong data-dialog-text="code">-</strong> (<span data-dialog-text="name">-</span>) dauerhaft entfernt werden?
+                Bestehende Notiz-Texte in gespeicherten Wochenplaenen bleiben erhalten.
+            </p>
+            <div class="form-actions">
+                <form method="post" action="">
+                    <input type="hidden" name="_token" value="">
+                    <button type="submit" class="btn btn-danger">Dauerhaft loeschen</button>
+                </form>
+                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+            </div>
+        </dialog>
+    {% endif %}
 
     <section class="card" id="system-default-codes">
         <div class="card-header">

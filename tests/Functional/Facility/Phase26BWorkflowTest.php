@@ -459,11 +459,17 @@ final class Phase26BWorkflowTest extends DatabaseWebTestCase
         ]);
         self::assertResponseRedirects(sprintf('/facilities/%s/settings#tab-bereiche', $facility->getIdString()));
 
-        // 4. Staff list has client filter, Mehrzeit-Gutschriften link, reorder buttons, and deactivate dialog
+        // 4. Staff list has client filter, Mehrzeit-Gutschriften link, reorder buttons, and shared deactivate dialog
         $staffCrawler = $this->client->request('GET', sprintf('/facilities/%s/staff', $facility->getIdString()));
         self::assertResponseIsSuccessful();
         self::assertSame(1, $staffCrawler->filter('[data-staff-filter-search]')->count());
-        self::assertSame(1, $staffCrawler->filter(sprintf('dialog#deactivate-staff-%s', $staff1->id->toString()))->count());
+        self::assertSame(1, $staffCrawler->filter('dialog#deactivate-staff-dialog')->count());
+        $deactivateTrigger = $staffCrawler->filter(sprintf(
+            'button[data-row-dialog-target="deactivate-staff-dialog"][data-row-action$="/staff/%s/toggle-active"]',
+            $staff1->id->toString(),
+        ));
+        self::assertSame(1, $deactivateTrigger->count());
+        self::assertNotSame('', (string) $deactivateTrigger->attr('data-row-csrf'));
         self::assertStringContainsString('Mehrzeit-Gutschriften', (string) $this->client->getResponse()->getContent());
 
         $staffReorderForm = $staffCrawler->filter(sprintf('form[action="/facilities/%s/staff/reorder"]', $facility->getIdString()))->first();

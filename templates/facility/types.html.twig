@@ -83,34 +83,21 @@
                     Loeschen
                   </button>
                 {% else %}
-                  <button type="button" class="btn btn-danger" data-dialog-open="delete-facility-type-{{ type.id }}">
+                  <button
+                    type="button"
+                    class="btn btn-danger"
+                    data-row-dialog-target="delete-facility-type-dialog"
+                    data-row-action="{{ path('app_admin_facility_types_delete', {id: type.id}) }}"
+                    data-row-csrf="{{ csrf_token('facility_type_delete_' ~ type.id) }}"
+                    data-row-text-name="{{ type.name }}"
+                    data-row-text-code="{{ type.code }}"
+                    data-row-text-count="{{ type.assignedFacilityCount }}"
+                    data-row-text-count-noun="{{ type.assignedFacilityCount == 1 ? 'Einrichtung' : 'Einrichtungen' }}"
+                    data-row-section-has-assigned="{{ type.assignedFacilityCount > 0 ? '1' : '0' }}"
+                    data-row-section-no-assigned="{{ type.assignedFacilityCount == 0 ? '1' : '0' }}"
+                  >
                     Loeschen
                   </button>
-
-                  <dialog id="delete-facility-type-{{ type.id }}" class="app-dialog" aria-labelledby="delete-facility-type-title-{{ type.id }}">
-                    <h3 id="delete-facility-type-title-{{ type.id }}">Einrichtungstyp loeschen?</h3>
-                    <p>
-                      Soll der Einrichtungstyp <strong>{{ type.name }}</strong> (<code>{{ type.code }}</code>) geloescht werden?
-                    </p>
-                    {% if type.assignedFacilityCount > 0 %}
-                      <p>
-                        Aktuell nutzen <strong>{{ type.assignedFacilityCount }}</strong> Einrichtung{{ type.assignedFacilityCount == 1 ? '' : 'en' }} diesen Typ.
-                        Beim Loeschen werden alle betroffenen Einrichtungen automatisch auf den Standard-/Fallback-Typ
-                        <strong>{{ defaultType.name }}</strong> umgestellt.
-                      </p>
-                    {% else %}
-                      <p class="text-muted">
-                        Aktuell ist keine Einrichtung diesem Typ zugeordnet. Falls spaeter alte Sicherungen diesen Code enthalten, greift der Fallback-Typ <strong>{{ defaultType.name }}</strong>.
-                      </p>
-                    {% endif %}
-                    <div class="form-actions">
-                      <form method="post" action="{{ path('app_admin_facility_types_delete', {id: type.id}) }}">
-                        <input type="hidden" name="_token" value="{{ csrf_token('facility_type_delete_' ~ type.id) }}">
-                        <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
-                      </form>
-                      <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                    </div>
-                  </dialog>
                 {% endif %}
               </td>
             </tr>
@@ -119,6 +106,28 @@
       </table>
     </div>
   </section>
+
+  <dialog id="delete-facility-type-dialog" class="app-dialog" aria-labelledby="delete-facility-type-dialog-title">
+    <h3 id="delete-facility-type-dialog-title">Einrichtungstyp loeschen?</h3>
+    <p>
+      Soll der Einrichtungstyp <strong data-dialog-text="name">-</strong> (<code data-dialog-text="code">-</code>) geloescht werden?
+    </p>
+    <p data-dialog-section="has-assigned" hidden>
+      Aktuell nutzen <strong data-dialog-text="count">-</strong> <span data-dialog-text="count-noun">Einrichtungen</span> diesen Typ.
+      Beim Loeschen werden alle betroffenen Einrichtungen automatisch auf den Standard-/Fallback-Typ
+      <strong>{{ defaultType.name }}</strong> umgestellt.
+    </p>
+    <p class="text-muted" data-dialog-section="no-assigned" hidden>
+      Aktuell ist keine Einrichtung diesem Typ zugeordnet. Falls spaeter alte Sicherungen diesen Code enthalten, greift der Fallback-Typ <strong>{{ defaultType.name }}</strong>.
+    </p>
+    <div class="form-actions">
+      <form method="post" action="">
+        <input type="hidden" name="_token" value="">
+        <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
+      </form>
+      <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+    </div>
+  </dialog>
 
   <details id="facility-type-create-details" class="card settings-collapsible">
     <summary class="settings-collapsible-summary">

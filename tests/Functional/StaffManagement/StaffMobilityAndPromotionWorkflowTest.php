@@ -489,7 +489,13 @@ final class StaffMobilityAndPromotionWorkflowTest extends DatabaseWebTestCase
 
         $this->client->loginUser($regional);
         $crawler = $this->client->request('GET', $mobilityUrl);
-        $cancelCsrf = (string) $crawler->filter(sprintf('form[action*="%s/cancel"] input[name="_token"]', $secondmentId))->last()->attr('value');
+        $cancelTrigger = $crawler->filter(sprintf(
+            'button[data-row-dialog-target="cancel-secondment-dialog"][data-row-action*="%s/cancel"]',
+            $secondmentId,
+        ));
+        self::assertCount(1, $cancelTrigger);
+        $cancelCsrf = (string) $cancelTrigger->attr('data-row-csrf');
+        self::assertNotSame('', $cancelCsrf);
         $this->client->request('POST', sprintf('/facilities/%s/staff/secondments/%s/cancel', $facA->getIdString(), $secondmentId), [
             '_token' => $cancelCsrf,
             'redirect_staff_id' => $staffA->id->toString(),

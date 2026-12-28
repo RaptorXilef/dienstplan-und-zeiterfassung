@@ -84,18 +84,14 @@
               </td>
               {% if hub.canApplyAutomation %}
                 <td>
-                  <button type="button" class="btn btn-danger" data-dialog-open="delete-profile-{{ profile.staffId.toString }}">Zuruecksetzen</button>
-                  <dialog id="delete-profile-{{ profile.staffId.toString }}" class="app-dialog" aria-labelledby="delete-profile-title-{{ profile.staffId.toString }}">
-                    <h3 id="delete-profile-title-{{ profile.staffId.toString }}">Planungsprofil zuruecksetzen?</h3>
-                    <p>Soll das individuelle Planungsprofil fuer <strong>{{ hub.staffNamesById[profile.staffId.toString] ?? 'Mitarbeiter' }}</strong> entfernt und auf Einrichtungs-Standard zurueckgesetzt werden?</p>
-                    <div class="form-actions">
-                      <form method="post" action="{{ path('app_automation_employee_profile_delete', {facilityId: facilityId, staffId: profile.staffId.toString}) }}">
-                        <input type="hidden" name="_token" value="{{ csrf_token('automation_profile_delete_' ~ profile.staffId.toString) }}">
-                        <button type="submit" class="btn btn-danger">Zuruecksetzen</button>
-                      </form>
-                      <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                    </div>
-                  </dialog>
+                  <button
+                    type="button"
+                    class="btn btn-danger"
+                    data-row-dialog-target="delete-profile-dialog"
+                    data-row-action="{{ path('app_automation_employee_profile_delete', {facilityId: facilityId, staffId: profile.staffId.toString}) }}"
+                    data-row-csrf="{{ csrf_token('automation_profile_delete_' ~ profile.staffId.toString) }}"
+                    data-row-text-name="{{ hub.staffNamesById[profile.staffId.toString] ?? 'Mitarbeiter' }}"
+                  >Zuruecksetzen</button>
                 </td>
               {% endif %}
             </tr>
@@ -103,6 +99,19 @@
         </tbody>
       </table>
     </div>
+    {% if hub.canApplyAutomation %}
+      <dialog id="delete-profile-dialog" class="app-dialog" aria-labelledby="delete-profile-dialog-title">
+        <h3 id="delete-profile-dialog-title">Planungsprofil zuruecksetzen?</h3>
+        <p>Soll das individuelle Planungsprofil fuer <strong data-dialog-text="name">-</strong> entfernt und auf Einrichtungs-Standard zurueckgesetzt werden?</p>
+        <div class="form-actions">
+          <form method="post" action="">
+            <input type="hidden" name="_token" value="">
+            <button type="submit" class="btn btn-danger">Zuruecksetzen</button>
+          </form>
+          <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+        </div>
+      </dialog>
+    {% endif %}
   {% endif %}
 
   {% if hub.canApplyAutomation and hub.editableStaff is not empty %}

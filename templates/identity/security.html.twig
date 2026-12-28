@@ -476,34 +476,33 @@
                                                     <button
                                                         type="button"
                                                         class="btn btn-danger"
-                                                        data-dialog-open="delete-passkey-{{ passkey.id }}"
+                                                        data-row-dialog-target="delete-passkey-dialog"
+                                                        data-row-action="{{ path('identity_security_passkeys_delete', {id: passkey.id}) }}"
+                                                        data-row-csrf="{{ csrf_token('identity_security_passkey_delete_' ~ passkey.id) }}"
+                                                        data-row-text-label="{{ passkey.label }}"
                                                         {% if not canDeleteSinglePasskey %}disabled{% endif %}
                                                     >
                                                         Entfernen
                                                     </button>
-                                                    <dialog
-                                                        id="delete-passkey-{{ passkey.id }}"
-                                                        class="app-dialog"
-                                                        aria-labelledby="delete-passkey-title-{{ passkey.id }}"
-                                                    >
-                                                        <h3 id="delete-passkey-title-{{ passkey.id }}">Passkey entfernen?</h3>
-                                                        <p>
-                                                            Soll der Passkey <strong>{{ passkey.label }}</strong> dauerhaft aus Ihrem Konto entfernt werden?
-                                                        </p>
-                                                        <div class="form-actions">
-                                                            <form method="post" action="{{ path('identity_security_passkeys_delete', {id: passkey.id}) }}">
-                                                                <input type="hidden" name="_token" value="{{ csrf_token('identity_security_passkey_delete_' ~ passkey.id) }}">
-                                                                <button type="submit" class="btn btn-danger">Passkey entfernen</button>
-                                                            </form>
-                                                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                                        </div>
-                                                    </dialog>
                                                 </td>
                                             </tr>
                                         {% endfor %}
                                     </tbody>
                                 </table>
                             </div>
+                            <dialog id="delete-passkey-dialog" class="app-dialog" aria-labelledby="delete-passkey-dialog-title">
+                                <h3 id="delete-passkey-dialog-title">Passkey entfernen?</h3>
+                                <p>
+                                    Soll der Passkey <strong data-dialog-text="label">-</strong> dauerhaft aus Ihrem Konto entfernt werden?
+                                </p>
+                                <div class="form-actions">
+                                    <form method="post" action="">
+                                        <input type="hidden" name="_token" value="">
+                                        <button type="submit" class="btn btn-danger">Passkey entfernen</button>
+                                    </form>
+                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                </div>
+                            </dialog>
                         {% endif %}
                     </div>
                 </section>

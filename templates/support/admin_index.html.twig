@@ -247,27 +247,31 @@
             <button
               type="button"
               class="btn btn-danger touch-action"
-              data-dialog-open="delete-support-tag-dialog-{{ tag.id }}"
+              data-row-dialog-target="delete-support-tag-dialog"
+              data-row-action="{{ path('app_admin_support_tag_delete', {id: tag.id}) }}"
+              data-row-csrf="{{ csrf_token('admin_support_tag_delete_' ~ tag.id) }}"
+              data-row-text-name="{{ tag.name }}"
+              data-row-text-count="{{ usageCount }}"
             >
               Loeschen
             </button>
-
-            <dialog id="delete-support-tag-dialog-{{ tag.id }}" class="app-dialog" aria-labelledby="delete-support-tag-title-{{ tag.id }}">
-              <h3 id="delete-support-tag-title-{{ tag.id }}">Tag "{{ tag.name }}" loeschen?</h3>
-              <p class="text-muted">
-                Das Tag wird aus allen {{ usageCount }} zugeordneten Ticket(s) entfernt. Die Tickets selbst bleiben unveraendert erhalten.
-              </p>
-              <form method="post" action="{{ path('app_admin_support_tag_delete', {id: tag.id}) }}" class="form-stack">
-                <input type="hidden" name="_token" value="{{ csrf_token('admin_support_tag_delete_' ~ tag.id) }}">
-                <div class="form-actions">
-                  <button type="submit" class="btn btn-danger touch-action">Endgueltig loeschen</button>
-                  <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
-                </div>
-              </form>
-            </dialog>
           </div>
         {% endfor %}
       </div>
     </section>
+
+    <dialog id="delete-support-tag-dialog" class="app-dialog" aria-labelledby="delete-support-tag-dialog-title">
+      <h3 id="delete-support-tag-dialog-title">Tag "<span data-dialog-text="name">-</span>" loeschen?</h3>
+      <p class="text-muted">
+        Das Tag wird aus allen <span data-dialog-text="count">0</span> zugeordneten Ticket(s) entfernt. Die Tickets selbst bleiben unveraendert erhalten.
+      </p>
+      <form method="post" action="" class="form-stack">
+        <input type="hidden" name="_token" value="">
+        <div class="form-actions">
+          <button type="submit" class="btn btn-danger touch-action">Endgueltig loeschen</button>
+          <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
+        </div>
+      </form>
+    </dialog>
   {% endif %}
 {% endblock %}
