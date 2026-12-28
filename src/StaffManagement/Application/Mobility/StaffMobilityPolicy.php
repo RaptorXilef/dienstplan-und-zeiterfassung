@@ -44,6 +44,7 @@ final readonly class StaffMobilityPolicy
 
             return $actorCarrierId !== null
                 && $actorCarrierId->equals($facility->carrierId)
+                && $actor->hasEffectivePermission(Permission::StaffEdit)
                 && $this->regionalLeadScopeLookup !== null
                 && $this->regionalLeadScopeLookup->isFacilityAssigned($actor->getActorUserId(), $facility->id);
         }

@@ -8,6 +8,7 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\FacilityTypeDirectoryInterface;
 use App\Contracts\Facility\OvertimeCalculationSource;
+use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\IdleTimeoutPolicy;
@@ -130,8 +131,12 @@ final class FacilityController extends AbstractController
             $facilityIdString = $facility->getIdString();
             $leadApproval = $leadApprovalByFacility[$facilityIdString] ?? ['canApprove' => false, 'canConfigure' => false];
             $subject = FacilityAccessSubject::forFacility($facility->getId(), $facility->getCarrierId());
+            $canViewSchedule = $this->isGranted(Permission::ScheduleViewPublic->value, $subject);
+            $canViewScheduleReleases = $canViewSchedule
+                && $this->hasAnyScheduleEditGrant($facility->getId(), $actor, $facility->getCarrierId());
             $permissionsByFacility[$facilityIdString] = [
-                'viewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+                'viewSchedule' => $canViewSchedule,
+                'viewScheduleReleases' => $canViewScheduleReleases,
                 'viewAutomation' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
                     || $actor->hasEffectivePermission(Permission::ScheduleEdit),
                 'manageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
@@ -1107,6 +1112,21 @@ final class FacilityController extends AbstractController
             'disabled' => false,
             default => throw new \InvalidArgumentException(sprintf('Ungueltige Auswahl fuer %s.', $label)),
         };
+    }
+
+    private function hasAnyScheduleEditGrant(FacilityId $facilityId, AuthenticatedActorInterface $actor, ?CarrierId $carrierId = null): bool
+    {
+        if ($this->isGranted(Permission::ScheduleEdit->value, FacilityAccessSubject::forFacility($facilityId, $carrierId))) {
+            return true;
+        }
+
+        foreach ($actor->getAllowedAreaIds() as $allowedAreaId) {
+            if ($this->isGranted(Permission::ScheduleEdit->value, FacilityAccessSubject::forArea($facilityId, $allowedAreaId, $carrierId))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function parseFacilityId(string $id): FacilityId

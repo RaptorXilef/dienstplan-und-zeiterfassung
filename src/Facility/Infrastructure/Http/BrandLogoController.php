@@ -17,6 +17,7 @@ use App\Facility\Infrastructure\Storage\BrandLogoStorageService;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Infrastructure\Security\PersonalHomeFacilityGuard;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -36,6 +37,7 @@ final class BrandLogoController extends AbstractController
         private readonly BrandLogoStorageService $logoStorage,
         private readonly ClockInterface $clock,
         private readonly ?SecurityAuditRecorderInterface $auditRecorder = null,
+        private readonly PersonalHomeFacilityGuard $personalHomeFacilityGuard = new PersonalHomeFacilityGuard(),
     ) {
     }
 
@@ -292,7 +294,11 @@ final class BrandLogoController extends AbstractController
         }
 
         $subject = FacilityAccessSubject::forFacility($facilityId, $facility->getCarrierId());
-        if (!$actor->isSystemAdmin() && !$this->isGranted(Permission::FacilityView->value, $subject)) {
+        if (
+            !$actor->isSystemAdmin()
+            && !$this->isGranted(Permission::FacilityView->value, $subject)
+            && !$this->personalHomeFacilityGuard->isPersonalHomeFacility($actor, $facilityId, $facility->getCarrierId())
+        ) {
             throw new AccessDeniedHttpException('Keine Berechtigung fuer dieses Einrichtungs-Logo.');
         }
 

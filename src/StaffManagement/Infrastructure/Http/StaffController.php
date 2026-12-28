@@ -11,6 +11,7 @@ use App\Contracts\Identity\AccountOnboardingForbiddenException;
 use App\Contracts\Identity\StaffAccountOnboardingContext;
 use App\Contracts\Identity\StaffAccountOnboardingDraft;
 use App\Contracts\Identity\StaffAccountOnboardingProvisionerInterface;
+use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
@@ -215,16 +216,25 @@ final class StaffController extends AbstractController
         $actor = $this->actorProvider->requireCurrentActor();
         $canManageSensitiveData = $this->isGranted(Permission::StaffViewSensitiveData->value, $subject);
         $onboardingContext = $this->accountOnboardingProvisioner->getContextForFacility($actor, $facility->id);
-        $areas = $this->facilityDirectory->findAreasByFacilityId($facility->id);
+        $areas = $this->filterAreasForActor($actor, $this->facilityDirectory->findAreasByFacilityId($facility->id));
         $qualificationOptions = $this->buildQualificationOptions($facility, $snapshot, null);
         $kitaRoleOptions = $this->buildKitaRoleOptions($facility, $snapshot, null);
         $error = null;
         $formValues = $this->defaultFormValues();
+        if ($this->isAreaRestrictedPlaner($actor) && count($areas) === 1) {
+            $formValues['area_id'] = $areas[0]->id->toString();
+        }
 
         if ($request->isMethod('POST')) {
             $this->assertValidCsrfToken('staff_create_'.$facility->id->toString(), $request->request->getString('_token'));
 
             $formValues = $this->extractFormValues($request, $canManageSensitiveData);
+            if ($this->isAreaRestrictedPlaner($actor)) {
+                $submittedAreaId = $formValues['area_id'] !== '' ? $this->parseOptionalAreaId($formValues['area_id']) : null;
+                if (!$this->isAreaAllowedForActor($actor, $submittedAreaId)) {
+                    throw new AccessDeniedHttpException('Keine Berechtigung zum Anlegen von Mitarbeitenden ausserhalb Ihrer zugewiesenen Bereiche.');
+                }
+            }
             $wantsAccount = $formValues['create_account'] === '1';
             $accountDraft = null;
 
@@ -359,8 +369,13 @@ final class StaffController extends AbstractController
             throw new NotFoundHttpException('Mitarbeiter wurde nicht gefunden.');
         }
 
+        $actor = $this->actorProvider->requireCurrentActor();
+        if (!$this->isAreaAllowedForActor($actor, $existing->areaId)) {
+            throw new AccessDeniedHttpException('Keine Berechtigung zum Bearbeiten von Mitarbeitenden ausserhalb Ihrer zugewiesenen Bereiche.');
+        }
+
         $canManageSensitiveData = $this->isGranted(Permission::StaffViewSensitiveData->value, $subject);
-        $areas = $this->facilityDirectory->findAreasByFacilityId($facility->id);
+        $areas = $this->filterAreasForActor($actor, $this->facilityDirectory->findAreasByFacilityId($facility->id));
         $qualificationOptions = $this->buildQualificationOptions($facility, $snapshot, $existing);
         $kitaRoleOptions = $this->buildKitaRoleOptions($facility, $snapshot, $existing);
         $error = null;
@@ -370,6 +385,12 @@ final class StaffController extends AbstractController
             $this->assertValidCsrfToken('staff_edit_'.$parsedStaffId->toString(), $request->request->getString('_token'));
 
             $formValues = $this->extractFormValues($request, $canManageSensitiveData, $existing);
+            if ($this->isAreaRestrictedPlaner($actor)) {
+                $submittedAreaId = $formValues['area_id'] !== '' ? $this->parseOptionalAreaId($formValues['area_id']) : null;
+                if (!$this->isAreaAllowedForActor($actor, $submittedAreaId)) {
+                    throw new AccessDeniedHttpException('Keine Berechtigung zum Verschieben von Mitarbeitenden in einen nicht zugewiesenen Bereich.');
+                }
+            }
 
             try {
                 $qualifications = $this->parseQualifications($formValues['qualifications'], $qualificationOptions);
@@ -455,6 +476,16 @@ final class StaffController extends AbstractController
         $parsedStaffId = $this->parseStaffId($staffId);
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
         $this->denyAccessUnlessGranted(Permission::StaffEdit->value, FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId));
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        if ($facility !== null && $this->isAreaRestrictedPlaner($actor)) {
+            $snapshot = $this->workspaceRepository->load($facilityId, $facility->planningYear);
+            $existing = $snapshot !== null ? $this->findStaffInSnapshot($snapshot->staffMembers, $parsedStaffId) : null;
+            if ($existing !== null && !$this->isAreaAllowedForActor($actor, $existing->areaId)) {
+                throw new AccessDeniedHttpException('Keine Berechtigung zum Aendern des Status von Mitarbeitenden ausserhalb Ihrer zugewiesenen Bereiche.');
+            }
+        }
+
         $this->assertValidCsrfToken('staff_toggle_'.$parsedStaffId->toString(), $request->request->getString('_token'));
 
         try {
@@ -508,6 +539,12 @@ final class StaffController extends AbstractController
         $facilityId = $this->parseFacilityId($id);
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
         $this->denyAccessUnlessGranted(Permission::StaffEdit->value, FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId));
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        if ($this->isAreaRestrictedPlaner($actor)) {
+            throw new AccessDeniedHttpException('Keine Berechtigung zum Neuordnen der einrichtungsweiten Mitarbeiterliste.');
+        }
+
         $this->assertValidCsrfToken('staff_reorder_'.$facilityId->toString(), $request->request->getString('_token'));
 
         $rawIds = $request->request->all('staff_ids');
@@ -1506,6 +1543,56 @@ final class StaffController extends AbstractController
         }
 
         return (float) $normalized;
+    }
+
+    private function isAreaRestrictedPlaner(AuthenticatedActorInterface $actor): bool
+    {
+        return $actor->highestRole() === UserRole::Planer && $actor->getAllowedAreaIds() !== [];
+    }
+
+    private function isAreaAllowedForActor(AuthenticatedActorInterface $actor, ?AreaId $areaId): bool
+    {
+        if (!$this->isAreaRestrictedPlaner($actor)) {
+            return true;
+        }
+
+        if ($areaId === null) {
+            return false;
+        }
+
+        foreach ($actor->getAllowedAreaIds() as $allowedAreaId) {
+            if ($allowedAreaId->equals($areaId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param list<FacilityAreaSummary> $areas
+     *
+     * @return list<FacilityAreaSummary>
+     */
+    private function filterAreasForActor(AuthenticatedActorInterface $actor, array $areas): array
+    {
+        if (!$this->isAreaRestrictedPlaner($actor)) {
+            return $areas;
+        }
+
+        return array_values(array_filter(
+            $areas,
+            fn (FacilityAreaSummary $area): bool => $this->isAreaAllowedForActor($actor, $area->id),
+        ));
+    }
+
+    private function parseOptionalAreaId(string $raw): ?AreaId
+    {
+        try {
+            return AreaId::fromString($raw);
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
     }
 
     private function parseFacilityId(string $id): FacilityId

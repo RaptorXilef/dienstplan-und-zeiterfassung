@@ -16,22 +16,26 @@
             {% endif %}
         </section>
 
-        {% if setupRequired %}
+        {% if mustChangePassword %}
+            <div class="banner banner-warning" role="alert">
+                <div>
+                    <strong>Erstpasswort jetzt aendern</strong>
+                    <p class="text-muted">
+                        {% if setupRequired %}
+                            Fuer Ihr neues Benutzerkonto wurde ein Initialpasswort vergeben. Bitte legen Sie zuerst ein eigenes Passwort fest (mindestens {{ minPasswordLength }} Zeichen); im naechsten Schritt richten Sie die verpflichtende Zwei-Faktor-Anmeldung (MFA) ein.
+                        {% else %}
+                            Fuer Ihr neues Benutzerkonto wurde ein Initialpasswort vergeben. Bitte legen Sie jetzt unter "Passwort &amp; E-Mail" ein eigenes Passwort fest (mindestens {{ minPasswordLength }} Zeichen), bevor Sie die Anwendung nutzen.
+                        {% endif %}
+                    </p>
+                </div>
+            </div>
+        {% elseif setupRequired %}
             <div class="banner banner-warning" role="alert">
                 <div>
                     <strong>Verpflichtende MFA-Einrichtung fuer {{ user.highestRole.label }}</strong>
                     <p class="text-muted">
                         Fuer Ihre Rolle ist mindestens eine aktive Zwei-Faktor-Methode (Authenticator-App oder Passkey) vorgeschrieben.
                         Bitte richten Sie jetzt eine Methode ein, um die Anwendung nutzen zu koennen.
-                    </p>
-                </div>
-            </div>
-        {% elseif mustChangePassword %}
-            <div class="banner banner-warning" role="alert">
-                <div>
-                    <strong>Erstpasswort jetzt aendern</strong>
-                    <p class="text-muted">
-                        Fuer Ihr neues Benutzerkonto wurde ein Initialpasswort vergeben. Bitte legen Sie jetzt unter "Passwort &amp; E-Mail" ein eigenes Passwort fest (mindestens {{ minPasswordLength }} Zeichen), bevor Sie die Anwendung nutzen.
                     </p>
                 </div>
             </div>
@@ -157,7 +161,7 @@
                 id="security-tab-mfa"
                 class="section-tab-panel"
                 {% if not setupRequired %}role="tabpanel" aria-labelledby="security-tab-btn-mfa"{% endif %}
-                {% if not setupRequired and mustChangePassword %}hidden{% endif %}
+                {% if mustChangePassword %}hidden{% endif %}
             >
                 <section class="card">
                     <div class="card-header">
@@ -602,12 +606,11 @@
                 {% endif %}
             </section>
 
-            {% if not setupRequired %}
+            {% if not setupRequired or mustChangePassword %}
                 <section
                     id="security-tab-credentials"
                     class="section-tab-panel"
-                    role="tabpanel"
-                    aria-labelledby="security-tab-btn-credentials"
+                    {% if not setupRequired %}role="tabpanel" aria-labelledby="security-tab-btn-credentials"{% endif %}
                     {% if not mustChangePassword %}hidden{% endif %}
                 >
                     <section class="card">
@@ -696,15 +699,16 @@
                         </form>
                     </section>
 
-                    <section class="card">
-                        <div class="card-header">
-                            <div>
-                                <h2>Eigene E-Mail-Adresse aendern</h2>
-                                <p class="setting-effect">
-                                    <strong>Auswirkung:</strong> Aktuelle Adresse: <strong>{{ user.email }}</strong>. Aenderungen im Selbstservice werden erst nach Klick auf den Bestaetigungslink (Double-Opt-In, 24 Stunden gueltig) an der neuen Adresse aktiv.
-                                </p>
+                    {% if not setupRequired %}
+                        <section class="card">
+                            <div class="card-header">
+                                <div>
+                                    <h2>Eigene E-Mail-Adresse aendern</h2>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Aktuelle Adresse: <strong>{{ user.email }}</strong>. Aenderungen im Selbstservice werden erst nach Klick auf den Bestaetigungslink (Double-Opt-In, 24 Stunden gueltig) an der neuen Adresse aktiv.
+                                    </p>
+                                </div>
                             </div>
-                        </div>
 
                         {% if isFictionalLoginEmail %}
                             <div class="flash flash-info" role="status">
@@ -792,9 +796,12 @@
                                 <button type="submit" class="btn btn-secondary">Bestaetigungslink anfordern</button>
                             </div>
                         </form>
-                    </section>
+                        </section>
+                    {% endif %}
                 </section>
+            {% endif %}
 
+            {% if not setupRequired %}
                 <section
                     id="security-tab-profile"
                     class="section-tab-panel"

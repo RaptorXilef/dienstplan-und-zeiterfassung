@@ -202,7 +202,12 @@ final readonly class UserManagementPolicy
 
         $this->assertScopeOwnership($actor, $newRole, $newCarrierId, $newTargetFacility);
         $this->assertCanGrantDelegatedPermissions($actor, $newRole, $delegatedPermissions);
-        $this->assertCanAssignPermissionGroup($actor, $newRole, $permissionGroup);
+
+        $permissionGroupChanged = $permissionGroup?->getId() !== $targetUser->getPermissionGroupIdString();
+        $roleChanged = $newRole !== $targetUser->highestRole();
+        if ($permissionGroupChanged || $roleChanged) {
+            $this->assertCanAssignPermissionGroup($actor, $newRole, $permissionGroup);
+        }
     }
 
     public function assertCanToggleActive(

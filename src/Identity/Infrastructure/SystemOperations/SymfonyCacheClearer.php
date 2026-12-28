@@ -33,6 +33,10 @@ final readonly class SymfonyCacheClearer implements ApplicationCacheClearerInter
             }
         }
 
+        if (function_exists('opcache_reset')) {
+            @opcache_reset();
+        }
+
         return new CacheClearResult(
             clearedPools: ['cache.app', 'cache.system', 'psr6.global'],
             removedFilesCount: $removedFiles,

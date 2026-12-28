@@ -385,7 +385,10 @@ final class ReportingController extends AbstractController
 
         if (!$canViewSensitive) {
             $linkedStaffId = $actor->getLinkedStaffId();
-            if (!$actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords) || $linkedStaffId === null) {
+            if (
+                $linkedStaffId === null
+                || !$this->accessPolicy->canViewTimesheet($actor, $parsedFacilityId, $linkedStaffId, $facility?->carrierId)
+            ) {
                 throw $this->createAccessDeniedException('Kein Zugriff auf die Mitarbeiter-Zeiterfassung.');
             }
         }

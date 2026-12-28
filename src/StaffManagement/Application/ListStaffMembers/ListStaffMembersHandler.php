@@ -48,20 +48,44 @@ final readonly class ListStaffMembersHandler
             );
         }
 
+        $allowedAreaIdSet = null;
+        if (
+            $actorOrRole instanceof AuthenticatedActorInterface
+            && $actorOrRole->highestRole() === UserRole::Planer
+            && $actorOrRole->getAllowedAreaIds() !== []
+        ) {
+            $allowedAreaIdSet = [];
+            foreach ($actorOrRole->getAllowedAreaIds() as $allowedAreaId) {
+                $allowedAreaIdSet[$allowedAreaId->toString()] = true;
+            }
+        }
+
         $areaNamesById = [];
         $areaOptions = [];
         foreach ($this->facilityDirectory->findAreasByFacilityId($facility->id) as $area) {
             $areaIdStr = $area->id->toString();
             $areaNamesById[$areaIdStr] = $area->name;
-            $areaOptions[] = ['id' => $areaIdStr, 'name' => $area->name];
+            if ($allowedAreaIdSet === null || isset($allowedAreaIdSet[$areaIdStr])) {
+                $areaOptions[] = ['id' => $areaIdStr, 'name' => $area->name];
+            }
         }
         foreach ($snapshot->areas as $area) {
             $areaIdStr = $area->id->toString();
             if (!isset($areaNamesById[$areaIdStr])) {
                 $areaNamesById[$areaIdStr] = $area->name;
-                $areaOptions[] = ['id' => $areaIdStr, 'name' => $area->name];
+                if ($allowedAreaIdSet === null || isset($allowedAreaIdSet[$areaIdStr])) {
+                    $areaOptions[] = ['id' => $areaIdStr, 'name' => $area->name];
+                }
             }
         }
+
+        $visibleStaffMembers = $allowedAreaIdSet === null
+            ? $snapshot->staffMembers
+            : array_values(array_filter(
+                $snapshot->staffMembers,
+                static fn (StaffMemberRecord $member): bool => $member->areaId !== null
+                    && isset($allowedAreaIdSet[$member->areaId->toString()]),
+            ));
 
         $isDirty = $this->workspaceRepository->isDirty($facility->id, $facility->planningYear);
         $today = $this->clock?->today() ?? new \DateTimeImmutable('today');
@@ -119,7 +143,7 @@ final readonly class ListStaffMembersHandler
                     remoteWorkAllowed: $member->remoteWorkAllowed,
                     isScheduledInRoster: $member->isScheduledInRoster,
                 ),
-                $snapshot->staffMembers,
+                $visibleStaffMembers,
             );
 
             return new StaffListResult(
@@ -167,7 +191,7 @@ final readonly class ListStaffMembersHandler
                 remoteWorkAllowed: $member->remoteWorkAllowed,
                 isScheduledInRoster: $member->isScheduledInRoster,
             ),
-            $snapshot->staffMembers,
+            $visibleStaffMembers,
         );
 
         return new StaffListResult(

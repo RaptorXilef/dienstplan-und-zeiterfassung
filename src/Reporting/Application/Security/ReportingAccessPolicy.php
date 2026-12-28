@@ -447,11 +447,11 @@ final readonly class ReportingAccessPolicy
             return false;
         }
 
-        if ($actor->highestRole() === UserRole::Mitarbeiter) {
-            return true;
+        if ($actor->highestRole() === UserRole::Planer && $actor->hasEffectivePermission(Permission::ScheduleEdit)) {
+            return !$this->isAreaAllowedForPlaner($actor, $staff->areaId);
         }
 
-        return !$this->isAreaAllowedForPlaner($actor, $staff->areaId);
+        return true;
     }
 
     private function isAreaAllowedForPlaner(AuthenticatedActorInterface $actor, ?AreaId $areaId): bool

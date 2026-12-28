@@ -921,4 +921,59 @@ Zusaetzlich faengt `#mail-test-unsaved-dialog` in `templates/notifications/mail_
 
 ---
 
+## 19. Phase 28C-1: Deep-Audit Sicherheits-, RBAC- & Crypto-Hardening
+
+Phase 28C-1 behebt die im Pre-1.0-Deep-Audit identifizierten Sicherheits-, RBAC- und Kryptografie-Funde (`RB-04`, `H-01`, `H-02`, `H-03`, `H-04`, `H-06`, `M-03`, `L-01`, `L-03`) sowie die Anpassung des Einrichtungskarten-Buttons auf `/facilities` - mit **0 neuen Datenbank-Migrationen**.
+
+### Bedingungslose Feldverschluesselung & strukturelles `isEncrypted()` (`RB-04`)
+
+- **Problem:** Ein Benutzereingabe-Klartext mit Praefix `v1:` oder `v2:` (z. B. `"v2: korrigierter Urlaubsantrag"` oder `"v1: Test"`) wurde zuvor als bereits verschluesselter Ciphertext fehlinterpretiert, unverschluesselt persistiert und beim erneuten Laden ueber `postLoad` mit `SecretEncryptionException` (`HTTP 500`) abgelehnt.
+- **`DatabaseFieldEncryptor` (`src/Identity/Infrastructure/Security/DatabaseFieldEncryptor.php`):**
+  - `isEncrypted()` prueft neben dem `v1:`-/`v2:`-Praefix jetzt zwingend ein nicht-leeres Payload-Segment, striktes `base64_decode($payload, true)` und mindestens `28` dekodierte Rohbytes (`MIN_CIPHERTEXT_RAW_BYTES = 28`: 12-Byte-IV + 16-Byte-GCM-Auth-Tag).
+  - `encryptString()` ueberspringt die Neuverschluesselung nur noch bei strukturell gueltigem `v2:`-Ciphertext (`str_starts_with($plaintext, self::PREFIX_V2) && $this->isEncrypted($plaintext)`).
+- **`DoctrineEncryptedFieldListener` (`src/SharedKernel/Infrastructure/Persistence/DoctrineEncryptedFieldListener.php`):**
+  - Injiziert zusaetzlich `SecretEncryptorInterface` und verschluesselt in `onFlush()` (sowohl bei Insertions als auch bei geaenderten Properties in Updates) jeden nicht-leeren `#[EncryptedField]`-String bedingungslos mit `$this->secretEncryptor->encrypt($value)`.
+  - Durch die bestehende `pendingRestore`-Logik (`postFlush` / `onClear` / `UnitOfWork::setOriginalEntityProperty()`) bleiben Klartextwerte im Speicher intakt und mehrfache Flushes innerhalb derselben Request-Lebenszeit fuehren niemals zu Doppelverschluesselung.
+
+### Sequenzielle Passwortwechsel- & Pflicht-MFA-Einrichtung (`H-01`)
+
+- **`MfaEnforcementSubscriber::isAllowedDuringMandatorySetup()` (`src/Identity/Infrastructure/Security/MfaEnforcementSubscriber.php`):** Gibt zusaetzlich `'/account/security/password'` frei, damit ein Konto mit verpflichtender MFA-Rolle (`ROLE_ADMIN`/`ROLE_SUPER_ADMIN`) und gleichzeitigem Erstpasswort-Zwang (`mustChangePassword = true`) zuerst das Initialpasswort aendern kann, bevor es die verpflichtende MFA-Einrichtung abschliesst (alle uebrigen Routen bleiben bis zur aktiven MFA-Methode blockiert).
+- **`templates/identity/security.html.twig`:** Zeigt bei gleichzeitigem `mustChangePassword` und `setupRequired` zuerst den Erstpasswort-Hinweis und die Passwortwechsel-Karte (`#security-tab-credentials`) an, waehrend E-Mail-, Profil- und Benachrichtigungsbereiche bis zum MFA-Abschluss verborgen bleiben.
+
+### Fail-Closed-Maskierung sensibler Abwesenheitscodes (`H-02`)
+
+- **`ReportingAccessPolicy::shouldMaskSensitiveNote()` (`src/Reporting/Application/Security/ReportingAccessPolicy.php`):** Prueft `$this->isAreaAllowedForPlaner($actor, $staff->areaId)` ausschliesslich noch fuer `UserRole::Planer` **mit** `Permission::ScheduleEdit`. Benutzerdefinierte Rollen ohne `ScheduleViewSensitive` sowie rein lesende Planer ohne `ScheduleEdit` fallen strikt fail-closed auf `true` (Maskierung als neutrales `"Abwesend"`) zurueck - sowohl in der Bereichsplan-Ansicht als auch im Wochenplan-PDF.
+
+### Bereichsbindung fuer delegierte `ROLE_PLANER` in der Personalverwaltung (`H-03`)
+
+- **`ListStaffMembersHandler` (`src/StaffManagement/Application/ListStaffMembers/ListStaffMembersHandler.php`):** Filtert fuer bereichsgebundene `ROLE_PLANER`-Konten (`$actor->getAllowedAreaIds() !== []`) sowohl `$visibleStaffMembers` als auch die auswaehlbaren `$areaOptions` strikt auf die zugewiesenen Bereiche.
+- **`StaffController` (`src/StaffManagement/Infrastructure/Http/StaffController.php`):**
+  - `create()` und `edit()` filtern die Bereichsauswahl im Formular (bei genau einem erlaubten Bereich erfolgt eine Vorauswahl bei Neuanlage), pruefen bestehende `$existing->areaId` bei `edit()` (GET & POST) und werfen `AccessDeniedHttpException` (`403`) bei fehlender oder fremder `area_id`.
+  - `toggleActive()` prueft `$existing->areaId` fuer bereichsgebundene Planer vor CSRF- und Handler-Ausfuehrung (`403`).
+  - `reorder()` blockiert bereichsgebundene Planer generell mit `403` (im UI ueber `$canReorderStaff` ausgeblendet).
+
+### `PersonalHomeFacilityGuard`-Paritaet (`H-04` & `L-03`)
+
+- **`ReportingController::timesheetDefault()` (`src/Reporting/Infrastructure/Http/ReportingController.php`):** Autorisiert den Einstieg fuer Nicht-`ScheduleViewSensitive`-Akteure ueber `$this->accessPolicy->canViewTimesheet($actor, $parsedFacilityId, $linkedStaffId, $facility?->carrierId)` statt ueber einen isolierten `EmployeeViewOwnRecords`-Check.
+- **`BuildEmployeeTimesheetHandler` (`src/Reporting/Application/EmployeeTimesheet/BuildEmployeeTimesheetHandler.php`):** Steuert `$canEditEmployeeRemarks` ueber `$isOwnTimesheet && $this->accessPolicy->canEditEmployeeOwnTimesheetRemarks(...)`.
+- **`TimeTrackingController::respond()` & `RespondToTimeRecordEditHandler`:** Vorzeitige `isWithinTenantScope()`-Sperren vor `canRespondToRecord()` wurden entfernt, sodass verknuepfte Personal-Home-Besitzer ihre eigenen nachtraeglich geaenderten Stempelzeiten nach dem Vier-Augen-Prinzip bestaetigen oder rueckfragen koennen, waehrend fremde Eintraege strikt `403 Forbidden` liefern.
+- **`BrandLogoController::showFacilityLogo()` (`src/Facility/Infrastructure/Http/BrandLogoController.php`):** Erlaubt den Abruf des Einrichtungs-Logos zusaetzlich ueber `PersonalHomeFacilityGuard::isPersonalHomeFacility()` fuer die verifizierte eigene Stamm-Einrichtung innerhalb desselben Traegers.
+
+### Unveraenderte `PermissionGroup`-Bearbeitung & `StaffEdit`-Pflicht fuer Mobilitaet (`H-06` & `M-03`)
+
+- **`UserManagementPolicy::assertCanModifyUser()` (`src/Identity/Domain/UserManagementPolicy.php`):** Ruft `assertCanAssignPermissionGroup()` nur noch auf, wenn sich `$permissionGroup?->getId()` oder `$newRole` gegenueber dem Zielkonto geaendert haben. Damit koennen Nicht-System-Admins (z. B. `ROLE_LEITUNG`) Konten mit einer vom Admin zugewiesenen `PermissionGroup` bearbeiten (z. B. Anzeigename), solange Gruppe und Rolle unveraendert bleiben; jeder Gruppen- oder Rollenwechsel durch Nicht-System-Admins bleibt strikt blockiert (`PrivilegeEscalationException`).
+- **`StaffMobilityPolicy::canActorManageMobilityForFacility()` (`src/StaffManagement/Application/Mobility/StaffMobilityPolicy.php`):** Verlangt nun auch fuer `UserRole::RegionalLead` explizit `$actor->hasEffectivePermission(Permission::StaffEdit)` (analog zu `ROLE_CARRIER`).
+
+### OPcache-Reset bei Cache-Clear & `/facilities`-Karten-Link (`L-01` & UX)
+
+- **`SymfonyCacheClearer::clear()` (`src/Identity/Infrastructure/SystemOperations/SymfonyCacheClearer.php`):** Fuehrt nach dem Leeren der Symfony-Caches und Verzeichnisse `if (function_exists('opcache_reset')) { @opcache_reset(); }` aus (mit optionalem `ext-zend-opcache`-Eintrag in `composer-dependency-analyser.php`, analog zu `ext-exif`).
+- **`FacilityController::index()` & `templates/facility/index.html.twig`:** Ersetzen den bisherigen Button **`Wochenplan`** auf den Einrichtungskarten durch **`Dienstplan-Freigabe-Uebersicht`** (`app_schedule_releases`), berechtigungsgesteuert ueber `viewScheduleReleases` (`ScheduleViewPublic` und `ScheduleEdit` auf Einrichtung oder mindestens einem erlaubten Bereich; `0` zusaetzliche SQL-Abfragen).
+
+### Absicherung & Qualitaetstore (Phase 28C-1)
+
+- **Tests:** `tests/Functional/Phase28C1SecurityWorkflowTest.php` (`7/7`, 119 Assertions), `tests/Unit/Identity/DatabaseFieldEncryptorTest.php` (`7/7`), `tests/Unit/Identity/UserManagementPolicyTest.php` (`7/7`), `tests/Unit/StaffManagement/StaffMobilityPolicyTest.php` (`4/4`) sowie `NPlusOneQueryGuardTest` (`11/11`).
+- **Vollstaendige Pruefungen:** `composer check-all` (**19/19 OK**), `composer test-mariadb` (**3/3 OK**), `composer test-mutation` (**100 % Mutation Code Coverage**, **85,96 % MSI** / **85 % Covered Code MSI** fuer die 31 kritischen Dateien inkl. `UserManagementPolicy.php`), `npm run test:e2e` (**10/10 OK**), `composer test-coverage-domain` (**90,63 %**).
+
+---
+
 **Zurueck:** [02 - Domain-Rechenkern & Datenmodell](02-domain-rechenkern-und-datenmodell.md) | **Weiter:** [04 - Frontend, Styling & CSP](04-frontend-styling-und-csp.md)

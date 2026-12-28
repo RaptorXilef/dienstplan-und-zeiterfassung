@@ -239,10 +239,6 @@ final class TimeTrackingController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        if (!$this->accessPolicy->isWithinTenantScope($actor, $facility)) {
-            throw $this->createAccessDeniedException('Kein Zugriff auf diese Einrichtung.');
-        }
-
         $record = $this->timeRecordRepository->findById($recordId);
         if ($record === null || !$record->getFacilityId()->equals($parsedFacilityId)) {
             throw new NotFoundHttpException('Zeiteintrag wurde nicht gefunden.');

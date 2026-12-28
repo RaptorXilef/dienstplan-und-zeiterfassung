@@ -83,8 +83,8 @@
 
                     <div class="card-actions">
                         <a class="btn btn-secondary" href="{{ path('app_facility_dashboard', {facilityId: facility.idString}) }}">{{ facilityTerms.isDefault ? 'Einrichtung oeffnen' : (facilityTerms.unitSingular ~ ' oeffnen') }}</a>
-                        {% if perms.viewSchedule %}
-                            <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: facility.idString}) }}">Wochenplan</a>
+                        {% if perms.viewScheduleReleases %}
+                            <a class="btn btn-secondary" href="{{ path('app_schedule_releases', {facilityId: facility.idString}) }}">Dienstplan-Freigabe-Uebersicht</a>
                         {% endif %}
                         {% if facility.timeTrackingEnabled and perms.viewTimeTracking %}
                             <a class="btn btn-secondary" href="{{ path('app_kiosk_login', {facilityId: facility.idString}) }}">Kiosk</a>

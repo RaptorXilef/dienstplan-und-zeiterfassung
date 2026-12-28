@@ -10,7 +10,6 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\AuthenticatedActorInterface;
-use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Contracts\TimeTracking\OpenPastTimeRecordSummary;
 use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
@@ -343,7 +342,7 @@ final readonly class BuildEmployeeTimesheetHandler
         $todayIso = $today->format('Y-m-d');
         $isOwnTimesheet = $this->accessPolicy->isOwnStaff($actor, $employee->staff->id);
         $canEditEmployeeRemarks = $isOwnTimesheet
-            && $actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords);
+            && $this->accessPolicy->canEditEmployeeOwnTimesheetRemarks($actor, $facility->id, $employee->staff->id, $facility->carrierId);
 
         $totalTargetMinutes = 0;
         $totalNetMinutes = 0;

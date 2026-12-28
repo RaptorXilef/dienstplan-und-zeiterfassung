@@ -12,6 +12,7 @@ use App\Contracts\Security\UserRole;
 use App\Identity\Domain\LastSuperAdminProtectionException;
 use App\Identity\Domain\PrivilegeEscalationException;
 use App\Identity\Domain\UserManagementPolicy;
+use App\Identity\Infrastructure\Persistence\Entity\PermissionGroupEntity;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
@@ -252,6 +253,47 @@ final class UserManagementPolicyTest extends TestCase
             } catch (PrivilegeEscalationException) {
                 self::addToAssertionCount(1);
             }
+        }
+    }
+
+    public function testNonSystemAdminCanModifyUserWithUnchangedPermissionGroupAndRoleOnly(): void
+    {
+        $facilityId = FacilityId::fromString('01950000-0000-7000-8000-00000000f099');
+        $facility = new FacilitySummary($facilityId, 'Kita Gruppe', FacilityType::Kita, 2026);
+        $leitung = $this->makeUser('01950000-0000-7000-8000-000000000090', 'leitung-grp@example.test', UserRole::Leitung, facilityId: $facilityId);
+        $admin = $this->makeUser('01950000-0000-7000-8000-000000000091', 'admin-grp@example.test', UserRole::Admin);
+        $mitarbeiter = $this->makeUser('01950000-0000-7000-8000-000000000092', 'ma-grp@example.test', UserRole::Mitarbeiter, facilityId: $facilityId);
+
+        $groupA = new PermissionGroupEntity('01950000-0000-7000-8000-000000000901', 'ma_custom_a', 'MA Gruppe A', null, UserRole::Mitarbeiter, [Permission::ScheduleViewPublic]);
+        $groupB = new PermissionGroupEntity('01950000-0000-7000-8000-000000000902', 'ma_custom_b', 'MA Gruppe B', null, UserRole::Mitarbeiter, [Permission::ScheduleViewPublic]);
+        $mitarbeiter->assignPermissionGroup($groupA);
+
+        // Unchanged permission group + unchanged role -> allowed for Leitung
+        $this->policy->assertCanModifyUser($leitung, $mitarbeiter, $facility, UserRole::Mitarbeiter, null, $facility, [], $groupA, 2);
+        self::addToAssertionCount(1);
+
+        // Different permission group with same role -> blocked for Leitung
+        try {
+            $this->policy->assertCanModifyUser($leitung, $mitarbeiter, $facility, UserRole::Mitarbeiter, null, $facility, [], $groupB, 2);
+            self::fail('Leitung must not change an existing permission group.');
+        } catch (PrivilegeEscalationException) {
+            self::addToAssertionCount(1);
+        }
+
+        // Role change while keeping the same permission group -> blocked for Leitung
+        try {
+            $this->policy->assertCanModifyUser($leitung, $mitarbeiter, $facility, UserRole::Planer, null, $facility, [], $groupA, 2);
+            self::fail('Leitung must not change role on a user carrying a permission group.');
+        } catch (PrivilegeEscalationException) {
+            self::addToAssertionCount(1);
+        }
+
+        // Admin changing role while passing mismatched group -> InvalidArgumentException
+        try {
+            $this->policy->assertCanModifyUser($admin, $mitarbeiter, $facility, UserRole::Planer, null, $facility, [], $groupA, 2);
+            self::fail('Admin must not keep a Mitarbeiter permission group when changing role to Planer.');
+        } catch (\InvalidArgumentException) {
+            self::addToAssertionCount(1);
         }
     }
 

@@ -130,12 +130,37 @@ final class DatabaseFieldEncryptorTest extends TestCase
             self::assertNotEmpty($exception->getMessage());
         }
 
-        // Corrupt v1 prefix must also throw
+        // Structurally valid but corrupt v1 ciphertext (valid base64 >= 28 raw bytes) must throw
         try {
-            $encryptor->decryptNullableString('v1:not-valid-base64!!!');
+            $encryptor->decryptNullableString('v1:'.base64_encode(str_repeat('X', 32)));
             self::fail('Expected corrupt v1 ciphertext to throw SecretEncryptionException.');
         } catch (SecretEncryptionException $exception) {
             self::assertNotEmpty($exception->getMessage());
+        }
+    }
+
+    public function testPlaintextStartingWithVersionPrefixIsEncryptedAndRoundtripsCleanly(): void
+    {
+        $cipher = new OpenSslSecretCipher('app-secret-2026', 'dedicated-key-2026-abcdef');
+        $encryptor = new DatabaseFieldEncryptor($cipher);
+
+        foreach ([
+            'v2: korrigierter Urlaubsantrag',
+            'v1: Test',
+            'v1:not-valid-base64!!!',
+            'v2:'.base64_encode('too-short'),
+        ] as $userPlaintext) {
+            self::assertFalse($encryptor->isEncrypted($userPlaintext));
+            self::assertTrue($encryptor->isLegacyPlaintext($userPlaintext));
+            self::assertTrue($encryptor->needsEncryptionOrRotation($userPlaintext));
+            self::assertSame($userPlaintext, $encryptor->decryptNullableString($userPlaintext));
+
+            $ciphertext = $encryptor->encryptString($userPlaintext);
+            self::assertNotSame($userPlaintext, $ciphertext);
+            self::assertStringStartsWith('v2:', $ciphertext);
+            self::assertTrue($encryptor->isEncrypted($ciphertext));
+            self::assertSame($userPlaintext, $encryptor->decryptString($ciphertext));
+            self::assertSame($ciphertext, $encryptor->encryptString($ciphertext));
         }
     }
 

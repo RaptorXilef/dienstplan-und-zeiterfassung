@@ -34,10 +34,6 @@ final readonly class RespondToTimeRecordEditHandler
             throw new TimeTrackingNotFoundException('Einrichtung wurde nicht gefunden.');
         }
 
-        if (!$this->accessPolicy->isWithinTenantScope($command->actor, $facility)) {
-            throw new TimeTrackingAccessDeniedException('Kein Zugriff auf diese Einrichtung.');
-        }
-
         if (!$facility->timeTrackingEnabled) {
             throw new TimeTrackingDisabledException('Die Live-Stempeluhr ist fuer diese Einrichtung derzeit nicht aktiviert.');
         }

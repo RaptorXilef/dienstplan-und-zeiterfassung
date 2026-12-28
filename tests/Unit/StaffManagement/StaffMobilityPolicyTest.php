@@ -91,6 +91,14 @@ final class StaffMobilityPolicyTest extends TestCase
         $eligible = $policy->eligibleTargetFacilitiesFor($regional, $facA1, [$facA1, $facA2, $facA3]);
         self::assertCount(1, $eligible);
         self::assertTrue($eligible[0]->id->equals($facA2->id));
+
+        // RegionalLead without StaffEdit permission must be denied even for assigned facilities
+        $regionalReadOnly = $this->actor(UserRole::RegionalLead, [Permission::StaffViewPlanningData], carrierId: $carrierA);
+        self::assertFalse($policy->canActorManageMobilityForFacility($regionalReadOnly, $facA1));
+        self::assertFalse($policy->canActorTransferOrSecondBetween($regionalReadOnly, $facA1, $facA2));
+
+        $this->expectException(StaffMobilityAccessDeniedException::class);
+        $policy->assertCanManageBetween($regionalReadOnly, $facA1, $facA2);
     }
 
     public function testFacilityScopedRolesAreAlwaysDenied(): void

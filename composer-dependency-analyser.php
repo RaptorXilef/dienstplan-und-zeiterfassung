@@ -12,6 +12,8 @@ return (new Configuration())
     ->ignoreErrorsOnPath(__DIR__.'/tests/PHPStan', [ErrorType::SHADOW_DEPENDENCY])
     // Optional EXIF orientation support; guarded by function_exists('exif_read_data') in AvatarImageProcessor.
     ->ignoreErrorsOnExtension('ext-exif', [ErrorType::SHADOW_DEPENDENCY])
+    // Optional OPcache invalidation after /deploy cache clear; guarded by function_exists('opcache_reset') in SymfonyCacheClearer.
+    ->ignoreErrorsOnExtension('ext-zend-opcache', [ErrorType::SHADOW_DEPENDENCY])
     // Required at runtime by dompdf/dompdf; only direct PHP symbol reference in tests is DOMElement.
     ->ignoreErrorsOnExtension('ext-dom', [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV])
     // Required runtime extension for Symfony transliteration and shared hosting compatibility.

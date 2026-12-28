@@ -6,6 +6,7 @@ namespace App\SharedKernel\Infrastructure\Persistence;
 
 use App\Contracts\Security\DatabaseFieldEncryptorInterface;
 use App\Contracts\Security\EncryptedField;
+use App\Contracts\Security\SecretEncryptorInterface;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Event\OnFlushEventArgs;
@@ -32,6 +33,7 @@ final class DoctrineEncryptedFieldListener
 
     public function __construct(
         private readonly DatabaseFieldEncryptorInterface $fieldEncryptor,
+        private readonly SecretEncryptorInterface $secretEncryptor,
     ) {
     }
 
@@ -87,7 +89,7 @@ final class DoctrineEncryptedFieldListener
                         continue;
                     }
 
-                    $ciphertext = $this->fieldEncryptor->encryptString($value);
+                    $ciphertext = $this->secretEncryptor->encrypt($value);
                     if ($ciphertext === $value) {
                         continue;
                     }
@@ -128,7 +130,7 @@ final class DoctrineEncryptedFieldListener
                         continue;
                     }
 
-                    $ciphertext = $this->fieldEncryptor->encryptString($value);
+                    $ciphertext = $this->secretEncryptor->encrypt($value);
                     if ($ciphertext === $value) {
                         continue;
                     }

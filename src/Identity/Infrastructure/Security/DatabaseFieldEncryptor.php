@@ -12,6 +12,7 @@ final readonly class DatabaseFieldEncryptor implements DatabaseFieldEncryptorInt
 {
     private const string PREFIX_V2 = 'v2:';
     private const string PREFIX_V1 = 'v1:';
+    private const int MIN_CIPHERTEXT_RAW_BYTES = 28; // 12-byte IV + 16-byte GCM auth tag
 
     public function __construct(
         private SecretEncryptorInterface $encryptor,
@@ -42,7 +43,7 @@ final readonly class DatabaseFieldEncryptor implements DatabaseFieldEncryptorInt
 
     public function encryptString(string $plaintext): string
     {
-        if ($plaintext === '' || str_starts_with($plaintext, self::PREFIX_V2)) {
+        if ($plaintext === '' || (str_starts_with($plaintext, self::PREFIX_V2) && $this->isEncrypted($plaintext))) {
             return $plaintext;
         }
 
@@ -108,7 +109,21 @@ final readonly class DatabaseFieldEncryptor implements DatabaseFieldEncryptorInt
             return false;
         }
 
-        return str_starts_with($stored, self::PREFIX_V2) || str_starts_with($stored, self::PREFIX_V1);
+        if (str_starts_with($stored, self::PREFIX_V2)) {
+            $payload = substr($stored, strlen(self::PREFIX_V2));
+        } elseif (str_starts_with($stored, self::PREFIX_V1)) {
+            $payload = substr($stored, strlen(self::PREFIX_V1));
+        } else {
+            return false;
+        }
+
+        if ($payload === '') {
+            return false;
+        }
+
+        $decoded = base64_decode($payload, true);
+
+        return $decoded !== false && strlen($decoded) >= self::MIN_CIPHERTEXT_RAW_BYTES;
     }
 
     public function isLegacyPlaintext(?string $stored): bool
