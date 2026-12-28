@@ -712,11 +712,11 @@ p {
 }
 
 .col-wk-simple-name {
-  width: 20%;
+  width: 18%;
 }
 
 .col-wk-simple-day {
-  width: 16%;
+  width: auto;
 }
 
 .pdf-weekly-time {

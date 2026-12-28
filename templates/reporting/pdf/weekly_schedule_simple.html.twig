@@ -1,9 +1,13 @@
 {% set terms = org_terms(report.facilityId) %}
 {% set carrierName = org_carrier_name(report.facilityId) %}
 {% set brandLogos = brand_logos_pdf(report.facilityId) %}
-{% set headerSubtitle = (terms.isDefault
-  ? (report.facilityName ~ ' (' ~ report.weekRangeLabel ~ ')')
-  : (terms.unitSingular ~ ': ' ~ report.facilityName ~ (carrierName ? (' | ' ~ terms.orgSingular ~ ': ' ~ carrierName) : '') ~ ' (' ~ report.weekRangeLabel ~ ')')) ~ (report.activeAreaName != 'Alle Bereiche' ? (' | Bereich: ' ~ report.activeAreaName) : '') %}
+{% set headerSubtitle = report.personalOnly
+  ? ((report.personalStaffDisplayName ? (report.personalStaffDisplayName ~ ' | ') : '') ~ (terms.isDefault
+    ? (report.facilityName ~ ' (' ~ report.weekRangeLabel ~ ')')
+    : (terms.unitSingular ~ ': ' ~ report.facilityName ~ (carrierName ? (' | ' ~ terms.orgSingular ~ ': ' ~ carrierName) : '') ~ ' (' ~ report.weekRangeLabel ~ ')')))
+  : ((terms.isDefault
+    ? (report.facilityName ~ ' (' ~ report.weekRangeLabel ~ ')')
+    : (terms.unitSingular ~ ': ' ~ report.facilityName ~ (carrierName ? (' | ' ~ terms.orgSingular ~ ': ' ~ carrierName) : '') ~ ' (' ~ report.weekRangeLabel ~ ')')) ~ (report.activeAreaName != 'Alle Bereiche' ? (' | Bereich: ' ~ report.activeAreaName) : '')) %}
 {% set headerBadges = [] %}
 {% if report.publicationStatus.value == 'draft' %}
   {% set headerBadges = [{label: 'ENTWURF - NOCH NICHT FREIGEGEBEN', variant: 'warning'}] %}
@@ -15,7 +19,7 @@
 
 {{ include('reporting/pdf/_pdf_brand_header.html.twig', {
   brandLogos: brandLogos,
-  title: 'Dienstplan (Aushang) - KW ' ~ ('%02d'|format(report.weekNumber)) ~ ' / ' ~ report.year,
+  title: (report.personalOnly ? 'Persoenlicher Dienstplan - KW ' : 'Dienstplan (Aushang) - KW ') ~ ('%02d'|format(report.weekNumber)) ~ ' / ' ~ report.year,
   subtitle: headerSubtitle,
   badges: headerBadges,
   metaLines: ['Stand: ' ~ generatedAt],

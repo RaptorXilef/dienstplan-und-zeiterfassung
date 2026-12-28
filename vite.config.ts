@@ -18,6 +18,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         app: './assets/app.ts',
+        'print-landscape': './assets/styles/print-landscape.css',
       },
     },
   },

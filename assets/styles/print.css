@@ -840,10 +840,14 @@
   }
 
   .report-print-portrait {
+    display: block;
     page: report-portrait;
   }
 
   .report-print-landscape {
+    display: block;
+    width: 100%;
+    max-width: 100%;
     page: report-landscape;
   }
 
@@ -857,6 +861,11 @@
 
   .schedule-matrix-card {
     overflow: visible;
+    width: 100%;
+    max-width: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 
   .table-wrap,
@@ -864,9 +873,13 @@
   .ar-capacity-scroll {
     overflow: visible;
     max-height: none;
+    width: 100%;
+    max-width: 100%;
   }
 
   .report-table {
+    width: 100%;
+    max-width: 100%;
     font-size: 8pt;
     border-collapse: collapse;
 
@@ -886,6 +899,7 @@
     & td {
       padding: 0.22rem 0.3rem;
       border: 1px solid #94a3b8;
+      overflow-wrap: break-word;
     }
   }
 
@@ -1076,11 +1090,30 @@
   .ar-capacity-kw-col {
     position: static;
     box-shadow: none;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .schedule-sticky-col {
+    width: 14%;
+  }
+
+  .schedule-day-cell {
+    min-width: 0;
+    width: auto;
+  }
+
+  .schedule-metric-col {
+    min-width: 0;
+    width: 7.5%;
+    white-space: normal;
   }
 
   .schedule-print-sheet {
+    display: block;
+    width: 100%;
+    max-width: 100%;
     page: report-landscape;
-    gap: 0.4rem;
   }
 
   .schedule-page-header,
@@ -1088,6 +1121,7 @@
   .schedule-actions-menu,
   .schedule-my-week-section,
   .schedule-personal-strip,
+  .schedule-personal-toolbar,
   .schedule-team-section-header,
   .schedule-today-badge,
   .schedule-direct-actions-bar,
@@ -1098,7 +1132,11 @@
   .schedule-facility-notice-input,
   .schedule-detail-btn,
   .shift-select-label,
-  .schedule-cell-top-row {
+  .schedule-cell-top-row,
+  .schedule-cell-badges-row,
+  .schedule-remaining-pill,
+  .schedule-emp-intelligence-row,
+  .schedule-validation-box {
     display: none;
   }
 
@@ -1176,6 +1214,8 @@
 
   .schedule-table {
     width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
     font-size: 7pt;
     line-height: 1.2;
@@ -1190,9 +1230,12 @@
 
     & th,
     & td {
-      padding: 0.18rem 0.25rem;
+      min-width: 0;
+      padding: 0.16rem 0.22rem;
       border: 0.6pt solid var(--border-strong);
       vertical-align: top;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
   }
 
@@ -1241,13 +1284,24 @@
     display: none;
   }
 
-  .schedule-simple-page {
+  .schedule-simple-page,
+  .schedule-personal-page {
+    display: block;
+    width: 100%;
+    max-width: 100%;
     page: report-landscape;
-    gap: 0.4rem;
+  }
+
+  .schedule-personal-detail-card {
+    display: block;
+    width: 100%;
+    max-width: 100%;
   }
 
   .schedule-simple-sheet {
-    gap: 0.5rem;
+    display: block;
+    width: 100%;
+    max-width: 100%;
   }
 
   .schedule-simple-sheet-header {
@@ -1267,7 +1321,7 @@
 
   .schedule-simple-area-group {
     break-inside: avoid;
-    gap: 0.25rem;
+    margin-top: 0.35rem;
   }
 
   .schedule-simple-area-heading {
@@ -1280,16 +1334,19 @@
 
   .schedule-simple-table-wrap {
     overflow: visible;
+    width: 100%;
+    max-width: 100%;
     border: 0;
     border-radius: 0;
   }
 
   .schedule-simple-table {
     width: 100%;
+    max-width: 100%;
     border-collapse: collapse;
     table-layout: fixed;
-    font-size: 8.5pt;
-    line-height: 1.25;
+    font-size: 8pt;
+    line-height: 1.24;
     background-color: #ffffff;
     color: #000000;
 
@@ -1303,10 +1360,13 @@
 
     & th,
     & td {
-      padding: 0.22rem 0.35rem;
+      min-width: 0;
+      padding: 0.2rem 0.3rem;
       border: 0.6pt solid #94a3b8;
       background-color: #ffffff;
       color: #000000;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     & thead th {
@@ -1316,6 +1376,13 @@
     }
   }
 
+  .schedule-detail-print-table {
+    width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
+    font-size: 7pt;
+  }
+
   .schedule-simple-time {
     color: #000000;
     font-weight: 700;
@@ -1323,6 +1390,7 @@
 
   .schedule-table thead th {
     position: static;
+    white-space: normal;
   }
 
   .timesheet-density-normal .timesheet-table {

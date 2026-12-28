@@ -59,6 +59,71 @@
           }) }}"
         >Zurueck zu Mein Dienstplan</a>
       {% endif %}
+      {% if canPrintSchedule %}
+        <button type="button" class="btn btn-secondary" data-print-trigger>Drucken</button>
+      {% endif %}
+      {% if canDownloadWeeklyPdf %}
+        {% if isEmployeeViewer %}
+          {% if employeesCanViewTeamSchedule %}
+            <a
+              class="btn btn-secondary"
+              data-schedule-pdf-save-link
+              href="{{ path('app_reporting_weekly_schedule_pdf', {
+                facilityId: schedule.facilityId,
+                year: schedule.year,
+                week: schedule.weekNumber,
+                mode: 'simple',
+                source: 'published',
+                area: schedule.selectedAreaId,
+                weekend: simpleWeekendParam,
+              }) }}"
+            >Als PDF speichern</a>
+          {% elseif linkedStaffId is not null %}
+            <a
+              class="btn btn-secondary"
+              data-schedule-pdf-save-link
+              href="{{ path('app_reporting_weekly_schedule_pdf', {
+                facilityId: schedule.facilityId,
+                year: schedule.year,
+                week: schedule.weekNumber,
+                view: 'personal',
+                staff: linkedStaffId,
+                mode: 'simple',
+                source: 'published',
+                weekend: simpleWeekendParam,
+              }) }}"
+            >Als PDF speichern</a>
+          {% endif %}
+        {% elseif activeLayout == 'detail' %}
+          <a
+            class="btn btn-secondary"
+            data-schedule-pdf-save-link
+            href="{{ path('app_reporting_weekly_schedule_pdf', {
+              facilityId: schedule.facilityId,
+              year: schedule.year,
+              week: schedule.weekNumber,
+              mode: 'normal',
+              area: schedule.selectedAreaId,
+              detail: schedule.detailLevel,
+              weekend: simpleWeekendParam,
+            }) }}"
+          >Als PDF speichern</a>
+        {% else %}
+          <a
+            class="btn btn-secondary"
+            data-schedule-pdf-save-link
+            href="{{ path('app_reporting_weekly_schedule_pdf', {
+              facilityId: schedule.facilityId,
+              year: schedule.year,
+              week: schedule.weekNumber,
+              mode: 'simple',
+              area: schedule.selectedAreaId,
+              weekend: simpleWeekendParam,
+              compact: simpleCompactParam,
+            }) }}"
+          >Als PDF speichern</a>
+        {% endif %}
+      {% endif %}
     </div>
   </section>
 
@@ -288,7 +353,7 @@
           {% if canPrintSchedule %}
             <button type="button" class="btn btn-primary" data-print-trigger>Drucken</button>
           {% endif %}
-          {% if canDownloadWeeklyPdf %}
+          {% if canDownloadWeeklyPdf and not isEmployeeViewer %}
             {% if activeLayout == 'detail' %}
               <a
                 class="btn btn-primary"

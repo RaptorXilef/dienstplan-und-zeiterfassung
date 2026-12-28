@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\ShiftPlanning;
 
 use App\Contracts\Facility\FacilityType;
+use App\Contracts\Identity\KioskSessionKeys;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\DayEventRecord;
@@ -501,6 +502,210 @@ final class ScheduleSimpleViewAndPdfExportTest extends DatabaseWebTestCase
             sprintf('/facilities/%s/reports/weekly-schedule/2026/3/pdf?mode=simple&source=published', $fixture['facilityId']),
         );
         self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testEmployeePersonalAndMaskedTeamWeeklySchedulePdfWithRbacAndKioskFirewall(): void
+    {
+        $this->setClockToJan2026();
+        $fixture = $this->createRichScheduleFixture(employeesCanViewTeamSchedule: false);
+
+        // 1. ROLE_MITARBEITER with employeesCanViewTeamSchedule = false
+        $this->client->loginUser($fixture['employee']);
+
+        $empCrawler = $this->client->request(
+            'GET',
+            sprintf('/facilities/%s/schedule/2026/2', $fixture['facilityId']),
+        );
+        self::assertResponseIsSuccessful();
+
+        // Unified side-by-side Drucken + Als PDF speichern + landscape print stylesheet
+        self::assertSelectorExists('button[data-print-trigger]');
+        self::assertSelectorTextContains('button[data-print-trigger]', 'Drucken');
+        self::assertSelectorExists('a[data-schedule-pdf-save-link]');
+        self::assertSelectorTextContains('a[data-schedule-pdf-save-link]', 'Als PDF speichern');
+        self::assertSelectorExists('link[href*="print-landscape"]');
+
+        $personalPdfHref = (string) $empCrawler->filter('a[data-schedule-pdf-save-link]')->attr('href');
+        self::assertStringContainsString('view=personal', $personalPdfHref);
+        self::assertStringContainsString('staff='.$fixture['staff2']->id->toString(), $personalPdfHref);
+
+        // Own personal PDF -> 200 OK valid A4 landscape PDF
+        $this->client->request('GET', $personalPdfHref);
+        self::assertResponseIsSuccessful();
+        $personalResp = $this->client->getResponse();
+        self::assertSame('application/pdf', $personalResp->headers->get('Content-Type'));
+        self::assertSame('nosniff', $personalResp->headers->get('X-Content-Type-Options'));
+        self::assertStringContainsString('no-store', (string) $personalResp->headers->get('Cache-Control'));
+        self::assertStringStartsWith('%PDF-', (string) $personalResp->getContent());
+
+        // Verify Dompdf HTML contains ONLY own row + general facility notice, NEVER colleagues or sensitive codes
+        /** @var BuildWeeklySchedulePdfHandler $pdfHandler */
+        $pdfHandler = static::getContainer()->get(BuildWeeklySchedulePdfHandler::class);
+        /** @var Environment $twig */
+        $twig = static::getContainer()->get(Environment::class);
+
+        $personalView = $pdfHandler->handle(new BuildWeeklySchedulePdfQuery(
+            facilityId: $fixture['facility']->getId(),
+            year: 2026,
+            weekNumber: 2,
+            actor: $fixture['employee'],
+            mode: BuildWeeklySchedulePdfQuery::MODE_NORMAL,
+            source: BuildWeeklySchedulePdfQuery::SOURCE_DRAFT, // must be forced to published!
+            personalOnly: true,
+            targetStaffId: $fixture['staff2']->id,
+        ));
+        self::assertTrue($personalView->personalOnly);
+        self::assertSame(BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED, $personalView->source);
+        self::assertCount(1, $personalView->areaGroups);
+        self::assertCount(1, $personalView->areaGroups[0]->rows);
+        self::assertSame($fixture['staff2']->id->toString(), $personalView->areaGroups[0]->rows[0]->staffId);
+
+        $personalHtml = $twig->render('reporting/pdf/weekly_schedule_normal.html.twig', [
+            'report' => $personalView,
+            'generatedAt' => '06.01.2026 09:00',
+        ]);
+        self::assertStringContainsString('Berta Erzieherin', $personalHtml);
+        self::assertStringContainsString('08:00 - 12:00', $personalHtml);
+        self::assertStringContainsString('13:00 - 16:30', $personalHtml);
+        self::assertStringContainsString('Schliesstag Intern', $personalHtml);
+        foreach (['Anna Leitung', 'Carl Springer', '07:30 - 15:30', 'Krank', 'SOND', 'Geheimer Hinweis'] as $forbidden) {
+            self::assertStringNotContainsString(
+                $forbidden,
+                $personalHtml,
+                sprintf('Personal employee PDF must never leak colleague data "%s".', $forbidden),
+            );
+        }
+
+        // Foreign staff ID in personal PDF -> 403 Forbidden
+        $this->client->request(
+            'GET',
+            sprintf(
+                '/facilities/%s/reports/weekly-schedule/2026/2/pdf?view=personal&staff=%s',
+                $fixture['facilityId'],
+                $fixture['staff1']->id->toString(),
+            ),
+        );
+        self::assertResponseStatusCodeSame(403);
+
+        // Unpermitted team PDF while employeesCanViewTeamSchedule = false -> 403 Forbidden
+        $this->client->request(
+            'GET',
+            sprintf('/facilities/%s/reports/weekly-schedule/2026/2/pdf?mode=normal', $fixture['facilityId']),
+        );
+        self::assertResponseStatusCodeSame(403);
+
+        // Unpublished draft week (KW 3) -> 404 (never leaks draft shifts to ROLE_MITARBEITER even if source=draft requested)
+        $this->client->request(
+            'GET',
+            sprintf(
+                '/facilities/%s/reports/weekly-schedule/2026/3/pdf?view=personal&staff=%s&source=draft',
+                $fixture['facilityId'],
+                $fixture['staff2']->id->toString(),
+            ),
+        );
+        self::assertResponseStatusCodeSame(404);
+
+        // 2. Enable employeesCanViewTeamSchedule = true -> masked team PDF 200 OK
+        /** @var FacilityRepositoryInterface $facilityRepo */
+        $facilityRepo = static::getContainer()->get(FacilityRepositoryInterface::class);
+        $managedFacility = $facilityRepo->findById($fixture['facility']->getId());
+        self::assertNotNull($managedFacility);
+        $managedFacility->updateSettings(
+            name: $managedFacility->getName(),
+            type: $managedFacility->getType(),
+            planningYear: 2026,
+            breakCalculationMode: $managedFacility->getBreakCalculationMode(),
+            defaultViewDetailLevel: $managedFacility->getDefaultViewDetailLevel(),
+            employeesCanViewTeamSchedule: true,
+        );
+        $facilityRepo->save($managedFacility);
+
+        $teamEmpCrawler = $this->client->request(
+            'GET',
+            sprintf('/facilities/%s/schedule/2026/2', $fixture['facilityId']),
+        );
+        self::assertResponseIsSuccessful();
+        $teamPdfHref = (string) $teamEmpCrawler->filter('a[data-schedule-pdf-save-link]')->attr('href');
+        self::assertStringContainsString('mode=normal', $teamPdfHref);
+
+        $this->client->request('GET', $teamPdfHref);
+        self::assertResponseIsSuccessful();
+        self::assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
+        self::assertStringStartsWith('%PDF-', (string) $this->client->getResponse()->getContent());
+
+        // Verify masked team PDF HTML: colleagues use shortName, sensitive absence codes & private notes masked!
+        $maskedTeamView = $pdfHandler->handle(new BuildWeeklySchedulePdfQuery(
+            facilityId: $fixture['facility']->getId(),
+            year: 2026,
+            weekNumber: 2,
+            actor: $fixture['employee'],
+            mode: BuildWeeklySchedulePdfQuery::MODE_NORMAL,
+        ));
+        self::assertSame(1, $maskedTeamView->detailLevel);
+        $maskedTeamHtml = $twig->render('reporting/pdf/weekly_schedule_normal.html.twig', [
+            'report' => $maskedTeamView,
+            'generatedAt' => '06.01.2026 09:00',
+        ]);
+        self::assertStringContainsString('Berta Erzieherin', $maskedTeamHtml);
+        self::assertStringContainsString('AL', $maskedTeamHtml);
+        self::assertStringContainsString('CS', $maskedTeamHtml);
+        self::assertStringContainsString('Abwesend', $maskedTeamHtml);
+        foreach (['Anna Leitung', 'Carl Springer', 'Krank', 'SOND', 'Geheimer Hinweis', 'Ist / Soll', 'Saldo'] as $forbidden) {
+            self::assertStringNotContainsString(
+                $forbidden,
+                $maskedTeamHtml,
+                sprintf('Masked employee team PDF must never leak "%s".', $forbidden),
+            );
+        }
+
+        // 3. Planer area scoping on personal PDF (allowed area1 -> 200, foreign area2 -> 403)
+        $planer = $this->createUser(
+            email: 'planer-personal-pdf@example.test',
+            displayName: 'Paula Planer Personal',
+            plainPassword: 'PasswordPlaner123!',
+            role: UserRole::Planer,
+            facilityId: $fixture['facility']->getId(),
+            allowedAreaIds: [$fixture['area1']->getId()],
+        );
+        $this->client->loginUser($planer);
+
+        $this->client->request(
+            'GET',
+            sprintf(
+                '/facilities/%s/reports/weekly-schedule/2026/2/pdf?view=personal&staff=%s',
+                $fixture['facilityId'],
+                $fixture['staff2']->id->toString(),
+            ),
+        );
+        self::assertResponseIsSuccessful();
+        self::assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
+
+        $this->client->request(
+            'GET',
+            sprintf(
+                '/facilities/%s/reports/weekly-schedule/2026/2/pdf?view=personal&staff=%s',
+                $fixture['facilityId'],
+                $fixture['staff3']->id->toString(),
+            ),
+        );
+        self::assertResponseStatusCodeSame(403);
+
+        // 4. Kiosk Hard Firewall blocks weekly schedule PDF download with 403
+        $this->client->loginUser($fixture['employee']);
+        $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/2', $fixture['facilityId']));
+        $session = $this->client->getRequest()->getSession();
+        $session->set(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID, $fixture['facilityId']);
+        $session->save();
+
+        $this->client->request(
+            'GET',
+            sprintf(
+                '/facilities/%s/reports/weekly-schedule/2026/2/pdf?view=personal&staff=%s',
+                $fixture['facilityId'],
+                $fixture['staff2']->id->toString(),
+            ),
+        );
+        self::assertResponseStatusCodeSame(403);
     }
 
     private function setClockToJan2026(): void

@@ -173,6 +173,50 @@ final readonly class ReportingAccessPolicy
         );
     }
 
+    public function canExportEmployeeTeamWeeklySchedulePdf(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        bool $employeesCanViewTeamSchedule,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if (!$employeesCanViewTeamSchedule) {
+            return false;
+        }
+
+        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
+            return false;
+        }
+
+        return $actor->highestRole() === UserRole::Mitarbeiter;
+    }
+
+    public function canExportPersonalWeeklySchedulePdfForTarget(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        StaffId $targetStaffId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if (!$actor->isActive()) {
+            return false;
+        }
+
+        if ($actor->highestRole() === UserRole::Mitarbeiter) {
+            if (!$this->isOwnStaff($actor, $targetStaffId)) {
+                return false;
+            }
+
+            return $this->canAccessFacility($actor, $facilityId, $facilityCarrierId)
+                || $this->canAccessPersonalHomeFacility($actor, $facilityId, $facilityCarrierId);
+        }
+
+        if ($this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
+            return true;
+        }
+
+        return $this->canAccessPersonalHomeFacility($actor, $facilityId, $facilityCarrierId)
+            && $this->isOwnStaff($actor, $targetStaffId);
+    }
+
     public function canViewFacilityFunctions(
         AuthenticatedActorInterface $actor,
         FacilityId $facilityId,

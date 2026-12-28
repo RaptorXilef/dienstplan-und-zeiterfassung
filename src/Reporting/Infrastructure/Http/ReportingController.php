@@ -1042,14 +1042,56 @@ final class ReportingController extends AbstractController
     )]
     public function weeklySchedulePdf(string $facilityId, int $year, int $week, Request $request): Response
     {
+        if ($this->isKioskSession($request)) {
+            throw $this->createAccessDeniedException('Im Kiosk-PIN-Modus ist der PDF-Export nicht verfuegbar.');
+        }
+
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
         $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
-        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
-
         $actor = $this->actorProvider->requireCurrentActor();
-        if (!$this->accessPolicy->canExportWeeklySchedulePdf($actor, $parsedFacilityId, $facility?->carrierId)) {
-            throw $this->createAccessDeniedException('Der Wochenplan-PDF-Export ist nur fuer Planung, Leitung, Traeger und Administration verfuegbar.');
+
+        $rawView = strtolower(trim($request->query->getString('view')));
+        $rawStaff = trim($request->query->getString('staff'));
+        if ($rawStaff === '') {
+            $rawStaff = trim($request->query->getString('staffId'));
+        }
+        $personalOnly = $rawView === 'personal' || $rawStaff !== '';
+        $targetStaffId = $rawStaff !== '' ? $this->parseStaffId($rawStaff) : null;
+
+        $hasSchedulePublicAccess = $this->isGranted(Permission::ScheduleViewPublic->value, $subject);
+
+        if ($personalOnly) {
+            $effectiveStaffId = $targetStaffId ?? $actor->getLinkedStaffId();
+            if (
+                $effectiveStaffId === null
+                || (
+                    !$hasSchedulePublicAccess
+                    && !$this->accessPolicy->canAccessPersonalHomeFacility($actor, $parsedFacilityId, $facility?->carrierId)
+                )
+                || !$this->accessPolicy->canExportPersonalWeeklySchedulePdfForTarget(
+                    $actor,
+                    $parsedFacilityId,
+                    $effectiveStaffId,
+                    $facility?->carrierId,
+                )
+            ) {
+                throw $this->createAccessDeniedException('Kein Zugriff auf diesen persoenlichen Wochenplan-PDF-Export.');
+            }
+            $targetStaffId = $effectiveStaffId;
+        } else {
+            $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+
+            $canExportTeam = $this->accessPolicy->canExportWeeklySchedulePdf($actor, $parsedFacilityId, $facility?->carrierId)
+                || $this->accessPolicy->canExportEmployeeTeamWeeklySchedulePdf(
+                    $actor,
+                    $parsedFacilityId,
+                    $facility !== null && $facility->employeesCanViewTeamSchedule,
+                    $facility?->carrierId,
+                );
+            if (!$canExportTeam) {
+                throw $this->createAccessDeniedException('Der Team-Wochenplan-PDF-Export ist fuer diese Ansicht nicht freigegeben.');
+            }
         }
 
         $rawMode = strtolower(trim($request->query->getString('mode', BuildWeeklySchedulePdfQuery::MODE_NORMAL)));
@@ -1058,12 +1100,12 @@ final class ReportingController extends AbstractController
             : BuildWeeklySchedulePdfQuery::MODE_NORMAL;
 
         $rawSource = strtolower(trim($request->query->getString('source', BuildWeeklySchedulePdfQuery::SOURCE_DRAFT)));
-        $source = $rawSource === BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED
+        $source = ($actor->highestRole() === UserRole::Mitarbeiter || $rawSource === BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED)
             ? BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED
             : BuildWeeklySchedulePdfQuery::SOURCE_DRAFT;
 
         $rawArea = trim($request->query->getString('area'));
-        $selectedAreaId = $rawArea !== '' ? $this->parseAreaId($rawArea) : null;
+        $selectedAreaId = (!$personalOnly && $rawArea !== '') ? $this->parseAreaId($rawArea) : null;
 
         $rawDetail = trim($request->query->getString('detail'));
         $requestedDetailLevel = ($rawDetail !== '' && ctype_digit($rawDetail)) ? (int) $rawDetail : null;
@@ -1083,6 +1125,8 @@ final class ReportingController extends AbstractController
                 requestedDetailLevel: $requestedDetailLevel,
                 showWeekend: $showWeekend,
                 useShortNames: $useShortNames,
+                personalOnly: $personalOnly,
+                targetStaffId: $targetStaffId,
             ));
         } catch (ReportingAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
@@ -1098,9 +1142,21 @@ final class ReportingController extends AbstractController
         $template = $isSimple
             ? 'reporting/pdf/weekly_schedule_simple.html.twig'
             : 'reporting/pdf/weekly_schedule_normal.html.twig';
-        $documentTitle = $isSimple
-            ? sprintf('Dienstplan (Aushang) KW %02d/%04d - %s', $view->weekNumber, $view->year, $view->facilityName)
-            : sprintf('Wochenplan KW %02d/%04d - %s', $view->weekNumber, $view->year, $view->facilityName);
+
+        if ($view->personalOnly) {
+            $documentTitle = sprintf(
+                'Persoenlicher Wochenplan KW %02d/%04d - %s',
+                $view->weekNumber,
+                $view->year,
+                $view->personalStaffDisplayName ?? $view->facilityName,
+            );
+            $filenameSuffix = 'persoenlich-'.($view->personalStaffDisplayName ?? 'mitarbeiter');
+        } else {
+            $documentTitle = $isSimple
+                ? sprintf('Dienstplan (Aushang) KW %02d/%04d - %s', $view->weekNumber, $view->year, $view->facilityName)
+                : sprintf('Wochenplan KW %02d/%04d - %s', $view->weekNumber, $view->year, $view->facilityName);
+            $filenameSuffix = $isSimple ? 'aushang' : 'normal';
+        }
 
         $pdfBinary = $this->pdfRenderer->renderTemplate(
             template: $template,
@@ -1114,12 +1170,7 @@ final class ReportingController extends AbstractController
 
         return $this->createPdfDownloadResponse(
             $pdfBinary,
-            sprintf(
-                'dienstplan-kw%02d-%04d-%s',
-                $view->weekNumber,
-                $view->year,
-                $isSimple ? 'aushang' : 'normal',
-            ),
+            sprintf('dienstplan-kw%02d-%04d-%s', $view->weekNumber, $view->year, $filenameSuffix),
         );
     }
 

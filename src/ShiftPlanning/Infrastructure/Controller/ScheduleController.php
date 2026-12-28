@@ -346,7 +346,10 @@ final class ScheduleController extends AbstractController
             && $this->isGranted(Permission::ScheduleViewPublic->value, $subject)
             && (!$isEmployeeViewer || $employeesCanViewTeamSchedule);
 
-        $canDownloadWeeklyPdf = !$isPersonalHomeOnly && $schedule->workspaceLoaded && !$isEmployeeViewer;
+        $canDownloadWeeklyPdf = $schedule->workspaceLoaded && (
+            (!$isPersonalHomeOnly && !$isEmployeeViewer)
+            || ($isEmployeeViewer && $schedule->isWeekPublishedForViewer && ($linkedStaffId !== null || $employeesCanViewTeamSchedule))
+        );
 
         $simpleSchedule = ($viewMode === 'simple' && $printLayout === 'compact' && $schedule->workspaceLoaded && $schedule->isWeekPublishedForViewer)
             ? $this->simpleScheduleBuilder->build(
@@ -428,6 +431,10 @@ final class ScheduleController extends AbstractController
             }
         }
 
+        $canDownloadPersonalPdf = $schedule->workspaceLoaded
+            && $personalRow !== null
+            && ($schedule->canEditAny || $schedule->isWeekPublishedForViewer);
+
         $actorUserIdHash = substr(hash('sha256', $actor->getActorUserId()->toString()), 0, 12);
 
         return $this->render('schedule/week.html.twig', [
@@ -442,6 +449,7 @@ final class ScheduleController extends AbstractController
             'actorUserIdHash' => $actorUserIdHash,
             'compactNames' => $compactNames && !$isEmployeeViewer,
             'canDownloadWeeklyPdf' => $canDownloadWeeklyPdf,
+            'canDownloadPersonalPdf' => $canDownloadPersonalPdf,
             'csrfTokenId' => $this->csrfTokenId($parsedFacilityId, $year, $week),
             'publishCsrfTokenId' => $this->publishCsrfTokenId($parsedFacilityId, $year, $week),
             'timeTemplateCsrfTokenId' => ShiftTimeTemplateController::csrfTokenId($parsedFacilityId),

@@ -7,6 +7,7 @@ namespace App\Reporting\Application\WeeklySchedulePdf;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
 
 final readonly class BuildWeeklySchedulePdfQuery
 {
@@ -27,6 +28,8 @@ final readonly class BuildWeeklySchedulePdfQuery
         public ?int $requestedDetailLevel = null,
         public bool $showWeekend = false,
         public bool $useShortNames = false,
+        public bool $personalOnly = false,
+        public ?StaffId $targetStaffId = null,
     ) {
     }
 }

@@ -2,8 +2,13 @@
 
 {% block title %}Einzel-Dienstplan: {{ report.staffDisplayName ?: report.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
+{% block stylesheets %}
+  {{ parent() }}
+  {{ vite_entry_link_tags('print-landscape') }}
+{% endblock %}
+
 {% block body %}
-    <div class="report-page report-print-portrait">
+  <div class="report-page report-print-landscape">
         <section class="page-header no-print">
             <div>
                 <h1>Einzel-Dienstplan: {{ report.staffDisplayName ?: report.facilityName }}</h1>

@@ -10,6 +10,7 @@ use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
@@ -30,6 +31,7 @@ use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
 use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 use App\ShiftPlanning\Domain\SimpleScheduleCell;
@@ -73,17 +75,43 @@ final readonly class BuildWeeklySchedulePdfHandler
         $mode = $query->mode === BuildWeeklySchedulePdfQuery::MODE_SIMPLE
             ? BuildWeeklySchedulePdfQuery::MODE_SIMPLE
             : BuildWeeklySchedulePdfQuery::MODE_NORMAL;
-        $source = $query->source === BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED
+        $isEmployeeViewer = $query->actor->highestRole() === UserRole::Mitarbeiter;
+        $source = ($isEmployeeViewer || $query->source === BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED)
             ? BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED
             : BuildWeeklySchedulePdfQuery::SOURCE_DRAFT;
+        $personalOnly = $query->personalOnly || $query->targetStaffId !== null;
+        $resolvedTargetStaffId = $personalOnly ? ($query->targetStaffId ?? $query->actor->getLinkedStaffId()) : null;
 
         $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
 
-        if (!$this->accessPolicy->canExportWeeklySchedulePdf($query->actor, $query->facilityId, $facility?->carrierId)) {
-            throw new ReportingAccessDeniedException('Der Wochenplan-PDF-Export ist nur fuer Planung, Leitung, Traeger und Administration verfuegbar.');
+        if ($personalOnly) {
+            if (
+                $resolvedTargetStaffId === null
+                || !$this->accessPolicy->canExportPersonalWeeklySchedulePdfForTarget(
+                    $query->actor,
+                    $query->facilityId,
+                    $resolvedTargetStaffId,
+                    $facility?->carrierId,
+                )
+            ) {
+                throw new ReportingAccessDeniedException('Kein Zugriff auf diesen persoenlichen Wochenplan-PDF-Export.');
+            }
+        } else {
+            $canExportTeam = $this->accessPolicy->canExportWeeklySchedulePdf($query->actor, $query->facilityId, $facility?->carrierId)
+                || $this->accessPolicy->canExportEmployeeTeamWeeklySchedulePdf(
+                    $query->actor,
+                    $query->facilityId,
+                    $facility !== null && $facility->employeesCanViewTeamSchedule,
+                    $facility?->carrierId,
+                );
+            if (!$canExportTeam) {
+                throw new ReportingAccessDeniedException('Der Team-Wochenplan-PDF-Export ist fuer diese Ansicht nicht freigegeben.');
+            }
         }
 
-        if ($query->selectedAreaId !== null && !$this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, $query->selectedAreaId, $facility?->carrierId)) {
+        $selectedAreaId = $personalOnly ? null : $query->selectedAreaId;
+
+        if ($selectedAreaId !== null && !$this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, $selectedAreaId, $facility?->carrierId)) {
             throw new ReportingAccessDeniedException('Kein Zugriff auf den ausgewaehlten Bereich.');
         }
 
@@ -98,14 +126,14 @@ final readonly class BuildWeeklySchedulePdfHandler
         $allAreaNamesById = [];
         foreach ($allAreas as $area) {
             $allAreaNamesById[$area->id->toString()] = $area->name;
-            if ($this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, $area->id, $facility->carrierId)) {
+            if ($personalOnly || $this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, $area->id, $facility->carrierId)) {
                 $allowedAreas[] = $area;
             }
         }
 
         $activeAreaName = 'Alle Bereiche';
-        if ($query->selectedAreaId !== null && isset($allAreaNamesById[$query->selectedAreaId->toString()])) {
-            $activeAreaName = $allAreaNamesById[$query->selectedAreaId->toString()];
+        if ($selectedAreaId !== null && isset($allAreaNamesById[$selectedAreaId->toString()])) {
+            $activeAreaName = $allAreaNamesById[$selectedAreaId->toString()];
         }
 
         $resolver = new MultiYearReportingWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
@@ -113,9 +141,14 @@ final readonly class BuildWeeklySchedulePdfHandler
 
         $hasSensitiveAccess = $this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId, $facility->carrierId);
         $maxDetailLevel = $this->accessPolicy->maxWeeklySchedulePdfDetailLevel($query->actor);
-        $effectiveDetailLevel = $mode === BuildWeeklySchedulePdfQuery::MODE_SIMPLE
-            ? 1
-            : max(1, min($maxDetailLevel, $query->requestedDetailLevel ?? $facility->defaultViewDetailLevel));
+        if ($mode === BuildWeeklySchedulePdfQuery::MODE_SIMPLE) {
+            $effectiveDetailLevel = 1;
+        } elseif ($personalOnly) {
+            $maxPersonalDetail = $hasSensitiveAccess ? 6 : 3;
+            $effectiveDetailLevel = max(1, min($maxPersonalDetail, $query->requestedDetailLevel ?? 3));
+        } else {
+            $effectiveDetailLevel = max(1, min($maxDetailLevel, $query->requestedDetailLevel ?? $facility->defaultViewDetailLevel));
+        }
 
         if ($snapshot === null) {
             $maxDay = $query->showWeekend ? 7 : 5;
@@ -141,6 +174,8 @@ final readonly class BuildWeeklySchedulePdfHandler
                 showAzvInSchedule: $facility->effectiveAzvEnabled,
                 showRtInSchedule: $facility->effectiveRtEnabled,
                 showBuInSchedule: $facility->effectiveBuEnabled,
+                personalOnly: $personalOnly,
+                personalStaffDisplayName: null,
             );
         }
 
@@ -183,8 +218,27 @@ final readonly class BuildWeeklySchedulePdfHandler
         }
         /** @var list<StaffMemberRecord> $unassignedStaff */
         $unassignedStaff = [];
+        $personalMatchedStaff = null;
 
         foreach ($snapshot->staffMembers as $staff) {
+            if ($personalOnly) {
+                if (!$staff->id->equals($resolvedTargetStaffId)) {
+                    continue;
+                }
+                $personalMatchedStaff = $staff;
+                if ($staff->areaId === null) {
+                    $unassignedStaff[] = $staff;
+                } else {
+                    $areaIdString = $staff->areaId->toString();
+                    if (isset($allowedAreasById[$areaIdString])) {
+                        $staffByAreaId[$areaIdString][] = $staff;
+                    } else {
+                        $unassignedStaff[] = $staff;
+                    }
+                }
+                break;
+            }
+
             if (!$staff->isScheduledInRoster) {
                 continue;
             }
@@ -195,7 +249,7 @@ final readonly class BuildWeeklySchedulePdfHandler
 
             if ($staff->areaId === null) {
                 if (
-                    $query->selectedAreaId === null
+                    $selectedAreaId === null
                     && $this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, null, $facility->carrierId)
                 ) {
                     $unassignedStaff[] = $staff;
@@ -208,7 +262,7 @@ final readonly class BuildWeeklySchedulePdfHandler
                 continue;
             }
 
-            if ($query->selectedAreaId !== null && !$query->selectedAreaId->equals($staff->areaId)) {
+            if ($selectedAreaId !== null && !$selectedAreaId->equals($staff->areaId)) {
                 continue;
             }
 
@@ -237,6 +291,9 @@ final readonly class BuildWeeklySchedulePdfHandler
 
         if ($this->secondmentLookup !== null) {
             foreach ($this->secondmentLookup->findActiveForSourceFacilityInRange($facility->id, $weekFromIso, $weekToIso) as $sec) {
+                if ($personalOnly && $sec->staffId !== $resolvedTargetStaffId->toString()) {
+                    continue;
+                }
                 $outgoingSecondmentsByStaff[$sec->staffId][] = $sec;
                 if (!isset($relatedFacilityNames[$sec->targetFacilityId])) {
                     $targetFac = $this->facilityDirectory->findSummaryById(FacilityId::fromString($sec->targetFacilityId));
@@ -253,6 +310,9 @@ final readonly class BuildWeeklySchedulePdfHandler
                 if (isset($regularStaffIds[$sec->staffId])) {
                     continue;
                 }
+                if ($personalOnly && $sec->staffId !== $resolvedTargetStaffId->toString()) {
+                    continue;
+                }
                 $incomingSecondmentsByStaff[$sec->staffId][] = $sec;
                 if (!isset($relatedFacilityNames[$sec->sourceFacilityId])) {
                     $sourceFac = $this->facilityDirectory->findSummaryById(FacilityId::fromString($sec->sourceFacilityId));
@@ -263,10 +323,16 @@ final readonly class BuildWeeklySchedulePdfHandler
             foreach ($incomingSecondmentsByStaff as $secondmentList) {
                 $firstSec = $secondmentList[0];
                 $proxy = $this->resolveSecondedInStaffProxy($firstSec, $isoWeek->year);
+                if ($personalOnly) {
+                    $personalMatchedStaff ??= $proxy;
+                }
                 if ($proxy->areaId === null) {
                     if (
-                        $query->selectedAreaId === null
-                        && $this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, null, $facility->carrierId)
+                        $personalOnly
+                        || (
+                            $selectedAreaId === null
+                            && $this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, null, $facility->carrierId)
+                        )
                     ) {
                         $unassignedStaff[] = $proxy;
                     }
@@ -275,13 +341,28 @@ final readonly class BuildWeeklySchedulePdfHandler
 
                 $areaIdString = $proxy->areaId->toString();
                 if (!isset($allowedAreasById[$areaIdString])) {
+                    if ($personalOnly) {
+                        $unassignedStaff[] = $proxy;
+                    }
                     continue;
                 }
-                if ($query->selectedAreaId !== null && !$query->selectedAreaId->equals($proxy->areaId)) {
+                if ($selectedAreaId !== null && !$selectedAreaId->equals($proxy->areaId)) {
                     continue;
                 }
 
                 $staffByAreaId[$areaIdString][] = $proxy;
+            }
+        }
+
+        if ($personalOnly) {
+            if (
+                $personalMatchedStaff === null
+                || !$this->accessPolicy->canViewPersonalCalendar($query->actor, $query->facilityId, $personalMatchedStaff, $facility->carrierId)
+            ) {
+                throw new ReportingAccessDeniedException('Kein Zugriff auf diesen persoenlichen Wochenplan-PDF-Export.');
+            }
+            if ($personalMatchedStaff->areaId !== null && isset($allAreaNamesById[$personalMatchedStaff->areaId->toString()])) {
+                $activeAreaName = $allAreaNamesById[$personalMatchedStaff->areaId->toString()];
             }
         }
 
@@ -316,7 +397,7 @@ final readonly class BuildWeeklySchedulePdfHandler
 
         foreach ($allowedAreas as $area) {
             $areaIdString = $area->id->toString();
-            if ($query->selectedAreaId !== null && !$query->selectedAreaId->equals($area->id)) {
+            if ($selectedAreaId !== null && !$selectedAreaId->equals($area->id)) {
                 continue;
             }
 
@@ -345,6 +426,7 @@ final readonly class BuildWeeklySchedulePdfHandler
                     facilityId: $facility->id,
                     facilityCarrierId: $facility->carrierId,
                     activeAbsenceCatalog: $activeAbsenceCatalog,
+                    effectiveCodeCatalog: $effectiveCodeCatalog,
                     simpleFormatter: $simpleFormatter,
                     outgoingSecondmentsByStaff: $outgoingSecondmentsByStaff,
                     incomingSecondmentsByStaff: $incomingSecondmentsByStaff,
@@ -353,7 +435,7 @@ final readonly class BuildWeeklySchedulePdfHandler
             );
         }
 
-        if ($unassignedStaff !== [] && $query->selectedAreaId === null) {
+        if ($unassignedStaff !== [] && $selectedAreaId === null) {
             $areaGroups[] = new WeeklySchedulePdfAreaGroupView(
                 areaId: null,
                 areaName: self::UNASSIGNED_AREA_LABEL,
@@ -374,6 +456,7 @@ final readonly class BuildWeeklySchedulePdfHandler
                     facilityId: $facility->id,
                     facilityCarrierId: $facility->carrierId,
                     activeAbsenceCatalog: $activeAbsenceCatalog,
+                    effectiveCodeCatalog: $effectiveCodeCatalog,
                     simpleFormatter: $simpleFormatter,
                     outgoingSecondmentsByStaff: $outgoingSecondmentsByStaff,
                     incomingSecondmentsByStaff: $incomingSecondmentsByStaff,
@@ -407,6 +490,8 @@ final readonly class BuildWeeklySchedulePdfHandler
             showAzvInSchedule: $facility->effectiveAzvEnabled,
             showRtInSchedule: $facility->effectiveRtEnabled,
             showBuInSchedule: $facility->effectiveBuEnabled,
+            personalOnly: $personalOnly,
+            personalStaffDisplayName: $personalMatchedStaff?->displayName,
         );
     }
 
@@ -440,6 +525,7 @@ final readonly class BuildWeeklySchedulePdfHandler
         FacilityId $facilityId,
         ?CarrierId $facilityCarrierId,
         AbsenceCodeCatalog $activeAbsenceCatalog,
+        ScheduleCodeCatalog $effectiveCodeCatalog,
         SimpleScheduleCellFormatter $simpleFormatter,
         array $outgoingSecondmentsByStaff = [],
         array $incomingSecondmentsByStaff = [],
@@ -455,16 +541,22 @@ final readonly class BuildWeeklySchedulePdfHandler
             $incomingSecList = $incomingSecondmentsByStaff[$staffIdString] ?? [];
             $weekRow = $rowsByStaffId[$staffIdString] ?? null;
             $maskSensitive = $this->accessPolicy->shouldMaskSensitiveNote($actor, $facilityId, $staff, $facilityCarrierId);
+            $isOwnStaff = $this->accessPolicy->isOwnStaff($actor, $staff->id);
+            $isMaskedColleague = $actor->highestRole() === UserRole::Mitarbeiter && !$isOwnStaff;
             $canViewPrivateNote = $actor->hasEffectivePermission(Permission::ScheduleViewSensitive)
-                || $this->accessPolicy->isOwnStaff($actor, $staff->id);
+                || $isOwnStaff;
 
-            $visibleName = ($mode === BuildWeeklySchedulePdfQuery::MODE_SIMPLE && $useShortNames && $staff->shortName !== null && trim($staff->shortName) !== '')
-                ? trim($staff->shortName)
-                : $staff->displayName;
+            if ($isMaskedColleague) {
+                $visibleName = $staff->publicScheduleName();
+            } else {
+                $visibleName = ($mode === BuildWeeklySchedulePdfQuery::MODE_SIMPLE && $useShortNames && $staff->shortName !== null && trim($staff->shortName) !== '')
+                    ? trim($staff->shortName)
+                    : $staff->displayName;
 
-            if ($isSecondedInStaff && $mode === BuildWeeklySchedulePdfQuery::MODE_NORMAL) {
-                $sourceName = $relatedFacilityNames[$incomingSecList[0]->sourceFacilityId] ?? 'Andere Einrichtung';
-                $visibleName = sprintf('%s (Aushilfe aus %s)', $visibleName, $sourceName);
+                if ($isSecondedInStaff && $mode === BuildWeeklySchedulePdfQuery::MODE_NORMAL) {
+                    $sourceName = $relatedFacilityNames[$incomingSecList[0]->sourceFacilityId] ?? 'Andere Einrichtung';
+                    $visibleName = sprintf('%s (Aushilfe aus %s)', $visibleName, $sourceName);
+                }
             }
 
             $weekResult = ($mode === BuildWeeklySchedulePdfQuery::MODE_NORMAL && !$isSecondedInStaff)
@@ -547,18 +639,27 @@ final readonly class BuildWeeklySchedulePdfHandler
                             $plannedLines[] = $formatted;
                         }
                     }
-                    foreach ($dayRecord->allActualBlocks() as $block) {
-                        $formatted = $simpleFormatter->formatBlockRecord($block);
-                        if ($formatted !== null) {
-                            $actualLines[] = $formatted;
+                    if ($canViewPrivateNote) {
+                        foreach ($dayRecord->allActualBlocks() as $block) {
+                            $formatted = $simpleFormatter->formatBlockRecord($block);
+                            if ($formatted !== null) {
+                                $actualLines[] = $formatted;
+                            }
                         }
                     }
                 }
 
-                $displayNote = $this->resolveNormalDisplayNote($dayRecord, $maskSensitive, $activeAbsenceCatalog);
+                $displayNote = $this->resolveNormalDisplayNote(
+                    dayRecord: $dayRecord,
+                    maskSensitive: $maskSensitive,
+                    isMaskedColleague: $isMaskedColleague,
+                    hasPlannedShift: $plannedLines !== [],
+                    catalog: $activeAbsenceCatalog,
+                    effectiveCodeCatalog: $effectiveCodeCatalog,
+                );
                 $badgeLabel = null;
                 if ($absenceBadge !== null) {
-                    $badgeLabel = ($maskSensitive && $absenceBadge->category === 'sick')
+                    $badgeLabel = ($maskSensitive && ($absenceBadge->category === ApprovedAbsenceBadge::CATEGORY_SICK || $absenceBadge->isSensitive))
                         ? ReportingAccessPolicy::MASKED_ABSENCE_LABEL
                         : $absenceBadge->label;
                 }
@@ -692,7 +793,10 @@ final readonly class BuildWeeklySchedulePdfHandler
     private function resolveNormalDisplayNote(
         ?DayEntryRecord $dayRecord,
         bool $maskSensitive,
+        bool $isMaskedColleague,
+        bool $hasPlannedShift,
         AbsenceCodeCatalog $catalog,
+        ScheduleCodeCatalog $effectiveCodeCatalog,
     ): ?string {
         if ($dayRecord === null || $dayRecord->dayNote === null) {
             return null;
@@ -711,9 +815,24 @@ final readonly class BuildWeeklySchedulePdfHandler
         foreach ($tokens as $token) {
             if ($catalog->isSensitiveAbsenceNote($token)) {
                 $maskedTokens[] = ReportingAccessPolicy::MASKED_ABSENCE_LABEL;
-            } else {
-                $maskedTokens[] = $token;
+                continue;
             }
+
+            if ($isMaskedColleague) {
+                $matchedCode = $effectiveCodeCatalog->matchToken($token);
+                if ($matchedCode === null || $matchedCode->isSensitive) {
+                    if ($matchedCode !== null || !$hasPlannedShift) {
+                        $maskedTokens[] = ReportingAccessPolicy::MASKED_ABSENCE_LABEL;
+                    }
+                    continue;
+                }
+            }
+
+            $maskedTokens[] = $token;
+        }
+
+        if ($maskedTokens === []) {
+            return null;
         }
 
         return implode(' | ', array_unique($maskedTokens));

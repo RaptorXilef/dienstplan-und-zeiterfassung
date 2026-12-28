@@ -34,6 +34,8 @@ final readonly class WeeklySchedulePdfView
         public bool $showAzvInSchedule = true,
         public bool $showRtInSchedule = true,
         public bool $showBuInSchedule = true,
+        public bool $personalOnly = false,
+        public ?string $personalStaffDisplayName = null,
     ) {
     }
 

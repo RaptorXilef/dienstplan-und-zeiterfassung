@@ -6,9 +6,13 @@
 {% set showBalanceCol = report.hasSensitiveAccess and report.detailLevel >= 4 %}
 {% set showAccountsCol = report.hasSensitiveAccess and report.detailLevel >= 5 %}
 {% set showCountersCol = report.hasSensitiveAccess and report.detailLevel >= 6 %}
-{% set headerSubtitle = terms.isDefault
-  ? (report.facilityName ~ ' (' ~ report.weekRangeLabel ~ ') | Bereich: ' ~ report.activeAreaName)
-  : (terms.unitSingular ~ ': ' ~ report.facilityName ~ (carrierName ? (' | ' ~ terms.orgSingular ~ ': ' ~ carrierName) : '') ~ ' (' ~ report.weekRangeLabel ~ ') | Bereich: ' ~ report.activeAreaName) %}
+{% set headerSubtitle = report.personalOnly
+  ? ((report.personalStaffDisplayName ? (report.personalStaffDisplayName ~ ' | ') : '') ~ (terms.isDefault
+    ? (report.facilityName ~ ' (' ~ report.weekRangeLabel ~ ')')
+    : (terms.unitSingular ~ ': ' ~ report.facilityName ~ (carrierName ? (' | ' ~ terms.orgSingular ~ ': ' ~ carrierName) : '') ~ ' (' ~ report.weekRangeLabel ~ ')')))
+  : (terms.isDefault
+    ? (report.facilityName ~ ' (' ~ report.weekRangeLabel ~ ') | Bereich: ' ~ report.activeAreaName)
+    : (terms.unitSingular ~ ': ' ~ report.facilityName ~ (carrierName ? (' | ' ~ terms.orgSingular ~ ': ' ~ carrierName) : '') ~ ' (' ~ report.weekRangeLabel ~ ') | Bereich: ' ~ report.activeAreaName)) %}
 {% set headerBadges = [] %}
 {% if report.publicationStatus.value == 'draft' %}
   {% set headerBadges = [{label: 'ENTWURF - NOCH NICHT FREIGEGEBEN', variant: 'warning'}] %}
@@ -20,7 +24,7 @@
 
 {{ include('reporting/pdf/_pdf_brand_header.html.twig', {
   brandLogos: brandLogos,
-  title: 'Wochenplan - KW ' ~ ('%02d'|format(report.weekNumber)) ~ ' / ' ~ report.year,
+  title: (report.personalOnly ? 'Persoenlicher Wochenplan - KW ' : 'Wochenplan - KW ') ~ ('%02d'|format(report.weekNumber)) ~ ' / ' ~ report.year,
   subtitle: headerSubtitle,
   badges: headerBadges,
   metaLines: ['Erstellt am: ' ~ generatedAt],
@@ -162,7 +166,7 @@
   <div class="pdf-legend">
     Detailgrad: Stufe {{ report.detailLevel }}
     | Stand: {{ report.source == 'published' ? 'Freigegebener Stand' : 'Aktueller Planungsstand' }}
-    {% if not report.hasSensitiveAccess %}
+    {% if not report.hasSensitiveAccess and not report.personalOnly %}
       | Sensible Abwesenheiten ausserhalb des eigenen Bereichs werden neutralisiert.
     {% endif %}
   </div>

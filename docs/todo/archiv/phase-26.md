@@ -5,7 +5,7 @@
 
 1. Neuaufbau der linken Navigation als **additives, relevanzsortiertes 3-Ebenen-Rollen-Menue** (von unten nach oben gedreht: persoenlicher Alltag oben -> Planung & Team -> Leitung & Einrichtung -> Region -> Organisation/Traeger -> System/Admin unten; max. 3 Ebenen inkl. Top-5 + einklappbarem `Weiteres`) sowie alle **4 Rollen-Cockpits** (Mitarbeiter inkl. "Meine Woche" & EES-Erinnerung, Leitung inkl. "Wer ist gerade da?", Regional-Cockpit und Traeger-Cockpit).
 2. Vollstaendige Umsetzung aller `[P1]`- und wirkungsvollen `[P2]`-Befunde aus dem 98-Routen-UX-Audit (`.cache/antigravity/26-audit-cluster-{a,b,c}.md`): gemeinsamer Ungespeichert-Schutz, Step-Up- & Dialog-Schutznetze, Progressive Disclosure, Abbau von Doppelungen und ruhige `(i)`-Klartext-Hilfen - bei 0 Funktionsverlust.
-   Alle 16 `[P3]`-Feinschliff-Punkte folgen gesammelt in `docs/todo/phasen/phase-27.md` direkt vor `v1.0.0`.
+   Alle 16 `[P3]`-Feinschliff-Punkte folgen gesammelt in `docs/todo/archiv/phase-27.md` direkt vor `v1.0.0`.
 
 ---
 

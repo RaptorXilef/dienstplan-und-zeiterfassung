@@ -4,6 +4,7 @@
 
 {% block stylesheets %}
     {{ parent() }}
+    {{ vite_entry_link_tags('print-landscape') }}
     <link rel="stylesheet" href="{{ path('app_schedule_code_styles', {facilityId: schedule.facilityId, v: schedule.codeStyleVersion}) }}">
 {% endblock %}
 
@@ -31,6 +32,7 @@
             personalCalendarYear: personalCalendarYear,
             personalCalendarMonth: personalCalendarMonth,
             canPrintSchedule: canPrintSchedule,
+            canDownloadPersonalPdf: canDownloadPersonalPdf,
             canViewTimeTracking: canViewTimeTracking,
             canViewShiftChanges: canViewShiftChanges,
             canSubmitOwnDayEvents: canSubmitOwnDayEvents,
@@ -139,19 +141,23 @@
                             personalStaffId: linkedStaffId|default(null),
                         }, with_context: false) }}
                         {% if canPrintSchedule %}
+                            <button type="button" class="btn btn-secondary" data-print-trigger>Drucken</button>
+                        {% endif %}
+                        {% if canDownloadWeeklyPdf %}
                             <a
                                 class="btn btn-secondary"
+                                data-schedule-pdf-save-link
                                 data-direct-print-pdf-link
-                                href="{{ path('app_schedule_week', {
+                                href="{{ path('app_reporting_weekly_schedule_pdf', {
                                     facilityId: schedule.facilityId,
                                     year: schedule.year,
                                     week: schedule.weekNumber,
-                                    view: 'simple',
+                                    mode: 'normal',
                                     area: schedule.selectedAreaId,
                                     detail: schedule.detailLevel,
                                     weekend: schedule.showWeekend ? 1 : null,
                                 }) }}"
-                            >Drucken / PDF</a>
+                            >Als PDF speichern</a>
                         {% endif %}
                     {% elseif isEmployeeViewer %}
                         {% if canShowCalendarSwitcher %}
@@ -169,6 +175,37 @@
                         {% endif %}
                         {% if showHeaderPrint %}
                             <button type="button" class="btn btn-secondary" data-print-trigger>Drucken</button>
+                        {% endif %}
+                        {% if canDownloadWeeklyPdf %}
+                            {% if employeesCanViewTeamSchedule %}
+                                <a
+                                    class="btn btn-secondary"
+                                    data-schedule-pdf-save-link
+                                    href="{{ path('app_reporting_weekly_schedule_pdf', {
+                                        facilityId: schedule.facilityId,
+                                        year: schedule.year,
+                                        week: schedule.weekNumber,
+                                        mode: 'normal',
+                                        source: 'published',
+                                        area: schedule.selectedAreaId,
+                                        weekend: schedule.showWeekend ? 1 : null,
+                                    }) }}"
+                                >Als PDF speichern</a>
+                            {% elseif linkedStaffId is not null %}
+                                <a
+                                    class="btn btn-secondary"
+                                    data-schedule-pdf-save-link
+                                    href="{{ path('app_reporting_weekly_schedule_pdf', {
+                                        facilityId: schedule.facilityId,
+                                        year: schedule.year,
+                                        week: schedule.weekNumber,
+                                        view: 'personal',
+                                        staff: linkedStaffId,
+                                        source: 'published',
+                                        weekend: schedule.showWeekend ? 1 : null,
+                                    }) }}"
+                                >Als PDF speichern</a>
+                            {% endif %}
                         {% endif %}
                     {% endif %}
                     {% if showHeaderFacilityBack %}

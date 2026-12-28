@@ -36,6 +36,20 @@
       {% if canPrintSchedule %}
         <button type="button" class="btn btn-secondary" data-print-trigger>Drucken</button>
       {% endif %}
+      {% if canDownloadPersonalPdf and activeStaffId is not null %}
+        <a
+          class="btn btn-secondary"
+          data-schedule-pdf-save-link
+          href="{{ path('app_reporting_weekly_schedule_pdf', {
+            facilityId: schedule.facilityId,
+            year: schedule.year,
+            week: schedule.weekNumber,
+            view: 'personal',
+            staff: activeStaffId,
+            weekend: personalWeekendParam,
+          }) }}"
+        >Als PDF speichern</a>
+      {% endif %}
     </div>
   </section>
 
