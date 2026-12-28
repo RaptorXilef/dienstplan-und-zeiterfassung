@@ -1,5 +1,25 @@
 type ReleaseFilterKey = 'all' | 'open' | 'draft' | 'modified_after_publish' | 'published';
 
+export function formatSelectOpenWeeksLabel(visibleOpenCount: number): string {
+  if (visibleOpenCount <= 0) {
+    return 'Keine offenen in dieser Ansicht';
+  }
+  if (visibleOpenCount === 1) {
+    return '1 sichtbare offene auswaehlen';
+  }
+  return `Alle ${visibleOpenCount} sichtbaren offenen auswaehlen`;
+}
+
+export function filterVisibleOpenKeys(items: ReadonlyArray<{ key: string; isHidden: boolean }>): string[] {
+  const result: string[] = [];
+  for (const item of items) {
+    if (!item.isHidden) {
+      result.push(item.key);
+    }
+  }
+  return result;
+}
+
 function isReleaseFilterKey(value: string): value is ReleaseFilterKey {
   return (
     value === 'all' ||
@@ -80,6 +100,8 @@ export function initReleaseCalendar(root: HTMLElement): void {
       emptyFilterNotice.hidden = visibleCardCount > 0;
     }
 
+    syncSelectOpenButton();
+
     if (updateUrl) {
       const url = new URL(window.location.href);
       if (filter === 'all') {
@@ -89,6 +111,22 @@ export function initReleaseCalendar(root: HTMLElement): void {
       }
       window.history.replaceState(null, '', url.toString());
     }
+  }
+
+  function getVisibleOpenCheckboxes(): HTMLInputElement[] {
+    return checkboxes.filter((cb) => {
+      const card = cb.closest<HTMLElement>('[data-release-week-card]');
+      return card !== null && !card.hidden;
+    });
+  }
+
+  function syncSelectOpenButton(): void {
+    if (!selectOpenBtn) {
+      return;
+    }
+    const visibleCount = getVisibleOpenCheckboxes().length;
+    selectOpenBtn.disabled = visibleCount === 0;
+    selectOpenBtn.textContent = formatSelectOpenWeeksLabel(visibleCount);
   }
 
   function syncSelectionState(): void {
@@ -136,12 +174,8 @@ export function initReleaseCalendar(root: HTMLElement): void {
 
   if (selectOpenBtn) {
     selectOpenBtn.addEventListener('click', () => {
-      const visibleCheckboxes = checkboxes.filter((cb) => {
-        const card = cb.closest<HTMLElement>('[data-release-week-card]');
-        return card !== null && !card.hidden;
-      });
-      const targetBoxes = visibleCheckboxes.length > 0 ? visibleCheckboxes : checkboxes;
-      for (const cb of targetBoxes) {
+      const visibleCheckboxes = getVisibleOpenCheckboxes();
+      for (const cb of visibleCheckboxes) {
         cb.checked = true;
       }
       syncSelectionState();

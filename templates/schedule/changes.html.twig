@@ -22,66 +22,18 @@
     {# ----------------------------------------------------------------- #}
     {% if timeCorrectionOverview.timeTrackingEnabled and timeCorrectionOverview.canDecideAny and timeCorrectionOverview.pendingForManagement is not empty %}
         <section class="card" id="management-time-corrections" aria-labelledby="tc-mgmt-title">
-            <div class="card-header">
+            <div class="banner banner-info" role="status">
                 <div>
-                    <h2 id="tc-mgmt-title">Offene Arbeitszeitkorrektur-Antraege ({{ timeCorrectionOverview.pendingForManagement|length }})</h2>
-                    <p class="text-muted">Eingereichte Korrekturwuensche zur Stempeluhr fuer schnelle 1-Klick-Freigabe.</p>
+                    <h2 id="tc-mgmt-title">{{ timeCorrectionOverview.pendingForManagement|length }} offene(r) Arbeitszeitkorrektur-Antrag/-Antraege</h2>
+                    <p class="text-muted">
+                        Alle offenen Antraege (Abwesenheiten, Ruecknahmen, Arbeitszeitkorrekturen, Homeoffice und Attestanforderungen) werden gebuendelt in der zentralen Genehmigungs-Warteschlange bearbeitet.
+                    </p>
                 </div>
-                <span class="badge badge-warning">{{ timeCorrectionOverview.pendingForManagement|length }} offen</span>
-            </div>
-            <div class="change-proposal-list">
-                {% for tc in timeCorrectionOverview.pendingForManagement %}
-                    <article class="change-proposal-card">
-                        <div class="card-header">
-                            <div>
-                                <strong>{{ tc.staffDisplayName }}</strong>
-                                {% if tc.areaName %}
-                                    <span class="badge">{{ tc.areaName }}</span>
-                                {% endif %}
-                                <span class="badge badge-muted">Arbeitszeitkorrektur</span>
-                                {% if tc.requiresLeadApproval %}
-                                    <span class="badge badge-info">Leitungs-Freigabe</span>
-                                {% endif %}
-                            </div>
-                            <span class="text-muted tabular-nums">Eingereicht am {{ tc.createdAtLabel }}</span>
-                        </div>
-                        <p>
-                            <strong>Tag:</strong> <span class="tabular-nums">{{ tc.workDateLabel }}</span> |
-                            <strong>Beantragt:</strong> <strong class="tabular-nums">{{ tc.proposedTimeRange }}</strong>
-                            (Pause: <span class="tabular-nums">{{ tc.proposedBreakMinutes }} min</span>)
-                        </p>
-                        <p class="text-muted"><strong>Begruendung:</strong> {{ tc.reason }}</p>
-                        {% if tc.canDecide %}
-                            <div class="inline-form">
-                                <form method="post" action="{{ path('app_absence_requests_time_correction_decide', {facilityId: facilityId, requestId: tc.id}) }}">
-                                    <input type="hidden" name="_token" value="{{ csrf_token('time_correction_decide_' ~ tc.id) }}">
-                                    <input type="hidden" name="decision" value="approve">
-                                    <input type="hidden" name="return_to" value="schedule_changes">
-                                    <button type="submit" class="btn btn-primary touch-action">Korrektur genehmigen (1-Klick)</button>
-                                </form>
-                                <button type="button" class="btn btn-danger touch-action" data-dialog-open="reject-tc-{{ tc.id }}">Ablehnen</button>
-                            </div>
-                            <dialog id="reject-tc-{{ tc.id }}" class="app-dialog" aria-labelledby="reject-tc-title-{{ tc.id }}">
-                                <h3 id="reject-tc-title-{{ tc.id }}">Arbeitszeitkorrektur ablehnen</h3>
-                                <form method="post" action="{{ path('app_absence_requests_time_correction_decide', {facilityId: facilityId, requestId: tc.id}) }}" class="form-stack">
-                                    <input type="hidden" name="_token" value="{{ csrf_token('time_correction_decide_' ~ tc.id) }}">
-                                    <input type="hidden" name="decision" value="reject">
-                                    <input type="hidden" name="return_to" value="schedule_changes">
-                                    <div class="form-field">
-                                        <label for="reject-tc-reason-{{ tc.id }}">Begruendung (optional)</label>
-                                        <input id="reject-tc-reason-{{ tc.id }}" name="decision_reason" type="text" maxlength="300" placeholder="z. B. Bitte reale Pausenzeit pruefen">
-                                    </div>
-                                    <div class="form-actions">
-                                        <button type="submit" class="btn btn-danger">Ablehnen</button>
-                                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                    </div>
-                                </form>
-                            </dialog>
-                        {% else %}
-                            <p class="text-muted">Wartet auf Leitungs-Freigabe durch zugewiesene Freigeber.</p>
-                        {% endif %}
-                    </article>
-                {% endfor %}
+                <a
+                    class="btn btn-primary touch-action"
+                    href="{{ path('app_absence_requests_hub', {facilityId: facilityId, tab: 'approvals'}) }}"
+                    data-tc-approvals-link
+                >In Genehmigungen pruefen</a>
             </div>
         </section>
     {% endif %}
@@ -435,7 +387,7 @@
                     <p class="text-muted">
                         Unterstuetzt auch unterschiedliche Wochenstunden: Geben Sie fuer beide Personen die jeweiligen neuen Zeiten an (z. B. 07:30-16:00 und 11:30-17:30).
                     </p>
-                    <form method="post" action="{{ path('app_schedule_changes_submit', {facilityId: facilityId}) }}" class="form-stack">
+                    <form method="post" action="{{ path('app_schedule_changes_submit', {facilityId: facilityId}) }}" class="form-stack" data-shift-swap-form>
                         <input type="hidden" name="_token" value="{{ csrf_token('shift_change_submit_' ~ facilityId) }}">
                         <input type="hidden" name="type" value="shift_swap">
 
@@ -473,25 +425,35 @@
                             </div>
                         </div>
 
+                        <label class="checkbox-field">
+                            <input type="checkbox" id="swap-cross-day-toggle" data-swap-cross-day-toggle>
+                            <span>Tausch an anderem Tag (z. B. Montag gegen Freitag)</span>
+                        </label>
+
+                        <div class="form-field" data-swap-partner-date-wrap hidden>
+                            <label for="swap-partner-date">Datum Tauschpartner (Person 2, Werktag Mo-Fr)</label>
+                            <input id="swap-partner-date" name="partner_work_date" type="date" disabled>
+                        </div>
+
                         <div class="form-row">
                             <div class="form-field">
-                                <label for="swap-init-start">Eigene neue Zeit von (HH:MM)</label>
-                                <input id="swap-init-start" name="initiator_block1_start" type="text" required placeholder="07:30">
+                                <label for="swap-init-start">{{ hub.isPlannerOrManager ? 'Neue Zeit Person 1 von (HH:MM)' : 'Eigene neue Zeit von (HH:MM)' }}</label>
+                                <input id="swap-init-start" name="initiator_block1_start" type="text" inputmode="numeric" maxlength="5" data-time-input required placeholder="07:30">
                             </div>
                             <div class="form-field">
-                                <label for="swap-init-end">Eigene neue Zeit bis (HH:MM)</label>
-                                <input id="swap-init-end" name="initiator_block1_end" type="text" required placeholder="16:00">
+                                <label for="swap-init-end">{{ hub.isPlannerOrManager ? 'Neue Zeit Person 1 bis (HH:MM)' : 'Eigene neue Zeit bis (HH:MM)' }}</label>
+                                <input id="swap-init-end" name="initiator_block1_end" type="text" inputmode="numeric" maxlength="5" data-time-input required placeholder="16:00">
                             </div>
                         </div>
 
                         <div class="form-row">
                             <div class="form-field">
                                 <label for="swap-partner-start">Neue Zeit Tauschpartner von (HH:MM)</label>
-                                <input id="swap-partner-start" name="partner_block1_start" type="text" required placeholder="11:30">
+                                <input id="swap-partner-start" name="partner_block1_start" type="text" inputmode="numeric" maxlength="5" data-time-input required placeholder="11:30">
                             </div>
                             <div class="form-field">
                                 <label for="swap-partner-end">Neue Zeit Tauschpartner bis (HH:MM)</label>
-                                <input id="swap-partner-end" name="partner_block1_end" type="text" required placeholder="17:30">
+                                <input id="swap-partner-end" name="partner_block1_end" type="text" inputmode="numeric" maxlength="5" data-time-input required placeholder="17:30">
                             </div>
                         </div>
 
@@ -511,7 +473,7 @@
                     <p class="text-muted">
                         Uebernahme eines Dienstes fuer eine krankgemeldete Person oder spontane Verlaengerung des eigenen Dienstes (z. B. 09:00-15:00 &rarr; 07:30-16:00).
                     </p>
-                    <form method="post" action="{{ path('app_schedule_changes_submit', {facilityId: facilityId}) }}" class="form-stack">
+                    <form method="post" action="{{ path('app_schedule_changes_submit', {facilityId: facilityId}) }}" class="form-stack" data-shift-coverage-form>
                         <input type="hidden" name="_token" value="{{ csrf_token('shift_change_submit_' ~ facilityId) }}">
 
                         <div class="form-row">
@@ -544,7 +506,7 @@
                                     </select>
                                 </div>
                             {% endif %}
-                            <div class="form-field">
+                            <div class="form-field" data-cov-partner-wrap hidden>
                                 <label for="cov-partner">Vertretene Person (bei Verlaengerung optional)</label>
                                 <select id="cov-partner" name="partner_staff_id">
                                     <option value="">Keine / optional</option>
@@ -562,11 +524,11 @@
                         <div class="form-row">
                             <div class="form-field">
                                 <label for="cov-start">Neue Dienstzeit von (HH:MM)</label>
-                                <input id="cov-start" name="initiator_block1_start" type="text" required placeholder="07:30">
+                                <input id="cov-start" name="initiator_block1_start" type="text" inputmode="numeric" maxlength="5" data-time-input required placeholder="07:30">
                             </div>
                             <div class="form-field">
                                 <label for="cov-end">Neue Dienstzeit bis (HH:MM)</label>
-                                <input id="cov-end" name="initiator_block1_end" type="text" required placeholder="16:00">
+                                <input id="cov-end" name="initiator_block1_end" type="text" inputmode="numeric" maxlength="5" data-time-input required placeholder="16:00">
                             </div>
                         </div>
 

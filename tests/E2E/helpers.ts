@@ -163,12 +163,14 @@ export async function enrollAndLoginKioskPin(page: Page, fixture: E2eFixture): P
     }
 
     await Promise.all([
-      page.waitForURL((url) => url.pathname.includes('/time-tracking')),
+      page.waitForURL((url) => url.pathname.endsWith(`/kiosk/${fixture.facilityId}/punch`)),
       page.getByRole('button', { name: 'PIN-Login fuer dieses Geraet aktivieren' }).click(),
     ]);
 
-    await logoutViaTopbar(page);
-    await page.goto(kioskUrl);
+    await Promise.all([
+      page.waitForURL((url) => url.pathname.endsWith(kioskUrl)),
+      page.getByRole('button', { name: 'Fertig / Abmelden (zurueck zur Auswahl)' }).click(),
+    ]);
   }
 
   await expect(existingCards.first()).toBeVisible();

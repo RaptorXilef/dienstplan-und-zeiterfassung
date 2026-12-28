@@ -21,6 +21,7 @@ use App\TimeTracking\Domain\DayWorkTimelineBuilder;
 use App\TimeTracking\Domain\ManagementAlertEvaluator;
 use App\TimeTracking\Domain\ManagementAlertRecordInput;
 use App\TimeTracking\Domain\OvernightShiftPolicy;
+use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\RestPeriodEvaluator;
 use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
 use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
@@ -121,6 +122,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
 
         $statusFilter = in_array($query->statusFilter, [
             LoadFacilityTimeTrackingOverviewQuery::FILTER_ALL,
+            LoadFacilityTimeTrackingOverviewQuery::FILTER_PRESENT,
             LoadFacilityTimeTrackingOverviewQuery::FILTER_EDITED,
             LoadFacilityTimeTrackingOverviewQuery::FILTER_PENDING,
             LoadFacilityTimeTrackingOverviewQuery::FILTER_DISPUTED,
@@ -138,6 +140,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
         $revisionsByRecordId = $this->revisionRepository->findByTimeRecordIds($recordIds);
 
         $totalCount = 0;
+        $presentCount = 0;
         $editedCount = 0;
         $pendingCount = 0;
         $disputedCount = 0;
@@ -158,6 +161,13 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             }
 
             ++$totalCount;
+            $isCurrentlyPresent = in_array($record->getStatus(), [
+                PunchSessionStatus::Working,
+                PunchSessionStatus::OnBreak,
+            ], true);
+            if ($isCurrentlyPresent) {
+                ++$presentCount;
+            }
             if ($record->wasRetroactivelyEdited()) {
                 ++$editedCount;
             }
@@ -170,6 +180,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             }
 
             $matchesFilter = match ($statusFilter) {
+                LoadFacilityTimeTrackingOverviewQuery::FILTER_PRESENT => $isCurrentlyPresent,
                 LoadFacilityTimeTrackingOverviewQuery::FILTER_EDITED => $record->wasRetroactivelyEdited(),
                 LoadFacilityTimeTrackingOverviewQuery::FILTER_PENDING => $record->getConfirmationStatus() === TimeEntryConfirmationStatus::PendingEmployeeConfirmation,
                 LoadFacilityTimeTrackingOverviewQuery::FILTER_DISPUTED => $record->getConfirmationStatus() === TimeEntryConfirmationStatus::DisputedByEmployee,
@@ -319,6 +330,9 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             }
         }
 
+        $todayYear = (int) $this->clock->today()->format('Y');
+        $availableYears = range(min($year, $todayYear) - 2, max($year, $todayYear) + 1);
+
         return new FacilityTimeTrackingOverviewView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
@@ -347,6 +361,8 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             pendingRemoteWorkRequestCount: $pendingRemoteWorkRequestCount,
             openPastRecords: $openPastRecords,
             activeOvernightRecords: $activeOvernightRecords,
+            presentCount: $presentCount,
+            availableYears: $availableYears,
         );
     }
 }

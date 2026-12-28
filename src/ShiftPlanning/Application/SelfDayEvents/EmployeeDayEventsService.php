@@ -37,6 +37,8 @@ final readonly class EmployeeDayEventsService
         3 => 'Mi',
         4 => 'Do',
         5 => 'Fr',
+        6 => 'Sa',
+        7 => 'So',
     ];
 
     public function __construct(
@@ -52,6 +54,7 @@ final readonly class EmployeeDayEventsService
         AuthenticatedActorInterface $actor,
         ?int $requestedYear = null,
         ?int $requestedWeek = null,
+        bool $requestedWeekend = false,
     ): EmployeeDayEventsView {
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
         if ($facility === null) {
@@ -136,10 +139,17 @@ final readonly class EmployeeDayEventsService
             }
         }
 
-        $workdays = $isoWeek->workdays();
+        $hasWeekendEntries = $weekSchedule !== null && $this->weekHasWeekendContent($weekSchedule);
+        $showWeekend = $hasWeekendEntries || $requestedWeekend;
+        if ($showWeekend) {
+            $weekRangeLabel = sprintf('Mo %s - So %s', $isoWeek->monday()->format('d.m.'), $isoWeek->sunday()->format('d.m.Y'));
+        }
+
+        $weekDates = $showWeekend ? $isoWeek->allDays() : $isoWeek->workdays();
+        $maxDay = $showWeekend ? 7 : 5;
         $days = [];
-        for ($dayNum = 1; $dayNum <= 5; ++$dayNum) {
-            $date = $workdays[$dayNum - 1];
+        for ($dayNum = 1; $dayNum <= $maxDay; ++$dayNum) {
+            $date = $weekDates[$dayNum - 1];
             $entry = $staffRow?->days[$dayNum] ?? null;
 
             $shiftParts = [];
@@ -202,11 +212,13 @@ final readonly class EmployeeDayEventsService
             days: $days,
             selfEntryTemplates: $selfEntryTemplates,
             targetAreas: $targetAreas,
+            showWeekend: $showWeekend,
+            hasWeekendEntries: $hasWeekendEntries,
         );
     }
 
     /**
-     * @return array{year: int, week: int, coverageWarnings: list<string>}
+     * @return array{year: int, week: int, coverageWarnings: list<string>, isWeekend: bool}
      */
     public function addSelfEvent(
         FacilityId $facilityId,
@@ -218,6 +230,7 @@ final readonly class EmployeeDayEventsService
         ?string $targetAreaIdRaw,
         ?string $note,
         ?string $privateNote,
+        bool $allowWeekend = false,
     ): array {
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
         if ($facility === null) {
@@ -235,14 +248,24 @@ final readonly class EmployeeDayEventsService
         }
 
         $dayOfWeek = (int) $date->format('N');
-        if ($dayOfWeek > 5) {
-            throw new ScheduleInputValidationException('Tagesereignisse koennen nur fuer Arbeitstage (Montag bis Freitag) eingetragen werden.');
-        }
-
         $isoWeek = IsoWeek::fromDate($date);
         $snapshot = $this->workspaceRepository->load($facility->id, $isoWeek->year);
         if ($snapshot === null) {
             throw new ScheduleInputValidationException(sprintf('Fuer das Planungsjahr %d liegt kein Arbeitsbereich vor.', $isoWeek->year));
+        }
+
+        if ($dayOfWeek > 5) {
+            $existingWeekForCheck = null;
+            foreach ($snapshot->weeks as $week) {
+                if ($week->weekNumber === $isoWeek->week) {
+                    $existingWeekForCheck = $week;
+                    break;
+                }
+            }
+            $weekAllowsWeekend = $allowWeekend || ($existingWeekForCheck !== null && $this->weekHasWeekendContent($existingWeekForCheck));
+            if (!$weekAllowsWeekend) {
+                throw new ScheduleInputValidationException('Tagesereignisse koennen nur fuer Arbeitstage (Montag bis Freitag) oder aktive Wochenendtage eingetragen werden.');
+            }
         }
 
         $staff = $this->findStaff($snapshot->staffMembers, $linkedStaffId);
@@ -380,6 +403,7 @@ final readonly class EmployeeDayEventsService
             'year' => $isoWeek->year,
             'week' => $isoWeek->week,
             'coverageWarnings' => $coverageWarnings,
+            'isWeekend' => $dayOfWeek > 5,
         ];
     }
 
@@ -547,6 +571,21 @@ final readonly class EmployeeDayEventsService
         $this->workspaceRepository->save($snapshot->withWeeks($updatedWeeks));
 
         return ['year' => $year, 'week' => $weekNumber];
+    }
+
+    private function weekHasWeekendContent(WeekScheduleRecord $week): bool
+    {
+        if (isset($week->facilityDayNotices[6]) || isset($week->facilityDayNotices[7])) {
+            return true;
+        }
+
+        foreach ($week->employeeRows as $row) {
+            if (isset($row->days[6]) || isset($row->days[7])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

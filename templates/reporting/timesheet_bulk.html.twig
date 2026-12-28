@@ -18,15 +18,20 @@
                     {% else %}
                         <span class="badge badge-muted">Geplante Dienstzeiten</span>
                     {% endif %}
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'bulk-ts-saldo-source-tip',
+                      label: bulk.usesTrackedTime ? 'Gestempelte Ist-Zeiten' : 'Geplante Dienstzeiten',
+                      text: 'Gibt an, ob Ihr Zeitkonto aus der Live-Stempeluhr (tatsaechliche Stempelzeiten) oder aus dem freigegebenen Dienstplan berechnet wird.',
+                    }, with_context: false) }}
                 </p>
             </div>
             <div class="card-actions">
                 {% if bulk.workspaceLoaded and bulk.timesheets is not empty %}
-                    <button type="button" class="btn btn-primary" data-print-trigger>Alle drucken</button>
+                    <button type="button" class="btn btn-primary" title="Browser-Druckvorschau" data-print-trigger>Drucken</button>
                     <a
                         class="btn btn-secondary"
                         href="{{ path('app_reporting_timesheet_bulk_pdf', {facilityId: bulk.facilityId, year: bulk.year, month: bulk.month, area: bulk.selectedAreaId}) }}"
-                    >Sammel-PDF herunterladen</a>
+                    >Als PDF speichern</a>
                 {% endif %}
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: bulk.facilityId, year: bulk.year}) }}">Alle Berichte</a>
             </div>
@@ -92,11 +97,41 @@
             </section>
 
             {% if bulk.canViewSignatureCounts and bulk.timesheets is not empty %}
-                <section class="bulk-ees-summary no-print" aria-label="Status elektronischer Unterschriften">
-                    <strong>Elektronische Unterschriften (EES):</strong>
-                    <span class="badge badge-success-soft">Unterschrieben: {{ bulk.signedSignatureCount }}</span>
-                    <span class="badge badge-warning">Nach Unterschrift geaendert: {{ bulk.changedSignatureCount }}</span>
-                    <span class="badge badge-muted">Offen: {{ bulk.unsignedSignatureCount }}</span>
+                <section class="bulk-ees-summary no-print" aria-label="Status elektronischer Unterschriften" data-bulk-ees-filter-bar>
+                    <span class="bulk-ees-summary-label">
+                        <strong>Elektronische Unterschriften (EES)</strong>
+                        {{ include('_partials/_info_tip.html.twig', {
+                          id: 'bulk-ts-ees-summary-tip',
+                          label: 'EES',
+                          text: 'Einfache elektronische Unterschrift: Digitaler Nachweis mit Name, Zeitstempel und Pruefsumme fuer den abgeschlossenen Monat.',
+                        }, with_context: false) }}:
+                    </span>
+                    <div class="bulk-ees-filter-pills" role="group" aria-label="Boegen nach Unterschriftsstatus filtern">
+                        <button
+                            type="button"
+                            class="release-filter-pill is-active"
+                            data-bulk-ees-filter="all"
+                            aria-pressed="true"
+                        >Alle: {{ bulk.timesheets|length }}</button>
+                        <button
+                            type="button"
+                            class="release-filter-pill"
+                            data-bulk-ees-filter="unsigned"
+                            aria-pressed="false"
+                        >Offen: {{ bulk.unsignedSignatureCount }}</button>
+                        <button
+                            type="button"
+                            class="release-filter-pill"
+                            data-bulk-ees-filter="changed_after_signature"
+                            aria-pressed="false"
+                        >Nach Unterschrift geaendert: {{ bulk.changedSignatureCount }}</button>
+                        <button
+                            type="button"
+                            class="release-filter-pill"
+                            data-bulk-ees-filter="valid"
+                            aria-pressed="false"
+                        >Unterschrieben: {{ bulk.signedSignatureCount }}</button>
+                    </div>
                 </section>
             {% endif %}
 
@@ -108,10 +143,45 @@
                     </p>
                 </section>
             {% else %}
+                <nav class="card bulk-jump-index no-print" aria-label="Schnellsprung zu Mitarbeitenden" data-bulk-jump-index>
+                    <span class="bulk-jump-index-label text-muted">Direkt zu Bogen:</span>
+                    <div class="bulk-jump-index-links">
+                        {% for timesheet in bulk.timesheets %}
+                            {% set sheetEesStatus = timesheet.signatureSummary is not null and timesheet.isCompletedMonth and timesheet.signatureSummary.canViewSignatureDetails ? timesheet.signatureSummary.status.value : 'none' %}
+                            <a
+                                class="bulk-jump-link"
+                                href="#bulk-sheet-{{ timesheet.staffId }}"
+                                data-bulk-jump-link
+                                data-ees-status="{{ sheetEesStatus }}"
+                            >
+                                <span>{{ timesheet.staffDisplayName }}</span>
+                                {% if sheetEesStatus == 'valid' %}
+                                    <span class="bulk-jump-dot bulk-jump-dot--valid" title="Unterschrieben" aria-label="Unterschrieben"></span>
+                                {% elseif sheetEesStatus == 'changed_after_signature' %}
+                                    <span class="bulk-jump-dot bulk-jump-dot--changed" title="Nach Unterschrift geaendert" aria-label="Nach Unterschrift geaendert"></span>
+                                {% elseif sheetEesStatus == 'unsigned' %}
+                                    <span class="bulk-jump-dot bulk-jump-dot--unsigned" title="Offen" aria-label="Offen"></span>
+                                {% endif %}
+                            </a>
+                        {% endfor %}
+                    </div>
+                </nav>
+
+                <section class="card empty-state no-print" data-bulk-filter-empty hidden>
+                    <h2>Keine Boegen fuer diesen Statusfilter</h2>
+                    <p class="text-muted">Fuer den gewaehlten Unterschriftsstatus gibt es in dieser Ansicht keine Eintraege.</p>
+                </section>
+
                 {% set bulkBrandLogos = brand_logos(bulk.facilityId) %}
                 <div class="bulk-timesheet-list">
                     {% for timesheet in bulk.timesheets %}
-                        <article class="card report-sheet timesheet-sheet bulk-timesheet-sheet timesheet-density-{{ timesheet.printDensity }}">
+                        {% set sheetEesStatus = timesheet.signatureSummary is not null and timesheet.isCompletedMonth and timesheet.signatureSummary.canViewSignatureDetails ? timesheet.signatureSummary.status.value : 'none' %}
+                        <article
+                            id="bulk-sheet-{{ timesheet.staffId }}"
+                            class="card report-sheet timesheet-sheet bulk-timesheet-sheet timesheet-density-{{ timesheet.printDensity }}"
+                            data-bulk-sheet
+                            data-ees-status="{{ sheetEesStatus }}"
+                        >
                             <header class="report-sheet-header">
                                 {{ include('_partials/_brand_logo_slot.html.twig', {
                                     logos: bulkBrandLogos,
@@ -412,20 +482,47 @@
                                                 </div>
                                                 <div>
                                                     <dt>Zeitpunkt</dt>
-                                                    <dd>{{ sig.signedAtFormatted }}{% if sig.signedTimezone %} ({{ sig.signedTimezone }}){% endif %}{% if sig.signedAtUtcFormatted %} / {{ sig.signedAtUtcFormatted }}{% endif %}</dd>
+                                                    <dd>{{ sig.signedAtFormatted }}{% if sig.signedTimezone %} ({{ sig.signedTimezone }}){% endif %}</dd>
                                                 </div>
                                                 <div>
-                                                    <dt>Verfahren &amp; Revision</dt>
-                                                    <dd>{{ sig.signatureMode ? sig.signatureMode.label : '-' }} (Revision {{ sig.revision }})</dd>
-                                                </div>
-                                                <div>
-                                                    <dt>Pruef-Hash (SHA-256)</dt>
-                                                    <dd>
-                                                        <code class="timesheet-ees-hash" title="{{ sig.fullHash }}">{{ sig.fullHash ? (sig.fullHash|slice(0, 16) ~ '...') : sig.shortHash }}</code>
-                                                        <span class="text-muted">({{ sig.snapshotVersion ?: 'v1' }})</span>
-                                                    </dd>
+                                                    <dt>Verfahren</dt>
+                                                    <dd>{{ sig.signatureMode ? sig.signatureMode.label : '-' }}</dd>
                                                 </div>
                                             </dl>
+
+                                            <details class="timesheet-ees-tech-details no-print">
+                                                <summary>Technische Pruefdaten (SHA-256, Revision, UTC)</summary>
+                                                <dl class="timesheet-ees-meta timesheet-ees-tech-meta">
+                                                    <div>
+                                                        <dt>Revision</dt>
+                                                        <dd>Revision {{ sig.revision }}</dd>
+                                                    </div>
+                                                    {% if sig.signedAtUtcFormatted %}
+                                                        <div>
+                                                            <dt>Zeitstempel (UTC)</dt>
+                                                            <dd>{{ sig.signedAtUtcFormatted }}</dd>
+                                                        </div>
+                                                    {% endif %}
+                                                    <div>
+                                                        <dt>
+                                                            Pruef-Hash (SHA-256)
+                                                            {{ include('_partials/_info_tip.html.twig', {
+                                                              id: 'bulk-ees-sha256-tip-' ~ timesheet.staffId,
+                                                              label: 'SHA-256',
+                                                              text: 'Digitaler Fingerabdruck (SHA-256) des Monatsstands. Aendert sich spaeter eine Zahl, erkennt das System das automatisch und verlangt eine neue Unterschrift.',
+                                                            }, with_context: false) }}
+                                                        </dt>
+                                                        <dd>
+                                                            <code class="timesheet-ees-hash" title="{{ sig.fullHash }}">{{ sig.fullHash ? (sig.fullHash|slice(0, 16) ~ '...') : sig.shortHash }}</code>
+                                                            <span class="text-muted">({{ sig.snapshotVersion ?: 'v1' }})</span>
+                                                        </dd>
+                                                    </div>
+                                                </dl>
+                                            </details>
+
+                                            <p class="timesheet-ees-print-proof print-only">
+                                                Revision {{ sig.revision }}{% if sig.signedAtUtcFormatted %} | {{ sig.signedAtUtcFormatted }}{% endif %} | SHA-256: <code class="timesheet-ees-hash">{{ sig.fullHash ? (sig.fullHash|slice(0, 16) ~ '...') : sig.shortHash }}</code> ({{ sig.snapshotVersion ?: 'v1' }})
+                                            </p>
 
                                             {% if sig.confirmationText or timesheet.verificationStatement %}
                                                 <p class="timesheet-ees-confirmation">{{ sig.confirmationText ?: timesheet.verificationStatement }}</p>

@@ -43,14 +43,26 @@
 
         {% if dashboard.todayStatutoryBreakWarningMessage is not null %}
             <div class="banner tt-break-warning-banner" role="alert" data-statutory-break-warning>
-                <strong>Gesetzlicher Pausenhinweis:</strong>
+                <strong>Gesetzlicher Pausenhinweis (ArbZG / JArbSchG)
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'kiosk-break-arbzg-tip',
+                      label: 'ArbZG / JArbSchG',
+                      text: 'Arbeitszeitgesetz (Erwachsene) bzw. Jugendarbeitsschutzgesetz (unter 18 Jahren) - regeln Mindestpausen und Ruhezeiten zwischen zwei Diensten.',
+                    }, with_context: false) }}:
+                </strong>
                 {{ dashboard.todayStatutoryBreakWarningMessage }}
             </div>
         {% endif %}
 
         {% if dashboard.restPeriodWarningMessage is not null %}
             <div class="banner banner-warning" role="alert" data-rest-period-warning>
-                <strong>Ruhezeit-Hinweis:</strong>
+                <strong>Ruhezeit-Hinweis (ArbZG / JArbSchG)
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'kiosk-rest-arbzg-tip',
+                      label: 'ArbZG / JArbSchG',
+                      text: 'Arbeitszeitgesetz (Erwachsene) bzw. Jugendarbeitsschutzgesetz (unter 18 Jahren) - regeln Mindestpausen und Ruhezeiten zwischen zwei Diensten.',
+                    }, with_context: false) }}:
+                </strong>
                 {{ dashboard.restPeriodWarningMessage }}
             </div>
         {% endif %}
@@ -116,28 +128,53 @@
                 </div>
             </header>
 
+            {% if dashboard.canCheckIn and dashboard.remoteWorkAllowed and dashboard.kioskAllowRemoteToggle and not (dashboard.checkInPrompt is not null and dashboard.checkInPrompt.shouldPrompt) %}
+                <form method="post" action="{{ path('app_kiosk_punch_action', {facilityId: dashboard.facilityId}) }}" class="tt-checkin-location-bar" data-checkin-location-form>
+                    <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
+                    <input type="hidden" name="action" value="check_in">
+                    <fieldset class="tt-work-location-switch tt-work-location-switch-kiosk" data-kiosk-work-location-switch>
+                        <legend class="sr-only">Arbeitsort fuer diesen Block</legend>
+                        <label class="tt-work-location-option">
+                            <input
+                                type="radio"
+                                name="work_location"
+                                value="on_site"
+                                {% if dashboard.defaultWorkLocation.value == 'on_site' %}checked{% endif %}
+                            >
+                            <span>Vor Ort</span>
+                        </label>
+                        <label class="tt-work-location-option tt-work-location-option-remote">
+                            <input
+                                type="radio"
+                                name="work_location"
+                                value="remote"
+                                {% if dashboard.defaultWorkLocation.value == 'remote' %}checked{% endif %}
+                            >
+                            <span>
+                                Homeoffice / Telearbeit
+                                {{ include('_partials/_info_tip.html.twig', {
+                                  id: 'kiosk-ho-tip',
+                                  label: 'Homeoffice / Telearbeit',
+                                  text: 'Arbeitszeit im Homeoffice oder in Telearbeit (wird vor dem Einchecken gewaehlt, sofern freigeschaltet).',
+                                }, with_context: false) }}
+                            </span>
+                        </label>
+                    </fieldset>
+                    <button type="submit" class="btn btn-primary kiosk-punch-btn">
+                        {{ dashboard.todayStatus.value == 'checked_out' ? 'Weiteren Block einchecken' : 'Einchecken' }}
+                    </button>
+                </form>
+            {% endif %}
+
             <div class="punch-actions-grid kiosk-punch-actions">
                 {% if dashboard.checkInPrompt is not null and dashboard.checkInPrompt.shouldPrompt and dashboard.canCheckIn %}
                     <button type="button" class="btn btn-primary kiosk-punch-btn" data-dialog-open="tt-checkin-choice-dialog">
                         Einchecken
                     </button>
-                {% else %}
+                {% elseif not (dashboard.canCheckIn and dashboard.remoteWorkAllowed and dashboard.kioskAllowRemoteToggle) %}
                     <form method="post" action="{{ path('app_kiosk_punch_action', {facilityId: dashboard.facilityId}) }}">
                         <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
                         <input type="hidden" name="action" value="check_in">
-                        {% if dashboard.canCheckIn and dashboard.remoteWorkAllowed and dashboard.kioskAllowRemoteToggle %}
-                            <fieldset class="tt-work-location-switch tt-work-location-switch-kiosk" data-kiosk-work-location-switch>
-                                <legend class="sr-only">Arbeitsort fuer diesen Block</legend>
-                                <label class="tt-work-location-option">
-                                    <input type="radio" name="work_location" value="on_site" checked>
-                                    <span>Vor Ort</span>
-                                </label>
-                                <label class="tt-work-location-option tt-work-location-option-remote">
-                                    <input type="radio" name="work_location" value="remote">
-                                    <span>Homeoffice / Telearbeit</span>
-                                </label>
-                            </fieldset>
-                        {% endif %}
                         <button type="submit" class="btn btn-primary kiosk-punch-btn" {% if not dashboard.canCheckIn %}disabled{% endif %}>
                             {{ dashboard.todayStatus.value == 'checked_out' ? 'Weiteren Block einchecken' : 'Einchecken' }}
                         </button>
@@ -262,6 +299,11 @@
                   label: 'Erscheinungsbild',
                 }, with_context: false) }}
             </div>
+            {% if not isPunchOnlySession %}
+                <p class="text-muted kiosk-shared-device-hint">
+                    Hinweis fuer gemeinsame Geraete: Klicken Sie nach dem Stempeln bitte auf "Fertig / Abmelden (zurueck zur Auswahl)".
+                </p>
+            {% endif %}
         </section>
 
         {% if dashboard.checkInPrompt is not null and dashboard.checkInPrompt.shouldPrompt and dashboard.canCheckIn %}
@@ -298,11 +340,21 @@
                         <fieldset class="tt-work-location-switch tt-work-location-switch-kiosk" data-kiosk-work-location-switch>
                             <legend class="form-label">Arbeitsort fuer diesen Block</legend>
                             <label class="tt-work-location-option">
-                                <input type="radio" name="work_location" value="on_site" checked>
+                                <input
+                                    type="radio"
+                                    name="work_location"
+                                    value="on_site"
+                                    {% if dashboard.defaultWorkLocation.value == 'on_site' %}checked{% endif %}
+                                >
                                 <span>Vor Ort</span>
                             </label>
                             <label class="tt-work-location-option tt-work-location-option-remote">
-                                <input type="radio" name="work_location" value="remote">
+                                <input
+                                    type="radio"
+                                    name="work_location"
+                                    value="remote"
+                                    {% if dashboard.defaultWorkLocation.value == 'remote' %}checked{% endif %}
+                                >
                                 <span>Homeoffice / Telearbeit</span>
                             </label>
                         </fieldset>

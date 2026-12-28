@@ -409,7 +409,7 @@ final readonly class LoadEmployeeClockDashboardHandler
             );
 
         $remoteWorkAllowed = $linkedStaffMember !== null && $linkedStaffMember->remoteWorkAllowed;
-        $defaultWorkLocation = $remoteWorkAllowed
+        $defaultWorkLocation = (!$query->isKioskRequest && $remoteWorkAllowed)
             ? $query->actor->getPreferredWorkLocation()
             : WorkLocation::OnSite;
         $kioskAllowRemoteToggle = $remoteWorkAllowed && $query->actor->isKioskRemoteToggleAllowed();

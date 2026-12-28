@@ -219,7 +219,14 @@
                 </span>
                 <span class="cal-legend-item">
                     <span class="cal-legend-swatch cal-status-worked-remote" aria-hidden="true"></span>
-                    <span>Homeoffice</span>
+                    <span>
+                        Homeoffice (HO)
+                        {{ include('_partials/_info_tip.html.twig', {
+                          id: 'cal-month-ho-tip',
+                          label: 'HO (Homeoffice)',
+                          text: 'Arbeitszeit im Homeoffice oder in Telearbeit (wird vor dem Einchecken gewaehlt, sofern freigeschaltet).',
+                        }, with_context: false) }}
+                    </span>
                 </span>
                 <span class="cal-legend-item">
                     <span class="cal-legend-swatch cal-status-shift-planned" aria-hidden="true"></span>
@@ -239,7 +246,14 @@
                 </span>
                 <span class="cal-legend-item">
                     <span class="cal-legend-swatch cal-status-sick" aria-hidden="true"></span>
-                    <span>Krank</span>
+                    <span>
+                        Krank (KO / KA / KK)
+                        {{ include('_partials/_info_tip.html.twig', {
+                          id: 'cal-month-sick-tip',
+                          label: 'KO / KA / KK',
+                          text: 'KO = Krank ohne Attest (Karenztag), KA = Krank mit Attest, KK = Kind krank.',
+                        }, with_context: false) }}
+                    </span>
                 </span>
                 <span class="cal-legend-item">
                     <span class="cal-legend-swatch cal-status-overtime" aria-hidden="true"></span>
@@ -496,10 +510,16 @@
                         <div class="cal-dialog-actions no-print">
                             <a
                                 class="btn btn-secondary btn-sm"
-                                href="{{ path('app_schedule_week', {
-                                    facilityId: calendar.facilityId,
-                                    year: day.isoYear,
-                                    week: day.isoWeek,
+                                href="{{ path('app_schedule_week', canPlanTeamSchedule|default(false) ? {
+                                  facilityId: calendar.facilityId,
+                                  year: day.isoYear,
+                                  week: day.isoWeek,
+                                  view: 'personal',
+                                  staff: calendar.staffId,
+                                } : {
+                                  facilityId: calendar.facilityId,
+                                  year: day.isoYear,
+                                  week: day.isoWeek,
                                 }) }}"
                             >Woche oeffnen (KW {{ day.isoWeek }})</a>
                             {% if calendar.canAccessAbsenceRequests and calendar.isOwnCalendar %}

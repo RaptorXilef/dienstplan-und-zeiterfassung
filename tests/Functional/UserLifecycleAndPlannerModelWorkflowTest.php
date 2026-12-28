@@ -336,7 +336,7 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
             'pin_confirm' => '4829',
         ]);
         $this->client->submit($pinSetupForm);
-        self::assertResponseRedirects(sprintf('/facilities/%s/time-tracking', $facility->getIdString()));
+        self::assertResponseRedirects(sprintf('/kiosk/%s/punch', $facility->getIdString()));
 
         // Kiosk grid shows Petra Planerin (linked), never Externer Planer (unlinked)
         $kioskGridCrawler = $this->client->request('GET', sprintf('/kiosk/%s', $facility->getIdString()));
@@ -483,7 +483,7 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
             'pin_confirm' => '7391',
         ]);
         $this->client->submit($pinSetupForm);
-        self::assertResponseRedirects(sprintf('/facilities/%s/time-tracking', $facility->getIdString()));
+        self::assertResponseRedirects(sprintf('/kiosk/%s/punch', $facility->getIdString()));
 
         // Remember device cookie for later Kiosk PIN check on 2027-01-01
         $kioskCookieJar = $this->client->getCookieJar()->all();

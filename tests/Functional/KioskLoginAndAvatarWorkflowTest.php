@@ -135,7 +135,7 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
             'pin_confirm' => '2468',
         ]);
         $this->client->submit($setupForm);
-        self::assertResponseRedirects(sprintf('/facilities/%s/time-tracking', $facility->getIdString()));
+        self::assertResponseRedirects(sprintf('/kiosk/%s/punch', $facility->getIdString()));
 
         $deviceCookie = $this->client->getCookieJar()->get(KioskDeviceCookieManager::COOKIE_NAME, '/kiosk');
         self::assertNotNull($deviceCookie);
@@ -169,18 +169,19 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
             'pin_confirm' => '1357',
         ]);
         $this->client->submit($antonSetupForm);
-        self::assertResponseRedirects(sprintf('/facilities/%s/time-tracking', $facility->getIdString()));
+        self::assertResponseRedirects(sprintf('/kiosk/%s/punch', $facility->getIdString()));
 
         $this->logoutCurrentSessionKeepKioskCookie();
 
-        // 4. Default alphabetical sorting: Anton before Berta, and Normal Login card LAST in grid
+        // 4. Default alphabetical sorting: Anton before Berta inside PIN grid; Normal Login separated below in collapsed <details>
         $gridCrawler = $this->client->request('GET', $kioskUrl);
         self::assertResponseIsSuccessful();
         $gridChildren = $gridCrawler->filter('[data-kiosk-card-grid] > article');
-        self::assertCount(3, $gridChildren);
+        self::assertCount(2, $gridChildren);
         self::assertStringContainsString('Anton Anker', $gridChildren->eq(0)->text());
         self::assertStringContainsString('Berta Beispiel', $gridChildren->eq(1)->text());
-        self::assertStringContainsString('Normaler Login', $gridChildren->eq(2)->text());
+        self::assertCount(1, $gridCrawler->filter('[data-kiosk-password-section] [data-kiosk-password-card]'));
+        self::assertNull($gridCrawler->filter('[data-kiosk-password-section]')->attr('open'));
 
         // 5. Berta logs in via PIN at 08:05 -> logout -> ?sort=recent shows Berta before Anton!
         $clock->setNow(new \DateTimeImmutable('2027-01-11 08:05:00', $utc));

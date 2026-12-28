@@ -280,7 +280,12 @@ final class SwapsTimeCorrectionAndNotificationsWorkflowTest extends DatabaseWebT
         $mgmtCrawler = $this->client->request('GET', sprintf('/facilities/%s/schedule/changes', $facility->getIdString()));
         self::assertResponseIsSuccessful();
         self::assertCount(1, $mgmtCrawler->filter('#management-time-corrections'));
-        $approveForm = $mgmtCrawler->filter('#management-time-corrections form[action$="/decide"]')->first()->form();
+        $approvalsHref = (string) $mgmtCrawler->filter('#management-time-corrections [data-tc-approvals-link]')->attr('href');
+        self::assertStringContainsString('tab=approvals', $approvalsHref);
+
+        $approvalsCrawler = $this->client->request('GET', $approvalsHref);
+        self::assertResponseIsSuccessful();
+        $approveForm = $approvalsCrawler->filter(sprintf('form[action$="/time-correction/%s/decide"]', $tcId))->first()->form();
         $this->client->submit($approveForm);
         self::assertResponseRedirects();
 

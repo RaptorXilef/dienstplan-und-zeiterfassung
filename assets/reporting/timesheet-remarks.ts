@@ -1,3 +1,33 @@
+export type UnsavedDialogContext = 'navigation' | 'signature';
+
+export interface UnsavedDialogCopy {
+  message: string;
+  saveLabel: string;
+  discardLabel: string;
+}
+
+export function resolveUnsavedDialogCopy(context: UnsavedDialogContext): UnsavedDialogCopy {
+  if (context === 'signature') {
+    return {
+      message:
+        'Sie haben ungespeicherte Bemerkungen. Wenn Sie jetzt unterschreiben, gilt Ihre Unterschrift nur fuer den bereits gespeicherten Monatsstand (die neuen Bemerkungen gehen verloren).',
+      saveLabel: 'Bemerkungen zuerst speichern',
+      discardLabel: 'Ohne Bemerkungen unterschreiben',
+    };
+  }
+
+  return {
+    message:
+      'Sie haben Aenderungen an den Bemerkungen vorgenommen, die noch nicht gespeichert wurden. Moechten Sie vor dem Verlassen der Seite speichern?',
+    saveLabel: 'Speichern & Seite verlassen',
+    discardLabel: 'Ohne Speichern verlassen',
+  };
+}
+
+export function shouldInterceptSignatureSubmit(hasDirtyRemarks: boolean, allowImmediate: boolean): boolean {
+  return hasDirtyRemarks && !allowImmediate;
+}
+
 function resolveSafeRelativeTarget(rawUrl: string): string | null {
   try {
     const parsed = new URL(rawUrl, window.location.origin);
@@ -18,7 +48,17 @@ function resolveSafeRelativeTarget(rawUrl: string): string | null {
 
 export function initTimesheetRemarksGuard(): void {
   const remarkForms = Array.from(document.querySelectorAll<HTMLFormElement>('[data-timesheet-remarks-form]'));
+  const navForms = document.querySelectorAll<HTMLFormElement>('[data-timesheet-nav-form]');
+
   if (remarkForms.length === 0) {
+    for (const navForm of navForms) {
+      const formSelects = Array.from(navForm.querySelectorAll<HTMLSelectElement>('select'));
+      for (const select of formSelects) {
+        select.addEventListener('change', () => {
+          navForm.requestSubmit();
+        });
+      }
+    }
     return;
   }
 
@@ -27,6 +67,7 @@ export function initTimesheetRemarksGuard(): void {
     return;
   }
 
+  const messageEl = dialog.querySelector<HTMLElement>('[data-timesheet-unsaved-message]');
   const saveAndLeaveBtn = dialog.querySelector<HTMLButtonElement>('[data-timesheet-save-and-leave]');
   const confirmLeaveBtn = dialog.querySelector<HTMLButtonElement>('[data-timesheet-confirm-leave]');
   const cancelLeaveBtn = dialog.querySelector<HTMLButtonElement>('[data-timesheet-cancel-leave]');
@@ -65,12 +106,57 @@ export function initTimesheetRemarksGuard(): void {
         targetInput.focus();
       });
     }
+
+    const hideScheduleButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('[data-hide-schedule-note]'));
+    for (const hideBtn of hideScheduleButtons) {
+      const targetId = hideBtn.dataset.hideScheduleNote ?? '';
+      if (targetId === '') {
+        continue;
+      }
+      const targetInput = document.getElementById(targetId);
+      if (!(targetInput instanceof HTMLInputElement)) {
+        continue;
+      }
+
+      const syncHideButton = (): void => {
+        const isHidden = targetInput.value.trim().toLowerCase() === 'x';
+        hideBtn.setAttribute('aria-pressed', isHidden ? 'true' : 'false');
+        hideBtn.textContent = isHidden ? 'Einblenden' : 'Ausblenden';
+        hideBtn.title = isHidden
+          ? 'Automatische Dienstplan-Notiz wieder anzeigen'
+          : 'Automatische Dienstplan-Notiz fuer diesen Tag ausblenden';
+      };
+
+      syncHideButton();
+      targetInput.addEventListener('input', syncHideButton);
+      hideBtn.addEventListener('click', () => {
+        const isHidden = targetInput.value.trim().toLowerCase() === 'x';
+        targetInput.value = isHidden ? '' : 'x';
+        syncHideButton();
+        targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
   }
 
   let allowImmediateNavigation = false;
+  let bypassSignatureIntercept = false;
   let pendingTargetUrl: string | null = null;
+  let pendingSignatureForm: HTMLFormElement | null = null;
   let pendingDirtyForm: HTMLFormElement | null = null;
   let pendingSelectReset: (() => void) | null = null;
+
+  const applyDialogCopy = (context: UnsavedDialogContext): void => {
+    const copy = resolveUnsavedDialogCopy(context);
+    if (messageEl) {
+      messageEl.textContent = copy.message;
+    }
+    if (saveAndLeaveBtn) {
+      saveAndLeaveBtn.textContent = copy.saveLabel;
+    }
+    if (confirmLeaveBtn) {
+      confirmLeaveBtn.textContent = copy.discardLabel;
+    }
+  };
 
   const findFirstDirtyForm = (): HTMLFormElement | null => {
     for (const form of remarkForms) {
@@ -89,8 +175,22 @@ export function initTimesheetRemarksGuard(): void {
 
   const openLeaveDialog = (targetUrl: string, dirtyForm: HTMLFormElement, onCancel?: () => void): void => {
     pendingTargetUrl = targetUrl;
+    pendingSignatureForm = null;
     pendingDirtyForm = dirtyForm;
     pendingSelectReset = onCancel ?? null;
+    applyDialogCopy('navigation');
+
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+  };
+
+  const openSignatureDialog = (sigForm: HTMLFormElement, dirtyForm: HTMLFormElement): void => {
+    pendingTargetUrl = null;
+    pendingSignatureForm = sigForm;
+    pendingDirtyForm = dirtyForm;
+    pendingSelectReset = null;
+    applyDialogCopy('signature');
 
     if (!dialog.open) {
       dialog.showModal();
@@ -102,13 +202,42 @@ export function initTimesheetRemarksGuard(): void {
       pendingSelectReset();
     }
     pendingTargetUrl = null;
+    pendingSignatureForm = null;
     pendingDirtyForm = null;
     pendingSelectReset = null;
+    applyDialogCopy('navigation');
   };
 
   for (const form of remarkForms) {
     form.addEventListener('submit', () => {
       allowImmediateNavigation = true;
+    });
+  }
+
+  const signatureForms = document.querySelectorAll<HTMLFormElement>('[data-signature-pad-form]');
+  for (const sigForm of signatureForms) {
+    sigForm.addEventListener(
+      'submit',
+      (event: SubmitEvent) => {
+        const dirtyForm = !allowImmediateNavigation && !bypassSignatureIntercept ? findFirstDirtyForm() : null;
+        if (!shouldInterceptSignatureSubmit(dirtyForm !== null, allowImmediateNavigation || bypassSignatureIntercept)) {
+          return;
+        }
+        if (dirtyForm === null) {
+          return;
+        }
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        openSignatureDialog(sigForm, dirtyForm);
+      },
+      true
+    );
+
+    sigForm.addEventListener('submit', (event: SubmitEvent) => {
+      if (!event.defaultPrevented) {
+        allowImmediateNavigation = true;
+      }
     });
   }
 
@@ -200,8 +329,24 @@ export function initTimesheetRemarksGuard(): void {
     );
   }
 
-  const navForms = document.querySelectorAll<HTMLFormElement>('[data-timesheet-nav-form]');
   for (const navForm of navForms) {
+    const formSelects = Array.from(navForm.querySelectorAll<HTMLSelectElement>('select'));
+    const previousValues = new Map<HTMLSelectElement, string>();
+    let lastChangedSelect: HTMLSelectElement | null = null;
+    let lastChangedPreviousValue = '';
+
+    for (const select of formSelects) {
+      previousValues.set(select, select.value);
+      select.addEventListener('focus', () => {
+        previousValues.set(select, select.value);
+      });
+      select.addEventListener('change', () => {
+        lastChangedSelect = select;
+        lastChangedPreviousValue = previousValues.get(select) ?? select.value;
+        navForm.requestSubmit();
+      });
+    }
+
     navForm.addEventListener('submit', (event: SubmitEvent) => {
       const dirtyForm = !allowImmediateNavigation ? findFirstDirtyForm() : null;
       if (dirtyForm === null) {
@@ -224,7 +369,19 @@ export function initTimesheetRemarksGuard(): void {
       }
 
       event.preventDefault();
-      openLeaveDialog(relativeTarget, dirtyForm);
+      const changedSelect = lastChangedSelect;
+      const restoreValue = lastChangedPreviousValue;
+      lastChangedSelect = null;
+      openLeaveDialog(
+        relativeTarget,
+        dirtyForm,
+        changedSelect !== null
+          ? () => {
+              changedSelect.value = restoreValue;
+              previousValues.set(changedSelect, restoreValue);
+            }
+          : undefined
+      );
     });
   }
 
@@ -238,8 +395,8 @@ export function initTimesheetRemarksGuard(): void {
       }
 
       const redirectInput = pendingDirtyForm.querySelector<HTMLInputElement>('[data-remarks-redirect-input]');
-      if (redirectInput && pendingTargetUrl !== null) {
-        redirectInput.value = pendingTargetUrl;
+      if (redirectInput) {
+        redirectInput.value = pendingTargetUrl ?? '';
       }
 
       const formToSubmit = pendingDirtyForm;
@@ -257,13 +414,24 @@ export function initTimesheetRemarksGuard(): void {
   if (confirmLeaveBtn) {
     confirmLeaveBtn.addEventListener('click', () => {
       const targetUrl = pendingTargetUrl;
-      allowImmediateNavigation = true;
+      const sigForm = pendingSignatureForm;
       resetPendingState(false);
 
       if (dialog.open) {
         dialog.close();
       }
 
+      if (sigForm !== null) {
+        bypassSignatureIntercept = true;
+        try {
+          sigForm.requestSubmit();
+        } finally {
+          bypassSignatureIntercept = false;
+        }
+        return;
+      }
+
+      allowImmediateNavigation = true;
       if (targetUrl !== null) {
         window.location.assign(targetUrl);
       }
@@ -284,7 +452,7 @@ export function initTimesheetRemarksGuard(): void {
   });
 
   dialog.addEventListener('close', () => {
-    if (!allowImmediateNavigation && pendingTargetUrl !== null) {
+    if (!allowImmediateNavigation && (pendingTargetUrl !== null || pendingSignatureForm !== null)) {
       resetPendingState(true);
     }
   });

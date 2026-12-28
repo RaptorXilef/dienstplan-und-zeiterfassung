@@ -4844,6 +4844,93 @@
     gap: var(--space-3);
   }
 
+  /* Phase 26C: Kiosk Disclosures, Touch Controls, Bulk EES Filters, Quotas & Jump Pills */
+  .kiosk-password-summary {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font-weight: 700;
+    font-size: var(--text-base);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
+  .kiosk-password-section {
+    display: grid;
+    gap: var(--space-3);
+
+    &[open] .kiosk-password-summary {
+      padding-bottom: var(--space-2);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+  }
+
+  .kiosk-pin-label-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .kiosk-device-options {
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .kiosk-device-options-summary {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .kiosk-shared-device-hint {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-sm);
+  }
+
+  .ar-quick-jumps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .ar-quota-scope-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    margin: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
+  }
+
+  .ar-quota-scope-option {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2.75rem;
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  .ar-quota-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
   [hidden] {
     display: none;
   }

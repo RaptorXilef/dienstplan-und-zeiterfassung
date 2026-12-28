@@ -330,6 +330,7 @@ final class TimeTrackingController extends AbstractController
         return $this->render('time_tracking/overview.html.twig', [
             'overview' => $view,
             'editCsrfTokenId' => 'time_tracking_edit_'.$view->facilityId,
+            'canClockOwn' => $facility !== null && $this->accessPolicy->canClockOwn($actor, $facility),
             'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
             'canViewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
                 || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)

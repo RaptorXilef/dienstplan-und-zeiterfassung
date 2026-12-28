@@ -10,7 +10,9 @@ import {
   normalizeDateRange,
   type OccupiedSelectionEvaluation,
   resolveAbsenceDialogTitleText,
+  resolveQuotaScopeMode,
   resolveSickDialogTitle,
+  shouldRequireQuotaPeriodDates,
   shouldShowKarenzHint,
 } from '../../assets/absence-requests/requests-ui.ts';
 
@@ -161,6 +163,17 @@ describe('requests-ui pure logic', () => {
         firstOccupiedDescription: 'Offener Antrag am 08.05.2026',
         disableAbsenceActions: true,
       });
+    });
+  });
+
+  describe('quota rule scope toggle helpers', () => {
+    it('classifies empty dates as default year-round rule and populated dates as period rule', () => {
+      assert.equal(resolveQuotaScopeMode('', ''), 'default');
+      assert.equal(resolveQuotaScopeMode('   ', ''), 'default');
+      assert.equal(resolveQuotaScopeMode('2026-07-01', '2026-08-15'), 'period');
+      assert.equal(resolveQuotaScopeMode('2026-07-01', ''), 'period');
+      assert.equal(shouldRequireQuotaPeriodDates('default'), false);
+      assert.equal(shouldRequireQuotaPeriodDates('period'), true);
     });
   });
 });

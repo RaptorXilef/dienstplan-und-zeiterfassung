@@ -108,11 +108,11 @@ final class PdfExportWorkflowTest extends DatabaseWebTestCase
 
         $this->client->loginUser($leitung);
 
-        // 1. HTML pages render "Als PDF herunterladen" buttons
+        // 1. HTML pages render PDF download buttons (timesheet unified to "Als PDF speichern" in 26C)
         $timesheetUrl = sprintf('/facilities/%s/reports/timesheet/%s/2026/3', $facility->getIdString(), $staff->id->toString());
         $this->client->request('GET', $timesheetUrl);
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Als PDF herunterladen');
+        self::assertSelectorTextContains('body', 'Als PDF speichern');
 
         // 1b. Download Monthly Timesheet PDF (A4 Portrait)
         $this->client->request('GET', $timesheetUrl.'/pdf');

@@ -31,7 +31,14 @@
         </div>
 
         <div class="punch-metric-item">
-            <span class="punch-metric-label">Pausen</span>
+            <span class="punch-metric-label">
+                Pausen
+                {{ include('_partials/_info_tip.html.twig', {
+                  id: 'live-summary-break-tip',
+                  label: 'gest. / wirks. und Karenz',
+                  text: 'gest. = tatsaechlich gestempelte Pause. wirks. = fuer die Abrechnung angerechnete Pause nach Karenzzeit oder gesetzlicher Mindestpause. Karenz = kleine Pausen-Toleranz oberhalb der gesetzlichen Mindestpause.',
+                }, with_context: false) }}
+            </span>
             <strong class="punch-metric-value">
                 <span data-live-stamped-break>{{ summary.stampedBreakMinutes }} min</span>
             </strong>

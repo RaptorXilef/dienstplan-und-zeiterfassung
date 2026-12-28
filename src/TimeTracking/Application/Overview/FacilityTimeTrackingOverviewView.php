@@ -17,6 +17,7 @@ final readonly class FacilityTimeTrackingOverviewView
      * @param list<ManagementTimeTrackingAlert>                               $managementAlerts
      * @param list<TimeRecordView>                                            $openPastRecords
      * @param list<TimeRecordView>                                            $activeOvernightRecords
+     * @param list<int>                                                       $availableYears
      */
     public function __construct(
         public string $facilityId,
@@ -46,6 +47,8 @@ final readonly class FacilityTimeTrackingOverviewView
         public int $pendingRemoteWorkRequestCount = 0,
         public array $openPastRecords = [],
         public array $activeOvernightRecords = [],
+        public int $presentCount = 0,
+        public array $availableYears = [],
     ) {
     }
 }

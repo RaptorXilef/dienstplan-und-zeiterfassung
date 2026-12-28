@@ -848,4 +848,33 @@ Phase 26B ergaenzt **genau eine** Multi-Plattform-Migration (`migrations/Version
 
 ---
 
+## 17. Phase 26C: Kiosk-Redirect-Haertung, berechtigungsbasiertes `canPlanTeamSchedule` & EES-Snapshot-Integritaetsschutz
+
+Phase 26C fuehrt **keine neue Datenbank-Migration** und **keine neuen Symfony-Routen** ein, haertet jedoch gezielt Sicherheits- und Datenintegritaets-Uebergaenge im Bereich Kiosk, Berichte, EES-Unterschriften und Termine.
+
+### Kiosk-PIN-Setup-Redirect-Haertung & sicherer Kiosk-Arbeitsort-Standard
+
+- **Isolierte Weiterleitung nach PIN-Einrichtung (`KioskController::pinSetup()`):** Nach dem Aktivieren einer Kiosk-PIN-Karte leitet der Controller nicht mehr auf das volle `app_time_tracking_dashboard` weiter, sondern strikt auf den isolierten Kiosk-Stempelbildschirm **`app_kiosk_punch`** (`/kiosk/{facilityId}/punch`), sodass das Einrichtungs-Geraet direkt im geschuetzten Stempelkontext verbleibt.
+- **Kiosk-Standard `WorkLocation::OnSite` (`LoadEmployeeClockDashboardQuery` / `KioskPunchController`):** `KioskPunchController` uebergibt explizit `isKioskRequest: true`. In `LoadEmployeeClockDashboardHandler` erzwingt dies `defaultWorkLocation = WorkLocation::OnSite`, unabhaengig von einer persoenlichen Homeoffice-Voreinstellung des Kontos; sowohl die vollbreite Arbeitsort-Leiste oberhalb des 4-Button-Rasters als auch der Check-in-Auswahldialog respektieren dieses Flag.
+- **Minimierte PIN-Dialog-Exposition (`templates/identity/kiosk_login.html.twig`, `assets/identity/kiosk-login.ts`):** Bei aktivem `use_existing_pin` werden neue PIN-Felder (`pin`, `pin_confirm`) clientseitig per `disabled` und `hidden` entfernt und geleert. Die destruktive Geraeteaktion `Karte von diesem Geraet entfernen` ist innerhalb `<details class="kiosk-device-options">` klar von `Abbrechen` getrennt.
+
+### Berechtigungsabgeleitetes `$canPlanTeamSchedule` in `ReportingController`
+
+- Sowohl in `ReportingController::calendarYear()` als auch in `ReportingController::calendarMonth()` wird `$canPlanTeamSchedule` nicht mehr ueber die Rollen-Ungleichheit `$actor->highestRole() !== UserRole::Mitarbeiter` abgeleitet, sondern strikt **permission-basiert**:
+  - `$canPlanTeamSchedule = $hasSchedulePublicAccess && ($this->isGranted(Permission::ScheduleEdit->value, $subject) || $this->isGranted(Permission::ScheduleViewSensitive->value, $subject));`
+- Im Tagesdetail-Dialog von `templates/reporting/calendar_month.html.twig` werden `view: 'personal'` und `staff: calendar.staffId` fuer den `Woche oeffnen (KW X)`-Link ausschliesslich bei `$canPlanTeamSchedule === true` angehaengt.
+
+### EES-Snapshot-Integritaetsschutz bei ungespeicherten Bemerkungen
+
+- **Capture-Phase-Abfangen (`assets/reporting/timesheet-remarks.ts`):** Ein Capture-Phase-`submit`-Listener auf `[data-signature-pad-form]` prueft `shouldInterceptSignatureSubmit(dirtyForm !== null, allowImmediateNavigation || bypassSignatureIntercept)`. Sind Tagesbemerkungen noch nicht gespeichert, wird die Unterschrifts-Submission blockiert (`preventDefault()` + `stopImmediatePropagation()`) und `#timesheet-unsaved-dialog` mit kontextspezifischem Warnhinweis (`resolveUnsavedDialogCopy('signature')`) geoeffnet (`Bemerkungen zuerst speichern` vs. `Ohne Bemerkungen unterschreiben` vs. `Abbrechen`).
+- **Konsistentes `redirect_to`-Clearing & Namenszug-Hinweis:** Waehlt die Person `Bemerkungen zuerst speichern` im Signatur-Kontext, setzt der Guard `redirect_to` explizit auf `''`, sodass nach dem Speichern sicher zur Monats-Zeiterfassung zurueckgekehrt wird (kein veralteter Navigationsziel-Redirect). Im Modus `drawn_canvas` kennzeichnet `assets/reporting/signature-pad.ts` das Namenszug-Feld explizit als optional; technische Hash-/Revisionsdaten liegen in `<details class="timesheet-ees-tech-details no-print">` (im Druck als `.timesheet-ees-print-proof.print-only`).
+
+### Weitere RBAC- & Eingabe-Guards (Cluster B)
+
+- **`canClockOwn` in `TimeTrackingController::overview()`:** Blendet den `Eigene Stempeluhr`-Link fuer unverknuepfte Rollen ohne `canClockOwn` aus (verhindert tote Einstiege).
+- **`canManageEventTemplates` & Wochenend-Guard in `EmployeeDayEventsController` / `EmployeeDayEventsService`:** Der Leerzustands-Link `Vorlagen im Regel-Studio freigeben` (`#event-templates`) erscheint nur mit `Permission::ScheduleEdit`. `addSelfEvent()` lehnt Wochenendtage (`dayOfWeek > 5`) serverseitig ab, sofern weder `allowWeekend` gesetzt noch bereits Wochenend-Inhalte in der Zielwoche vorhanden sind.
+- **Absicherung durch Tests:** `tests/Functional/Phase26CWorkflowTest.php`, `tests/Functional/KioskLoginAndAvatarWorkflowTest.php`, `tests/Functional/Reporting/PdfExportWorkflowTest.php`, `tests/Functional/SwapsTimeCorrectionAndNotificationsWorkflowTest.php`, `tests/Functional/UserLifecycleAndPlannerModelWorkflowTest.php` sowie `tests/Frontend/bulk-timesheet-filter.test.ts` und `tests/Frontend/requests-ui.test.ts`.
+
+---
+
 **Zurueck:** [02 - Domain-Rechenkern & Datenmodell](02-domain-rechenkern-und-datenmodell.md) | **Weiter:** [04 - Frontend, Styling & CSP](04-frontend-styling-und-csp.md)

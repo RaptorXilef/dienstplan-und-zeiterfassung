@@ -92,7 +92,7 @@
             </div>
         {% endif %}
 
-        <div class="kiosk-card-grid" data-kiosk-card-grid>
+        <div class="kiosk-card-grid" data-kiosk-card-grid{% if cards is empty %} hidden{% endif %}>
             {% for card in cards %}
                 <article class="card kiosk-employee-card" data-kiosk-card data-kiosk-user-id="{{ card.userId }}">
                     <button
@@ -127,9 +127,11 @@
                     </button>
                 </article>
             {% endfor %}
+        </div>
 
-            <article class="card kiosk-password-card" data-kiosk-password-card>
-                <h2>Normaler Login (E-Mail &amp; Passwort)</h2>
+        <details class="card kiosk-password-section"{% if cards is empty %} open{% endif %} data-kiosk-password-section>
+            <summary class="kiosk-password-summary">Normaler Login (E-Mail &amp; Passwort)</summary>
+            <article class="kiosk-password-card" data-kiosk-password-card>
                 <p class="text-muted">
                     Voller Zugang zu Dienstplan, Stempeluhr und Konto - danach optional PIN-Karte fuer dieses Geraet aktivieren.
                 </p>
@@ -165,7 +167,7 @@
                     </div>
                 </form>
             </article>
-        </div>
+        </details>
 
         <details class="card kiosk-pwa-help">
             <summary>Als feste Kiosk-App einrichten (Windows, Android, iOS / iPadOS)</summary>
@@ -203,12 +205,20 @@
                 <input type="hidden" name="user_id" value="" data-kiosk-pin-user-id>
 
                 <div class="form-field">
-                    <label for="kiosk-pin-input">Kiosk-PIN ({{ pinMinLength }}-{{ pinMaxLength }} Ziffern)</label>
+                    <div class="kiosk-pin-label-row">
+                        <label for="kiosk-pin-input">Kiosk-PIN ({{ pinMinLength }}-{{ pinMaxLength }} Ziffern)</label>
+                        <button
+                            type="button"
+                            class="btn btn-secondary btn-sm touch-action"
+                            data-kiosk-toggle-keyboard
+                            aria-pressed="false"
+                        >Tastatur nutzen</button>
+                    </div>
                     <input
                         id="kiosk-pin-input"
                         name="pin"
                         type="password"
-                        inputmode="numeric"
+                        inputmode="none"
                         pattern="[0-9]*"
                         minlength="{{ pinMinLength }}"
                         maxlength="{{ pinMaxLength }}"
@@ -240,11 +250,14 @@
                 </div>
             </form>
 
-            <div class="kiosk-forget-bar">
-                <button type="button" class="btn btn-secondary touch-action" data-kiosk-open-forget>
-                    Karte von diesem Geraet entfernen
-                </button>
-            </div>
+            <details class="kiosk-device-options" data-kiosk-device-options>
+                <summary class="kiosk-device-options-summary">Geraete-Optionen</summary>
+                <div class="kiosk-forget-bar">
+                    <button type="button" class="btn btn-secondary touch-action" data-kiosk-open-forget>
+                        Karte von diesem Geraet entfernen
+                    </button>
+                </div>
+            </details>
         </dialog>
 
         <dialog id="kiosk-forget-dialog" class="app-dialog" aria-labelledby="kiosk-forget-dialog-title">

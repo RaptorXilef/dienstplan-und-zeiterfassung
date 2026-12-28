@@ -43,9 +43,10 @@ final class EmployeeDayEventsController extends AbstractController
         $rawWeek = trim($request->query->getString('week'));
         $requestedYear = ($rawYear !== '' && ctype_digit($rawYear)) ? (int) $rawYear : null;
         $requestedWeek = ($rawWeek !== '' && ctype_digit($rawWeek)) ? (int) $rawWeek : null;
+        $requestedWeekend = $request->query->getBoolean('weekend', false);
 
         try {
-            $view = $this->service->loadView($parsedFacilityId, $actor, $requestedYear, $requestedWeek);
+            $view = $this->service->loadView($parsedFacilityId, $actor, $requestedYear, $requestedWeek, $requestedWeekend);
         } catch (ScheduleFacilityNotFoundException) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         } catch (ScheduleAccessDeniedException $exception) {
@@ -54,6 +55,7 @@ final class EmployeeDayEventsController extends AbstractController
 
         return $this->render('schedule/my_events.html.twig', [
             'view' => $view,
+            'canManageEventTemplates' => $this->isGranted(Permission::ScheduleEdit->value, $subject),
         ]);
     }
 
@@ -75,6 +77,8 @@ final class EmployeeDayEventsController extends AbstractController
         $fallbackYear = $request->request->getInt('return_year', $defaultYear);
         $fallbackWeek = $request->request->getInt('return_week', 1);
 
+        $allowWeekend = $request->request->getBoolean('allow_weekend', false);
+
         try {
             $result = $this->service->addSelfEvent(
                 facilityId: $parsedFacilityId,
@@ -86,6 +90,7 @@ final class EmployeeDayEventsController extends AbstractController
                 targetAreaIdRaw: $request->request->getString('target_area_id'),
                 note: $request->request->getString('note'),
                 privateNote: $request->request->getString('private_note'),
+                allowWeekend: $allowWeekend,
             );
 
             $this->addFlash('success', 'Tagesereignis wurde eingetragen.');
@@ -93,11 +98,16 @@ final class EmployeeDayEventsController extends AbstractController
                 $this->addFlash('warning', $warning);
             }
 
-            return $this->redirectToRoute('app_schedule_my_events', [
+            $redirectParams = [
                 'facilityId' => $parsedFacilityId->toString(),
                 'year' => $result['year'],
                 'week' => $result['week'],
-            ]);
+            ];
+            if ($allowWeekend || $result['isWeekend']) {
+                $redirectParams['weekend'] = '1';
+            }
+
+            return $this->redirectToRoute('app_schedule_my_events', $redirectParams);
         } catch (ScheduleFacilityNotFoundException) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         } catch (ScheduleAccessDeniedException $exception) {

@@ -117,6 +117,7 @@ function initSingleSignaturePad(form: HTMLFormElement): void {
   const dataInput = form.querySelector<HTMLInputElement>('[data-signature-pad-input]');
   const clearButton = form.querySelector<HTMLButtonElement>('[data-signature-pad-clear]');
   const typedNameInput = form.querySelector<HTMLInputElement>('[data-signature-typed-name]');
+  const typedNameHint = form.querySelector<HTMLElement>('[data-signature-typed-name-hint]');
   const confirmCheckbox = form.querySelector<HTMLInputElement>('[data-signature-confirm]');
   const errorEl = form.querySelector<HTMLElement>('[data-signature-pad-error]');
   const modeRadios = Array.from(form.querySelectorAll<HTMLInputElement>('input[name="signature_mode"]'));
@@ -159,6 +160,9 @@ function initSingleSignaturePad(form: HTMLFormElement): void {
     canvasWrap.hidden = !isCanvasMode;
     if (typedNameInput) {
       typedNameInput.required = !isCanvasMode;
+    }
+    if (typedNameHint) {
+      typedNameHint.hidden = !isCanvasMode;
     }
     showInlineError(errorEl, null);
   };

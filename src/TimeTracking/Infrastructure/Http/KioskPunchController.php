@@ -60,6 +60,7 @@ final class KioskPunchController extends AbstractController
             $dashboard = $this->dashboardHandler->handle(new LoadEmployeeClockDashboardQuery(
                 facilityId: $facility->id,
                 actor: $actor,
+                isKioskRequest: true,
             ));
         } catch (TimeTrackingAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);

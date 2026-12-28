@@ -11,6 +11,7 @@ use App\SharedKernel\Domain\FacilityId;
 final readonly class LoadFacilityTimeTrackingOverviewQuery
 {
     public const string FILTER_ALL = 'all';
+    public const string FILTER_PRESENT = 'present';
     public const string FILTER_EDITED = 'edited';
     public const string FILTER_PENDING = 'pending';
     public const string FILTER_DISPUTED = 'disputed';

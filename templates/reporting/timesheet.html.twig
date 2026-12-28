@@ -19,12 +19,17 @@
                     {% else %}
                         <span class="badge badge-muted">Geplante Dienstzeiten</span>
                     {% endif %}
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'ts-saldo-source-tip',
+                      label: timesheet.usesTrackedTime ? 'Gestempelte Ist-Zeiten' : 'Geplante Dienstzeiten',
+                      text: 'Gibt an, ob Ihr Zeitkonto aus der Live-Stempeluhr (tatsaechliche Stempelzeiten) oder aus dem freigegebenen Dienstplan berechnet wird.',
+                    }, with_context: false) }}
                 </p>
             </div>
             <div class="card-actions">
                 {% if timesheet.workspaceLoaded %}
-                    <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
-                    <a class="btn btn-secondary" href="{{ path('app_reporting_timesheet_pdf', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}">Als PDF herunterladen</a>
+                    <button type="button" class="btn btn-primary" title="Browser-Druckvorschau" data-print-trigger>Drucken</button>
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_timesheet_pdf', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}">Als PDF speichern</a>
                     {% if canViewBulkMonthlyTimesheet|default(false) %}
                         <a class="btn btn-secondary" href="{{ path('app_reporting_timesheet_bulk', {facilityId: timesheet.facilityId, year: timesheet.year, month: timesheet.month}) }}">Sammel-Zeiterfassung (Alle)</a>
                     {% endif %}
@@ -166,7 +171,16 @@
                                 <th scope="col" class="col-ts-hours num-col">Ist</th>
                                 <th scope="col" class="col-ts-delta num-col">+/-</th>
                                 <th scope="col" class="col-ts-balance num-col">Zeitkonto</th>
-                                <th scope="col" class="col-ts-remark">Bemerkungen &amp; Korr.</th>
+                                <th scope="col" class="col-ts-remark">
+                                    Bemerkungen &amp; Korr.
+                                    {% if timesheet.canEditRemarks %}
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                          id: 'ts-remark-x-tip',
+                                          label: 'Automatische Notiz ausblenden',
+                                          text: 'Leer = automatische Dienstplan-Notiz anzeigen. Ein einzelnes "x" blendet die automatische Notiz fuer diesen Tag aus.',
+                                        }, with_context: false) }}
+                                    {% endif %}
+                                </th>
                             </tr>
                         </thead>
                         <tbody>
@@ -329,15 +343,26 @@
                                             {% endif %}
                                             {% if timesheet.canEditRemarks %}
                                                 <label class="sr-only" for="remark-{{ day.isoDate }}">Bemerkung fuer {{ day.dateLabel }}</label>
-                                                <input
-                                                    id="remark-{{ day.isoDate }}"
-                                                    class="timesheet-remark-input no-print"
-                                                    type="text"
-                                                    name="remarks[{{ day.isoDate }}]"
-                                                    maxlength="255"
-                                                    value="{{ day.remarkOverride ?? '' }}"
-                                                    placeholder="{{ day.expandedScheduleNote != '' ? day.expandedScheduleNote : 'Standard (x = ausblenden)' }}"
-                                                >
+                                                <div class="timesheet-remark-input-wrap no-print">
+                                                    <input
+                                                        id="remark-{{ day.isoDate }}"
+                                                        class="timesheet-remark-input"
+                                                        type="text"
+                                                        name="remarks[{{ day.isoDate }}]"
+                                                        maxlength="255"
+                                                        value="{{ day.remarkOverride ?? '' }}"
+                                                        placeholder="{{ day.expandedScheduleNote != '' ? day.expandedScheduleNote : 'Eigene Notiz (leer = Dienstplan-Notiz)' }}"
+                                                    >
+                                                    {% if day.expandedScheduleNote != '' or (day.remarkOverride ?? '')|lower == 'x' %}
+                                                        <button
+                                                            type="button"
+                                                            class="btn btn-secondary btn-xs timesheet-remark-hide-btn"
+                                                            data-hide-schedule-note="remark-{{ day.isoDate }}"
+                                                            aria-pressed="{{ (day.remarkOverride ?? '')|lower == 'x' ? 'true' : 'false' }}"
+                                                            title="Automatische Dienstplan-Notiz fuer diesen Tag ausblenden"
+                                                        >{{ (day.remarkOverride ?? '')|lower == 'x' ? 'Einblenden' : 'Ausblenden' }}</button>
+                                                    {% endif %}
+                                                </div>
                                             {% elseif day.canEditEmployeeRemarks %}
                                                 <label class="sr-only" for="employee-remark-{{ day.isoDate }}">Eigene Bemerkung fuer {{ day.dateLabel }}</label>
                                                 <div class="timesheet-remark-input-wrap no-print">
@@ -390,7 +415,10 @@
                         </p>
                         <div class="form-actions report-remarks-actions no-print">
                             <button type="submit" class="btn btn-secondary">Bemerkungen speichern</button>
-                            <span class="text-muted">Bemerkungen ueberschreiben: Leer = Dienstplan-Notiz ausgeschrieben, "x" = ausblenden, sonst eigener Text.</span>
+                            {% if timesheet.canEditEmployeeRemarks %}
+                                <a class="btn btn-secondary" href="#timesheet-own-notes-panel">Zu meinen eigenen Bemerkungen</a>
+                            {% endif %}
+                            <span class="text-muted">Leer = automatische Dienstplan-Notiz uebernehmen; per Schaltflaeche "Ausblenden" (oder "x") verbergen.</span>
                         </div>
                     </form>
                 {% elseif timesheet.canEditEmployeeRemarks %}
@@ -405,10 +433,10 @@
                 {% endif %}
 
                 {% if timesheet.canEditRemarks and timesheet.canEditEmployeeRemarks %}
-                    <details class="card no-print timesheet-own-notes-panel">
-                        <summary><strong>Eigene Bemerkungen eintragen</strong></summary>
+                    <details id="timesheet-own-notes-panel" class="card no-print timesheet-own-notes-panel">
+                        <summary><strong>Persoenliche eigene Bemerkungen eintragen (nur fuer meinen Bogen)</strong></summary>
                         <p class="timesheet-remarks-note">
-                            Persoenliche Bemerkungen gelten nur fuer diese Zeiterfassung und veraendern nicht den Dienstplan.
+                            Diese persoenlichen Notizen erscheinen zusaetzlich zu den offiziellen Dienstplan-Bemerkungen oben und bleiben ausschliesslich auf Ihrem Monatsbogen.
                         </p>
                         <form
                             method="post"
@@ -543,7 +571,14 @@
                         {% endif %}
                         <section class="timesheet-ees-panel{{ eesPanelModifier }}" aria-labelledby="timesheet-ees-heading">
                             <div class="timesheet-ees-header">
-                                <h3 id="timesheet-ees-heading" class="timesheet-ees-title">Elektronische Unterschrift (EES)</h3>
+                                <h3 id="timesheet-ees-heading" class="timesheet-ees-title">
+                                    Elektronische Unterschrift (EES)
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                      id: 'ts-ees-tip',
+                                      label: 'EES',
+                                      text: 'Einfache elektronische Unterschrift: Digitaler Nachweis mit Name, Zeitstempel und Pruefsumme fuer den abgeschlossenen Monat.',
+                                    }, with_context: false) }}
+                                </h3>
                                 {% if sig.status.value == 'valid' %}
                                     <span class="badge badge-success-soft">Unterschrieben</span>
                                 {% elseif sig.status.value == 'changed_after_signature' %}
@@ -567,20 +602,54 @@
                                     </div>
                                     <div>
                                         <dt>Zeitpunkt</dt>
-                                        <dd>{{ sig.signedAtFormatted }}{% if sig.signedTimezone %} ({{ sig.signedTimezone }}){% endif %}{% if sig.signedAtUtcFormatted %} / {{ sig.signedAtUtcFormatted }}{% endif %}</dd>
+                                        <dd>{{ sig.signedAtFormatted }}{% if sig.signedTimezone %} ({{ sig.signedTimezone }}){% endif %}</dd>
                                     </div>
                                     <div>
-                                        <dt>Verfahren &amp; Revision</dt>
-                                        <dd>{{ sig.signatureMode ? sig.signatureMode.label : '-' }} (Revision {{ sig.revision }})</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Pruef-Hash (SHA-256)</dt>
-                                        <dd>
-                                            <code class="timesheet-ees-hash" title="{{ sig.fullHash }}">{{ sig.fullHash ? (sig.fullHash|slice(0, 16) ~ '...') : sig.shortHash }}</code>
-                                            <span class="text-muted">({{ sig.snapshotVersion ?: 'v1' }})</span>
-                                        </dd>
+                                        <dt>Verfahren</dt>
+                                        <dd>{{ sig.signatureMode ? sig.signatureMode.label : '-' }}</dd>
                                     </div>
                                 </dl>
+
+                                <details class="timesheet-ees-tech-details no-print">
+                                    <summary>Technische Pruefdaten (SHA-256, Revision, UTC)</summary>
+                                    <dl class="timesheet-ees-meta timesheet-ees-tech-meta">
+                                        <div>
+                                            <dt>
+                                                Revision
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                  id: 'ts-ees-revision-tip',
+                                                  label: 'Revision',
+                                                  text: 'Fortlaufende Versionsnummer: Jede nachtraegliche Aenderung oder neue Unterschrift wird als eigener Eintrag gespeichert, nichts wird ueberschrieben.',
+                                                }, with_context: false) }}
+                                            </dt>
+                                            <dd>Revision {{ sig.revision }}</dd>
+                                        </div>
+                                        {% if sig.signedAtUtcFormatted %}
+                                            <div>
+                                                <dt>Zeitstempel (UTC)</dt>
+                                                <dd>{{ sig.signedAtUtcFormatted }}</dd>
+                                            </div>
+                                        {% endif %}
+                                        <div>
+                                            <dt>
+                                                Pruef-Hash (SHA-256)
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                  id: 'ts-ees-sha256-tip',
+                                                  label: 'SHA-256',
+                                                  text: 'Digitaler Fingerabdruck (SHA-256) des Monatsstands. Aendert sich spaeter eine Zahl, erkennt das System das automatisch und verlangt eine neue Unterschrift.',
+                                                }, with_context: false) }}
+                                            </dt>
+                                            <dd>
+                                                <code class="timesheet-ees-hash" title="{{ sig.fullHash }}">{{ sig.fullHash ? (sig.fullHash|slice(0, 16) ~ '...') : sig.shortHash }}</code>
+                                                <span class="text-muted">({{ sig.snapshotVersion ?: 'v1' }})</span>
+                                            </dd>
+                                        </div>
+                                    </dl>
+                                </details>
+
+                                <p class="timesheet-ees-print-proof print-only">
+                                    Revision {{ sig.revision }}{% if sig.signedAtUtcFormatted %} | {{ sig.signedAtUtcFormatted }}{% endif %} | SHA-256: <code class="timesheet-ees-hash">{{ sig.fullHash ? (sig.fullHash|slice(0, 16) ~ '...') : sig.shortHash }}</code> ({{ sig.snapshotVersion ?: 'v1' }})
+                                </p>
 
                                 {% if sig.confirmationText or timesheet.verificationStatement %}
                                     <p class="timesheet-ees-confirmation">{{ sig.confirmationText ?: timesheet.verificationStatement }}</p>
@@ -652,7 +721,10 @@
                                     </fieldset>
 
                                     <div class="form-field">
-                                        <label for="ees-typed-name">Vollstaendiger Name (Namenszug)</label>
+                                        <label for="ees-typed-name">
+                                            Vollstaendiger Name (Namenszug)
+                                            <span class="text-muted" data-signature-typed-name-hint hidden>(optional bei gezeichneter Unterschrift)</span>
+                                        </label>
                                         <input
                                             id="ees-typed-name"
                                             type="text"
@@ -716,7 +788,7 @@
                 <dialog id="timesheet-unsaved-dialog" class="app-dialog" aria-labelledby="timesheet-unsaved-title">
                     <div class="app-dialog-body">
                         <h2 id="timesheet-unsaved-title">Ungespeicherte Bemerkungen</h2>
-                        <p>
+                        <p data-timesheet-unsaved-message>
                             Sie haben Aenderungen an den Bemerkungen vorgenommen, die noch nicht gespeichert wurden. Moechten Sie vor dem Verlassen der Seite speichern?
                         </p>
                         <div class="timesheet-unsaved-actions">

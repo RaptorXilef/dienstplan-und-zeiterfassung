@@ -82,8 +82,18 @@
                         <div class="ar-balance-tile ar-balance-tile-azv">
                             <dt>
                                 AZV
+                                {{ include('_partials/_info_tip.html.twig', {
+                                  id: 'ar-azv-tip',
+                                  label: 'AZV',
+                                  text: 'Arbeitszeitverkuerzung: tariflicher bzw. betrieblicher freier Tag.',
+                                }, with_context: false) }}
                                 {% if not hub.azvEnabled %}
                                     <span class="badge badge-muted">Altbestand</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                      id: 'ar-azv-altbestand-tip',
+                                      label: 'Altbestand',
+                                      text: 'Diese Abwesenheitsart ist fuer neue Antraege deaktiviert; ein vorhandener Restanspruch bleibt hier sichtbar.',
+                                    }, with_context: false) }}
                                 {% endif %}
                             </dt>
                             <dd>
@@ -96,8 +106,18 @@
                         <div class="ar-balance-tile ar-balance-tile-rt">
                             <dt>
                                 RT
+                                {{ include('_partials/_info_tip.html.twig', {
+                                  id: 'ar-rt-tip',
+                                  label: 'RT',
+                                  text: 'Regenerationstag: zusaetzlicher freier Tag zur Erholung.',
+                                }, with_context: false) }}
                                 {% if not hub.rtEnabled %}
                                     <span class="badge badge-muted">Altbestand</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                      id: 'ar-rt-altbestand-tip',
+                                      label: 'Altbestand',
+                                      text: 'Diese Abwesenheitsart ist fuer neue Antraege deaktiviert; ein vorhandener Restanspruch bleibt hier sichtbar.',
+                                    }, with_context: false) }}
                                 {% endif %}
                             </dt>
                             <dd>
@@ -114,13 +134,32 @@
                         </dd>
                     </div>
                     <div class="ar-balance-tile ar-balance-tile-karenz">
-                        <dt>Karenztage {{ hub.ownSummary.karenzYear }}</dt>
+                        <dt>
+                            Karenztage {{ hub.ownSummary.karenzYear }}
+                            {{ include('_partials/_info_tip.html.twig', {
+                              id: 'ar-karenz-tip',
+                              label: 'Karenztage',
+                              text: 'Krankmeldungen ohne aerztliches Attest (KO) pro Kalenderjahr. Ist das Limit erreicht, ist ein Attest (KA) noetig.',
+                            }, with_context: false) }}
+                        </dt>
                         <dd>
                             <span class="ar-balance-value">{{ hub.ownSummary.karenzDaysUsed }} / {{ hub.ownSummary.karenzDaysMax }}</span>
                             <span class="ar-balance-unit">genutzt</span>
                         </dd>
                     </div>
                 </dl>
+                <div class="ar-quick-jumps" aria-label="Schnellzugriffe fuer eigene Antraege">
+                    <a class="release-filter-pill" href="#ar-own-requests-title">Meine Antraege</a>
+                    {% if hub.timeTrackingEnabled %}
+                        <a class="release-filter-pill" href="#remote-work-request-form">Homeoffice beantragen</a>
+                        {% if hub.canSubmitOwn %}
+                            <a
+                                class="release-filter-pill"
+                                href="{{ path('app_schedule_changes', {facilityId: hub.facilityId, _fragment: 'time-correction-form'}) }}"
+                            >Zeitkorrektur beantragen</a>
+                        {% endif %}
+                    {% endif %}
+                </div>
             </section>
         {% endif %}
 
@@ -174,8 +213,25 @@
                 <span class="ar-cap-pill ar-cap-full">Belegt (Anfrage mit Hinweis)</span>
                 <span class="ar-cap-pill ar-cap-holiday">Feiertag / Frei</span>
                 <span class="ar-cap-pill ar-cap-own-approved">Eigene Abwesenheit</span>
-                <span class="ar-cap-pill ar-cap-own-sick">Eigene Krankmeldung (KO/KA/KK)</span>
+                <span class="ar-cap-pill ar-cap-own-sick">
+                    Eigene Krankmeldung (KO/KA/KK)
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'ar-sick-codes-tip',
+                      label: 'KO / KA / KK',
+                      text: 'KO = Karenztag (ohne Attest), KA = Aerztliches Attest, KK = Kind krank.',
+                    }, with_context: false) }}
+                </span>
                 <span class="ar-cap-pill ar-cap-selected-demo">Auswahl</span>
+                {% if hub.buEnabled %}
+                    <span class="text-muted">
+                        BU
+                        {{ include('_partials/_info_tip.html.twig', {
+                          id: 'ar-bu-tip',
+                          label: 'BU',
+                          text: 'Bildungsurlaub: bezahlte Freistellung fuer anerkannte Weiterbildung.',
+                        }, with_context: false) }}
+                    </span>
+                {% endif %}
             </div>
 
             <div class="ar-action-bar" role="region" aria-label="Direktaktionen fuer ausgewaehlten Zeitraum" data-cap-action-bar>
@@ -1068,7 +1124,7 @@
     {% if hub.activeTab == 'quotas' and hub.canManageRequests %}
         <div class="ar-two-col">
             <section class="card" aria-labelledby="ar-quota-form-title">
-                <h2 id="ar-quota-form-title">Abwesenheits-Kontingent anlegen</h2>
+                <h2 id="ar-quota-form-title" data-quota-form-title>Abwesenheits-Kontingent anlegen</h2>
                 <p class="text-muted">
                     Definieren Sie maximale gleichzeitige Abwesenheiten (Urlaub, AZV, RT, Mehrzeitabbau) fuer Standardzeiten oder Ferienzeitraeume.
                 </p>
@@ -1076,21 +1132,35 @@
                     method="post"
                     action="{{ path('app_absence_requests_quota_save', {facilityId: hub.facilityId}) }}"
                     class="form-stack"
+                    data-quota-form
                 >
                     <input type="hidden" name="_token" value="{{ csrf_token('absence_quota_save_' ~ hub.facilityId) }}">
+                    <input type="hidden" name="rule_id" value="" data-quota-rule-id>
 
                     <div class="form-field">
                         <label for="quota-name">Regelname</label>
                         <input id="quota-name" name="name" type="text" required maxlength="120" placeholder="z. B. Sommerferien oder Standard">
                     </div>
 
-                    <div class="form-row">
+                    <fieldset class="ar-quota-scope-group">
+                        <legend class="form-label">Geltungsbereich</legend>
+                        <label class="ar-quota-scope-option">
+                            <input type="radio" name="quota_scope_mode" value="default" checked data-quota-scope-radio>
+                            <span>Ganzjaehrige Standardregel</span>
+                        </label>
+                        <label class="ar-quota-scope-option">
+                            <input type="radio" name="quota_scope_mode" value="period" data-quota-scope-radio>
+                            <span>Zeitraum / Ferienregel</span>
+                        </label>
+                    </fieldset>
+
+                    <div class="form-row" data-quota-period-fields hidden>
                         <div class="form-field">
-                            <label for="quota-start-date">Von (leer = Standardregel)</label>
+                            <label for="quota-start-date">Von</label>
                             <input id="quota-start-date" name="start_date" type="date">
                         </div>
                         <div class="form-field">
-                            <label for="quota-end-date">Bis (leer = Standardregel)</label>
+                            <label for="quota-end-date">Bis</label>
                             <input id="quota-end-date" name="end_date" type="date">
                         </div>
                     </div>
@@ -1112,7 +1182,8 @@
                     </label>
 
                     <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Kontingent-Regel speichern</button>
+                        <button type="submit" class="btn btn-primary touch-action" data-quota-submit-btn>Kontingent-Regel speichern</button>
+                        <button type="button" class="btn btn-secondary touch-action" data-quota-cancel-edit hidden>Neue Regel / Abbrechen</button>
                     </div>
                 </form>
             </section>
@@ -1147,10 +1218,38 @@
                                             {% endif %}
                                         </td>
                                         <td>
-                                            <form method="post" action="{{ path('app_absence_requests_quota_delete', {facilityId: hub.facilityId, ruleId: rule.id}) }}">
-                                                <input type="hidden" name="_token" value="{{ csrf_token('absence_quota_delete_' ~ rule.id) }}">
-                                                <button type="submit" class="btn btn-danger">Loeschen</button>
-                                            </form>
+                                            <div class="ar-quota-row-actions">
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-secondary touch-action"
+                                                    data-quota-edit-trigger
+                                                    data-rule-id="{{ rule.id }}"
+                                                    data-rule-name="{{ rule.name }}"
+                                                    data-rule-start="{{ rule.startDateIso ?? '' }}"
+                                                    data-rule-end="{{ rule.endDateIso ?? '' }}"
+                                                    data-rule-max-area="{{ rule.maxPerArea }}"
+                                                    data-rule-max-facility="{{ rule.maxPerFacility }}"
+                                                    data-rule-active="{{ rule.isActive ? '1' : '0' }}"
+                                                >Bearbeiten</button>
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-danger touch-action"
+                                                    data-dialog-open="delete-quota-{{ rule.id }}"
+                                                >Loeschen</button>
+                                            </div>
+                                            <dialog id="delete-quota-{{ rule.id }}" class="app-dialog" aria-labelledby="delete-quota-title-{{ rule.id }}">
+                                                <h3 id="delete-quota-title-{{ rule.id }}">Kontingent-Regel loeschen?</h3>
+                                                <p class="text-muted">
+                                                    Die Regel <strong>{{ rule.name }}</strong> ({{ rule.periodLabel }}) wird dauerhaft entfernt und gilt nicht mehr fuer neue Antraege.
+                                                </p>
+                                                <div class="form-actions">
+                                                    <form method="post" action="{{ path('app_absence_requests_quota_delete', {facilityId: hub.facilityId, ruleId: rule.id}) }}">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('absence_quota_delete_' ~ rule.id) }}">
+                                                        <button type="submit" class="btn btn-danger touch-action">Regel endgueltig loeschen</button>
+                                                    </form>
+                                                    <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
+                                                </div>
+                                            </dialog>
                                         </td>
                                     </tr>
                                 {% endfor %}
@@ -1265,15 +1364,17 @@
                                                 <div class="text-muted">Attest-Hinweis: {{ sick.certificateRequestNote }}</div>
                                             {% endif %}
                                             {% if sick.sickLeaveType.value == 'Karenztag' %}
-                                                <button
-                                                    type="button"
-                                                    class="btn btn-secondary"
-                                                    data-require-cert-trigger
-                                                    data-require-cert-action="{{ path('app_absence_requests_sick_require_certificate', {facilityId: hub.facilityId, requestId: sick.id}) }}"
-                                                    data-require-cert-token="{{ csrf_token('absence_sick_require_cert_' ~ sick.id) }}"
-                                                    data-require-cert-summary="{{ sick.staffDisplayName }} - {{ sick.dateRangeLabel }} (KO -> KA)"
-                                                    data-require-cert-return-tab="sick_leave"
-                                                >Attest verlangen</button>
+                                                <div class="badge-group">
+                                                    <span class="badge badge-muted">Karenz (KO)</span>
+                                                    <a
+                                                        class="report-link"
+                                                        href="{{ path('app_absence_requests_hub', {
+                                                          facilityId: hub.facilityId,
+                                                          tab: 'approvals',
+                                                          _fragment: 'ar-active-karenz-title',
+                                                        }) }}"
+                                                    >Attest in Genehmigungen</a>
+                                                </div>
                                             {% elseif not sick.note and not sick.certificateRequestNote %}
                                                 <span class="text-muted">-</span>
                                             {% endif %}
@@ -1324,7 +1425,14 @@
                 <input type="hidden" name="return_tab" value="approvals" data-require-cert-return-tab>
 
                 <div class="form-field">
-                    <label for="require-cert-note">Kurzer administrativer Hinweis (optional)</label>
+                    <label for="require-cert-note">
+                        Kurzer administrativer Hinweis (optional, z. B. eAU
+                        {{ include('_partials/_info_tip.html.twig', {
+                          id: 'ar-eau-tip',
+                          label: 'eAU',
+                          text: 'Elektronische Arbeitsunfaehigkeitsbescheinigung: Die Arztpraxis uebermittelt den Krankenschein digital an die Krankenkasse.',
+                        }, with_context: false) }})
+                    </label>
                     <textarea id="require-cert-note" name="certificate_note" rows="2" maxlength="400" placeholder="z. B. Bitte eAU bis morgen nachreichen"></textarea>
                 </div>
 

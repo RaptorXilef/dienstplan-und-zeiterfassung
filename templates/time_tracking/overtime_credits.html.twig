@@ -24,7 +24,13 @@
     <section class="card" aria-labelledby="oc-grant-heading">
             <h2 id="oc-grant-heading">Mehrzeit gutschreiben</h2>
             <p class="text-muted">
-                Fuer vereinbarte Zeiten ausserhalb regulaerer Dienste (z. B. nachgearbeitete MPA fuer Entwicklungsgespraeche, Heimvorbereitung oder Sonderaufgaben).
+                Fuer vereinbarte Zeiten ausserhalb regulaerer Dienste (z. B. nachgearbeitete MPA
+                {{ include('_partials/_info_tip.html.twig', {
+                  id: 'oc-mpa-tip',
+                  label: 'MPA',
+                  text: 'Mittelbare paedagogische Arbeit (z. B. Vor-/Nachbereitung, Dokumentation, Entwicklungsgespraeche ausserhalb der Gruppenzeit).',
+                }, with_context: false) }}
+                fuer Entwicklungsgespraeche, Heimvorbereitung oder Sonderaufgaben).
                 Aktive Gutschriften zaehlen als reine Netto-Mehrzeit ohne Erhoehung der Sollstunden und ohne kuenstliche ArbZG-Pausenabzuege.
             </p>
 

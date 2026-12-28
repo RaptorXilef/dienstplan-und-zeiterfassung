@@ -559,7 +559,7 @@ JS;
 
             $this->addFlash('success', sprintf('Kiosk-PIN-Karte fuer dieses Geraet wurde aktiviert (Speicherdauer: %s).', $retentionLabel));
 
-            $response = $this->redirectToRoute('app_time_tracking_dashboard', ['facilityId' => $facility->id->toString()]);
+            $response = $this->redirectToRoute('app_kiosk_punch', ['facilityId' => $facility->id->toString()]);
             $this->cookieManager->attachCookie($response, $request, $tokenInfo['rawToken'], $now, $expiresAt);
 
             return $response;

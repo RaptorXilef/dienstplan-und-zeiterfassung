@@ -12,6 +12,7 @@ final readonly class LoadEmployeeClockDashboardQuery
     public function __construct(
         public FacilityId $facilityId,
         public AuthenticatedActorInterface $actor,
+        public bool $isKioskRequest = false,
     ) {
     }
 }

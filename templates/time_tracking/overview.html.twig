@@ -8,6 +8,11 @@
             <h1>Team-Stempelzeiten: {{ overview.facilityName }}</h1>
             <p class="text-muted">
                 {{ overview.monthLabel }} - {{ overview.overtimeCalculationSource.label }}
+                {{ include('_partials/_info_tip.html.twig', {
+                  id: 'tt-overview-saldo-source-tip',
+                  label: overview.overtimeCalculationSource.label,
+                  text: 'Gibt an, ob Ihr Zeitkonto aus der Live-Stempeluhr (tatsaechliche Stempelzeiten) oder aus dem freigegebenen Dienstplan berechnet wird.',
+                }, with_context: false) }}
             </p>
         </div>
         <div class="card-actions">
@@ -34,7 +39,9 @@
             {% if canManageOvertimeCredits %}
                 <a class="btn btn-secondary touch-action" href="{{ path('app_overtime_credits_index', {facilityId: overview.facilityId}) }}">Mehrzeit-Gutschriften</a>
             {% endif %}
-            <a class="btn btn-secondary touch-action" href="{{ path('app_time_tracking_dashboard', {facilityId: overview.facilityId}) }}">Eigene Stempeluhr</a>
+            {% if canClockOwn %}
+                <a class="btn btn-secondary touch-action" href="{{ path('app_time_tracking_dashboard', {facilityId: overview.facilityId}) }}">Eigene Stempeluhr</a>
+            {% endif %}
             {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
                 <a class="btn btn-secondary touch-action" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
             {% endif %}
@@ -166,7 +173,14 @@
         {% if overview.managementAlerts is not empty %}
             <section class="card tt-alerts-section" aria-labelledby="tt-alerts-heading" data-management-alerts>
                 <div class="card-header">
-                    <h2 id="tt-alerts-heading">Leitungs-Meldungen (Alarme der letzten {{ overview.alertWindowDays }} Tage)</h2>
+                    <h2 id="tt-alerts-heading">
+                        Leitungs-Meldungen (Alarme der letzten {{ overview.alertWindowDays }} Tage)
+                        {{ include('_partials/_info_tip.html.twig', {
+                          id: 'tt-overview-alert-threshold-tip',
+                          label: 'Abweichungsschwellenwert',
+                          text: 'Ab dieser Anzahl Pausen-Hinweisen oder spontanen Mehrzeit-Minuten innerhalb des Zeitfensters hebt das System den Eintrag fuer die Leitung hervor.',
+                        }, with_context: false) }}
+                    </h2>
                     <span class="badge badge-danger-soft">{{ overview.managementAlerts|length }} aktiv</span>
                 </div>
                 <p class="text-muted">
@@ -205,8 +219,23 @@
         <section class="card">
             <form method="get" action="{{ path('app_time_tracking_overview', {facilityId: overview.facilityId}) }}" class="inline-form">
                 <div class="form-field">
-                    <label for="tt-filter-month">Monat</label>
-                    <input id="tt-filter-month" type="month" name="month" value="{{ overview.selectedMonthValue }}">
+                    <label for="tt-filter-month-select">Monat</label>
+                    <select id="tt-filter-month-select" name="m">
+                        {% set overviewMonths = {1: 'Januar', 2: 'Februar', 3: 'Maerz', 4: 'April', 5: 'Mai', 6: 'Juni', 7: 'Juli', 8: 'August', 9: 'September', 10: 'Oktober', 11: 'November', 12: 'Dezember'} %}
+                        {% for m, label in overviewMonths %}
+                            <option value="{{ m }}" {% if m == overview.month %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-field">
+                    <label for="tt-filter-year-select">Jahr</label>
+                    <select id="tt-filter-year-select" name="year">
+                        {% set overviewYears = overview.availableYears is not empty ? overview.availableYears : [overview.year - 1, overview.year, overview.year + 1] %}
+                        {% for y in overviewYears %}
+                            <option value="{{ y }}" {% if y == overview.year %}selected{% endif %}>{{ y }}</option>
+                        {% endfor %}
+                    </select>
                 </div>
 
                 {% if overview.availableAreas is not empty %}
@@ -225,6 +254,7 @@
                     <label for="tt-filter-status">Pruefstatus</label>
                     <select id="tt-filter-status" name="status">
                         <option value="all" {% if overview.statusFilter == 'all' %}selected{% endif %}>Alle ({{ overview.totalCount }})</option>
+                        <option value="present" {% if overview.statusFilter == 'present' %}selected{% endif %}>Nur gerade Anwesende ({{ overview.presentCount }})</option>
                         <option value="edited" {% if overview.statusFilter == 'edited' %}selected{% endif %}>Bearbeitet ({{ overview.editedCount }})</option>
                         <option value="pending" {% if overview.statusFilter == 'pending' %}selected{% endif %}>Bestaetigung ausstehend ({{ overview.pendingCount }})</option>
                         <option value="disputed" {% if overview.statusFilter == 'disputed' %}selected{% endif %}>Rueckfrage / Einspruch ({{ overview.disputedCount }})</option>
@@ -236,6 +266,18 @@
             </form>
 
             <div class="badge-group tt-summary-badges">
+                <a
+                    class="release-filter-pill{% if overview.statusFilter == 'present' %} is-active{% endif %}"
+                    href="{{ path('app_time_tracking_overview', {
+                      facilityId: overview.facilityId,
+                      year: overview.year,
+                      m: overview.month,
+                      area: overview.selectedAreaId,
+                      status: overview.statusFilter == 'present' ? 'all' : 'present',
+                    }) }}"
+                    data-tt-present-filter
+                    aria-pressed="{{ overview.statusFilter == 'present' ? 'true' : 'false' }}"
+                >Nur gerade Anwesende ({{ overview.presentCount }})</a>
                 <span class="badge badge-muted">Gesamt: {{ overview.totalCount }}</span>
                 <span class="badge">Bearbeitet: {{ overview.editedCount }}</span>
                 <span class="badge badge-warning">Bestaetigung ausstehend: {{ overview.pendingCount }}</span>
@@ -255,13 +297,48 @@
                                 <th scope="col">Mitarbeiter/in</th>
                                 <th scope="col">Datum</th>
                                 <th scope="col">Plan</th>
-                                <th scope="col">Abgerechnetes Ist</th>
+                                <th scope="col">
+                                    Abgerechnetes Ist
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                      id: 'tt-overview-ho-tip',
+                                      label: 'HO (Homeoffice)',
+                                      text: 'Arbeitszeit im Homeoffice oder in Telearbeit (wird vor dem Einchecken gewaehlt, sofern freigeschaltet).',
+                                    }, with_context: false) }}
+                                </th>
                                 <th scope="col">Physische Anwesenheit</th>
-                                <th scope="col">Pause / Karenz</th>
+                                <th scope="col">
+                                    Pause / Karenz
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                      id: 'tt-overview-break-tip',
+                                      label: 'Pause / Karenz',
+                                      text: 'gest. = tatsaechlich gestempelte Pause. wirks. = fuer die Abrechnung angerechnete Pause nach Karenzzeit oder gesetzlicher Mindestpause.',
+                                    }, with_context: false) }}
+                                </th>
                                 <th scope="col">Netto</th>
-                                <th scope="col">Spontane Mehrzeit / Grund</th>
-                                <th scope="col">Vier-Augen-Status</th>
-                                <th scope="col">Aktionen</th>
+                                <th scope="col">
+                                    Spontane Mehrzeit / Grund
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                      id: 'tt-overview-arbzg-tip',
+                                      label: 'ArbZG / JArbSchG',
+                                      text: 'Arbeitszeitgesetz (Erwachsene) bzw. Jugendarbeitsschutzgesetz (unter 18 Jahren) - regeln Mindestpausen und Ruhezeiten zwischen zwei Diensten.',
+                                    }, with_context: false) }}
+                                </th>
+                                <th scope="col">
+                                    Vier-Augen-Status
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                      id: 'tt-overview-four-eyes-tip',
+                                      label: 'Vier-Augen-Prinzip',
+                                      text: 'Nachtraegliche Korrekturen durch die Leitung gelten erst vollstaendig als geprueft, wenn die betroffene Person sie selbst bestaetigt oder eine Rueckfrage sendet.',
+                                    }, with_context: false) }}
+                                </th>
+                                <th scope="col">
+                                    Aktionen
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                      id: 'tt-overview-revision-tip',
+                                      label: 'Revision',
+                                      text: 'Fortlaufende Versionsnummer: Jede nachtraegliche Aenderung oder neue Unterschrift wird als eigener Eintrag gespeichert, nichts wird ueberschrieben.',
+                                    }, with_context: false) }}
+                                </th>
                             </tr>
                         </thead>
                         <tbody>

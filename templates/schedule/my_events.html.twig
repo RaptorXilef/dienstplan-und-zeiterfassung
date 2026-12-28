@@ -16,8 +16,23 @@
             </p>
         </div>
         <div class="card-actions">
-            <a class="btn btn-secondary" href="{{ path('app_schedule_my_events', {facilityId: facilityId, year: view.previousYear, week: view.previousWeek}) }}">&larr; KW {{ view.previousWeek }}</a>
-            <a class="btn btn-secondary" href="{{ path('app_schedule_my_events', {facilityId: facilityId, year: view.nextYear, week: view.nextWeek}) }}">KW {{ view.nextWeek }} &rarr;</a>
+            <a
+                class="btn btn-secondary touch-action"
+                href="{{ path('app_schedule_week', {facilityId: facilityId, year: view.year, week: view.weekNumber, view: 'personal'}) }}"
+            >Zum Wochenplan</a>
+            {% if not view.showWeekend %}
+                <a
+                    class="btn btn-secondary touch-action"
+                    href="{{ path('app_schedule_my_events', {facilityId: facilityId, year: view.year, week: view.weekNumber, weekend: 1}) }}"
+                >Sa/So anzeigen</a>
+            {% elseif not view.hasWeekendEntries %}
+                <a
+                    class="btn btn-secondary touch-action"
+                    href="{{ path('app_schedule_my_events', {facilityId: facilityId, year: view.year, week: view.weekNumber}) }}"
+                >Nur Mo-Fr</a>
+            {% endif %}
+            <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_my_events', {facilityId: facilityId, year: view.previousYear, week: view.previousWeek, weekend: view.showWeekend ? 1 : null}) }}">&larr; KW {{ view.previousWeek }}</a>
+            <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_my_events', {facilityId: facilityId, year: view.nextYear, week: view.nextWeek, weekend: view.showWeekend ? 1 : null}) }}">KW {{ view.nextWeek }} &rarr;</a>
         </div>
     </section>
 
@@ -35,6 +50,14 @@
                 <p class="text-muted">
                     Aktuell hat die Leitung keine Tagesereignis-Vorlagen fuer die Mitarbeiter-Selbst-Eintragung freigegeben.
                 </p>
+                {% if canManageEventTemplates|default(false) %}
+                    <div class="card-actions">
+                        <a
+                            class="btn btn-primary touch-action"
+                            href="{{ path('app_automation_index', {facilityId: facilityId, _fragment: 'event-templates'}) }}"
+                        >Vorlagen im Regel-Studio freigeben</a>
+                    </div>
+                {% endif %}
             {% else %}
                 <form
                     method="post"
@@ -45,10 +68,13 @@
                     <input type="hidden" name="_token" value="{{ csrf_token('schedule_my_events_add_' ~ facilityId) }}">
                     <input type="hidden" name="return_year" value="{{ view.year }}">
                     <input type="hidden" name="return_week" value="{{ view.weekNumber }}">
+                    {% if view.showWeekend %}
+                        <input type="hidden" name="allow_weekend" value="1">
+                    {% endif %}
 
                     <div class="form-row">
                         <div class="form-field">
-                            <label for="my-event-date">Arbeitstag (Mo-Fr)</label>
+                            <label for="my-event-date">{{ view.showWeekend ? 'Tag (Mo-So)' : 'Arbeitstag (Mo-Fr)' }}</label>
                             <select id="my-event-date" name="date" required>
                                 {% for day in view.days %}
                                     <option value="{{ day.dateIso }}">
@@ -74,7 +100,12 @@
                         </div>
                     </div>
 
-                    <div class="form-row">
+                    <label class="checkbox-field">
+                        <input type="checkbox" id="my-event-all-day" data-my-event-all-day>
+                        <span>Ganztags (ohne feste Uhrzeit)</span>
+                    </label>
+
+                    <div class="form-row" data-my-event-time-row>
                         <div class="form-field">
                             <label for="my-event-start">Von (HH:MM, optional fuer ganztags)</label>
                             <input id="my-event-start" name="start_time" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 10:00" data-my-event-time>

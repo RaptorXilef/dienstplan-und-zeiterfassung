@@ -283,9 +283,14 @@ final class ReportingController extends AbstractController
             throw new NotFoundHttpException($exception->getMessage(), $exception);
         }
 
+        $canPlanTeamSchedule = $hasSchedulePublicAccess && (
+            $this->isGranted(Permission::ScheduleEdit->value, $subject)
+            || $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
+        );
+
         return $this->render('reporting/calendar_year.html.twig', [
             'calendar' => $view,
-            'canPlanTeamSchedule' => $hasSchedulePublicAccess && $actor->highestRole() !== UserRole::Mitarbeiter,
+            'canPlanTeamSchedule' => $canPlanTeamSchedule,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility->carrierId, $facility->timeTrackingEnabled),
         ]);
     }
@@ -339,10 +344,15 @@ final class ReportingController extends AbstractController
         $rawFocus = trim($request->query->getString('focus'));
         $focusDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawFocus) === 1 ? $rawFocus : null;
 
+        $canPlanTeamSchedule = $hasSchedulePublicAccess && (
+            $this->isGranted(Permission::ScheduleEdit->value, $subject)
+            || $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
+        );
+
         return $this->render('reporting/calendar_month.html.twig', [
             'calendar' => $view,
             'focusDate' => $focusDate,
-            'canPlanTeamSchedule' => $hasSchedulePublicAccess && $actor->highestRole() !== UserRole::Mitarbeiter,
+            'canPlanTeamSchedule' => $canPlanTeamSchedule,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility->carrierId, $facility->timeTrackingEnabled),
         ]);
     }

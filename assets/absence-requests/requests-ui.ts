@@ -149,11 +149,177 @@ export function evaluateOccupiedSelection(days: ReadonlyArray<CalendarSelectionD
   };
 }
 
+export type QuotaScopeMode = 'default' | 'period';
+
+export function resolveQuotaScopeMode(startDateIso: string, endDateIso: string): QuotaScopeMode {
+  return startDateIso.trim() !== '' || endDateIso.trim() !== '' ? 'period' : 'default';
+}
+
+export function shouldRequireQuotaPeriodDates(mode: QuotaScopeMode): boolean {
+  return mode === 'period';
+}
+
 export function initAbsenceRequestsUi(): void {
   initHourlyOvertimeFields();
   initRejectDialog();
   initRequireCertificateDialog();
   initFullYearCapacityCalendar();
+  initQuotaRuleForm();
+}
+
+function initQuotaRuleForm(): void {
+  const form = document.querySelector<HTMLFormElement>('[data-quota-form]');
+  if (!form) {
+    return;
+  }
+
+  const ruleIdInput = form.querySelector<HTMLInputElement>('[data-quota-rule-id]');
+  const nameInput = form.querySelector<HTMLInputElement>('#quota-name');
+  const startInput = form.querySelector<HTMLInputElement>('#quota-start-date');
+  const endInput = form.querySelector<HTMLInputElement>('#quota-end-date');
+  const maxAreaInput = form.querySelector<HTMLInputElement>('#quota-max-area');
+  const maxFacilityInput = form.querySelector<HTMLInputElement>('#quota-max-facility');
+  const activeCheckbox = form.querySelector<HTMLInputElement>('input[name="is_active"]');
+  const periodWrap = form.querySelector<HTMLElement>('[data-quota-period-fields]');
+  const scopeRadios = Array.from(form.querySelectorAll<HTMLInputElement>('[data-quota-scope-radio]'));
+  const formTitle = document.querySelector<HTMLElement>('[data-quota-form-title]');
+  const submitBtn = form.querySelector<HTMLButtonElement>('[data-quota-submit-btn]');
+  const cancelEditBtn = form.querySelector<HTMLButtonElement>('[data-quota-cancel-edit]');
+
+  const getSelectedScopeMode = (): QuotaScopeMode => {
+    for (const radio of scopeRadios) {
+      if (radio.checked && radio.value === 'period') {
+        return 'period';
+      }
+    }
+    return 'default';
+  };
+
+  const setScopeMode = (mode: QuotaScopeMode): void => {
+    for (const radio of scopeRadios) {
+      radio.checked = radio.value === mode;
+    }
+  };
+
+  const syncScopeFields = (clearOnDefault: boolean): void => {
+    const mode = getSelectedScopeMode();
+    const isPeriod = shouldRequireQuotaPeriodDates(mode);
+    if (periodWrap) {
+      periodWrap.hidden = !isPeriod;
+    }
+    if (startInput) {
+      startInput.required = isPeriod;
+      if (!isPeriod && clearOnDefault) {
+        startInput.value = '';
+      }
+    }
+    if (endInput) {
+      endInput.required = isPeriod;
+      if (!isPeriod && clearOnDefault) {
+        endInput.value = '';
+      }
+    }
+  };
+
+  const resetToCreateMode = (): void => {
+    if (ruleIdInput) {
+      ruleIdInput.value = '';
+    }
+    if (nameInput) {
+      nameInput.value = '';
+    }
+    if (startInput) {
+      startInput.value = '';
+    }
+    if (endInput) {
+      endInput.value = '';
+    }
+    if (maxAreaInput) {
+      maxAreaInput.value = '2';
+    }
+    if (maxFacilityInput) {
+      maxFacilityInput.value = '4';
+    }
+    if (activeCheckbox) {
+      activeCheckbox.checked = true;
+    }
+    setScopeMode('default');
+    syncScopeFields(true);
+    if (formTitle) {
+      formTitle.textContent = 'Abwesenheits-Kontingent anlegen';
+    }
+    if (submitBtn) {
+      submitBtn.textContent = 'Kontingent-Regel speichern';
+    }
+    if (cancelEditBtn) {
+      cancelEditBtn.hidden = true;
+    }
+  };
+
+  for (const radio of scopeRadios) {
+    radio.addEventListener('change', () => {
+      syncScopeFields(true);
+    });
+  }
+
+  const editTriggers = document.querySelectorAll<HTMLButtonElement>('[data-quota-edit-trigger]');
+  for (const trigger of editTriggers) {
+    trigger.addEventListener('click', () => {
+      const ruleId = trigger.dataset.ruleId ?? '';
+      const ruleName = trigger.dataset.ruleName ?? '';
+      const ruleStart = trigger.dataset.ruleStart ?? '';
+      const ruleEnd = trigger.dataset.ruleEnd ?? '';
+      const ruleMaxArea = trigger.dataset.ruleMaxArea ?? '2';
+      const ruleMaxFacility = trigger.dataset.ruleMaxFacility ?? '4';
+      const ruleActive = trigger.dataset.ruleActive !== '0';
+
+      if (ruleIdInput) {
+        ruleIdInput.value = ruleId;
+      }
+      if (nameInput) {
+        nameInput.value = ruleName;
+      }
+      if (startInput) {
+        startInput.value = ruleStart;
+      }
+      if (endInput) {
+        endInput.value = ruleEnd;
+      }
+      if (maxAreaInput) {
+        maxAreaInput.value = ruleMaxArea;
+      }
+      if (maxFacilityInput) {
+        maxFacilityInput.value = ruleMaxFacility;
+      }
+      if (activeCheckbox) {
+        activeCheckbox.checked = ruleActive;
+      }
+
+      const mode = resolveQuotaScopeMode(ruleStart, ruleEnd);
+      setScopeMode(mode);
+      syncScopeFields(false);
+
+      if (formTitle) {
+        formTitle.textContent = 'Kontingent-Regel bearbeiten';
+      }
+      if (submitBtn) {
+        submitBtn.textContent = 'Aenderungen speichern';
+      }
+      if (cancelEditBtn) {
+        cancelEditBtn.hidden = false;
+      }
+
+      nameInput?.focus();
+    });
+  }
+
+  if (cancelEditBtn) {
+    cancelEditBtn.addEventListener('click', () => {
+      resetToCreateMode();
+    });
+  }
+
+  syncScopeFields(false);
 }
 
 function initHourlyOvertimeFields(): void {

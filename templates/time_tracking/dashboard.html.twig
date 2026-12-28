@@ -10,15 +10,23 @@
                 {{ dashboard.todayLabel }}
                 {% if dashboard.timeTrackingEnabled %}
                     <span class="badge">{{ dashboard.overtimeCalculationSource.label }}</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'tt-dashboard-saldo-source-tip',
+                      label: dashboard.overtimeCalculationSource.label,
+                      text: 'Gibt an, ob Ihr Zeitkonto aus der Live-Stempeluhr (tatsaechliche Stempelzeiten) oder aus dem freigegebenen Dienstplan berechnet wird.',
+                    }, with_context: false) }}
                 {% else %}
                     <span class="badge badge-muted">Deaktiviert</span>
                 {% endif %}
             </p>
         </div>
-        {% if dashboard.canViewOverview or (canSubmitTimeCorrection and dashboard.timeTrackingEnabled) or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
+        {% if dashboard.canViewOverview or canManageOvertimeCredits or (canSubmitTimeCorrection and dashboard.timeTrackingEnabled) or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
             <div class="card-actions">
                 {% if dashboard.canViewOverview %}
                     <a class="btn btn-primary touch-action" href="{{ path('app_time_tracking_overview', {facilityId: dashboard.facilityId}) }}">Team-Uebersicht</a>
+                {% endif %}
+                {% if canManageOvertimeCredits %}
+                    <a class="btn btn-secondary touch-action" href="{{ path('app_overtime_credits_index', {facilityId: dashboard.facilityId}) }}">Mehrzeit-Gutschriften</a>
                 {% endif %}
                 {% if canSubmitTimeCorrection and dashboard.timeTrackingEnabled %}
                     <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId, _fragment: 'time-correction-form'}) }}">Zeitkorrektur beantragen</a>
@@ -63,7 +71,14 @@
         {% if dashboard.todayStatutoryBreakWarningMessage is not null %}
             <div class="banner tt-break-warning-banner" role="alert" data-statutory-break-warning>
                 <div>
-                    <strong>Gesetzlicher Pausenhinweis (ArbZG / JArbSchG):</strong>
+                    <strong>
+                        Gesetzlicher Pausenhinweis (ArbZG / JArbSchG)
+                        {{ include('_partials/_info_tip.html.twig', {
+                          id: 'tt-dashboard-break-arbzg-tip',
+                          label: 'ArbZG / JArbSchG',
+                          text: 'Arbeitszeitgesetz (Erwachsene) bzw. Jugendarbeitsschutzgesetz (unter 18 Jahren) - regeln Mindestpausen und Ruhezeiten zwischen zwei Diensten.',
+                        }, with_context: false) }}:
+                    </strong>
                     {{ dashboard.todayStatutoryBreakWarningMessage }}
                 </div>
             </div>
@@ -72,7 +87,14 @@
         {% if dashboard.restPeriodWarningMessage is not null %}
             <div class="banner banner-warning" role="alert" data-rest-period-warning>
                 <div>
-                    <strong>Ruhezeit-Hinweis (ArbZG / JArbSchG):</strong>
+                    <strong>
+                        Ruhezeit-Hinweis (ArbZG / JArbSchG)
+                        {{ include('_partials/_info_tip.html.twig', {
+                          id: 'tt-dashboard-rest-arbzg-tip',
+                          label: 'ArbZG / JArbSchG',
+                          text: 'Arbeitszeitgesetz (Erwachsene) bzw. Jugendarbeitsschutzgesetz (unter 18 Jahren) - regeln Mindestpausen und Ruhezeiten zwischen zwei Diensten.',
+                        }, with_context: false) }}:
+                    </strong>
                     {{ dashboard.restPeriodWarningMessage }}
                 </div>
             </div>
@@ -81,7 +103,14 @@
         {% if dashboard.pendingConfirmations is not empty %}
             <section class="card tt-pending-card" aria-labelledby="tt-pending-heading">
                 <div class="card-header">
-                    <h2 id="tt-pending-heading">Nachtraegliche Korrekturen zur Pruefung (Vier-Augen-Prinzip)</h2>
+                    <h2 id="tt-pending-heading">
+                        Nachtraegliche Korrekturen zur Pruefung (Vier-Augen-Prinzip)
+                        {{ include('_partials/_info_tip.html.twig', {
+                          id: 'tt-dashboard-four-eyes-tip',
+                          label: 'Vier-Augen-Prinzip',
+                          text: 'Nachtraegliche Korrekturen durch die Leitung gelten erst vollstaendig als geprueft, wenn die betroffene Person sie selbst bestaetigt oder eine Rueckfrage sendet.',
+                        }, with_context: false) }}
+                    </h2>
                     <span class="badge badge-warning">{{ dashboard.pendingConfirmations|length }} offen</span>
                 </div>
                 <p class="text-muted">
@@ -230,7 +259,14 @@
                                         value="remote"
                                         {% if dashboard.defaultWorkLocation.value == 'remote' %}checked{% endif %}
                                     >
-                                    <span>Homeoffice / Telearbeit</span>
+                                    <span>
+                                        Homeoffice / Telearbeit
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                          id: 'tt-dashboard-ho-tip',
+                                          label: 'Homeoffice / Telearbeit',
+                                          text: 'Arbeitszeit im Homeoffice oder in Telearbeit (wird vor dem Einchecken gewaehlt, sofern freigeschaltet).',
+                                        }, with_context: false) }}
+                                    </span>
                                 </label>
                             </fieldset>
                             <button type="submit" class="btn btn-primary kiosk-punch-btn">
@@ -382,10 +418,24 @@
                                     <th scope="col">Datum</th>
                                     <th scope="col">Status</th>
                                     <th scope="col">Abgerechnetes Ist / Anwesenheit</th>
-                                    <th scope="col">Pause (gest. / wirksam)</th>
+                                    <th scope="col">
+                                        Pause (gest. / wirksam)
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                          id: 'tt-dashboard-recent-break-tip',
+                                          label: 'gest. / wirks.',
+                                          text: 'gest. = tatsaechlich gestempelte Pause. wirks. = fuer die Abrechnung angerechnete Pause nach Karenzzeit oder gesetzlicher Mindestpause.',
+                                        }, with_context: false) }}
+                                    </th>
                                     <th scope="col">Netto</th>
                                     <th scope="col">Pruefstatus</th>
-                                    <th scope="col">Historie</th>
+                                    <th scope="col">
+                                        Historie
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                          id: 'tt-dashboard-revision-tip',
+                                          label: 'Revision',
+                                          text: 'Fortlaufende Versionsnummer: Jede nachtraegliche Aenderung oder neue Unterschrift wird als eigener Eintrag gespeichert, nichts wird ueberschrieben.',
+                                        }, with_context: false) }}
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody>

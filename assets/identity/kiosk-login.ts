@@ -122,9 +122,67 @@ function updateDialogAvatar(
   }
 }
 
+export function resolveKioskPinInputMode(isFinePointer: boolean, manualKeyboardEnabled: boolean): 'numeric' | 'none' {
+  if (isFinePointer || manualKeyboardEnabled) {
+    return 'numeric';
+  }
+  return 'none';
+}
+
+export function shouldFocusKioskPinInput(isFinePointer: boolean, manualKeyboardEnabled: boolean): boolean {
+  return isFinePointer || manualKeyboardEnabled;
+}
+
+export function shouldDisableNewPinFields(useExistingPinChecked: boolean): boolean {
+  return useExistingPinChecked;
+}
+
+function initKioskPinSetupUi(): void {
+  const form = document.querySelector<HTMLFormElement>('[data-kiosk-pin-setup-form]');
+  if (!form) {
+    return;
+  }
+
+  const useExistingCheckbox = form.querySelector<HTMLInputElement>('[data-kiosk-use-existing-pin]');
+  const newPinFieldsWrap = form.querySelector<HTMLElement>('[data-kiosk-new-pin-fields]');
+  const pinInput = form.querySelector<HTMLInputElement>('#kiosk-setup-pin');
+  const pinConfirmInput = form.querySelector<HTMLInputElement>('#kiosk-setup-pin-confirm');
+
+  if (!useExistingCheckbox || !newPinFieldsWrap) {
+    return;
+  }
+
+  const syncNewPinFields = (focusOnReveal: boolean): void => {
+    const hideNewPin = shouldDisableNewPinFields(useExistingCheckbox.checked);
+    newPinFieldsWrap.hidden = hideNewPin;
+
+    for (const input of [pinInput, pinConfirmInput]) {
+      if (!input) {
+        continue;
+      }
+      input.disabled = hideNewPin;
+      input.required = !hideNewPin;
+      if (hideNewPin) {
+        input.value = '';
+      }
+    }
+
+    if (!hideNewPin && focusOnReveal && pinInput) {
+      pinInput.focus();
+    }
+  };
+
+  useExistingCheckbox.addEventListener('change', () => {
+    syncNewPinFields(true);
+  });
+
+  syncNewPinFields(false);
+}
+
 export function initKioskLoginUi(): void {
   initCopyKioskUrlButtons();
   initKioskPwa();
+  initKioskPinSetupUi();
 
   const kioskRoot = document.querySelector<HTMLElement>('[data-kiosk-page]');
   if (!kioskRoot) {
@@ -141,6 +199,8 @@ export function initKioskLoginUi(): void {
   const dialogInitials = pinDialog.querySelector<HTMLElement>('[data-kiosk-dialog-initials]');
   const userIdInput = pinDialog.querySelector<HTMLInputElement>('[data-kiosk-pin-user-id]');
   const pinInput = pinDialog.querySelector<HTMLInputElement>('[data-kiosk-pin-input]');
+  const toggleKeyboardButton = pinDialog.querySelector<HTMLButtonElement>('[data-kiosk-toggle-keyboard]');
+  const deviceOptions = pinDialog.querySelector<HTMLDetailsElement>('[data-kiosk-device-options]');
   const openForgetButton = pinDialog.querySelector<HTMLButtonElement>('[data-kiosk-open-forget]');
 
   const forgetDialog = document.getElementById('kiosk-forget-dialog');
@@ -155,8 +215,34 @@ export function initKioskLoginUi(): void {
 
   initAuthIdleAutoRefresh(kioskRoot);
 
+  const isFinePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
+  let manualKeyboardEnabled = false;
   let activeUserId = '';
   let activeDisplayName = '';
+
+  const syncKeyboardMode = (focusIfAllowed: boolean): void => {
+    const mode = resolveKioskPinInputMode(isFinePointer, manualKeyboardEnabled);
+    if (pinInput) {
+      pinInput.setAttribute('inputmode', mode);
+    }
+    if (toggleKeyboardButton) {
+      toggleKeyboardButton.textContent = manualKeyboardEnabled ? 'Ziffernfeld nutzen' : 'Tastatur nutzen';
+      toggleKeyboardButton.setAttribute('aria-pressed', manualKeyboardEnabled ? 'true' : 'false');
+    }
+    if (focusIfAllowed && pinInput && shouldFocusKioskPinInput(isFinePointer, manualKeyboardEnabled)) {
+      pinInput.focus();
+    }
+  };
+
+  if (toggleKeyboardButton) {
+    toggleKeyboardButton.addEventListener('click', () => {
+      manualKeyboardEnabled = !manualKeyboardEnabled;
+      syncKeyboardMode(false);
+      if (manualKeyboardEnabled && pinInput) {
+        pinInput.focus();
+      }
+    });
+  }
 
   const cardTriggers = kioskRoot.querySelectorAll<HTMLButtonElement>('[data-kiosk-card-trigger]');
   for (const trigger of cardTriggers) {
@@ -168,6 +254,7 @@ export function initKioskLoginUi(): void {
 
       activeUserId = userId;
       activeDisplayName = displayName;
+      manualKeyboardEnabled = false;
 
       if (dialogName) {
         dialogName.textContent = displayName !== '' ? displayName : 'PIN eingeben';
@@ -183,11 +270,15 @@ export function initKioskLoginUi(): void {
         pinInput.value = '';
       }
 
+      if (deviceOptions) {
+        deviceOptions.open = false;
+      }
+
       if (!pinDialog.open) {
         pinDialog.showModal();
       }
 
-      pinInput?.focus();
+      syncKeyboardMode(true);
     });
   }
 
@@ -202,7 +293,9 @@ export function initKioskLoginUi(): void {
       }
 
       pinInput.value += digit;
-      pinInput.focus();
+      if (shouldFocusKioskPinInput(isFinePointer, manualKeyboardEnabled)) {
+        pinInput.focus();
+      }
     });
   }
 
@@ -213,7 +306,9 @@ export function initKioskLoginUi(): void {
         return;
       }
       pinInput.value = '';
-      pinInput.focus();
+      if (shouldFocusKioskPinInput(isFinePointer, manualKeyboardEnabled)) {
+        pinInput.focus();
+      }
     });
   }
 
@@ -224,7 +319,9 @@ export function initKioskLoginUi(): void {
         return;
       }
       pinInput.value = pinInput.value.slice(0, -1);
-      pinInput.focus();
+      if (shouldFocusKioskPinInput(isFinePointer, manualKeyboardEnabled)) {
+        pinInput.focus();
+      }
     });
   }
 

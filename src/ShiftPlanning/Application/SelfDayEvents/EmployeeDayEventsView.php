@@ -41,6 +41,8 @@ final readonly class EmployeeDayEventsView
         public array $days,
         public array $selfEntryTemplates,
         public array $targetAreas,
+        public bool $showWeekend = false,
+        public bool $hasWeekendEntries = false,
     ) {
     }
 }
