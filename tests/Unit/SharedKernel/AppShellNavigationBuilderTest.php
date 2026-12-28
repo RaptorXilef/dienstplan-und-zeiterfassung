@@ -282,7 +282,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertNotContains('E-Mail-Ausgang', $this->allLabels($unlinkedNav));
         self::assertNotContains('self_service', $this->groupKeys($unlinkedNav));
         self::assertFalse($unlinkedNav->canSwitchFacilities);
-        self::assertSame(['Wer ist gerade da?'], $this->activeLabels($unlinkedNav));
+        self::assertSame(['Team-Stempelzeiten'], $this->activeLabels($unlinkedNav));
         self::assertContains('Stempeluhr-Kiosk oeffnen', $this->moreLabels($this->requireGroup($unlinkedNav, 'planning')));
         self::assertSame(['Code-Vorlagen', 'Einrichtungs-Konten'], $this->moreLabels($this->requireGroup($unlinkedNav, 'facility_management')));
         self::assertNoDuplicateHrefs($unlinkedNav);
@@ -432,7 +432,7 @@ final class AppShellNavigationBuilderTest extends TestCase
 
         self::assertSame(['planning', 'facility_management'], $this->groupKeys($externalNav));
         self::assertNotContains('self_service', $this->groupKeys($externalNav));
-        self::assertNotContains('Wer ist gerade da?', $this->allLabels($externalNav));
+        self::assertNotContains('Team-Stempelzeiten', $this->allLabels($externalNav));
         self::assertContains('Planungs-Uebersicht', $this->allLabels($externalNav));
         self::assertContains('Dienstplan erstellen / verwalten', $this->allLabels($externalNav));
         self::assertSame(
@@ -463,10 +463,10 @@ final class AppShellNavigationBuilderTest extends TestCase
         $delegatedNav = $this->createBuilder($sensitivePlaner, [$facility])->build(
             $this->makeRequest('app_time_tracking_overview', ['facilityId' => self::FACILITY_A]),
         );
-        self::assertContains('Wer ist gerade da?', $this->allLabels($delegatedNav));
+        self::assertContains('Team-Stempelzeiten', $this->allLabels($delegatedNav));
         self::assertContains('Monats-Zeiterfassung', $this->allLabels($delegatedNav));
         self::assertNotContains('Sammel-Zeiterfassung', $this->allLabels($delegatedNav));
-        self::assertSame(['Wer ist gerade da?'], $this->activeLabels($delegatedNav));
+        self::assertSame(['Team-Stempelzeiten'], $this->activeLabels($delegatedNav));
         self::assertValidSubmenuInvariants($delegatedNav);
 
         // 3. Linked Planer sees Mein Bereich AT THE TOP + Planung & Team + Leitung & Einrichtung without duplicate URLs
@@ -714,11 +714,11 @@ final class AppShellNavigationBuilderTest extends TestCase
             }
         }
 
-        // Blocks 2 & 3 target active Facility B (timeTrackingEnabled = false -> no Kiosk, no Wer ist gerade da?)
+        // Blocks 2 & 3 target active Facility B (timeTrackingEnabled = false -> no Kiosk, no Team-Stempelzeiten)
         $planning = $this->requireGroup($nav, 'planning');
         $management = $this->requireGroup($nav, 'facility_management');
         self::assertNotContains('Stempeluhr-Kiosk oeffnen', $this->moreLabels($planning));
-        self::assertNotContains('Wer ist gerade da?', $this->primaryLabels($management));
+        self::assertNotContains('Team-Stempelzeiten', $this->primaryLabels($management));
         self::assertContains('Diensttausch & Zeitkorrektur', $this->moreLabels($planning));
         self::assertContains('Mitarbeiter-Kalender', $this->childLabels($this->requireItem($nav, 'reporting')));
 

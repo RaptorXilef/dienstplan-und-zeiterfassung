@@ -13,22 +13,155 @@
             <p class="page-subtitle">Optionale uebergeordnete Traeger fuer mehrere Einrichtungen sowie Traegerkuerzel fuer fiktive Login-Adressen.</p>
         </div>
         <div class="card-actions">
+            <button type="button" class="btn btn-primary" data-dialog-open="dialog-create-carrier">+ Neuer Traeger</button>
+            {% if facilities is not empty %}
+                <button type="button" class="btn btn-secondary" data-dialog-open="dialog-assign-facility">Einrichtung zuordnen</button>
+            {% endif %}
             <a class="btn btn-secondary" href="{{ path('app_facility_create') }}">Neue Einrichtung anlegen</a>
             <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zu Einrichtungen</a>
         </div>
     </section>
 
-    <div class="settings-grid">
-        <section class="card">
-            <div class="card-header">
-                <div>
-                    <h2>Neuen Traeger anlegen</h2>
-                    <p class="setting-effect">
-                        <strong>Auswirkung:</strong> Legt einen uebergeordneten Traeger an, dessen Stichtag, Karenz-Limit, Dienstplan-E-Mail-Standard und optionale Abwesenheitskonten automatisch fuer zugeordnete Einrichtungen gelten.
-                    </p>
-                </div>
+    <section class="card" data-carriers-list-card>
+        <div class="card-header">
+            <h2>Vorhandene Traeger</h2>
+            <span class="badge badge-muted">{{ carriers|length }} Traeger</span>
+        </div>
+        {% if carriers is empty %}
+            <p class="text-muted">Noch keine Traeger angelegt. Einrichtungen koennen auch eigenstaendig ohne Traeger betrieben werden.</p>
+        {% else %}
+            <div class="table-wrap">
+                <table class="data-table responsive-table">
+                    <thead>
+                        <tr>
+                            <th>Traeger &amp; Login-Domain</th>
+                            <th>Einrichtungen</th>
+                            <th>Stichtag &amp; Richtlinien</th>
+                            <th>Aktionen</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for carrier in carriers %}
+                            {% set assigned = facilitiesByCarrierId[carrier.idString] ?? [] %}
+                            <tr>
+                                <td data-label="Traeger &amp; Login-Domain">
+                                    <div class="carrier-meta-stack">
+                                        <strong>{{ carrier.name }}</strong>
+                                        {% if carrier.loginDomain %}
+                                            <div class="text-muted">Login-Domain: <code>*@{{ carrier.loginDomain }}</code></div>
+                                        {% else %}
+                                            <div class="text-muted">Kein Traegerkuerzel hinterlegt</div>
+                                        {% endif %}
+                                        <div class="carrier-meta-pills">
+                                            {% if carrier.hasExportZipPassword %}
+                                                <span class="badge badge-success-soft">Export-Passwort gesetzt</span>
+                                            {% else %}
+                                                <span class="badge badge-muted">Export-Passwort offen</span>
+                                            {% endif %}
+                                            <span class="badge {{ carrier.systemMailFallbackAllowed ? 'badge-info' : 'badge-muted' }}">
+                                                System-Mail-Fallback: {{ carrier.systemMailFallbackAllowed ? 'Erlaubt' : 'Aus' }}
+                                            </span>
+                                            <span class="badge badge-muted">
+                                                Kiosk-PIN:
+                                                {% if carrier.kioskPinRetentionDays is null %}
+                                                    Unbegrenzt
+                                                {% else %}
+                                                    {{ carrier.kioskPinRetentionDays }} Tage
+                                                {% endif %}
+                                            </span>
+                                            {% if not carrier.terminology.isDefault %}
+                                                <span class="badge badge-info">
+                                                    Bezeichnungen: {{ carrier.terminology.summaryLabel }}
+                                                </span>
+                                            {% endif %}
+                                            {% if carrier.hasLogo %}
+                                                <span class="badge badge-success-soft">Logo hinterlegt</span>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </td>
+                                <td data-label="Einrichtungen">
+                                    <div class="carrier-meta-stack">
+                                        <span class="badge badge-muted">{{ assigned|length }} zugeordnet</span>
+                                        {% if assigned is not empty %}
+                                            <div class="badge-group">
+                                                {% for facility in assigned %}
+                                                    <span class="badge">{{ facility.name }}</span>
+                                                {% endfor %}
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td data-label="Stichtag &amp; Richtlinien">
+                                    <div class="carrier-meta-stack">
+                                        <div>
+                                            <span class="badge">{{ carrier.annualSummaryCutoffDate.formatShortDescription }}</span>
+                                            <span class="badge badge-muted">Karenztage (KO): {{ carrier.defaultMaxKarenzDaysPerYear }} / Jahr</span>
+                                        </div>
+                                        <div class="text-muted">
+                                            E-Mail-Umfang: <strong>{{ carrier.schedulePublishEmailScope.label }}</strong>
+                                        </div>
+                                        <div>
+                                            {% if carrier.allowFacilityScheduleEmailScopeOverride %}
+                                                <span class="badge badge-muted">Einrichtungs-Abweichung erlaubt</span>
+                                            {% else %}
+                                                <span class="badge">Verbindlich (Abweichung deaktiviert)</span>
+                                            {% endif %}
+                                        </div>
+                                        <div class="carrier-meta-pills">
+                                            <span class="badge {{ carrier.defaultAzvEnabled ? 'badge-success-soft' : 'badge-muted' }}">
+                                                AZV: {{ carrier.defaultAzvEnabled ? 'Aktiv' : 'Aus' }}
+                                            </span>
+                                            <span class="badge {{ carrier.defaultRtEnabled ? 'badge-success-soft' : 'badge-muted' }}">
+                                                RT: {{ carrier.defaultRtEnabled ? 'Aktiv' : 'Aus' }}
+                                            </span>
+                                            <span class="badge {{ carrier.defaultBuEnabled ? 'badge-success-soft' : 'badge-muted' }}">
+                                                BU: {{ carrier.defaultBuEnabled ? 'Aktiv' : 'Aus' }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td data-label="Aktionen">
+                                    <div class="carrier-row-actions">
+                                        <button
+                                            type="button"
+                                            class="btn btn-secondary touch-action"
+                                            data-dialog-open="dialog-edit-carrier-{{ carrier.idString }}"
+                                        >Bearbeiten</button>
+                                        <details class="action-popover">
+                                            <summary class="btn btn-secondary touch-action">Konfiguration</summary>
+                                            <div class="action-popover-menu">
+                                                <a class="action-popover-link" href="{{ path('app_carrier_dashboard', {carrierId: carrier.idString}) }}">Cockpit</a>
+                                                <a class="action-popover-link" href="{{ path('app_carrier_branding_index', {id: carrier.idString}) }}">Logo &amp; Branding</a>
+                                                <a class="action-popover-link" href="{{ path('app_carrier_terminology_index', {id: carrier.idString}) }}">Bezeichnungen</a>
+                                                <a class="action-popover-link" href="{{ path('app_carrier_schedule_codes_index', {carrierId: carrier.idString}) }}">Notiz- / Code-Vorlagen</a>
+                                                <a class="action-popover-link" href="{{ path('app_carrier_ees_settings_index', {id: carrier.idString}) }}">Digitale Unterschrift (EES)</a>
+                                                <a class="action-popover-link" href="{{ path('app_carrier_mail_settings_index', {carrierId: carrier.idString}) }}">E-Mail-Ausgang</a>
+                                                <a class="action-popover-link" href="{{ path('app_carrier_export_password_index', {id: carrier.idString}) }}">Export-Passwort</a>
+                                                <a class="action-popover-link" href="{{ path('app_reporting_functions_carrier', {carrierId: carrier.idString}) }}">Funktionsuebersicht</a>
+                                            </div>
+                                        </details>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
-            <form method="post" action="{{ path('app_carrier_create') }}" class="form-stack">
+        {% endif %}
+    </section>
+
+    <dialog id="dialog-create-carrier" class="app-dialog carrier-edit-dialog" aria-labelledby="dialog-create-carrier-title">
+        <div class="dialog-header">
+            <div>
+                <h2 id="dialog-create-carrier-title">Neuen Traeger anlegen</h2>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Legt einen uebergeordneten Traeger an, dessen Stichtag, Karenz-Limit, Dienstplan-E-Mail-Standard und optionale Abwesenheitskonten automatisch fuer zugeordnete Einrichtungen gelten.
+                </p>
+            </div>
+            <button type="button" class="btn btn-secondary" data-dialog-close aria-label="Dialog schliessen">Schliessen</button>
+        </div>
+        <form method="post" action="{{ path('app_carrier_create') }}" class="form-stack">
                 <input type="hidden" name="_token" value="{{ csrf_token('carrier_create') }}">
 
                 <div class="settings-list">
@@ -269,10 +402,12 @@
                                         <strong>Auswirkung:</strong> Steuert, wie lange freigeschaltete Mitarbeiter-PIN-Karten auf Kiosk-Geraeten der Einrichtungen gespeichert bleiben.
                                     </p>
                                 </div>
-                                <div class="setting-row-control">
-                                    <input id="carrier-kiosk-retention-days" name="kiosk_pin_retention_days" type="number" min="1" max="3650" value="30">
+                                <div class="setting-row-control" data-kiosk-retention-group>
+                                    <div data-kiosk-retention-days-wrap>
+                                        <input id="carrier-kiosk-retention-days" name="kiosk_pin_retention_days" type="number" min="1" max="3650" value="30">
+                                    </div>
                                     <label class="checkbox-field">
-                                        <input id="carrier-kiosk-retention-unlimited" name="kiosk_pin_retention_unlimited" type="checkbox" value="1">
+                                        <input id="carrier-kiosk-retention-unlimited" name="kiosk_pin_retention_unlimited" type="checkbox" value="1" data-kiosk-retention-unlimited>
                                         <span>Unbegrenzt (kein automatischer Ablauf)</span>
                                     </label>
                                 </div>
@@ -283,213 +418,71 @@
 
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">Traeger anlegen</button>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
                 </div>
             </form>
-        </section>
+    </dialog>
 
-        <section class="card">
-            <div class="card-header">
-                <div>
-                    <h2>Einrichtung einem Traeger zuordnen</h2>
-                    <p class="setting-effect">
-                        <strong>Auswirkung:</strong> Weist eine bestehende Einrichtung einem Traeger zu (inkl. Vererbung von Traeger-Vorgaben) oder loest die Zuordnung fuer den eigenstaendigen Betrieb.
-                    </p>
-                </div>
+    <dialog id="dialog-assign-facility" class="app-dialog" aria-labelledby="dialog-assign-facility-title">
+        <div class="dialog-header">
+            <div>
+                <h2 id="dialog-assign-facility-title">Einrichtung einem Traeger zuordnen</h2>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Weist eine bestehende Einrichtung einem Traeger zu (inkl. Vererbung von Traeger-Vorgaben) oder loest die Zuordnung fuer den eigenstaendigen Betrieb.
+                </p>
             </div>
-            {% if facilities is empty %}
-                <p class="text-muted">Noch keine Einrichtungen vorhanden.</p>
-            {% else %}
-                <form method="post" action="{{ path('app_carrier_assign_facility') }}" class="form-stack">
-                    <input type="hidden" name="_token" value="{{ csrf_token('carrier_assign_facility') }}">
-                    <div class="settings-list">
-                        <div class="setting-row">
-                            <div class="setting-row-meta">
-                                <div class="setting-row-title">
-                                    <label for="assign-facility">Einrichtung</label>
-                                </div>
-                                <p class="setting-effect">
-                                    <strong>Auswirkung:</strong> Waehlt die Einrichtung aus, deren Traeger-Zuordnung geaendert werden soll.
-                                </p>
-                            </div>
-                            <div class="setting-row-control">
-                                <select id="assign-facility" name="facility_id" required>
-                                    {% for facility in facilities %}
-                                        <option value="{{ facility.idString }}">{{ facility.name }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                        </div>
-
-                        <div class="setting-row">
-                            <div class="setting-row-meta">
-                                <div class="setting-row-title">
-                                    <label for="assign-carrier">Traeger</label>
-                                </div>
-                                <p class="setting-effect">
-                                    <strong>Auswirkung:</strong> Bestimmt, welche Traeger-Richtlinien (E-Mail, Stichtag, Codes, Export-Passwort) zukuenftig geerbt werden.
-                                </p>
-                            </div>
-                            <div class="setting-row-control">
-                                <select id="assign-carrier" name="carrier_id">
-                                    <option value="">Kein Traeger (Eigenstaendige Einrichtung)</option>
-                                    {% for carrier in carriers %}
-                                        <option value="{{ carrier.idString }}">{{ carrier.name }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-secondary">Zuordnung speichern</button>
-                    </div>
-                </form>
-            {% endif %}
-        </section>
-    </div>
-
-    <section class="card">
-        <div class="card-header">
-            <h2>Vorhandene Traeger</h2>
-            <span class="badge badge-muted">{{ carriers|length }} Traeger</span>
+            <button type="button" class="btn btn-secondary" data-dialog-close aria-label="Dialog schliessen">Schliessen</button>
         </div>
-        {% if carriers is empty %}
-            <p class="text-muted">Noch keine Traeger angelegt. Einrichtungen koennen auch eigenstaendig ohne Traeger betrieben werden.</p>
+        {% if facilities is empty %}
+            <p class="text-muted">Noch keine Einrichtungen vorhanden.</p>
         {% else %}
-            <div class="table-wrap">
-                <table class="data-table responsive-table">
-                    <thead>
-                        <tr>
-                            <th>Traeger &amp; Login-Domain</th>
-                            <th>Einrichtungen</th>
-                            <th>Stichtag &amp; Richtlinien</th>
-                            <th>Aktionen</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for carrier in carriers %}
-                            {% set assigned = facilitiesByCarrierId[carrier.idString] ?? [] %}
-                            <tr>
-                                <td data-label="Traeger &amp; Login-Domain">
-                                    <div class="carrier-meta-stack">
-                                        <strong>{{ carrier.name }}</strong>
-                                        {% if carrier.loginDomain %}
-                                            <div class="text-muted">Login-Domain: <code>*@{{ carrier.loginDomain }}</code></div>
-                                        {% else %}
-                                            <div class="text-muted">Kein Traegerkuerzel hinterlegt</div>
-                                        {% endif %}
-                                        <div class="carrier-meta-pills">
-                                            {% if carrier.hasExportZipPassword %}
-                                                <span class="badge badge-success-soft">Export-Passwort gesetzt</span>
-                                            {% else %}
-                                                <span class="badge badge-muted">Export-Passwort offen</span>
-                                            {% endif %}
-                                            <span class="badge {{ carrier.systemMailFallbackAllowed ? 'badge-info' : 'badge-muted' }}">
-                                                System-Mail-Fallback: {{ carrier.systemMailFallbackAllowed ? 'Erlaubt' : 'Aus' }}
-                                            </span>
-                                            <span class="badge badge-muted">
-                                                Kiosk-PIN:
-                                                {% if carrier.kioskPinRetentionDays is null %}
-                                                    Unbegrenzt
-                                                {% else %}
-                                                    {{ carrier.kioskPinRetentionDays }} Tage
-                                                {% endif %}
-                                            </span>
-                                            {% if not carrier.terminology.isDefault %}
-                                                <span class="badge badge-info">
-                                                    Bezeichnungen: {{ carrier.terminology.summaryLabel }}
-                                                </span>
-                                            {% endif %}
-                                            {% if carrier.hasLogo %}
-                                                <span class="badge badge-success-soft">Logo hinterlegt</span>
-                                            {% endif %}
-                                        </div>
-                                    </div>
-                                </td>
-                                <td data-label="Einrichtungen">
-                                    <div class="carrier-meta-stack">
-                                        <span class="badge badge-muted">{{ assigned|length }} zugeordnet</span>
-                                        {% if assigned is not empty %}
-                                            <div class="badge-group">
-                                                {% for facility in assigned %}
-                                                    <span class="badge">{{ facility.name }}</span>
-                                                {% endfor %}
-                                            </div>
-                                        {% endif %}
-                                    </div>
-                                </td>
-                                <td data-label="Stichtag &amp; Richtlinien">
-                                    <div class="carrier-meta-stack">
-                                        <div>
-                                            <span class="badge">{{ carrier.annualSummaryCutoffDate.formatShortDescription }}</span>
-                                            <span class="badge badge-muted">Karenztage (KO): {{ carrier.defaultMaxKarenzDaysPerYear }} / Jahr</span>
-                                        </div>
-                                        <div class="text-muted">
-                                            E-Mail-Umfang: <strong>{{ carrier.schedulePublishEmailScope.label }}</strong>
-                                        </div>
-                                        <div>
-                                            {% if carrier.allowFacilityScheduleEmailScopeOverride %}
-                                                <span class="badge badge-muted">Einrichtungs-Abweichung erlaubt</span>
-                                            {% else %}
-                                                <span class="badge">Verbindlich (Abweichung deaktiviert)</span>
-                                            {% endif %}
-                                        </div>
-                                        <div class="carrier-meta-pills">
-                                            <span class="badge {{ carrier.defaultAzvEnabled ? 'badge-success-soft' : 'badge-muted' }}">
-                                                AZV: {{ carrier.defaultAzvEnabled ? 'Aktiv' : 'Aus' }}
-                                            </span>
-                                            <span class="badge {{ carrier.defaultRtEnabled ? 'badge-success-soft' : 'badge-muted' }}">
-                                                RT: {{ carrier.defaultRtEnabled ? 'Aktiv' : 'Aus' }}
-                                            </span>
-                                            <span class="badge {{ carrier.defaultBuEnabled ? 'badge-success-soft' : 'badge-muted' }}">
-                                                BU: {{ carrier.defaultBuEnabled ? 'Aktiv' : 'Aus' }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td data-label="Aktionen">
-                                    <div class="carrier-table-actions">
-                                        <button
-                                            type="button"
-                                            class="btn btn-secondary"
-                                            data-dialog-open="dialog-edit-carrier-{{ carrier.idString }}"
-                                        >Bearbeiten</button>
-                                        <a
-                                            class="btn btn-secondary"
-                                            href="{{ path('app_carrier_mail_settings_index', {carrierId: carrier.idString}) }}"
-                                        >E-Mail-Ausgang</a>
-                                        <a
-                                            class="btn btn-secondary"
-                                            href="{{ path('app_carrier_schedule_codes_index', {carrierId: carrier.idString}) }}"
-                                        >Notiz- / Code-Vorlagen</a>
-                                        <a
-                                            class="btn btn-secondary"
-                                            href="{{ path('app_carrier_export_password_index', {id: carrier.idString}) }}"
-                                        >Export-Passwort</a>
-                                        <a
-                                            class="btn btn-secondary"
-                                            href="{{ path('app_carrier_terminology_index', {id: carrier.idString}) }}"
-                                        >Bezeichnungen</a>
-                                        <a
-                                            class="btn btn-secondary"
-                                            href="{{ path('app_carrier_branding_index', {id: carrier.idString}) }}"
-                                        >Logo &amp; Branding</a>
-                                        <a
-                                            class="btn btn-secondary"
-                                            href="{{ path('app_carrier_ees_settings_index', {id: carrier.idString}) }}"
-                                        >Digitale Unterschrift (EES)</a>
-                                        <a
-                                            class="btn btn-secondary"
-                                            href="{{ path('app_reporting_functions_carrier', {carrierId: carrier.idString}) }}"
-                                        >Funktionsuebersicht</a>
-                                    </div>
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+            <form method="post" action="{{ path('app_carrier_assign_facility') }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ csrf_token('carrier_assign_facility') }}">
+                <div class="settings-list">
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="assign-facility">Einrichtung</label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Waehlt die Einrichtung aus, deren Traeger-Zuordnung geaendert werden soll.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <select id="assign-facility" name="facility_id" required>
+                                {% for facility in facilities %}
+                                    <option value="{{ facility.idString }}">{{ facility.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="assign-carrier">Traeger</label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Bestimmt, welche Traeger-Richtlinien (E-Mail, Stichtag, Codes, Export-Passwort) zukuenftig geerbt werden.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <select id="assign-carrier" name="carrier_id">
+                                <option value="">Kein Traeger (Eigenstaendige Einrichtung)</option>
+                                {% for carrier in carriers %}
+                                    <option value="{{ carrier.idString }}">{{ carrier.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Zuordnung speichern</button>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
         {% endif %}
-    </section>
+    </dialog>
 
     {% for carrier in carriers %}
         <dialog
@@ -707,27 +700,19 @@
                     </label>
                 </fieldset>
 
-                <details
-                    class="settings-advanced"
-                    {% if not carrier.terminology.isDefault %} open{% endif %}
-                >
-                    <summary>Bezeichnungen (3-Ebenen-Terminologie)</summary>
-                    <div class="settings-advanced-body">
-                        {{ include('facility/_terminology_fields.html.twig', {
-                            fieldPrefix: 'carrier-edit-' ~ carrier.idString,
-                            terminologyPresets: terminologyPresets,
-                            defaultTerminology: defaultTerminology,
-                            currentValues: {
-                                orgSingular: carrier.termOrgSingular,
-                                orgPlural: carrier.termOrgPlural,
-                                regionSingular: carrier.termRegionSingular,
-                                regionPlural: carrier.termRegionPlural,
-                                unitSingular: carrier.termUnitSingular,
-                                unitPlural: carrier.termUnitPlural,
-                            },
-                        }, with_context: false) }}
+                <div class="setting-row">
+                    <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                            <span>Bezeichnungen (3-Ebenen-Terminologie)</span>
+                        </div>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Aktuell: <strong>{{ carrier.terminology.summaryLabel }}</strong>. Branchenspezifische Bezeichnungen werden zentral auf der eigenen Seite verwaltet.
+                        </p>
                     </div>
-                </details>
+                    <div class="setting-row-control">
+                        <a class="btn btn-secondary" href="{{ path('app_carrier_terminology_index', {id: carrier.idString}) }}">Bezeichnungen anpassen</a>
+                    </div>
+                </div>
 
                 <details
                     class="settings-advanced"
@@ -794,10 +779,12 @@
                                         <strong>Auswirkung:</strong> Steuert den automatischen Ablauf gemerkter Kiosk-PIN-Karten fuer alle Einrichtungen des Traegers.
                                     </p>
                                 </div>
-                                <div class="setting-row-control">
-                                    <input id="retention-carrier-{{ carrier.idString }}" name="kiosk_pin_retention_days" type="number" min="1" max="3650" value="{{ carrier.kioskPinRetentionDays ?? 30 }}" placeholder="30">
+                                <div class="setting-row-control" data-kiosk-retention-group>
+                                    <div data-kiosk-retention-days-wrap>
+                                        <input id="retention-carrier-{{ carrier.idString }}" name="kiosk_pin_retention_days" type="number" min="1" max="3650" value="{{ carrier.kioskPinRetentionDays ?? 30 }}" placeholder="30">
+                                    </div>
                                     <label class="checkbox-field">
-                                        <input name="kiosk_pin_retention_unlimited" type="checkbox" value="1" {% if carrier.kioskPinRetentionDays is null %}checked{% endif %}>
+                                        <input name="kiosk_pin_retention_unlimited" type="checkbox" value="1" data-kiosk-retention-unlimited {% if carrier.kioskPinRetentionDays is null %}checked{% endif %}>
                                         <span>Unbegrenzt (kein automatischer Ablauf)</span>
                                     </label>
                                 </div>

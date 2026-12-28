@@ -113,7 +113,7 @@ final class StaffWizardAndSettingsUxTest extends DatabaseWebTestCase
         self::assertSelectorTextContains('[data-staff-tabs]', 'Stammdaten & Arbeitsschutz');
         self::assertSelectorTextContains('[data-staff-tabs]', 'Vertrag & Arbeitsmodell');
         self::assertSelectorTextContains('[data-staff-tabs]', 'Qualifikationen & Funktionen');
-        self::assertSelectorTextContains('[data-staff-tabs]', 'Urlaub, Salden & Phasen');
+        self::assertSelectorTextContains('[data-staff-tabs]', 'Urlaub & Salden');
         self::assertGreaterThanOrEqual(2, $crawler->filter('details.settings-advanced')->count());
         self::assertUniqueInfoTips($crawler, 5);
 

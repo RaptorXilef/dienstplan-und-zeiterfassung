@@ -1031,6 +1031,7 @@ final readonly class WorkspaceSnapshotSerializer
                 defaultDistributionMode: $extended['defaultDistributionMode'],
                 defaultFixedWeekdayHours: $extended['defaultFixedWeekdayHours'],
                 shiftTimeTemplates: $extended['shiftTimeTemplates'],
+                isScheduledInRoster: $extended['isScheduledInRoster'],
             );
         }
 

@@ -98,6 +98,8 @@ final class StaffController extends AbstractController
         $canCreateStaff = $this->isGranted(Permission::StaffCreate->value, $subject);
         $canEditStaff = $this->isGranted(Permission::StaffEdit->value, $subject);
         $canDeleteStaff = $this->isGranted(Permission::StaffDelete->value, $subject);
+        $canReorderStaff = $canEditStaff && ($actor->highestRole() !== UserRole::Planer || $actor->getAllowedAreaIds() === []);
+        $canManageOvertimeCredits = $this->isGranted(Permission::OvertimeCreditManage->value, $subject);
 
         $canViewAutomation = $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
             || $actor->hasEffectivePermission(Permission::ScheduleEdit);
@@ -181,6 +183,8 @@ final class StaffController extends AbstractController
             'canCreateStaff' => $canCreateStaff,
             'canEditStaff' => $canEditStaff,
             'canDeleteStaff' => $canDeleteStaff,
+            'canReorderStaff' => $canReorderStaff,
+            'canManageOvertimeCredits' => $canManageOvertimeCredits,
             'canManageStaff' => $canCreateStaff || $canEditStaff || $canDeleteStaff,
             'canManageMobility' => $canManageMobility,
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
@@ -287,6 +291,7 @@ final class StaffController extends AbstractController
                     remoteWorkAllowed: (bool) $formValues['remote_work_allowed'],
                     defaultDistributionMode: $defaultDistributionMode,
                     defaultFixedWeekdayHours: $defaultFixedWeekdayHours,
+                    isScheduledInRoster: (bool) $formValues['is_scheduled_in_roster'],
                 ));
 
                 if ($accountDraft !== null) {
@@ -415,6 +420,7 @@ final class StaffController extends AbstractController
                     remoteWorkAllowed: (bool) $formValues['remote_work_allowed'],
                     defaultDistributionMode: $defaultDistributionMode,
                     defaultFixedWeekdayHours: $defaultFixedWeekdayHours,
+                    isScheduledInRoster: (bool) $formValues['is_scheduled_in_roster'],
                 ));
 
                 $this->addFlash('success', 'Mitarbeiterdaten wurden gespeichert.');
@@ -733,6 +739,7 @@ final class StaffController extends AbstractController
             'azv_days' => '0.0',
             'regeneration_days' => '0.0',
             'is_active' => true,
+            'is_scheduled_in_roster' => true,
             'contract_phases' => [],
             'non_facility_enabled' => false,
             'non_facility_mode' => NonFacilityDayMode::Fixed->value,
@@ -857,6 +864,7 @@ final class StaffController extends AbstractController
             'azv_days' => (string) $existing->azvDays,
             'regeneration_days' => (string) $existing->regenerationDays,
             'is_active' => $existing->isActive,
+            'is_scheduled_in_roster' => $existing->isScheduledInRoster,
             'contract_phases' => $contractPhases,
             'non_facility_enabled' => $rule !== null,
             'non_facility_mode' => $rule?->mode->value ?? NonFacilityDayMode::Fixed->value,
@@ -1104,6 +1112,11 @@ final class StaffController extends AbstractController
                 ? trim($request->request->getString('regeneration_days', '0'))
                 : ($existing !== null ? (string) $existing->regenerationDays : '0.0'),
             'is_active' => $request->request->getBoolean('is_active', false),
+            'is_scheduled_in_roster' => $request->request->has('is_scheduled_in_roster_present')
+                ? $request->request->getBoolean('is_scheduled_in_roster', false)
+                : ($request->request->has('is_scheduled_in_roster')
+                    ? $request->request->getBoolean('is_scheduled_in_roster', true)
+                    : ($existing->isScheduledInRoster ?? true)),
             'contract_phases' => $contractPhases,
             'non_facility_enabled' => $request->request->getBoolean('non_facility_enabled', false),
             'non_facility_mode' => trim($request->request->getString('non_facility_mode', NonFacilityDayMode::Fixed->value)),

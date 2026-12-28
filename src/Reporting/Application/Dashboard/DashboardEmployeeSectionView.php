@@ -42,6 +42,7 @@ final readonly class DashboardEmployeeSectionView
         public array $recentDecidedRequests = [],
         public string $myScheduleRouteName = 'app_schedule_index',
         public array $myScheduleRouteParams = [],
+        public ?DashboardEmployeeLivePresenceView $livePresence = null,
     ) {
     }
 

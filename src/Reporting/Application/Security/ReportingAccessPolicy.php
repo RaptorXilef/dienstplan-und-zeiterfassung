@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Reporting\Application\Security;
 
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Identity\StaffHomeFacilityLookupInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\RegionalLeadScopeLookupInterface;
@@ -13,6 +15,7 @@ use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Infrastructure\Security\PersonalHomeFacilityGuard;
 
 final readonly class ReportingAccessPolicy
 {
@@ -20,7 +23,18 @@ final readonly class ReportingAccessPolicy
 
     public function __construct(
         private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
+        private ?StaffHomeFacilityLookupInterface $staffHomeFacilityLookup = null,
+        private ?FacilityDirectoryInterface $facilityDirectory = null,
     ) {
+    }
+
+    public function canAccessPersonalHomeFacility(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        return (new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory))
+            ->isPersonalHomeFacility($actor, $facilityId, $facilityCarrierId);
     }
 
     public function canAccessFacility(
@@ -105,21 +119,26 @@ final readonly class ReportingAccessPolicy
         StaffId $staffId,
         ?CarrierId $facilityCarrierId = null,
     ): bool {
-        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
-            return false;
+        if ($this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
+            if ($this->canViewSensitiveReports($actor, $facilityId, $facilityCarrierId)) {
+                return true;
+            }
+
+            if (!$actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords)) {
+                return false;
+            }
+
+            return $this->isOwnStaff($actor, $staffId);
         }
 
-        if ($this->canViewSensitiveReports($actor, $facilityId, $facilityCarrierId)) {
-            return true;
-        }
-
-        if (!$actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords)) {
-            return false;
-        }
-
-        $linkedStaffId = $actor->getLinkedStaffId();
-
-        return $linkedStaffId !== null && $linkedStaffId->equals($staffId);
+        return (new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory))
+            ->canPerformOwnSelfService(
+                actor: $actor,
+                facilityId: $facilityId,
+                permission: Permission::EmployeeViewOwnRecords,
+                facilityCarrierId: $facilityCarrierId,
+                targetStaffId: $staffId,
+            );
     }
 
     public function canViewBulkMonthlyTimesheet(
@@ -263,16 +282,23 @@ final readonly class ReportingAccessPolicy
         StaffId $staffId,
         ?CarrierId $facilityCarrierId = null,
     ): bool {
-        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
-            return false;
+        if ($this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
+            if ($this->canEditTimesheetRemarks($actor, $facilityId, $facilityCarrierId)) {
+                return true;
+            }
+
+            return $actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords)
+                && $this->isOwnStaff($actor, $staffId);
         }
 
-        if ($this->canEditTimesheetRemarks($actor, $facilityId, $facilityCarrierId)) {
-            return true;
-        }
-
-        return $actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords)
-            && $this->isOwnStaff($actor, $staffId);
+        return (new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory))
+            ->canPerformOwnSelfService(
+                actor: $actor,
+                facilityId: $facilityId,
+                permission: Permission::EmployeeViewOwnRecords,
+                facilityCarrierId: $facilityCarrierId,
+                targetStaffId: $staffId,
+            );
     }
 
     public function canViewEmployeePeriodSchedule(
@@ -282,7 +308,8 @@ final readonly class ReportingAccessPolicy
         ?CarrierId $facilityCarrierId = null,
     ): bool {
         if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
-            return false;
+            return $this->canAccessPersonalHomeFacility($actor, $facilityId, $facilityCarrierId)
+                && $this->isOwnStaff($actor, $staff->id);
         }
 
         if ($actor->hasEffectivePermission(Permission::ScheduleViewSensitive)) {
@@ -303,7 +330,8 @@ final readonly class ReportingAccessPolicy
         ?CarrierId $facilityCarrierId = null,
     ): bool {
         if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
-            return false;
+            return $this->canAccessPersonalHomeFacility($actor, $facilityId, $facilityCarrierId)
+                && $this->isOwnStaff($actor, $staff->id);
         }
 
         if ($actor->hasEffectivePermission(Permission::ScheduleViewSensitive)) {

@@ -41,6 +41,7 @@ final readonly class UpdateFacilitySettingsCommand
         public int $breakWarningAlertThresholdCount = 3,
         public int $spontaneousOvertimeAlertThresholdMinutes = 120,
         public bool $employeesCanViewTeamSchedule = true,
+        public bool $employeesCanViewLivePresence = false,
         public string $kioskCardSortOrder = 'alphabetical',
         public ?int $kioskPinRetentionDays = 30,
         public ?string $kioskCode = null,

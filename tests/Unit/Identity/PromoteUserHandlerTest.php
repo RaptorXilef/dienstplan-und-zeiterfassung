@@ -147,7 +147,7 @@ final class PromoteUserHandlerTest extends TestCase
         ));
     }
 
-    public function testCarrierPromotesLeitungToRegionalLeadAndDetachesStaffLink(): void
+    public function testCarrierPromotesLeitungToRegionalLeadAndPreservesStaffLinkByDefault(): void
     {
         $carrierId = CarrierId::fromString('00000000-0000-4000-8000-0000000000a1');
         $facA = new FacilitySummary(
@@ -164,6 +164,7 @@ final class PromoteUserHandlerTest extends TestCase
             planningYear: 2026,
             carrierId: $carrierId,
         );
+        $linkedStaffId = StaffId::fromString('00000000-0000-4000-8000-000000000501');
         $targetUserId = UserId::fromString('00000000-0000-4000-8000-000000000603');
         $targetUser = new UserEntity(
             id: $targetUserId,
@@ -172,7 +173,7 @@ final class PromoteUserHandlerTest extends TestCase
             passwordHash: 'pw-hash',
             role: UserRole::Leitung,
             facilityId: $facA->id,
-            linkedStaffId: StaffId::fromString('00000000-0000-4000-8000-000000000501'),
+            linkedStaffId: $linkedStaffId,
         );
 
         $userRepo = $this->createMock(UserRepositoryInterface::class);
@@ -210,7 +211,7 @@ final class PromoteUserHandlerTest extends TestCase
 
         self::assertSame(UserRole::RegionalLead, $promoted->highestRole());
         self::assertNull($promoted->getFacilityId());
-        self::assertNull($promoted->getLinkedStaffId());
+        self::assertSame($linkedStaffId->toString(), $promoted->getLinkedStaffIdString());
         self::assertSame($carrierId->toString(), $promoted->getCarrierIdString());
         self::assertSame('pw-hash', $promoted->getPassword());
     }

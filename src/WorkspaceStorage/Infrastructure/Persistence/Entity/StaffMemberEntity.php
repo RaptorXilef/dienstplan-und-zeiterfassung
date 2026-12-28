@@ -193,6 +193,7 @@ class StaffMemberEntity
                 'defaultDistributionMode' => DailyDistributionMode::Even,
                 'defaultFixedWeekdayHours' => [],
                 'shiftTimeTemplates' => [],
+                'isScheduledInRoster' => true,
             ];
 
         $birthDate = ($this->birthDate !== null && trim($this->birthDate) !== '')
@@ -237,6 +238,7 @@ class StaffMemberEntity
             defaultDistributionMode: $extended['defaultDistributionMode'],
             defaultFixedWeekdayHours: $extended['defaultFixedWeekdayHours'],
             shiftTimeTemplates: $extended['shiftTimeTemplates'],
+            isScheduledInRoster: $extended['isScheduledInRoster'],
         );
     }
 

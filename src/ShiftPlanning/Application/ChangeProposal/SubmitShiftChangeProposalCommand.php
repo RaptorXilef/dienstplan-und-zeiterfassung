@@ -34,6 +34,7 @@ final readonly class SubmitShiftChangeProposalCommand
         public ?string $proposedPartnerStartTime = null,
         public ?string $proposedPartnerEndTime = null,
         public bool $adjustTimesEnabled = false,
+        public bool $personalHomeOnly = false,
     ) {
     }
 }

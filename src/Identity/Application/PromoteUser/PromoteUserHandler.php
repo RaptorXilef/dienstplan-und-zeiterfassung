@@ -7,6 +7,7 @@ namespace App\Identity\Application\PromoteUser;
 use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Identity\StaffHomeFacilityLookupInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Contracts\Security\Permission;
@@ -14,6 +15,7 @@ use App\Contracts\Security\RegionalLeadScopeManagerInterface;
 use App\Contracts\Security\UserRole;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Application\StaffLinkScopeValidator;
 use App\Identity\Domain\PrivilegeEscalationException;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Domain\UserManagementPolicy;
@@ -37,6 +39,8 @@ final readonly class PromoteUserHandler
         private UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
         private ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
         private ?LeadApproverManagerInterface $leadApproverManager = null,
+        private ?StaffHomeFacilityLookupInterface $staffHomeFacilityLookup = null,
+        private StaffLinkScopeValidator $staffLinkScopeValidator = new StaffLinkScopeValidator(),
     ) {
     }
 
@@ -131,6 +135,11 @@ final readonly class PromoteUserHandler
         /** @var list<FacilityId> $normalizedRegionalFacilityIds */
         $normalizedRegionalFacilityIds = [];
 
+        $mode = trim($command->staffLinkMode);
+        if (!in_array($mode, [PromoteUserCommand::STAFF_LINK_KEEP, PromoteUserCommand::STAFF_LINK_DETACH], true)) {
+            throw new \InvalidArgumentException('Ungueltiger Modus fuer die Mitarbeiter-Verknuepfung.');
+        }
+
         if ($command->targetRole === UserRole::Leitung) {
             $targetFacilityId = $command->targetFacilityId ?? $user->getFacilityId();
             if ($targetFacilityId === null) {
@@ -151,20 +160,6 @@ final readonly class PromoteUserHandler
                 ) {
                     throw new PrivilegeEscalationException('Ein Einrichtungswechsel beim Rollen-Aufstieg ist nur innerhalb desselben Traegers zulaessig.');
                 }
-            }
-
-            $mode = trim($command->staffLinkMode);
-            if (!in_array($mode, [PromoteUserCommand::STAFF_LINK_KEEP, PromoteUserCommand::STAFF_LINK_DETACH], true)) {
-                throw new \InvalidArgumentException('Ungueltiger Modus fuer die Mitarbeiter-Verknuepfung.');
-            }
-
-            if ($mode === PromoteUserCommand::STAFF_LINK_KEEP) {
-                if ($user->getLinkedStaffId() !== null && !$isSameFacility) {
-                    throw new \InvalidArgumentException('Die Mitarbeiter-Verknuepfung kann nur bei gleicher Einrichtung beibehalten werden. Bitte loesen Sie die Verknuepfung oder versetzen Sie den Mitarbeiter zuerst.');
-                }
-                $newLinkedStaffId = $user->getLinkedStaffId();
-            } else {
-                $newLinkedStaffId = null;
             }
         } elseif ($command->targetRole === UserRole::RegionalLead) {
             $newCarrierId = $command->actor->highestRole() === UserRole::Carrier
@@ -217,6 +212,34 @@ final readonly class PromoteUserHandler
             if ($effectiveCurrentCarrierId !== null && !$effectiveCurrentCarrierId->equals($newCarrierId)) {
                 throw new PrivilegeEscalationException('Der Aufstieg zur Traeger-Rolle ist nur innerhalb desselben Traegers zulaessig.');
             }
+        }
+
+        if ($mode === PromoteUserCommand::STAFF_LINK_KEEP && $user->getLinkedStaffId() !== null) {
+            $existingLinkedStaffId = $user->getLinkedStaffId();
+            if ($this->staffHomeFacilityLookup !== null) {
+                $this->staffLinkScopeValidator->assertCanLinkStaff(
+                    actor: $command->actor,
+                    targetRole: $command->targetRole,
+                    targetFacilityId: $newFacility?->id,
+                    targetFacility: $newFacility,
+                    targetCarrierId: $newCarrierId,
+                    linkedStaffId: $existingLinkedStaffId,
+                );
+            } elseif ($command->targetRole === UserRole::Leitung) {
+                $sameFacility = $currentFacility !== null && $currentFacility->id->equals($newFacility->id);
+                $sameCarrier = $currentFacility?->carrierId !== null
+                    && $newFacility->carrierId !== null
+                    && $currentFacility->carrierId->equals($newFacility->carrierId);
+                if (!$sameFacility && !$sameCarrier) {
+                    throw new \InvalidArgumentException('Die Mitarbeiter-Verknuepfung kann nur innerhalb derselben Einrichtung oder desselben Traegers beibehalten werden.');
+                }
+            } elseif ($effectiveCurrentCarrierId === null || $newCarrierId === null || !$effectiveCurrentCarrierId->equals($newCarrierId)) {
+                throw new \InvalidArgumentException('Die Mitarbeiter-Verknuepfung kann nur innerhalb desselben Traegers beibehalten werden.');
+            }
+
+            $newLinkedStaffId = $existingLinkedStaffId;
+        } else {
+            $newLinkedStaffId = null;
         }
 
         $activeSuperAdminCount = $this->userRepository->countActiveSuperAdmins();

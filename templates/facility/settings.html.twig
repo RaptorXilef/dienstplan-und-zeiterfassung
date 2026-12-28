@@ -36,7 +36,7 @@
             </div>
         </div>
 
-        <div class="section-tabs-root" data-section-tabs="facility-settings">
+        <div class="section-tabs-root" data-section-tabs="facility-settings" data-unsaved-root>
             <div class="section-tabs" role="tablist" aria-label="Einstellungsbereiche der Einrichtung">
                 <button
                     type="button"
@@ -89,7 +89,20 @@
                     data-tab-key="kataloge"
                     tabindex="-1"
                 >
-                    Kataloge &amp; Export
+                    Kataloge
+                </button>
+                <button
+                    type="button"
+                    id="facility-tab-btn-export-password"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="facility-tab-export-password"
+                    data-tab-target="facility-tab-export-password"
+                    data-tab-key="export-passwort"
+                    tabindex="-1"
+                >
+                    Export-Passwort
                 </button>
                 <button
                     type="button"
@@ -130,6 +143,7 @@
                 method="post"
                 action="{{ path('app_facility_settings_update', {id: facility.idString}) }}"
                 class="form-stack"
+                data-track-unsaved
             >
                 <input type="hidden" name="_token" value="{{ csrf_token('facility_settings_' ~ facility.idString) }}">
 
@@ -250,7 +264,15 @@
                                     </p>
                                 </div>
                                 <div class="setting-row-control">
-                                    <input id="settings-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ facility.defaultViewDetailLevel }}">
+                                    {% set currentDetailLevel = facility.defaultViewDetailLevel %}
+                                    <select id="settings-detail-level" name="default_view_detail_level" required>
+                                        <option value="1" {% if currentDetailLevel == 1 %}selected{% endif %}>1 - Kompakt (nur Zeiten &amp; Notiz)</option>
+                                        <option value="2" {% if currentDetailLevel == 2 %}selected{% endif %}>2 - Mit Wochenstunden</option>
+                                        <option value="3" {% if currentDetailLevel == 3 %}selected{% endif %}>3 - Standard (Soll / Ist / Saldo)</option>
+                                        <option value="4" {% if currentDetailLevel == 4 %}selected{% endif %}>4 - Erweitert (Pausen &amp; Korrekturen)</option>
+                                        <option value="5" {% if currentDetailLevel == 5 %}selected{% endif %}>5 - Konten (Urlaub / AZV / RT)</option>
+                                        <option value="6" {% if currentDetailLevel == 6 %}selected{% endif %}>6 - Vollansicht (inkl. Krankheitszaehler)</option>
+                                    </select>
                                 </div>
                             </div>
 
@@ -660,6 +682,35 @@
                                 </div>
                             </div>
 
+                            <div class="setting-row">
+                                <input type="hidden" name="employees_can_view_live_presence_present" value="1">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title label-with-tip">
+                                        <span>Live-Anwesenheit ("Wer ist gerade da?") fuer Mitarbeitende</span>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'settings-employees-live-presence',
+                                            label: 'Live-Anwesenheit fuer Mitarbeitende',
+                                            text: 'Datenschutzkonformer Opt-In (Standard: Aus): Wenn aktiviert, sehen Mitarbeitende im Cockpit eine ruhige Liste der aktuell eingestempelten bzw. in Pause befindlichen Kolleginnen und Kollegen. Abwesende, Kranke, geplante noch nicht gestempelte oder bereits ausgestempelte Personen werden fuer Mitarbeitende niemals angezeigt.',
+                                        }, with_context: false) }}
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Zeigt Mitarbeitenden bei aktiver Live-Stempeluhr im Cockpit ausschliesslich aktuell anwesende Personen (Eingestempelt / In Pause) - niemals Abwesenheiten, Krankheitsgruende oder Stempel-Uhrzeiten.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <label class="checkbox-field" for="settings-employees-can-view-live-presence">
+                                        <input
+                                            id="settings-employees-can-view-live-presence"
+                                            type="checkbox"
+                                            name="employees_can_view_live_presence"
+                                            value="1"
+                                            {% if facility.employeesCanViewLivePresence %}checked{% endif %}
+                                        >
+                                        <span>Mitarbeitende duerfen im Cockpit sehen, wer gerade da ist</span>
+                                    </label>
+                                </div>
+                            </div>
+
                             {% if allowFacilityEmailScopeOverride %}
                                 <div class="setting-row">
                                     <input type="hidden" name="schedule_publish_email_scope_present" value="1">
@@ -763,6 +814,7 @@
                                             type="checkbox"
                                             name="time_tracking_enabled"
                                             value="1"
+                                            data-time-tracking-master-toggle
                                             {% if facility.timeTrackingEnabled %}checked{% endif %}
                                         >
                                         <span>Live-Stempeluhr fuer diese Einrichtung aktivieren (aktiviert auch die Kiosk- / Karten-Login-Seite)</span>
@@ -770,7 +822,7 @@
                                 </div>
                             </div>
 
-                            <div class="setting-row">
+                            <div class="setting-row" data-time-tracking-dependent>
                                 <input type="hidden" name="time_tracking_enabled_from_present" value="1">
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title">
@@ -851,7 +903,7 @@
                                 </div>
                             </div>
 
-                            <div class="setting-row">
+                            <div class="setting-row" data-time-tracking-dependent>
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title">
                                         <label for="settings-punch-deviation-threshold" class="label-with-tip">
@@ -880,7 +932,7 @@
                                 </div>
                             </div>
 
-                            <div class="setting-row">
+                            <div class="setting-row" data-time-tracking-dependent>
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title">
                                         <label for="settings-break-grace-period" class="label-with-tip">
@@ -910,7 +962,7 @@
                             </div>
                         </div>
 
-                        <details class="settings-advanced">
+                        <details class="settings-advanced" data-time-tracking-dependent>
                             <summary>Erweiterte Schwellenwerte &amp; Leitungs-Alarme (Standardwerte meist ausreichend)</summary>
                             <div class="settings-advanced-body">
                                 <div class="settings-list">
@@ -1077,7 +1129,7 @@
                         {% endif %}
                     </section>
 
-                    <section class="card">
+                    <section class="card" data-time-tracking-dependent>
                         <div class="card-header">
                             <div>
                                 <h2>Kiosk-Geraet &amp; PIN-Karten</h2>
@@ -1166,21 +1218,24 @@
                                             <strong>Auswirkung:</strong> Nach Ablauf dieser Frist muessen sich Mitarbeitende am Kiosk einmalig erneut mit Passwort fuer ihre PIN-Karte freischalten.
                                         </p>
                                     </div>
-                                    <div class="setting-row-control">
-                                        <input
-                                            id="settings-kiosk-retention-days"
-                                            name="kiosk_pin_retention_days"
-                                            type="number"
-                                            min="1"
-                                            max="3650"
-                                            value="{{ facility.kioskPinRetentionDays ?? 30 }}"
-                                        >
+                                    <div class="setting-row-control" data-kiosk-retention-group>
+                                        <div data-kiosk-retention-days-wrap>
+                                            <input
+                                                id="settings-kiosk-retention-days"
+                                                name="kiosk_pin_retention_days"
+                                                type="number"
+                                                min="1"
+                                                max="3650"
+                                                value="{{ facility.kioskPinRetentionDays ?? 30 }}"
+                                            >
+                                        </div>
                                         <label class="checkbox-field">
                                             <input
                                                 id="settings-kiosk-retention-unlimited"
                                                 name="kiosk_pin_retention_unlimited"
                                                 type="checkbox"
                                                 value="1"
+                                                data-kiosk-retention-unlimited
                                                 {% if facility.kioskPinRetentionDays is null %}checked{% endif %}
                                             >
                                             <span>Unbegrenzt speichern</span>
@@ -1338,20 +1393,65 @@
                     {% if areas is empty %}
                         <p class="text-muted">Noch keine Bereiche oder Etagen angelegt.</p>
                     {% else %}
+                        {% set allAreaIds = [] %}
+                        {% for item in areas %}
+                            {% set allAreaIds = allAreaIds|merge([item.idString]) %}
+                        {% endfor %}
                         <ul class="area-list">
                             {% for area in areas %}
+                                {% set areaIndex = loop.index0 %}
                                 <li class="area-item">
                                     <span class="area-order">#{{ loop.index }}</span>
+                                    {% if allAreaIds|length > 1 %}
+                                        <div class="reorder-controls">
+                                            <form method="post" action="{{ path('app_facility_area_reorder', {id: facility.idString}) }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('facility_area_reorder_' ~ facility.idString) }}">
+                                                {% for idx, aid in allAreaIds %}
+                                                    {% set mappedId = idx == areaIndex - 1 ? allAreaIds[areaIndex] : (idx == areaIndex ? (allAreaIds[areaIndex - 1] ?? aid) : aid) %}
+                                                    <input type="hidden" name="area_ids[]" value="{{ mappedId }}">
+                                                {% endfor %}
+                                                <button
+                                                    type="submit"
+                                                    class="btn btn-secondary touch-action btn-reorder"
+                                                    aria-label="Bereich {{ area.name }} nach oben verschieben"
+                                                    {% if loop.first %}disabled{% endif %}
+                                                >Hoch</button>
+                                            </form>
+                                            <form method="post" action="{{ path('app_facility_area_reorder', {id: facility.idString}) }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('facility_area_reorder_' ~ facility.idString) }}">
+                                                {% for idx, aid in allAreaIds %}
+                                                    {% set mappedId = idx == areaIndex ? (allAreaIds[areaIndex + 1] ?? aid) : (idx == areaIndex + 1 ? allAreaIds[areaIndex] : aid) %}
+                                                    <input type="hidden" name="area_ids[]" value="{{ mappedId }}">
+                                                {% endfor %}
+                                                <button
+                                                    type="submit"
+                                                    class="btn btn-secondary touch-action btn-reorder"
+                                                    aria-label="Bereich {{ area.name }} nach unten verschieben"
+                                                    {% if loop.last %}disabled{% endif %}
+                                                >Runter</button>
+                                            </form>
+                                        </div>
+                                    {% endif %}
                                     <form method="post" action="{{ path('app_facility_area_rename', {id: facility.idString, areaId: area.idString}) }}" class="inline-form">
                                         <input type="hidden" name="_token" value="{{ csrf_token('facility_area_rename_' ~ area.idString) }}">
                                         <label class="sr-only" for="area-name-{{ area.idString }}">Bereichsname</label>
                                         <input id="area-name-{{ area.idString }}" name="name" type="text" required maxlength="120" value="{{ area.name }}">
                                         <button type="submit" class="btn btn-secondary">Umbenennen</button>
                                     </form>
-                                    <form method="post" action="{{ path('app_facility_area_delete', {id: facility.idString, areaId: area.idString}) }}">
-                                        <input type="hidden" name="_token" value="{{ csrf_token('facility_area_delete_' ~ area.idString) }}">
-                                        <button type="submit" class="btn btn-danger">Entfernen</button>
-                                    </form>
+                                    <button type="button" class="btn btn-danger" data-dialog-open="delete-area-dialog-{{ area.idString }}">Entfernen</button>
+                                    <dialog id="delete-area-dialog-{{ area.idString }}" class="app-dialog" aria-labelledby="delete-area-title-{{ area.idString }}">
+                                        <h3 id="delete-area-title-{{ area.idString }}">Bereich entfernen?</h3>
+                                        <p>
+                                            Der Bereich <strong>{{ area.name }}</strong> wird entfernt; bestehende Mitarbeiter-Zuordnungen und Besetzungsregeln fuer diesen Bereich sollten anschliessend geprueft werden.
+                                        </p>
+                                        <div class="form-actions">
+                                            <form method="post" action="{{ path('app_facility_area_delete', {id: facility.idString, areaId: area.idString}) }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('facility_area_delete_' ~ area.idString) }}">
+                                                <button type="submit" class="btn btn-danger">Bereich entfernen</button>
+                                            </form>
+                                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                        </div>
+                                    </dialog>
                                 </li>
                             {% endfor %}
                         </ul>
@@ -1524,8 +1624,16 @@
                         </div>
                     </div>
                 </section>
+            </section>
 
-                <section class="card">
+            <section
+                id="facility-tab-export-password"
+                class="section-tab-panel"
+                role="tabpanel"
+                aria-labelledby="facility-tab-btn-export-password"
+                hidden
+            >
+                <section class="card" id="facility-export-password-card">
                     <div class="card-header">
                         <div>
                             <h2 class="label-with-tip">
@@ -1561,7 +1669,7 @@
                         </div>
                     </div>
 
-                    <form method="post" action="{{ path('app_facility_export_password_update', {id: facility.idString}) }}" class="form-stack">
+                    <form method="post" action="{{ path('app_facility_export_password_update', {id: facility.idString}) }}" class="form-stack" data-track-unsaved>
                         <input type="hidden" name="_token" value="{{ csrf_token('facility_export_password_' ~ facility.idString) }}">
                         <input type="hidden" name="action" value="set">
                         <input type="hidden" name="redirect_to" value="settings">
@@ -1778,6 +1886,8 @@
                     {% endif %}
                 </section>
             </section>
+
+            {{ include('_partials/_unsaved_changes_dialog.html.twig', with_context: false) }}
         </div>
     </div>
 {% endblock %}

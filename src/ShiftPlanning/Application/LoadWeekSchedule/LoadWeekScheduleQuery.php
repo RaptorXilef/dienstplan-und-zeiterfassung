@@ -18,6 +18,7 @@ final readonly class LoadWeekScheduleQuery
         public ?AreaId $areaId = null,
         public ?int $requestedDetailLevel = null,
         public bool $requestedShowWeekend = false,
+        public bool $personalHomeOnly = false,
     ) {
     }
 }

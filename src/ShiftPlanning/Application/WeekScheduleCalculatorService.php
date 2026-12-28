@@ -168,6 +168,7 @@ final readonly class WeekScheduleCalculatorService
         array $snapshotsByYear = [],
         array $availableYears = [],
         bool $requestedShowWeekend = false,
+        bool $personalHomeOnly = false,
     ): WeekScheduleView {
         $detailLevel = $this->policy->resolveDetailLevel($actor, $requestedDetailLevel, $facility->defaultViewDetailLevel);
         $breakMode = $this->mapBreakMode($facility->breakCalculationSetting);
@@ -186,7 +187,7 @@ final readonly class WeekScheduleCalculatorService
             $areaNamesById[$area->id->toString()] = $area->name;
         }
 
-        $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
+        $isEmployeeViewer = $personalHomeOnly || $actor->highestRole() === UserRole::Mitarbeiter;
         $includePlanningIntelligence = !$isEmployeeViewer && $this->policy->canEditAny($actor);
         $workspaceAutomationConfig = $snapshot->automationConfig ?? AutomationConfigRecord::empty();
         $coverageSlots = $includePlanningIntelligence
@@ -348,9 +349,16 @@ final readonly class WeekScheduleCalculatorService
             if ($isEmployeeViewer && !$isWeekPublishedForViewer) {
                 break;
             }
+            if (!$staff->isScheduledInRoster) {
+                continue;
+            }
             $staffIdString = $staff->id->toString();
             $targetPersistedRow = $rowsByYearWeekAndStaff[$isoWeek->year][$targetWeekNumber][$staffIdString] ?? null;
             $targetOverrideInput = $isEmployeeViewer ? null : ($overrideEmployeeInputs[$staffIdString] ?? null);
+
+            if ($personalHomeOnly && !$this->policy->isOwnStaffRow($actor, $staff)) {
+                continue;
+            }
 
             if ($isEmployeeViewer && !$facility->employeesCanViewTeamSchedule && !$this->policy->isOwnStaffRow($actor, $staff)) {
                 continue;

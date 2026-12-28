@@ -86,6 +86,7 @@ final readonly class UpdateFacilitySettingsHandler
             breakWarningAlertThresholdCount: $command->breakWarningAlertThresholdCount,
             spontaneousOvertimeAlertThresholdMinutes: $command->spontaneousOvertimeAlertThresholdMinutes,
             employeesCanViewTeamSchedule: $command->employeesCanViewTeamSchedule,
+            employeesCanViewLivePresence: $command->employeesCanViewLivePresence,
             kioskCardSortOrder: $command->kioskCardSortOrder,
             kioskPinRetentionDays: $command->kioskPinRetentionDays,
             kioskCode: $command->kioskCode,

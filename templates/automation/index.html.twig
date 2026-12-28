@@ -993,16 +993,7 @@
         </section>
       </section>
 
-      <dialog id="automation-unsaved-dialog" class="app-dialog" aria-labelledby="automation-unsaved-title">
-        <h3 id="automation-unsaved-title">Ungespeicherte Aenderungen im aktuellen Tab</h3>
-        <p class="text-muted">
-          Sie haben im aktuellen Tab Aenderungen vorgenommen, die noch nicht gespeichert wurden. Moechten Sie hier bleiben oder die Aenderungen verwerfen?
-        </p>
-        <div class="form-actions">
-          <button type="button" class="btn btn-primary" data-unsaved-stay>Hier bleiben</button>
-          <button type="button" class="btn btn-danger" data-unsaved-discard>Aenderungen verwerfen &amp; wechseln</button>
-        </div>
-      </dialog>
+      {{ include('_partials/_unsaved_changes_dialog.html.twig', {dialog_id: 'automation-unsaved-dialog'}, with_context: false) }}
     </div>
   {% endif %}
 {% endblock %}

@@ -286,10 +286,10 @@ final class FlexibleTerminologyWorkflowTest extends DatabaseWebTestCase
         self::assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
         self::assertStringStartsWith('%PDF-', (string) $this->client->getResponse()->getContent());
 
-        // 5. Retroactively rename terminology from Unternehmen/Heizwerk -> Firma/Filiale
-        $editCrawler = $this->client->request('GET', '/carriers');
+        // 5. Retroactively rename terminology from Unternehmen/Heizwerk -> Firma/Filiale via dedicated terminology page
+        $editCrawler = $this->client->request('GET', sprintf('/carriers/%s/terminology', $carrier->getIdString()));
         self::assertResponseIsSuccessful();
-        $editFormNode = $editCrawler->filter(sprintf('#dialog-edit-carrier-%s form', $carrier->getIdString()));
+        $editFormNode = $editCrawler->filter(sprintf('form[action="/carriers/%s/terminology"]', $carrier->getIdString()));
         self::assertCount(1, $editFormNode);
         $editForm = $editFormNode->form();
         $editForm['term_org_singular'] = 'Firma';
@@ -299,7 +299,7 @@ final class FlexibleTerminologyWorkflowTest extends DatabaseWebTestCase
         $editForm['term_unit_singular'] = 'Filiale';
         $editForm['term_unit_plural'] = 'Filialen';
         $this->client->submit($editForm);
-        self::assertResponseRedirects('/carriers');
+        self::assertResponseRedirects(sprintf('/carriers/%s/terminology', $carrier->getIdString()));
 
         // 6. Verify ALL existing URLs keep working immediately and reflect Firma / Filiale
         $this->client->request('GET', sprintf('/facilities/%s/settings', $facility->getIdString()));

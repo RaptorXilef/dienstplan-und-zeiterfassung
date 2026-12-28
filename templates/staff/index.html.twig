@@ -10,10 +10,13 @@
                 Planungsjahr {{ facility.planningYear }}
             </p>
         </div>
-        {% if (canCreateStaff and listResult.workspaceLoaded) or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
+        {% if (canCreateStaff and listResult.workspaceLoaded) or (canManageOvertimeCredits|default(false) and listResult.workspaceLoaded) or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
             <div class="card-actions">
                 {% if canCreateStaff and listResult.workspaceLoaded %}
                     <a class="btn btn-primary" href="{{ path('app_staff_create', {id: facility.id.toString}) }}">Mitarbeiter anlegen</a>
+                {% endif %}
+                {% if canManageOvertimeCredits|default(false) and listResult.workspaceLoaded %}
+                    <a class="btn btn-secondary" href="{{ path('app_overtime_credits_index', {facilityId: facility.id.toString}) }}">Mehrzeit-Gutschriften</a>
                 {% endif %}
                 {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
                     <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
@@ -40,7 +43,38 @@
                 {% endif %}
             </section>
         {% else %}
-            <section class="card table-wrap">
+            {% set allDetailIds = [] %}
+            {% for item in listResult.detailMembers %}
+                {% set allDetailIds = allDetailIds|merge([item.id.toString]) %}
+            {% endfor %}
+            <section class="card staff-list-card" data-staff-list-root>
+                <div class="staff-filter-bar" role="search" aria-label="Mitarbeitende filtern">
+                    <div class="staff-filter-field">
+                        <label for="staff-filter-search">Suche</label>
+                        <input id="staff-filter-search" type="search" placeholder="Name, Kuerzel oder PNr..." data-staff-filter-search>
+                    </div>
+                    <div class="staff-filter-field">
+                        <label for="staff-filter-area">Bereich</label>
+                        <select id="staff-filter-area" data-staff-filter-area>
+                            <option value="">Alle Bereiche</option>
+                            {% for area in listResult.areas %}
+                                <option value="{{ area.id }}">{{ area.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="staff-filter-field">
+                        <label for="staff-filter-status">Status</label>
+                        <select id="staff-filter-status" data-staff-filter-status>
+                            <option value="all">Alle</option>
+                            <option value="active">Aktiv</option>
+                            <option value="inactive">Inaktiv</option>
+                        </select>
+                    </div>
+                    <div class="staff-filter-summary">
+                        <span class="badge badge-muted tabular-nums" data-staff-filter-count>{{ listResult.detailMembers|length }} von {{ listResult.detailMembers|length }} Mitarbeitenden</span>
+                    </div>
+                </div>
+                <div class="table-wrap">
                 <table class="data-table">
                     <thead>
                         <tr>
@@ -58,7 +92,14 @@
                     </thead>
                     <tbody>
                         {% for member in listResult.detailMembers %}
-                            <tr>
+                            {% set rowIndex = loop.index0 %}
+                            {% set searchText = (member.displayName ~ ' ' ~ (member.shortName ?? '') ~ ' ' ~ (member.personnelNumber ?? ''))|lower %}
+                            <tr
+                                data-staff-row
+                                data-staff-search="{{ searchText }}"
+                                data-staff-area-id="{{ member.areaId ? member.areaId.toString : '' }}"
+                                data-staff-active="{{ member.isActive ? '1' : '0' }}"
+                            >
                                 <td>
                                     <strong>{{ member.displayName }}</strong>
                                     {% if member.shortName %}
@@ -68,6 +109,9 @@
                                         <div class="text-muted">PNr: {{ member.personnelNumber }}</div>
                                     {% endif %}
                                     <div class="badge-group">
+                                        {% if not member.isScheduledInRoster %}
+                                            <span class="badge badge-info">Nur Zeiterfassung</span>
+                                        {% endif %}
                                         {% for qual in member.qualifications %}
                                             <span class="badge badge-muted">{{ qual.formattedLabel }}</span>
                                         {% endfor %}
@@ -144,12 +188,46 @@
                                 {% if canEditStaff or canDeleteStaff or canManageMobility %}
                                     <td>
                                         <div class="inline-form">
+                                            {% if canReorderStaff|default(false) and allDetailIds|length > 1 %}
+                                                <div class="reorder-controls" data-staff-reorder-controls>
+                                                    <form method="post" action="{{ path('app_staff_reorder', {id: facility.id.toString}) }}">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('staff_reorder_' ~ facility.id.toString) }}">
+                                                        {% for idx, sid in allDetailIds %}
+                                                            {% set mappedId = idx == rowIndex - 1 ? allDetailIds[rowIndex] : (idx == rowIndex ? (allDetailIds[rowIndex - 1] ?? sid) : sid) %}
+                                                            <input type="hidden" name="staff_ids[]" value="{{ mappedId }}">
+                                                        {% endfor %}
+                                                        <button
+                                                            type="submit"
+                                                            class="btn btn-secondary touch-action btn-reorder"
+                                                            aria-label="{{ member.displayName }} nach oben verschieben"
+                                                            {% if loop.first %}disabled{% endif %}
+                                                        >Hoch</button>
+                                                    </form>
+                                                    <form method="post" action="{{ path('app_staff_reorder', {id: facility.id.toString}) }}">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('staff_reorder_' ~ facility.id.toString) }}">
+                                                        {% for idx, sid in allDetailIds %}
+                                                            {% set mappedId = idx == rowIndex ? (allDetailIds[rowIndex + 1] ?? sid) : (idx == rowIndex + 1 ? allDetailIds[rowIndex] : sid) %}
+                                                            <input type="hidden" name="staff_ids[]" value="{{ mappedId }}">
+                                                        {% endfor %}
+                                                        <button
+                                                            type="submit"
+                                                            class="btn btn-secondary touch-action btn-reorder"
+                                                            aria-label="{{ member.displayName }} nach unten verschieben"
+                                                            {% if loop.last %}disabled{% endif %}
+                                                        >Runter</button>
+                                                    </form>
+                                                </div>
+                                            {% endif %}
                                             {% if canEditStaff %}
                                                 <a class="btn btn-secondary" href="{{ path('app_staff_edit', {id: facility.id.toString, staffId: member.id.toString}) }}">Bearbeiten</a>
-                                                <form method="post" action="{{ path('app_staff_toggle_active', {id: facility.id.toString, staffId: member.id.toString}) }}">
-                                                    <input type="hidden" name="_token" value="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}">
-                                                    <button type="submit" class="btn btn-secondary">{{ member.isActive ? 'Deaktivieren' : 'Aktivieren' }}</button>
-                                                </form>
+                                                {% if member.isActive %}
+                                                    <button type="button" class="btn btn-secondary" data-dialog-open="deactivate-staff-{{ member.id.toString }}">Deaktivieren</button>
+                                                {% else %}
+                                                    <form method="post" action="{{ path('app_staff_toggle_active', {id: facility.id.toString, staffId: member.id.toString}) }}">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}">
+                                                        <button type="submit" class="btn btn-secondary">Aktivieren</button>
+                                                    </form>
+                                                {% endif %}
                                             {% endif %}
                                             {% if canManageMobility and member.isActive %}
                                                 <a class="btn btn-secondary" href="{{ path('app_staff_mobility_index', {id: facility.id.toString, staffId: member.id.toString}) }}">Versetzen / Abordnen</a>
@@ -158,6 +236,21 @@
                                                 <button type="button" class="btn btn-danger" data-dialog-open="delete-staff-{{ member.id.toString }}">Entfernen</button>
                                             {% endif %}
                                         </div>
+                                        {% if canEditStaff and member.isActive %}
+                                            <dialog id="deactivate-staff-{{ member.id.toString }}" class="app-dialog" aria-labelledby="deactivate-staff-title-{{ member.id.toString }}">
+                                                <h3 id="deactivate-staff-title-{{ member.id.toString }}">Mitarbeiter deaktivieren?</h3>
+                                                <p>
+                                                    <strong>{{ member.displayName }}</strong> wird als inaktiv markiert und erscheint nicht mehr in der aktiven Wochenplanung; historische Dienstplaene und Zeiten bleiben vollstaendig erhalten.
+                                                </p>
+                                                <div class="form-actions">
+                                                    <form method="post" action="{{ path('app_staff_toggle_active', {id: facility.id.toString, staffId: member.id.toString}) }}">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}">
+                                                        <button type="submit" class="btn btn-primary">Jetzt deaktivieren</button>
+                                                    </form>
+                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                                </div>
+                                            </dialog>
+                                        {% endif %}
                                         {% if canDeleteStaff %}
                                             <dialog id="delete-staff-{{ member.id.toString }}" class="app-dialog" aria-labelledby="delete-staff-title-{{ member.id.toString }}">
                                                 <h3 id="delete-staff-title-{{ member.id.toString }}">Mitarbeiter entfernen?</h3>
@@ -177,8 +270,14 @@
                                 {% endif %}
                             </tr>
                         {% endfor %}
+                        <tr data-staff-filter-empty hidden>
+                            <td colspan="{{ (canEditStaff or canDeleteStaff or canManageMobility) ? 8 : 7 }}" class="text-muted">
+                                Keine Mitarbeitenden entsprechen den aktuellen Filtereinstellungen.
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
+                </div>
             </section>
         {% endif %}
     {% else %}
@@ -192,8 +291,39 @@
                 {% endif %}
             </section>
         {% else %}
-            <section class="card table-wrap">
+            {% set allPlanningIds = [] %}
+            {% for item in listResult.planningMembers %}
+                {% set allPlanningIds = allPlanningIds|merge([item.id.toString]) %}
+            {% endfor %}
+            <section class="card staff-list-card" data-staff-list-root>
                 <p class="text-muted">Planungsansicht ohne sensible Konten-, Geburts- und Gesundheitsdaten.</p>
+                <div class="staff-filter-bar" role="search" aria-label="Mitarbeitende filtern">
+                    <div class="staff-filter-field">
+                        <label for="staff-filter-search-plan">Suche</label>
+                        <input id="staff-filter-search-plan" type="search" placeholder="Name oder Kuerzel..." data-staff-filter-search>
+                    </div>
+                    <div class="staff-filter-field">
+                        <label for="staff-filter-area-plan">Bereich</label>
+                        <select id="staff-filter-area-plan" data-staff-filter-area>
+                            <option value="">Alle Bereiche</option>
+                            {% for area in listResult.areas %}
+                                <option value="{{ area.id }}">{{ area.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="staff-filter-field">
+                        <label for="staff-filter-status-plan">Status</label>
+                        <select id="staff-filter-status-plan" data-staff-filter-status>
+                            <option value="all">Alle</option>
+                            <option value="active">Aktiv</option>
+                            <option value="inactive">Inaktiv</option>
+                        </select>
+                    </div>
+                    <div class="staff-filter-summary">
+                        <span class="badge badge-muted tabular-nums" data-staff-filter-count>{{ listResult.planningMembers|length }} von {{ listResult.planningMembers|length }} Mitarbeitenden</span>
+                    </div>
+                </div>
+                <div class="table-wrap">
                 <table class="data-table">
                     <thead>
                         <tr>
@@ -210,13 +340,23 @@
                     </thead>
                     <tbody>
                         {% for member in listResult.planningMembers %}
-                            <tr>
+                            {% set rowIndex = loop.index0 %}
+                            {% set searchText = (member.displayName ~ ' ' ~ (member.shortName ?? ''))|lower %}
+                            <tr
+                                data-staff-row
+                                data-staff-search="{{ searchText }}"
+                                data-staff-area-id="{{ member.areaId ? member.areaId.toString : '' }}"
+                                data-staff-active="{{ member.isActive ? '1' : '0' }}"
+                            >
                                 <td>
                                     <strong>{{ member.displayName }}</strong>
                                     {% if member.shortName %}
                                         <span class="badge badge-muted">{{ member.shortName }}</span>
                                     {% endif %}
                                     <div class="badge-group">
+                                        {% if not member.isScheduledInRoster %}
+                                            <span class="badge badge-info">Nur Zeiterfassung</span>
+                                        {% endif %}
                                         {% for qual in member.qualifications %}
                                             <span class="badge badge-muted">{{ qual.formattedLabel }}</span>
                                         {% endfor %}
@@ -272,18 +412,73 @@
                                 {% if canEditStaff %}
                                     <td>
                                         <div class="inline-form">
+                                            {% if canReorderStaff|default(false) and allPlanningIds|length > 1 %}
+                                                <div class="reorder-controls" data-staff-reorder-controls>
+                                                    <form method="post" action="{{ path('app_staff_reorder', {id: facility.id.toString}) }}">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('staff_reorder_' ~ facility.id.toString) }}">
+                                                        {% for idx, sid in allPlanningIds %}
+                                                            {% set mappedId = idx == rowIndex - 1 ? allPlanningIds[rowIndex] : (idx == rowIndex ? (allPlanningIds[rowIndex - 1] ?? sid) : sid) %}
+                                                            <input type="hidden" name="staff_ids[]" value="{{ mappedId }}">
+                                                        {% endfor %}
+                                                        <button
+                                                            type="submit"
+                                                            class="btn btn-secondary touch-action btn-reorder"
+                                                            aria-label="{{ member.displayName }} nach oben verschieben"
+                                                            {% if loop.first %}disabled{% endif %}
+                                                        >Hoch</button>
+                                                    </form>
+                                                    <form method="post" action="{{ path('app_staff_reorder', {id: facility.id.toString}) }}">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('staff_reorder_' ~ facility.id.toString) }}">
+                                                        {% for idx, sid in allPlanningIds %}
+                                                            {% set mappedId = idx == rowIndex ? (allPlanningIds[rowIndex + 1] ?? sid) : (idx == rowIndex + 1 ? allPlanningIds[rowIndex] : sid) %}
+                                                            <input type="hidden" name="staff_ids[]" value="{{ mappedId }}">
+                                                        {% endfor %}
+                                                        <button
+                                                            type="submit"
+                                                            class="btn btn-secondary touch-action btn-reorder"
+                                                            aria-label="{{ member.displayName }} nach unten verschieben"
+                                                            {% if loop.last %}disabled{% endif %}
+                                                        >Runter</button>
+                                                    </form>
+                                                </div>
+                                            {% endif %}
                                             <a class="btn btn-secondary" href="{{ path('app_staff_edit', {id: facility.id.toString, staffId: member.id.toString}) }}">Bearbeiten</a>
-                                            <form method="post" action="{{ path('app_staff_toggle_active', {id: facility.id.toString, staffId: member.id.toString}) }}">
-                                                <input type="hidden" name="_token" value="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}">
-                                                <button type="submit" class="btn btn-secondary">{{ member.isActive ? 'Deaktivieren' : 'Aktivieren' }}</button>
-                                            </form>
+                                            {% if member.isActive %}
+                                                <button type="button" class="btn btn-secondary" data-dialog-open="deactivate-staff-plan-{{ member.id.toString }}">Deaktivieren</button>
+                                            {% else %}
+                                                <form method="post" action="{{ path('app_staff_toggle_active', {id: facility.id.toString, staffId: member.id.toString}) }}">
+                                                    <input type="hidden" name="_token" value="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}">
+                                                    <button type="submit" class="btn btn-secondary">Aktivieren</button>
+                                                </form>
+                                            {% endif %}
                                         </div>
+                                        {% if member.isActive %}
+                                            <dialog id="deactivate-staff-plan-{{ member.id.toString }}" class="app-dialog" aria-labelledby="deactivate-staff-plan-title-{{ member.id.toString }}">
+                                                <h3 id="deactivate-staff-plan-title-{{ member.id.toString }}">Mitarbeiter deaktivieren?</h3>
+                                                <p>
+                                                    <strong>{{ member.displayName }}</strong> wird als inaktiv markiert und erscheint nicht mehr in der aktiven Wochenplanung; historische Dienstplaene und Zeiten bleiben vollstaendig erhalten.
+                                                </p>
+                                                <div class="form-actions">
+                                                    <form method="post" action="{{ path('app_staff_toggle_active', {id: facility.id.toString, staffId: member.id.toString}) }}">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}">
+                                                        <button type="submit" class="btn btn-primary">Jetzt deaktivieren</button>
+                                                    </form>
+                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                                </div>
+                                            </dialog>
+                                        {% endif %}
                                     </td>
                                 {% endif %}
                             </tr>
                         {% endfor %}
+                        <tr data-staff-filter-empty hidden>
+                            <td colspan="{{ canEditStaff ? 7 : 6 }}" class="text-muted">
+                                Keine Mitarbeitenden entsprechen den aktuellen Filtereinstellungen.
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
+                </div>
             </section>
         {% endif %}
     {% endif %}

@@ -600,6 +600,9 @@ final class FacilityController extends AbstractController
         $employeesCanViewTeamSchedule = $request->request->has('employees_can_view_team_schedule_present') || $request->request->has('employees_can_view_team_schedule')
             ? $request->request->getBoolean('employees_can_view_team_schedule', false)
             : ($facility?->employeesCanViewTeamSchedule() ?? true);
+        $employeesCanViewLivePresence = $request->request->has('employees_can_view_live_presence_present') || $request->request->has('employees_can_view_live_presence')
+            ? $request->request->getBoolean('employees_can_view_live_presence', false)
+            : ($facility?->employeesCanViewLivePresence() ?? false);
 
         $punchDeviationThreshold = $request->request->has('punch_deviation_prompt_threshold_minutes')
             ? $request->request->getInt('punch_deviation_prompt_threshold_minutes')
@@ -769,6 +772,7 @@ final class FacilityController extends AbstractController
                 breakWarningAlertThresholdCount: $breakWarningAlertCount,
                 spontaneousOvertimeAlertThresholdMinutes: $spontaneousOvertimeAlertMinutes,
                 employeesCanViewTeamSchedule: $employeesCanViewTeamSchedule,
+                employeesCanViewLivePresence: $employeesCanViewLivePresence,
                 kioskCardSortOrder: $kioskCardSortOrder,
                 kioskPinRetentionDays: $kioskPinRetentionDays,
                 kioskCode: $kioskCode,
@@ -980,7 +984,10 @@ final class FacilityController extends AbstractController
             $this->addFlash('error', $exception->getMessage());
         }
 
-        return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+        return $this->redirectToRoute('app_facility_settings', [
+            'id' => $facilityId->toString(),
+            '_fragment' => 'tab-bereiche',
+        ]);
     }
 
     #[Route('/facilities/{id}/settings/custom-qualifications', name: 'app_facility_custom_qualification_add', methods: ['POST'])]

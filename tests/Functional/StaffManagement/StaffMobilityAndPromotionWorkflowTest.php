@@ -625,7 +625,7 @@ final class StaffMobilityAndPromotionWorkflowTest extends DatabaseWebTestCase
         self::assertNull($paulAsLeitung->getLinkedStaffId());
         self::assertSame([], $paulAsLeitung->getAllowedAreaIdStrings());
 
-        // 3. ROLE_CARRIER promotes Lisa (ROLE_LEITUNG) -> ROLE_REGIONAL_LEAD (A & B), detaches staff link
+        // 3. ROLE_CARRIER promotes Lisa (ROLE_LEITUNG) -> ROLE_REGIONAL_LEAD (A & B), preserving staff link by default!
         $this->client->loginUser($carrierUser);
         $carrierEditCrawler = $this->client->request('GET', sprintf('/accounts/%s/edit', $emp1->getIdString()));
         self::assertResponseIsSuccessful();
@@ -639,7 +639,7 @@ final class StaffMobilityAndPromotionWorkflowTest extends DatabaseWebTestCase
         ]);
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
-        // Valid promotion to ROLE_REGIONAL_LEAD
+        // Valid promotion to ROLE_REGIONAL_LEAD (preserves linkedStaffId within same carrier)
         $this->client->request('POST', sprintf('/accounts/%s/promote', $emp1->getIdString()), [
             '_token' => $carrierPromoteCsrf,
             'target_role' => UserRole::RegionalLead->value,
@@ -653,7 +653,7 @@ final class StaffMobilityAndPromotionWorkflowTest extends DatabaseWebTestCase
         self::assertNotNull($lisaAsRegional);
         self::assertSame(UserRole::RegionalLead, $lisaAsRegional->highestRole());
         self::assertNull($lisaAsRegional->getFacilityId());
-        self::assertNull($lisaAsRegional->getLinkedStaffId());
+        self::assertSame($staff1->id->toString(), $lisaAsRegional->getLinkedStaffIdString());
         self::assertSame($carrier->getIdString(), $lisaAsRegional->getCarrierIdString());
         self::assertSame($lisaOriginalHash, $lisaAsRegional->getPassword());
         self::assertTrue($lisaAsRegional->isTotpEnabled());

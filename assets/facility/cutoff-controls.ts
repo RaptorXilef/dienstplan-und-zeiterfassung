@@ -38,4 +38,60 @@ export function initCutoffControls(): void {
       });
     }
   }
+
+  initFacilitySettingsProgressiveDisclosure();
+}
+
+function initFacilitySettingsProgressiveDisclosure(): void {
+  const masterToggles = document.querySelectorAll<HTMLInputElement>('[data-time-tracking-master-toggle]');
+  for (const toggle of masterToggles) {
+    const scope = toggle.closest('form') ?? document;
+    const dependentBlocks = Array.from(scope.querySelectorAll<HTMLElement>('[data-time-tracking-dependent]'));
+    if (dependentBlocks.length === 0) {
+      continue;
+    }
+
+    const syncMaster = (): void => {
+      const enabled = toggle.checked;
+      for (const block of dependentBlocks) {
+        block.hidden = !enabled;
+        const controls = block.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+          'input, select, textarea'
+        );
+        for (const control of controls) {
+          if (control.required && !enabled) {
+            control.dataset.wasRequired = '1';
+            control.required = false;
+          } else if (enabled && control.dataset.wasRequired === '1') {
+            control.required = true;
+          }
+        }
+      }
+    };
+
+    toggle.addEventListener('change', syncMaster);
+    syncMaster();
+  }
+
+  const unlimitedCheckboxes = document.querySelectorAll<HTMLInputElement>('[data-kiosk-retention-unlimited]');
+  for (const checkbox of unlimitedCheckboxes) {
+    const wrapper = checkbox.closest<HTMLElement>('[data-kiosk-retention-group]');
+    const daysWrap = wrapper?.querySelector<HTMLElement>('[data-kiosk-retention-days-wrap]') ?? null;
+    const daysInput = daysWrap?.querySelector<HTMLInputElement>('input') ?? null;
+
+    if (!daysWrap) {
+      continue;
+    }
+
+    const syncRetention = (): void => {
+      const unlimited = checkbox.checked;
+      daysWrap.hidden = unlimited;
+      if (daysInput) {
+        daysInput.disabled = unlimited;
+      }
+    };
+
+    checkbox.addEventListener('change', syncRetention);
+    syncRetention();
+  }
 }

@@ -90,6 +90,7 @@ final readonly class CreateStaffMemberHandler
             remoteWorkAllowed: $command->remoteWorkAllowed,
             defaultDistributionMode: $command->defaultDistributionMode,
             defaultFixedWeekdayHours: $command->defaultFixedWeekdayHours,
+            isScheduledInRoster: $command->isScheduledInRoster,
         );
 
         $staffMembers = $snapshot->staffMembers;

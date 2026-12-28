@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Reporting;
 
 use App\Contracts\Facility\CarrierSummary;
+use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
+use App\Contracts\Identity\StaffHomeFacilityInfo;
+use App\Contracts\Identity\StaffHomeFacilityLookupInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\RegionalLeadScopeLookupInterface;
@@ -196,6 +199,82 @@ final class TimesheetSignatureVisibilityPolicyTest extends TestCase
         self::assertFalse($policy->canViewFacilitySignatures($ownCarrier, $facility, $strictCarrier));
         self::assertTrue($policy->canViewFacilitySignatures($leitung, $standaloneVisible, null));
         self::assertFalse($policy->canViewFacilitySignatures($leitung, $standaloneHidden, null));
+    }
+
+    public function testLinkedActorCanSignAndViewOwnSignatureOnPersonalHomeFacilityOnly(): void
+    {
+        $carrierId = CarrierId::fromString('019a3333-0000-7000-8000-000000000001');
+        $managedFacilityId = FacilityId::fromString('019a3333-0000-7000-8000-000000000010');
+        $homeFacilityId = FacilityId::fromString('019a3333-0000-7000-8000-000000000020');
+        $ownStaffId = StaffId::fromString('019a3333-0000-7000-8000-000000000100');
+        $otherStaffId = StaffId::fromString('019a3333-0000-7000-8000-000000000101');
+
+        $managedFacility = new FacilitySummary(
+            id: $managedFacilityId,
+            name: 'Kita A',
+            type: FacilityType::Kita,
+            planningYear: 2026,
+            carrierId: $carrierId,
+        );
+        $homeFacility = new FacilitySummary(
+            id: $homeFacilityId,
+            name: 'Regionalbuero B',
+            type: FacilityType::Kita,
+            planningYear: 2026,
+            carrierId: $carrierId,
+        );
+        $carrier = new CarrierSummary(
+            id: $carrierId,
+            name: 'Traeger C',
+            eesVisibleToCarrier: true,
+            eesVisibleToRegionalLead: true,
+            eesVisibleToFacilityLead: true,
+        );
+
+        $homeLookup = new readonly class($ownStaffId, $homeFacilityId, $carrierId) implements StaffHomeFacilityLookupInterface {
+            public function __construct(
+                private StaffId $staffId,
+                private FacilityId $facilityId,
+                private CarrierId $carrierId,
+            ) {
+            }
+
+            public function findByStaffId(StaffId $staffId): ?StaffHomeFacilityInfo
+            {
+                return $staffId->equals($this->staffId)
+                    ? new StaffHomeFacilityInfo($this->facilityId, $this->carrierId, false)
+                    : null;
+            }
+        };
+
+        $facDir = $this->createStub(FacilityDirectoryInterface::class);
+        $facDir->method('findSummaryById')->willReturnCallback(
+            static fn (FacilityId $id): ?FacilitySummary => $id->equals($managedFacilityId) ? $managedFacility : ($id->equals($homeFacilityId) ? $homeFacility : null),
+        );
+
+        $policy = new TimesheetSignatureVisibilityPolicy(
+            new ReportingAccessPolicy(
+                regionalLeadScopeLookup: null,
+                staffHomeFacilityLookup: $homeLookup,
+                facilityDirectory: $facDir,
+            ),
+        );
+
+        $crossFacilityLeitung = $this->makeActor(
+            UserRole::Leitung,
+            facilityId: $managedFacilityId,
+            linkedStaffId: $ownStaffId,
+        );
+
+        // May sign & view OWN signature on personal Home Facility B
+        self::assertTrue($policy->isAuthorizedSigner($crossFacilityLeitung, $homeFacility, $ownStaffId));
+        self::assertTrue($policy->canSign($crossFacilityLeitung, $homeFacility, $ownStaffId, isCompletedMonth: true));
+        self::assertTrue($policy->canViewSignature($crossFacilityLeitung, $homeFacility, $carrier, $ownStaffId));
+
+        // Must NOT sign or view OTHER staff's signature or facility-wide signatures on Home Facility B!
+        self::assertFalse($policy->isAuthorizedSigner($crossFacilityLeitung, $homeFacility, $otherStaffId));
+        self::assertFalse($policy->canViewSignature($crossFacilityLeitung, $homeFacility, $carrier, $otherStaffId));
+        self::assertFalse($policy->canViewFacilitySignatures($crossFacilityLeitung, $homeFacility, $carrier));
     }
 
     private function makeActor(

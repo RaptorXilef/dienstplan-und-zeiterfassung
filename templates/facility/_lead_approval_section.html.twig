@@ -57,6 +57,7 @@
       action="{{ path('app_facility_lead_approval_settings_update', {id: facility.idString}) }}"
       class="form-stack"
       data-lead-approval-form
+      data-track-unsaved
     >
       <input type="hidden" name="_token" value="{{ csrf_token('facility_lead_approval_settings_' ~ facility.idString) }}">
       <input type="hidden" name="redirect_to" value="{{ formRedirectTo }}">
@@ -88,7 +89,7 @@
           </div>
         </div>
 
-        <div class="setting-row">
+        <div class="setting-row" data-lead-approval-approvers-row>
           <div class="setting-row-meta">
             <div class="setting-row-title">
               <span class="label-with-tip">

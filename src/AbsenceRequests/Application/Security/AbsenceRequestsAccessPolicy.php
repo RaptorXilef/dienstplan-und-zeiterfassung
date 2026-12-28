@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\AbsenceRequests\Application\Security;
 
+use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Identity\StaffHomeFacilityLookupInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\Permission;
@@ -12,12 +14,15 @@ use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Infrastructure\Security\PersonalHomeFacilityGuard;
 
 final readonly class AbsenceRequestsAccessPolicy
 {
     public function __construct(
         private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?StaffHomeFacilityLookupInterface $staffHomeFacilityLookup = null,
+        private ?FacilityDirectoryInterface $facilityDirectory = null,
     ) {
     }
 
@@ -72,21 +77,36 @@ final readonly class AbsenceRequestsAccessPolicy
 
     public function canAccessHub(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
     {
+        if ($this->canSubmitOwn($actor, $facility)) {
+            return true;
+        }
+
         if (!$this->isWithinTenantScope($actor, $facility)) {
             return false;
         }
 
-        return $this->canSubmitOwn($actor, $facility)
-            || $this->canManageRequests($actor, $facility)
+        return $this->canManageRequests($actor, $facility)
             || $this->canDecideAnyTimeCorrection($actor, $facility)
             || $this->canActAsLeadApprover($actor, $facility);
     }
 
     public function canSubmitOwn(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
     {
-        return $this->isWithinTenantScope($actor, $facility)
+        if (
+            $this->isWithinTenantScope($actor, $facility)
             && $actor->hasEffectivePermission(Permission::AbsenceRequestSubmitOwn)
-            && $actor->getLinkedStaffId() !== null;
+            && $actor->getLinkedStaffId() !== null
+        ) {
+            return true;
+        }
+
+        return (new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory))
+            ->canPerformOwnSelfService(
+                actor: $actor,
+                facilityId: $facility->id,
+                permission: Permission::AbsenceRequestSubmitOwn,
+                facilityCarrierId: $facility->carrierId,
+            );
     }
 
     public function canManageRequests(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool

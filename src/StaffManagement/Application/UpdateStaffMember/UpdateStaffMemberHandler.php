@@ -87,6 +87,7 @@ final readonly class UpdateStaffMemberHandler
                     defaultDistributionMode: $command->defaultDistributionMode,
                     defaultFixedWeekdayHours: $command->defaultFixedWeekdayHours,
                     shiftTimeTemplates: $member->shiftTimeTemplates,
+                    isScheduledInRoster: $command->isScheduledInRoster,
                 );
                 $updatedStaff[] = $updatedRecord;
             } else {

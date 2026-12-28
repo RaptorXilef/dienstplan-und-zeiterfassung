@@ -78,7 +78,7 @@ final readonly class LoadAutoScheduleViewHandler
         $config = $snapshot->automationConfig ?? AutomationConfigRecord::withDefaultShiftTypes();
         $activeStaff = array_values(array_filter(
             $snapshot->staffMembers,
-            static fn (StaffMemberRecord $staff): bool => $staff->isActive,
+            static fn (StaffMemberRecord $staff): bool => $staff->isActive && $staff->isScheduledInRoster,
         ));
         if ($requestedDraftId !== null && trim($requestedDraftId) !== '') {
             $storedDraft = $this->draftStore->load($facility->id, $facility->planningYear, trim($requestedDraftId));

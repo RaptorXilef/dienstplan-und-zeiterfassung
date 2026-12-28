@@ -89,6 +89,7 @@ final readonly class StaffExtendedProfileCodec
                 static fn (ShiftTimeTemplateRecord $template): array => $template->toArray(),
                 $staff->shiftTimeTemplates,
             ),
+            'is_scheduled_in_roster' => $staff->isScheduledInRoster,
         ];
     }
 
@@ -107,7 +108,8 @@ final readonly class StaffExtendedProfileCodec
             || $staff->remoteWorkAllowed
             || $staff->defaultDistributionMode !== DailyDistributionMode::Even
             || $staff->defaultFixedWeekdayHours !== []
-            || $staff->shiftTimeTemplates !== [];
+            || $staff->shiftTimeTemplates !== []
+            || !$staff->isScheduledInRoster;
     }
 
     /**
@@ -128,6 +130,7 @@ final readonly class StaffExtendedProfileCodec
      *     defaultDistributionMode: DailyDistributionMode,
      *     defaultFixedWeekdayHours: array<int, float>,
      *     shiftTimeTemplates: list<ShiftTimeTemplateRecord>,
+     *     isScheduledInRoster: bool,
      * }
      */
     public static function decodeExtendedProfile(array $raw): array
@@ -355,6 +358,14 @@ final readonly class StaffExtendedProfileCodec
             }
         }
 
+        $isScheduledInRoster = true;
+        if (array_key_exists('is_scheduled_in_roster', $raw) && $raw['is_scheduled_in_roster'] !== null) {
+            if (!is_bool($raw['is_scheduled_in_roster'])) {
+                throw new InvalidWorkspaceArchiveException('Feld "is_scheduled_in_roster" muss ein Wahrheitswert oder null sein.');
+            }
+            $isScheduledInRoster = $raw['is_scheduled_in_roster'];
+        }
+
         return [
             'educationStatus' => $educationStatus,
             'educationSpecialization' => $educationSpecialization,
@@ -370,6 +381,7 @@ final readonly class StaffExtendedProfileCodec
             'defaultDistributionMode' => $defaultDistributionMode,
             'defaultFixedWeekdayHours' => $defaultFixedWeekdayHours,
             'shiftTimeTemplates' => $shiftTimeTemplates,
+            'isScheduledInRoster' => $isScheduledInRoster,
         ];
     }
 

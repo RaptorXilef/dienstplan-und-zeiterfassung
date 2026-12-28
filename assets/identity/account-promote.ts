@@ -46,15 +46,35 @@ export function initAccountPromoteForm(form: HTMLFormElement): void {
   };
 
   const syncStaffLinkConstraint = (): void => {
-    if (!keepRadio || !detachRadio || !facilitySelect) {
+    if (!keepRadio || !detachRadio) {
       return;
     }
 
-    const sameFacility = currentFacilityId !== '' && facilitySelect.value === currentFacilityId;
-    keepRadio.disabled = !sameFacility;
-    if (!sameFacility && keepRadio.checked) {
-      detachRadio.checked = true;
+    const selectedRole = roleSelect.value;
+    if (selectedRole === 'ROLE_LEITUNG' && facilitySelect) {
+      const sameFacility = currentFacilityId !== '' && facilitySelect.value === currentFacilityId;
+      const selectedOption = facilitySelect.selectedOptions[0] ?? null;
+      const targetCarrierId = (selectedOption?.dataset.carrierId ?? '').trim();
+      const sameCarrier = fixedCarrierId !== '' && targetCarrierId !== '' && targetCarrierId === fixedCarrierId;
+      const canKeep = sameFacility || sameCarrier;
+      keepRadio.disabled = !canKeep;
+      if (!canKeep && keepRadio.checked) {
+        detachRadio.checked = true;
+      }
+      return;
     }
+
+    if (selectedRole === 'ROLE_REGIONAL_LEAD' || selectedRole === 'ROLE_CARRIER') {
+      const activeCarrierId = carrierSelect ? carrierSelect.value.trim() : fixedCarrierId.trim();
+      const canKeep = fixedCarrierId !== '' && activeCarrierId === fixedCarrierId;
+      keepRadio.disabled = !canKeep;
+      if (!canKeep && keepRadio.checked) {
+        detachRadio.checked = true;
+      }
+      return;
+    }
+
+    keepRadio.disabled = false;
   };
 
   const syncVisibility = (): void => {
@@ -67,7 +87,7 @@ export function initAccountPromoteForm(form: HTMLFormElement): void {
       facilitySection.hidden = !isLeitung;
     }
     if (staffLinkSection) {
-      staffLinkSection.hidden = !isLeitung;
+      staffLinkSection.hidden = !(isLeitung || isRegional || isCarrier);
     }
     if (carrierSection) {
       carrierSection.hidden = !(isRegional || isCarrier);
@@ -83,7 +103,10 @@ export function initAccountPromoteForm(form: HTMLFormElement): void {
   };
 
   roleSelect.addEventListener('change', syncVisibility);
-  carrierSelect?.addEventListener('change', filterRegionalFacilities);
+  carrierSelect?.addEventListener('change', () => {
+    filterRegionalFacilities();
+    syncStaffLinkConstraint();
+  });
   facilitySelect?.addEventListener('change', syncStaffLinkConstraint);
   syncVisibility();
 }

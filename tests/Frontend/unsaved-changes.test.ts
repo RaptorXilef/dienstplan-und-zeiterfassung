@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createDirtyTracker, serializeTrackedEntries } from '../../assets/automation/unsaved-changes.ts';
+import { createDirtyTracker, serializeTrackedEntries } from '../../assets/ui/unsaved-changes.ts';
 
 describe('automation unsaved-changes dirty tracker', () => {
   it('serializes form entries deterministically regardless of insertion order', () => {

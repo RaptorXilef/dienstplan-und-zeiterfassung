@@ -12,6 +12,7 @@ use App\Contracts\Security\UserRole;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\PermissionGroupRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Application\StaffLinkScopeValidator;
 use App\Identity\Domain\PrivilegeEscalationException;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Domain\UserManagementPolicy;
@@ -34,6 +35,7 @@ final readonly class CreateUserHandler
         private SecurityAuditLogger $auditLogger,
         private UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
         private ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
+        private StaffLinkScopeValidator $staffLinkScopeValidator = new StaffLinkScopeValidator(),
     ) {
     }
 
@@ -145,6 +147,17 @@ final readonly class CreateUserHandler
             );
         }
 
+        if ($command->actor !== null && $command->linkedStaffId !== null) {
+            $this->staffLinkScopeValidator->assertCanLinkStaff(
+                actor: $command->actor,
+                targetRole: $command->role,
+                targetFacilityId: $command->role->isFacilityScoped() ? $command->facilityId : null,
+                targetFacility: $targetFacility,
+                targetCarrierId: ($command->role->isCarrierScoped() || $command->role->isRegionalScoped()) ? $command->carrierId : null,
+                linkedStaffId: $command->linkedStaffId,
+            );
+        }
+
         $user = new UserEntity(
             id: $this->idGenerator->generateUserId(),
             email: $normalizedEmail,
@@ -152,7 +165,7 @@ final readonly class CreateUserHandler
             passwordHash: 'pending',
             role: $command->role,
             facilityId: $command->role->isFacilityScoped() ? $command->facilityId : null,
-            linkedStaffId: $command->role->isFacilityScoped() ? $command->linkedStaffId : null,
+            linkedStaffId: $command->linkedStaffId,
             allowedAreaIds: $command->role === UserRole::Planer ? $command->allowedAreaIds : [],
             isActive: $command->isActive,
             carrierId: ($command->role->isCarrierScoped() || $command->role->isRegionalScoped()) ? $command->carrierId : null,

@@ -14,6 +14,7 @@ use App\Contracts\TimeTracking\TimeTrackingDayPreviewProviderInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Infrastructure\Security\PersonalHomeFacilityGuard;
 use App\ShiftPlanning\Application\ChangeProposal\ShiftChangeDatabaseRequiredException;
 use App\ShiftPlanning\Application\ChangeProposal\ShiftChangeNotFoundException;
 use App\ShiftPlanning\Application\ChangeProposal\ShiftChangeProposalService;
@@ -39,13 +40,14 @@ final class ShiftChangeController extends AbstractController
         private readonly ShiftChangeProposalService $proposalService,
         private readonly TimeCorrectionOverviewProviderInterface $timeCorrectionOverviewProvider,
         private readonly TimeTrackingDayPreviewProviderInterface $dayPreviewProvider,
+        private readonly PersonalHomeFacilityGuard $personalHomeFacilityGuard = new PersonalHomeFacilityGuard(),
     ) {
     }
 
     #[Route('/facilities/{facilityId}/schedule/changes', name: 'app_schedule_changes', methods: ['GET'])]
     public function index(string $facilityId, Request $request): Response
     {
-        [$parsedFacilityId, $actor] = $this->resolveFacilityAndRequireAccess($facilityId);
+        [$parsedFacilityId, $actor, $personalHomeOnly] = $this->resolveFacilityAndRequireAccess($facilityId, allowPersonalHomeOnly: true);
         $rawDate = trim($request->query->getString('date'));
 
         try {
@@ -53,6 +55,7 @@ final class ShiftChangeController extends AbstractController
                 facilityId: $parsedFacilityId,
                 actor: $actor,
                 selectedDateIso: $rawDate !== '' ? $rawDate : null,
+                personalHomeOnly: $personalHomeOnly,
             );
         } catch (ScheduleFacilityNotFoundException) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
@@ -89,14 +92,19 @@ final class ShiftChangeController extends AbstractController
         }
 
         $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility->carrierId);
-        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+        $actor = $this->actorProvider->requireCurrentActor();
+        if (
+            !$this->isGranted(Permission::ScheduleViewPublic->value, $subject)
+            && !$this->personalHomeFacilityGuard->isPersonalHomeFacility($actor, $parsedFacilityId, $facility->carrierId)
+        ) {
+            throw $this->createAccessDeniedException('Kein Zugriff auf diese Einrichtung.');
+        }
         $this->denyAccessUnlessGranted(Permission::AbsenceRequestSubmitOwn->value, $subject);
 
         if (!$facility->timeTrackingEnabled) {
             throw $this->createAccessDeniedException('Die Live-Stempeluhr ist fuer diese Einrichtung derzeit nicht aktiviert.');
         }
 
-        $actor = $this->actorProvider->requireCurrentActor();
         $linkedStaffId = $actor->getLinkedStaffId();
         if ($linkedStaffId === null) {
             throw $this->createAccessDeniedException('Ihrem Benutzerkonto ist kein Mitarbeiterdatensatz zugeordnet.');
@@ -127,7 +135,7 @@ final class ShiftChangeController extends AbstractController
     #[Route('/facilities/{facilityId}/schedule/changes/submit', name: 'app_schedule_changes_submit', methods: ['POST'])]
     public function submit(string $facilityId, Request $request): Response
     {
-        [$parsedFacilityId, $actor] = $this->resolveFacilityAndRequireAccess($facilityId);
+        [$parsedFacilityId, $actor, $personalHomeOnly] = $this->resolveFacilityAndRequireAccess($facilityId, allowPersonalHomeOnly: true);
         $this->assertValidCsrfToken('shift_change_submit_'.$parsedFacilityId->toString(), $request->request->getString('_token'));
 
         $rawType = trim($request->request->getString('type'));
@@ -168,6 +176,7 @@ final class ShiftChangeController extends AbstractController
                 proposedPartnerStartTime: $request->request->getString('proposed_partner_start_time') ?: null,
                 proposedPartnerEndTime: $request->request->getString('proposed_partner_end_time') ?: null,
                 adjustTimesEnabled: $request->request->getBoolean('adjust_times_enabled', false),
+                personalHomeOnly: $personalHomeOnly,
             ));
 
             if ($proposal->getStatus() === ShiftChangeProposalStatus::Approved) {
@@ -204,7 +213,7 @@ final class ShiftChangeController extends AbstractController
     #[Route('/facilities/{facilityId}/schedule/changes/{proposalId}/accept-partner', name: 'app_schedule_changes_accept_partner', methods: ['POST'])]
     public function acceptPartner(string $facilityId, string $proposalId, Request $request): Response
     {
-        [$parsedFacilityId, $actor] = $this->resolveFacilityAndRequireAccess($facilityId);
+        [$parsedFacilityId, $actor] = $this->resolveFacilityAndRequireAccess($facilityId, allowPersonalHomeOnly: true);
         $this->assertValidCsrfToken('shift_change_accept_partner_'.$proposalId, $request->request->getString('_token'));
 
         try {
@@ -269,7 +278,7 @@ final class ShiftChangeController extends AbstractController
     #[Route('/facilities/{facilityId}/schedule/changes/{proposalId}/reject', name: 'app_schedule_changes_reject', methods: ['POST'])]
     public function reject(string $facilityId, string $proposalId, Request $request): Response
     {
-        [$parsedFacilityId, $actor] = $this->resolveFacilityAndRequireAccess($facilityId);
+        [$parsedFacilityId, $actor, $personalHomeOnly] = $this->resolveFacilityAndRequireAccess($facilityId, allowPersonalHomeOnly: true);
         $this->assertValidCsrfToken('shift_change_reject_'.$proposalId, $request->request->getString('_token'));
 
         try {
@@ -278,6 +287,7 @@ final class ShiftChangeController extends AbstractController
                 proposalId: $proposalId,
                 actor: $actor,
                 decisionReason: $request->request->getString('decision_reason') ?: null,
+                personalHomeOnly: $personalHomeOnly,
             );
             $this->addFlash('success', sprintf('%s fuer %s wurde abgelehnt.', $proposal->getType()->label(), $proposal->getWorkDate()->format('d.m.Y')));
         } catch (ScheduleAccessDeniedException $exception) {
@@ -294,7 +304,7 @@ final class ShiftChangeController extends AbstractController
     #[Route('/facilities/{facilityId}/schedule/changes/{proposalId}/cancel', name: 'app_schedule_changes_cancel', methods: ['POST'])]
     public function cancel(string $facilityId, string $proposalId, Request $request): Response
     {
-        [$parsedFacilityId, $actor] = $this->resolveFacilityAndRequireAccess($facilityId);
+        [$parsedFacilityId, $actor] = $this->resolveFacilityAndRequireAccess($facilityId, allowPersonalHomeOnly: true);
         $this->assertValidCsrfToken('shift_change_cancel_'.$proposalId, $request->request->getString('_token'));
 
         try {
@@ -312,18 +322,24 @@ final class ShiftChangeController extends AbstractController
     }
 
     /**
-     * @return array{0: FacilityId, 1: AuthenticatedActorInterface}
+     * @return array{0: FacilityId, 1: AuthenticatedActorInterface, 2: bool}
      */
-    private function resolveFacilityAndRequireAccess(string $rawFacilityId): array
+    private function resolveFacilityAndRequireAccess(string $rawFacilityId, bool $allowPersonalHomeOnly = false): array
     {
         $facilityId = $this->parseFacilityId($rawFacilityId);
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
-        $this->denyAccessUnlessGranted(
-            Permission::ScheduleViewPublic->value,
-            FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId),
-        );
+        $subject = FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId);
+        $actor = $this->actorProvider->requireCurrentActor();
 
-        return [$facilityId, $this->actorProvider->requireCurrentActor()];
+        if ($this->isGranted(Permission::ScheduleViewPublic->value, $subject)) {
+            return [$facilityId, $actor, false];
+        }
+
+        if ($allowPersonalHomeOnly && $this->personalHomeFacilityGuard->isPersonalHomeFacility($actor, $facilityId, $facility?->carrierId)) {
+            return [$facilityId, $actor, true];
+        }
+
+        throw $this->createAccessDeniedException('Kein Zugriff auf diese Einrichtung.');
     }
 
     private function parseFacilityId(string $id): FacilityId

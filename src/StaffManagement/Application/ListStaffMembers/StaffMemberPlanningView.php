@@ -49,6 +49,7 @@ final readonly class StaffMemberPlanningView
         public array $qualifications = [],
         public FlextimeConfig $flextimeConfig = new FlextimeConfig(),
         public bool $remoteWorkAllowed = false,
+        public bool $isScheduledInRoster = true,
     ) {
     }
 }

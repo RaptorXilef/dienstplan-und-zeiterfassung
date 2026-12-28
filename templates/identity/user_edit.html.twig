@@ -143,6 +143,7 @@
                                 {% set facilityCarrier = facility.carrierId ? (carriersById[facility.carrierId.toString] ?? null) : null %}
                                 <option
                                     value="{{ facility.id.toString }}"
+                                    data-carrier-id="{{ facility.carrierId ? facility.carrierId.toString : '' }}"
                                     data-carrier-short-code="{{ facilityCarrier ? (facilityCarrier.shortCode ?? '') : '' }}"
                                     data-carrier-domain-suffix="{{ facilityCarrier ? (facilityCarrier.loginDomainSuffix ?? 'de') : 'de' }}"
                                     {% if targetUser.facilityIdString == facility.id.toString %}selected{% endif %}
@@ -174,19 +175,22 @@
                     <div class="setting-row-control">
                         {% set linkedStaffMatched = false %}
                         <select id="edit-linked-staff" name="linked_staff_id" data-account-linked-staff>
-                            <option value="" data-facility-id="" data-personnel-number="">Keine Mitarbeiter-Verknuepfung</option>
-                            {% for facId, staffList in staffByFacilityId %}
-                                {% for member in staffList %}
+                            <option value="" data-facility-id="" data-carrier-id="" data-personnel-number="">Keine Mitarbeiter-Verknuepfung</option>
+                            {% for facility in facilities %}
+                                {% set facId = facility.id.toString %}
+                                {% set facCarrierId = facility.carrierId ? facility.carrierId.toString : '' %}
+                                {% for member in staffByFacilityId[facId] ?? [] %}
                                     {% if targetUser.linkedStaffIdString == member.id %}
                                         {% set linkedStaffMatched = true %}
                                     {% endif %}
                                     <option
                                         value="{{ member.id }}"
                                         data-facility-id="{{ facId }}"
+                                        data-carrier-id="{{ facCarrierId }}"
                                         data-personnel-number="{{ member.personnelNumber ?? '' }}"
                                         {% if targetUser.linkedStaffIdString == member.id %}selected{% endif %}
                                     >
-                                        {{ member.displayName }}{% if member.personnelNumber %} (PNr. {{ member.personnelNumber }}){% endif %}
+                                        {{ member.displayName }} ({{ facility.name }}){% if member.personnelNumber %} - PNr. {{ member.personnelNumber }}{% endif %}
                                     </option>
                                 {% endfor %}
                             {% endfor %}
@@ -194,6 +198,7 @@
                                 <option
                                     value="{{ targetUser.linkedStaffIdString }}"
                                     data-facility-id="{{ targetUser.facilityIdString ?? '' }}"
+                                    data-carrier-id="{{ targetCurrentCarrierId ?? '' }}"
                                     data-personnel-number=""
                                     selected
                                 >
@@ -751,7 +756,11 @@
               <div class="setting-row-control">
                 <select id="promote-target-facility" name="target_facility_id" data-promote-facility>
                   {% for facility in promoteFacilities %}
-                    <option value="{{ facility.id.toString }}" {% if targetUser.facilityIdString == facility.id.toString %}selected{% endif %}>
+                    <option
+                      value="{{ facility.id.toString }}"
+                      data-carrier-id="{{ facility.carrierId ? facility.carrierId.toString : '' }}"
+                      {% if targetUser.facilityIdString == facility.id.toString %}selected{% endif %}
+                    >
                       {{ facility.name }}
                     </option>
                   {% endfor %}
@@ -763,16 +772,16 @@
               <div class="setting-row-meta">
                 <div class="setting-row-title">
                   <span class="label-with-tip">
-                    <span>Mitarbeiter-Verknuepfung bei Einrichtungsleitung</span>
+                    <span>Mitarbeiter-Verknuepfung beim Rollen-Aufstieg</span>
                     {{ include('_partials/_info_tip.html.twig', {
                       id: 'account-promote-staff-link',
                       label: 'Mitarbeiter-Verknuepfung bei Aufstieg',
-                      text: 'Mitarbeitende Leitungen behalten ihre eigene Dienstplan-Zeile und Stempeluhr. Freigestellte Leitungen ohne eigene Schichten koennen entkoppelt werden; alle historischen Zeit- und Dienstplandaten bleiben vollstaendig erhalten.',
+                      text: 'Die bestehende Mitarbeiter-Verknuepfung kann innerhalb desselben Traegers auch beim Aufstieg zu Einrichtungsleitung, Regionalleitung oder Traeger erhalten bleiben (fuer eigene Zeiterfassung, Stempeluhr und Antraege in der Stamm-Einrichtung). Alternativ kann sie sauber geloest werden.',
                     }, with_context: false) }}
                   </span>
                 </div>
                 <p class="setting-effect">
-                  <strong>Auswirkung:</strong> Steuert, ob die bestehende Mitarbeiterzeile fuer eigene Schichten verknuepft bleibt oder fuer eine freigestellte Leitung geloest wird.
+                  <strong>Auswirkung:</strong> Steuert, ob die bestehende Mitarbeiter-Verknuepfung fuer eigene Zeiterfassung &amp; Antraege erhalten bleibt oder geloest wird.
                 </p>
               </div>
               <div class="setting-row-control">
@@ -782,7 +791,7 @@
                       <input type="radio" name="staff_link_mode" value="keep" data-promote-staff-link-keep checked>
                       <span class="wizard-choice-copy">
                         <span class="wizard-choice-title">Mitarbeiter-Verknuepfung beibehalten</span>
-                        <span class="wizard-choice-hint">Fuer mitarbeitende Leitung in derselben {{ terms.unitSingular }}.</span>
+                        <span class="wizard-choice-hint">Fuer eigene Zeiterfassung / Stempeluhr innerhalb desselben {{ terms.orgSingular }}.</span>
                       </span>
                     </label>
                   {% endif %}

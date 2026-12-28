@@ -135,6 +135,7 @@
                                 {% set facilityCarrier = facility.carrierId ? (carriersById[facility.carrierId.toString] ?? null) : null %}
                                 <option
                                     value="{{ facility.id.toString }}"
+                                    data-carrier-id="{{ facility.carrierId ? facility.carrierId.toString : '' }}"
                                     data-carrier-short-code="{{ facilityCarrier ? (facilityCarrier.shortCode ?? '') : '' }}"
                                     data-carrier-domain-suffix="{{ facilityCarrier ? (facilityCarrier.loginDomainSuffix ?? 'de') : 'de' }}"
                                     {% if selectedFacilityId == facility.id.toString %}selected{% endif %}
@@ -165,15 +166,18 @@
                     </div>
                     <div class="setting-row-control">
                         <select id="user-linked-staff" name="linked_staff_id" data-account-linked-staff>
-                            <option value="" data-facility-id="" data-personnel-number="">Keine Mitarbeiter-Verknuepfung</option>
-                            {% for facId, staffList in staffByFacilityId %}
-                                {% for member in staffList %}
+                            <option value="" data-facility-id="" data-carrier-id="" data-personnel-number="">Keine Mitarbeiter-Verknuepfung</option>
+                            {% for facility in facilities %}
+                                {% set facId = facility.id.toString %}
+                                {% set facCarrierId = facility.carrierId ? facility.carrierId.toString : '' %}
+                                {% for member in staffByFacilityId[facId] ?? [] %}
                                     <option
                                         value="{{ member.id }}"
                                         data-facility-id="{{ facId }}"
+                                        data-carrier-id="{{ facCarrierId }}"
                                         data-personnel-number="{{ member.personnelNumber ?? '' }}"
                                     >
-                                        {{ member.displayName }}{% if member.personnelNumber %} (PNr. {{ member.personnelNumber }}){% endif %}
+                                        {{ member.displayName }} ({{ facility.name }}){% if member.personnelNumber %} - PNr. {{ member.personnelNumber }}{% endif %}
                                     </option>
                                 {% endfor %}
                             {% endfor %}

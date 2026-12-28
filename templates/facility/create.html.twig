@@ -206,7 +206,15 @@
                                     </p>
                                 </div>
                                 <div class="setting-row-control">
-                                    <input id="facility-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ formValues.default_view_detail_level }}">
+                                    {% set currentDetailLevel = formValues.default_view_detail_level + 0 %}
+                                    <select id="facility-detail-level" name="default_view_detail_level" required>
+                                        <option value="1" {% if currentDetailLevel == 1 %}selected{% endif %}>1 - Kompakt (nur Zeiten &amp; Notiz)</option>
+                                        <option value="2" {% if currentDetailLevel == 2 %}selected{% endif %}>2 - Mit Wochenstunden</option>
+                                        <option value="3" {% if currentDetailLevel == 3 %}selected{% endif %}>3 - Standard (Soll / Ist / Saldo)</option>
+                                        <option value="4" {% if currentDetailLevel == 4 %}selected{% endif %}>4 - Erweitert (Pausen &amp; Korrekturen)</option>
+                                        <option value="5" {% if currentDetailLevel == 5 %}selected{% endif %}>5 - Konten (Urlaub / AZV / RT)</option>
+                                        <option value="6" {% if currentDetailLevel == 6 %}selected{% endif %}>6 - Vollansicht (inkl. Krankheitszaehler)</option>
+                                    </select>
                                 </div>
                             </div>
                         </div>

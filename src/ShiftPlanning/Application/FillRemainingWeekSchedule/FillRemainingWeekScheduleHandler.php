@@ -225,6 +225,10 @@ final readonly class FillRemainingWeekScheduleHandler
                     qualifications: $member->qualifications,
                     flextimeConfig: $member->flextimeConfig,
                     remoteWorkAllowed: $member->remoteWorkAllowed,
+                    defaultDistributionMode: $member->defaultDistributionMode,
+                    defaultFixedWeekdayHours: $member->defaultFixedWeekdayHours,
+                    shiftTimeTemplates: $member->shiftTimeTemplates,
+                    isScheduledInRoster: $member->isScheduledInRoster,
                 );
             }
             $draftSnapshot = $draftSnapshot->withStaffMembers($solverStaff);

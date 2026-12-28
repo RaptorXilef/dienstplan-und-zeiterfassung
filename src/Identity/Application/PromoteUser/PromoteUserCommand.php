@@ -24,7 +24,7 @@ final readonly class PromoteUserCommand
         public UserRole $targetRole,
         public ?FacilityId $targetFacilityId = null,
         public ?CarrierId $targetCarrierId = null,
-        public string $staffLinkMode = self::STAFF_LINK_DETACH,
+        public string $staffLinkMode = self::STAFF_LINK_KEEP,
         public array $regionalFacilityIds = [],
     ) {
     }

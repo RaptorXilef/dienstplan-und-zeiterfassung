@@ -66,6 +66,7 @@ final readonly class LoadWeekScheduleHandler
             snapshotsByYear: $resolved['snapshotsByYear'],
             availableYears: $resolved['availableYears'],
             requestedShowWeekend: $query->requestedShowWeekend,
+            personalHomeOnly: $query->personalHomeOnly,
         );
     }
 }

@@ -144,6 +144,9 @@ class FacilityEntity
     #[ORM\Column(name: 'employees_can_view_team_schedule', type: Types::BOOLEAN, options: ['default' => true])]
     private bool $employeesCanViewTeamSchedule = true;
 
+    #[ORM\Column(name: 'employees_can_view_live_presence', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $employeesCanViewLivePresence = false;
+
     #[ORM\Column(name: 'kiosk_card_sort_order', type: Types::STRING, length: 20, options: ['default' => self::KIOSK_SORT_ALPHABETICAL])]
     private string $kioskCardSortOrder = self::KIOSK_SORT_ALPHABETICAL;
 
@@ -605,6 +608,11 @@ class FacilityEntity
         return $this->employeesCanViewTeamSchedule;
     }
 
+    public function employeesCanViewLivePresence(): bool
+    {
+        return $this->employeesCanViewLivePresence;
+    }
+
     public function getKioskCardSortOrder(): string
     {
         return $this->kioskCardSortOrder;
@@ -879,6 +887,7 @@ class FacilityEntity
         int $breakWarningAlertThresholdCount = self::DEFAULT_BREAK_WARNING_ALERT_COUNT,
         int $spontaneousOvertimeAlertThresholdMinutes = self::DEFAULT_SPONTANEOUS_OVERTIME_ALERT_MINUTES,
         bool $employeesCanViewTeamSchedule = true,
+        bool $employeesCanViewLivePresence = false,
         string $kioskCardSortOrder = self::KIOSK_SORT_ALPHABETICAL,
         ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS,
         ?string $kioskCode = null,
@@ -981,6 +990,7 @@ class FacilityEntity
         $this->breakWarningAlertThresholdCount = $breakWarningAlertThresholdCount;
         $this->spontaneousOvertimeAlertThresholdMinutes = $spontaneousOvertimeAlertThresholdMinutes;
         $this->employeesCanViewTeamSchedule = $employeesCanViewTeamSchedule;
+        $this->employeesCanViewLivePresence = $employeesCanViewLivePresence;
         $this->kioskCardSortOrder = $kioskCardSortOrder;
         $this->kioskPinRetentionDays = $kioskPinRetentionDays;
         if ($updateKioskCode) {

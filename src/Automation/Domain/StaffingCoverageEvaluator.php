@@ -46,7 +46,7 @@ final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvalua
         /** @var array<string, StaffMemberRecord> $activeStaffById */
         $activeStaffById = [];
         foreach ($staffMembers as $staff) {
-            if ($staff->isActive) {
+            if ($staff->isActive && $staff->isScheduledInRoster) {
                 $activeStaffById[$staff->id->toString()] = $staff;
             }
         }

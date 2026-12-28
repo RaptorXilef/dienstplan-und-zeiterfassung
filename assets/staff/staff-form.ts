@@ -1,3 +1,5 @@
+import { initOvertimeMinutesPreviews } from './overtime-format.ts';
+
 function countFullEmployedMonths(planningYear: number, entryIso: string, exitIso: string): number {
   const yearStart = `${String(planningYear).padStart(4, '0')}-01-01`;
   const yearEnd = `${String(planningYear).padStart(4, '0')}-12-31`;
@@ -169,6 +171,46 @@ export function initStaffForm(root: HTMLElement): void {
     });
   }
 
+  const setSectionDisabled = (section: HTMLElement, disabled: boolean): void => {
+    const controls = section.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      'input, select, textarea'
+    );
+    for (const control of controls) {
+      control.disabled = disabled;
+    }
+  };
+
+  // Contract phases progressive disclosure (even vs. custom_fixed vs. custom_flexible_pool)
+  const phaseList = root.querySelector<HTMLElement>('[data-phase-list]');
+  const syncPhaseRow = (row: HTMLElement): void => {
+    const modeSelect = row.querySelector<HTMLSelectElement>('select[name*="[distribution_mode]"]');
+    const fixedWrap = row.querySelector<HTMLElement>('[data-phase-fixed-wrap]');
+    const poolWrap = row.querySelector<HTMLElement>('[data-phase-pool-wrap]');
+    if (!modeSelect) {
+      return;
+    }
+    const mode = modeSelect.value;
+    if (fixedWrap) {
+      const showFixed = mode === 'custom_fixed';
+      fixedWrap.hidden = !showFixed;
+      setSectionDisabled(fixedWrap, !showFixed);
+    }
+    if (poolWrap) {
+      const showPool = mode === 'custom_flexible_pool';
+      poolWrap.hidden = !showPool;
+      setSectionDisabled(poolWrap, !showPool);
+    }
+  };
+
+  const syncAllPhaseRows = (): void => {
+    if (!phaseList) {
+      return;
+    }
+    for (const row of phaseList.querySelectorAll<HTMLElement>('[data-phase-row]')) {
+      syncPhaseRow(row);
+    }
+  };
+
   // Dynamic rows for qualifications, Kita roles, contract phases & inactive periods
   wireDynamicList(
     root,
@@ -185,7 +227,14 @@ export function initStaffForm(root: HTMLElement): void {
     '[data-add-kita-role]',
     '[data-kita-role-row]'
   );
-  wireDynamicList(root, '[data-phase-list]', '[data-phase-template]', '[data-add-phase]', '[data-phase-row]');
+  wireDynamicList(
+    root,
+    '[data-phase-list]',
+    '[data-phase-template]',
+    '[data-add-phase]',
+    '[data-phase-row]',
+    syncAllPhaseRows
+  );
   wireDynamicList(
     root,
     '[data-inactive-list]',
@@ -194,20 +243,24 @@ export function initStaffForm(root: HTMLElement): void {
     '[data-inactive-row]'
   );
 
+  if (phaseList) {
+    phaseList.addEventListener('change', (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLSelectElement && target.name.includes('[distribution_mode]')) {
+        const row = target.closest<HTMLElement>('[data-phase-row]');
+        if (row) {
+          syncPhaseRow(row);
+        }
+      }
+    });
+    syncAllPhaseRows();
+  }
+
   // 3-tier flextime mode progressive disclosure & hybrid rule rows
   const flextimeModeSelect = root.querySelector<HTMLSelectElement>('[data-flextime-mode-select]');
   const flextimeHybridPanel = root.querySelector<HTMLElement>('[data-flextime-hybrid-panel]');
   const flextimeRuleList = root.querySelector<HTMLElement>('[data-flextime-rule-list]');
   const flextimeAddButton = root.querySelector<HTMLButtonElement>('[data-add-flextime-rule]');
-
-  const setSectionDisabled = (section: HTMLElement, disabled: boolean): void => {
-    const controls = section.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
-      'input, select, textarea'
-    );
-    for (const control of controls) {
-      control.disabled = disabled;
-    }
-  };
 
   const syncFlextimeRuleRow = (row: HTMLElement, panelHidden = false): void => {
     const typeSelect = row.querySelector<HTMLSelectElement>('[data-flextime-rule-type]');
@@ -264,9 +317,37 @@ export function initStaffForm(root: HTMLElement): void {
   }
   syncFlextimePanel();
 
-  // Non-facility days toggle (progressive disclosure for Frei-Tag / IT-Tag settings)
+  // Non-facility days toggle & mode/kind progressive disclosure
   const nfCheckbox = root.querySelector<HTMLInputElement>('#staff-nf-enabled');
   const nfFields = root.querySelector<HTMLElement>('[data-non-facility-fields]');
+  const nfModeSelect = root.querySelector<HTMLSelectElement>('#nf-mode');
+  const nfKindSelect = root.querySelector<HTMLSelectElement>('#nf-kind');
+  const nfFixedWrap = root.querySelector<HTMLElement>('[data-nf-fixed-wrap]');
+  const nfCandidateWrap = root.querySelector<HTMLElement>('[data-nf-candidate-wrap]');
+  const nfExternalHoursWrap = root.querySelector<HTMLElement>('[data-nf-external-hours-wrap]');
+
+  const syncNonFacilitySubFields = (): void => {
+    const enabled = nfCheckbox ? nfCheckbox.checked : true;
+    const mode = nfModeSelect?.value ?? 'fixed';
+    const kind = nfKindSelect?.value ?? 'frei';
+
+    if (nfFixedWrap) {
+      const showFixed = mode === 'fixed';
+      nfFixedWrap.hidden = !showFixed;
+      setSectionDisabled(nfFixedWrap, !enabled || !showFixed);
+    }
+    if (nfCandidateWrap) {
+      const showCandidates = mode === 'auto_from_selection';
+      nfCandidateWrap.hidden = !showCandidates;
+      setSectionDisabled(nfCandidateWrap, !enabled || !showCandidates);
+    }
+    if (nfExternalHoursWrap) {
+      const showExternalHours = kind === 'external_work_day';
+      nfExternalHoursWrap.hidden = !showExternalHours;
+      setSectionDisabled(nfExternalHoursWrap, !enabled || !showExternalHours);
+    }
+  };
+
   const syncNonFacilityFields = (): void => {
     if (!nfCheckbox || !nfFields) {
       return;
@@ -274,12 +355,36 @@ export function initStaffForm(root: HTMLElement): void {
     const enabled = nfCheckbox.checked;
     nfFields.hidden = !enabled;
     setSectionDisabled(nfFields, !enabled);
+    if (enabled) {
+      syncNonFacilitySubFields();
+    }
   };
 
   if (nfCheckbox && nfFields) {
     nfCheckbox.addEventListener('change', syncNonFacilityFields);
+    nfModeSelect?.addEventListener('change', syncNonFacilitySubFields);
+    nfKindSelect?.addEventListener('change', syncNonFacilitySubFields);
     syncNonFacilityFields();
   }
+
+  // Birth date hides manual Jugendlich (< 18) fallback checkbox
+  const birthDateInput = root.querySelector<HTMLInputElement>('#staff-birth-date');
+  const minorFallbackRow = root.querySelector<HTMLElement>('[data-minor-fallback-row]');
+  const minorAutoHint = root.querySelector<HTMLElement>('[data-minor-auto-hint]');
+  if (birthDateInput && minorFallbackRow) {
+    const syncMinorFallback = (): void => {
+      const hasBirthDate = birthDateInput.value.trim() !== '';
+      minorFallbackRow.hidden = hasBirthDate;
+      if (minorAutoHint) {
+        minorAutoHint.hidden = !hasBirthDate;
+      }
+    };
+    birthDateInput.addEventListener('input', syncMinorFallback);
+    birthDateInput.addEventListener('change', syncMinorFallback);
+    syncMinorFallback();
+  }
+
+  initOvertimeMinutesPreviews(root);
 
   // Default weekday target hours profile (even vs. custom_fixed with live sum check)
   const weeklyHoursInput = root.querySelector<HTMLInputElement>('[data-weekly-hours-input]');

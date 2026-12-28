@@ -1,0 +1,12 @@
+{% set dialogId = dialog_id|default('unsaved-changes-dialog') %}
+{% set titleId = dialogId ~ '-title' %}
+<dialog id="{{ dialogId }}" class="app-dialog" aria-labelledby="{{ titleId }}" data-unsaved-dialog>
+  <h3 id="{{ titleId }}">Ungespeicherte Aenderungen im aktuellen Tab</h3>
+  <p class="text-muted">
+    Sie haben im aktuellen Tab Aenderungen vorgenommen, die noch nicht gespeichert wurden. Moechten Sie hier bleiben oder die Aenderungen verwerfen?
+  </p>
+  <div class="form-actions">
+    <button type="button" class="btn btn-primary" data-unsaved-stay>Hier bleiben</button>
+    <button type="button" class="btn btn-danger" data-unsaved-discard>Aenderungen verwerfen &amp; wechseln</button>
+  </div>
+</dialog>

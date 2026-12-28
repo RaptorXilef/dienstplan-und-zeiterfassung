@@ -185,6 +185,9 @@ final readonly class BuildWeeklySchedulePdfHandler
         $unassignedStaff = [];
 
         foreach ($snapshot->staffMembers as $staff) {
+            if (!$staff->isScheduledInRoster) {
+                continue;
+            }
             $staffRow = $rowsByStaffId[$staff->id->toString()] ?? null;
             if (!$staff->isActive && $staffRow === null) {
                 continue;

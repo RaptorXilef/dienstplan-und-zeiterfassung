@@ -430,12 +430,79 @@
         </article>
       {% endif %}
 
+      {% if emp.livePresence is not null %}
+        {% set empPresence = emp.livePresence %}
+        <article class="card dashboard-card dashboard-employee-presence-card" aria-labelledby="dashboard-employee-presence-heading" data-employee-live-presence-card>
+          <div class="card-header">
+            <div>
+              <h3 id="dashboard-employee-presence-heading">Wer ist gerade da?</h3>
+              <p class="text-muted">Aktuell eingestempelte Teammitglieder (nur Anwesende).</p>
+            </div>
+            <span class="badge badge-success-soft tabular-nums">{{ empPresence.presentCount }} anwesend</span>
+          </div>
+
+          {% if empPresence.presentCount == 0 %}
+            <p class="text-muted">Aktuell ist niemand eingestempelt.</p>
+          {% else %}
+            <div class="dashboard-employee-presence-groups">
+              {% if empPresence.workingStaff is not empty %}
+                <div class="dashboard-presence-group">
+                  <h4>Eingestempelt ({{ empPresence.workingStaff|length }})</h4>
+                  <ul class="dashboard-presence-list">
+                    {% for person in empPresence.workingStaff %}
+                      <li class="dashboard-presence-item">
+                        <div>
+                          <strong>{{ person.staffDisplayName }}</strong>
+                          {% if person.areaName %}
+                            <span class="text-muted">({{ person.areaName }})</span>
+                          {% endif %}
+                        </div>
+                        <div class="dashboard-presence-badges">
+                          <span class="badge badge-success-soft">Eingestempelt</span>
+                          {% if person.isRemote %}
+                            <span class="badge badge-special">Homeoffice</span>
+                          {% endif %}
+                        </div>
+                      </li>
+                    {% endfor %}
+                  </ul>
+                </div>
+              {% endif %}
+
+              {% if empPresence.onBreakStaff is not empty %}
+                <div class="dashboard-presence-group">
+                  <h4>In Pause ({{ empPresence.onBreakStaff|length }})</h4>
+                  <ul class="dashboard-presence-list">
+                    {% for person in empPresence.onBreakStaff %}
+                      <li class="dashboard-presence-item">
+                        <div>
+                          <strong>{{ person.staffDisplayName }}</strong>
+                          {% if person.areaName %}
+                            <span class="text-muted">({{ person.areaName }})</span>
+                          {% endif %}
+                        </div>
+                        <div class="dashboard-presence-badges">
+                          <span class="badge badge-warning">In Pause</span>
+                          {% if person.isRemote %}
+                            <span class="badge badge-special">Homeoffice</span>
+                          {% endif %}
+                        </div>
+                      </li>
+                    {% endfor %}
+                  </ul>
+                </div>
+              {% endif %}
+            </div>
+          {% endif %}
+        </article>
+      {% endif %}
+
       <article class="card dashboard-card">
         <div class="card-header">
           <h3>Schnellzugriff</h3>
         </div>
         <div class="dashboard-quick-links">
-          {% if canViewSchedule %}
+          {% if canViewSchedule and emp.isScheduledInRoster %}
             <a class="btn btn-secondary touch-action" href="{{ path(emp.myScheduleRouteName, emp.myScheduleRouteParams) }}">Mein Dienstplan</a>
             <a class="btn btn-secondary touch-action" href="{{ path('app_reporting_employee_schedule', {facilityId: dashboard.facilityId, staffId: emp.staffId}) }}">Mein Einzelplan</a>
           {% endif %}
@@ -448,8 +515,10 @@
           {% if emp.canSubmitRequests %}
             <a class="btn btn-secondary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests'}) }}">Antraege</a>
           {% endif %}
-          {% if canViewSchedule %}
+          {% if canViewSchedule and emp.isScheduledInRoster %}
             <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId}) }}">Diensttausch</a>
+          {% elseif dashboard.timeTrackingEnabled and emp.canSubmitRequests %}
+            <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId, _fragment: 'time-correction-form'}) }}">Zeitkorrektur</a>
           {% endif %}
         </div>
       </article>

@@ -31,7 +31,10 @@ final readonly class TimesheetSignatureVisibilityPolicy
             return false;
         }
 
-        if (!$this->reportingAccessPolicy->canAccessFacility($actor, $facility->id, $facility->carrierId)) {
+        if (
+            !$this->reportingAccessPolicy->canAccessFacility($actor, $facility->id, $facility->carrierId)
+            && !$this->reportingAccessPolicy->canAccessPersonalHomeFacility($actor, $facility->id, $facility->carrierId)
+        ) {
             return false;
         }
 
@@ -63,13 +66,19 @@ final readonly class TimesheetSignatureVisibilityPolicy
             return false;
         }
 
-        if (!$this->reportingAccessPolicy->canAccessFacility($actor, $facility->id, $facility->carrierId)) {
-            return false;
+        // The signing employee ALWAYS sees their own signature regardless of organization visibility toggles.
+        if (
+            $this->reportingAccessPolicy->isOwnStaff($actor, $staffId)
+            && (
+                $this->reportingAccessPolicy->canAccessFacility($actor, $facility->id, $facility->carrierId)
+                || $this->reportingAccessPolicy->canAccessPersonalHomeFacility($actor, $facility->id, $facility->carrierId)
+            )
+        ) {
+            return true;
         }
 
-        // The signing employee ALWAYS sees their own signature regardless of organization visibility toggles.
-        if ($this->reportingAccessPolicy->isOwnStaff($actor, $staffId)) {
-            return true;
+        if (!$this->reportingAccessPolicy->canAccessFacility($actor, $facility->id, $facility->carrierId)) {
+            return false;
         }
 
         return $this->canViewFacilitySignatures($actor, $facility, $carrier, $isKioskSession);

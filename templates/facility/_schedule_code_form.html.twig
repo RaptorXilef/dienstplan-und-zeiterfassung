@@ -11,6 +11,7 @@
     action="{{ form_action }}"
     class="form-stack schedule-code-form"
     data-schedule-code-form="{{ prefix }}"
+    {% if track_unsaved|default(false) %}data-track-unsaved{% endif %}
 >
     <input type="hidden" name="_token" value="{{ csrf_token(csrf_token_id) }}">
     <input type="hidden" name="use_custom_text_color_present" value="1">
@@ -126,7 +127,7 @@
             </div>
         </div>
 
-        <div class="setting-row">
+        <div class="setting-row" data-schedule-code-factor-row>
             <div class="setting-row-meta">
                 <div class="setting-row-title">
                     <label for="{{ prefix }}-factor" class="label-with-tip">
@@ -329,7 +330,7 @@
                                     >
                                     <span>Eigene Schriftfarbe verwenden</span>
                                 </label>
-                                <div class="schedule-code-color-controls">
+                                <div class="schedule-code-color-controls" data-text-color-picker-wrap>
                                     <input
                                         id="{{ prefix }}-text-color"
                                         name="text_color_hex"
@@ -357,7 +358,7 @@
                                     >
                                     <span>Eigene Badge-Hintergrundfarbe verwenden</span>
                                 </label>
-                                <div class="schedule-code-color-controls">
+                                <div class="schedule-code-color-controls" data-bg-color-picker-wrap>
                                     <input
                                         id="{{ prefix }}-bg-color"
                                         name="badge_background_hex"

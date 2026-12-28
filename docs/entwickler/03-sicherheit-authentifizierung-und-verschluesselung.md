@@ -803,4 +803,49 @@ Phase 26A-2 fuehrt **keine neue Datenbank-Migration** ein und ergaenzt zwei lese
 
 ---
 
+## 16. Phase 26B: `employees_can_view_live_presence`, DSGVO-sichere Live-Anwesenheit, traegerweite Verknuepfung & `PersonalHomeFacilityGuard`
+
+Phase 26B ergaenzt **genau eine** Multi-Plattform-Migration (`migrations/Version20270105100000.php`) fuer das Opt-In-Flag `facility.employees_can_view_live_presence` und fuehrt fuer Zeit-only-Profile (`is_scheduled_in_roster`), traegerweite Mitarbeiter-Verknuepfungen (`StaffHomeFacilityLookupInterface`, `StaffLinkScopeValidator`) sowie die strikte Trennung von persoenlichem Self-Service und Verwaltungsrechten (`PersonalHomeFacilityGuard`) klare Fail-Closed-Invarianten ein.
+
+### Multi-Plattform-Migration & AES-256-Export-Paritaet
+
+- **`migrations/Version20270105100000.php`:** Ergaenzt die Tabelle `facility` idempotent (`hasTable`/`hasColumn`-Guards, inkl. vollstaendiger `down()`-Methode) um `employees_can_view_live_presence`:
+  - SQLite: `ALTER TABLE facility ADD COLUMN employees_can_view_live_presence BOOLEAN DEFAULT 0 NOT NULL`
+  - MariaDB/MySQL: `ALTER TABLE facility ADD employees_can_view_live_presence TINYINT(1) DEFAULT 0 NOT NULL AFTER employees_can_view_team_schedule`
+- **Entity, Summary & Export:** `FacilityEntity::$employeesCanViewLivePresence` (Default `false`), `FacilitySummary::$employeesCanViewLivePresence`, `DoctrineFacilityDirectory`, `UpdateFacilitySettingsCommand`/`Handler`, `FacilityController` (Pruefung via `employees_can_view_live_presence_present`) sowie `FacilityDataExporter` (`facility.json -> employees_can_view_live_presence`, AES-256-passwortgeschuetztes ZIP-Archiv, 0 Secrets).
+- **`is_scheduled_in_roster` (0 zusaetzliche DB-Migrationen):** Wird innerhalb des bereits mit `#[EncryptedField]` (AES-256-GCM, `v2:`) verschluesselten JSON-Felds `staff_members.extended_profile_json` in `StaffExtendedProfileCodec` (`is_scheduled_in_roster`, Default `true`, strikte Bool-Pruefung mit `InvalidWorkspaceArchiveException`) gespeichert und bei `StaffMemberRecord`, `WorkspaceSnapshotSerializer`, `TransferStaffMemberHandler` sowie `FacilityDataExporter` verlustfrei erhalten.
+
+### DSGVO-konforme Anwesenden-Filterung fuer `ROLE_MITARBEITER`
+
+- **`BuildFacilityDashboardHandler::buildEmployeeLivePresence()` (`DashboardEmployeeLivePresenceView`):**
+  - Wird ausschliesslich befuellt, wenn `$matchedStaff !== null`, `!$hasManagementSection`, `$facility->timeTrackingEnabled === true` **und** `$facility->employeesCanViewLivePresence === true`.
+  - Listet strikt **nur** aktive, aktuell beschaeftigte (`entryDate`/`exitDate`) Personen mit Status **`DashboardPunchStatus::Working`** oder **`DashboardPunchStatus::OnBreak`**.
+  - Nutzt ausschliesslich `$member->publicScheduleName()` (oeffentlicher Anzeigename / Plan-Kuerzel), den optionalen Bereichsnamen, `isRemote` sowie **`sinceFormatted: null`**.
+  - Abwesende, kranke, geplante noch nicht gestempelte oder bereits ausgestempelte Personen sowie Stempel-Uhrzeiten gelangen niemals in das ViewModel oder das Template (`_dashboard_employee_section.html.twig`).
+
+### Traegerweite Mitarbeiter-Verknuepfung (`StaffHomeFacilityLookupInterface` & `StaffLinkScopeValidator`)
+
+- **Deptrac-konformer Contract (`src/Contracts/Identity/`):**
+  - `StaffHomeFacilityLookupInterface::findByStaffId(StaffId $staffId): ?StaffHomeFacilityInfo` (DTO mit `facilityId`, `carrierId`, `isScheduledInRoster`).
+  - Implementiert durch `DoctrineStaffHomeFacilityLookup` (`src/WorkspaceStorage/Infrastructure/Persistence/`): liest `staff_members` + `LEFT JOIN facility` (neuestes `planning_year`), entschluesselt `extended_profile_json` via `DatabaseFieldEncryptorInterface` (Fail-Safe-Fallback `isScheduledInRoster = true` bei korrupten Altdaten) und cacht pro Request (`ResetInterface`).
+- **Fail-Closed-Verknuepfungsinvariante (`src/Identity/Application/StaffLinkScopeValidator.php`):**
+  - Eingebunden in `CreateUserHandler`, `UpdateUserHandler` und `PromoteUserHandler` (sowie clientseitig gespiegelt in `assets/identity/account-role-visibility.ts::matchesLinkedStaffOption()`):
+    - **Akteur-Mandantengrenze:** Nicht-System-Admins mit `ROLE_CARRIER`/`ROLE_REGIONAL_LEAD` duerfen nur Mitarbeitende desselben Traegers verknuepfen (`PrivilegeEscalationException`); einrichtungsbezogene Akteure nur Mitarbeitende ihrer eigenen Einrichtung.
+    - **`ROLE_MITARBEITER` & `ROLE_PLANER`:** Verknuepfung ausschliesslich innerhalb **derselben Einrichtung**.
+    - **`ROLE_LEITUNG`:** Verknuepfung in derselben Einrichtung **oder** in einer beliebigen anderen Einrichtung **desselben Traegers**.
+    - **`ROLE_REGIONAL_LEAD` & `ROLE_CARRIER`:** Verknuepfung in einer beliebigen Einrichtung **desselben Traegers** (eigenstaendige Einrichtungen ohne `carrier_id` sind gesperrt).
+    - **`ROLE_ADMIN` & `ROLE_SUPER_ADMIN`:** Duerfen optional mit einem beliebigen Mitarbeiterdatensatz verknuepft werden.
+- **Erhalt beim Rollen-Aufstieg (`PromoteUserHandler`):** `staff_link_mode` (`STAFF_LINK_KEEP` ist neuer Standard in `AccountManagementController`) prueft die bestehende Verknuepfung ueber `StaffLinkScopeValidator` und erhaelt sie bei Aufstieg zu `ROLE_LEITUNG`, `ROLE_REGIONAL_LEAD` oder `ROLE_CARRIER` innerhalb desselben Traegers (inkl. MFA, Passkeys, Avatar, Theme, Kiosk-PIN).
+
+### Strikte Trennung: Persoenlicher Self-Service vs. Verwaltungsrechte (`PersonalHomeFacilityGuard`)
+
+- **Zentraler Defense-in-Depth-Guard (`src/SharedKernel/Infrastructure/Security/PersonalHomeFacilityGuard.php`):**
+  - **`isPersonalHomeFacility()`:** Prueft `actor->isActive()`, vorhandene `linkedStaffId`, exakte Uebereinstimmung mit `homeInfo->facilityId` und (fuer Nicht-System-Admins) denselben Traeger (bei `ROLE_LEITUNG` ueber `FacilityDirectoryInterface::findSummaryById()` gegen den Traeger der verwalteten Einrichtung; bei `ROLE_CARRIER`/`ROLE_REGIONAL_LEAD` gegen `actor->carrierId()`).
+  - **`canPerformOwnSelfService()`:** Erlaubt ausschliesslich die **4 strikt eigenen Self-Service-Rechte**: `TimeTrackingClockOwn`, `AbsenceRequestSubmitOwn`, `DayEventSubmitOwn` und `EmployeeViewOwnRecords` (letzteres erzwingt zwingend `$targetStaffId !== null` und exakt `$linkedStaffId->equals($targetStaffId)`). Alle Verwaltungs-, Planungs-, Export-, Einstellungs- oder Fremdzugriffe werden strikt abgewiesen (`false`).
+  - **Respektiert `PermissionGroup` & `DelegationCeiling`:** Ist das Self-Service-Recht Teil der `DelegationCeiling` der Rolle, entscheidet `hasEffectivePermission()`; liegt es ausserhalb (z. B. `EmployeeViewOwnRecords` bei `ROLE_LEITUNG` oder verknuepften `ROLE_CARRIER`/`ROLE_REGIONAL_LEAD`), greift die strikt eigene Freigabe ausschliesslich fuer die eigene `linkedStaffId`.
+- **Integration in Policies & Controller:** Eingebunden in `FacilityAccessVoter`, `ReportingAccessPolicy`, `TimesheetSignatureVisibilityPolicy` (eigene Unterschrift immer sichtbar, fremde auf der Stamm-Einrichtung nie), `TimeTrackingAccessPolicy`, `AbsenceRequestsAccessPolicy`, `DashboardController` (`$canOpenKiosk` setzt zwingend `$hasFacilityView` voraus), `ShiftChangeController` (`personalHomeOnly: true`), `ReportingController` (`$canPlanTeamSchedule` setzt `$hasSchedulePublicAccess` voraus) sowie `ScheduleController` (Personal-Home-Only erzwingt `view=personal`, `WeekScheduleCalculatorService` zeigt nur die eigene Zeile, blendet `isScheduledInRoster === false` aus, `areaId = null`, keine Planungsintelligenz/PDF/Area-Reports).
+- **Absicherung durch Tests:** `tests/Functional/Facility/Phase26BWorkflowTest.php`, `tests/Unit/WorkspaceStorage/TimeOnlyStaffProfileAndHomeLookupTest.php`, `tests/Unit/Identity/PromoteUserHandlerTest.php`, `tests/Unit/Reporting/BuildFacilityDashboardHandlerTest.php`, `tests/Unit/Reporting/TimesheetSignatureVisibilityPolicyTest.php`, `tests/Unit/SharedKernel/AppShellNavigationBuilderTest.php`, `tests/Functional/MigrationsSchemaSyncTest.php`, `tests/Functional/StaffManagement/StaffMobilityAndPromotionWorkflowTest.php` sowie `tests/Functional/StaffManagement/StaffWizardAndSettingsUxTest.php`.
+
+---
+
 **Zurueck:** [02 - Domain-Rechenkern & Datenmodell](02-domain-rechenkern-und-datenmodell.md) | **Weiter:** [04 - Frontend, Styling & CSP](04-frontend-styling-und-csp.md)

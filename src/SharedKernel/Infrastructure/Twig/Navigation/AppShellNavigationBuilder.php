@@ -8,6 +8,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\OrganizationTerminology;
 use App\Contracts\Facility\TerminologyContextProviderInterface;
+use App\Contracts\Identity\StaffHomeFacilityLookupInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
@@ -56,6 +57,7 @@ final readonly class AppShellNavigationBuilder
         private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?AssignedSupportTicketLookupInterface $supportTicketLookup = null,
+        private ?StaffHomeFacilityLookupInterface $staffHomeFacilityLookup = null,
     ) {
     }
 
@@ -82,7 +84,9 @@ final readonly class AppShellNavigationBuilder
         $role = $actor->highestRole();
         $linkedStaffId = $actor->getLinkedStaffId();
         $activeFacility = $this->resolveActiveFacility($actor, $request, $route, $queryFacility);
-        $personalFacility = $this->resolvePersonalHomeFacility($actor, $activeFacility);
+        $personalHomeContext = $this->resolvePersonalHomeFacility($actor, $activeFacility);
+        $personalFacility = $personalHomeContext['facility'] ?? null;
+        $isLinkedStaffScheduledInRoster = $personalHomeContext['isScheduledInRoster'] ?? true;
         $activeCarrierId = $this->resolveActiveCarrierId($actor, $request, $route);
         $terms = $this->resolveTerminology($activeFacility, $activeCarrierId);
 
@@ -153,6 +157,10 @@ final readonly class AppShellNavigationBuilder
 
             $ownSubject = FacilityAccessSubject::fromSummary($personalFacility, staffId: $linkedStaffId);
             $canViewOwnRecords = $this->authorizationChecker->isGranted(Permission::EmployeeViewOwnRecords->value, $ownSubject);
+
+            if (!$canViewHomeFacility && ($canClockOwn || $canSubmitOwnAbsence || $canSubmitOwnDayEvent || $canViewOwnRecords)) {
+                $canViewHomeFacility = true;
+            }
         }
 
         // Cross-block deduplication & active-state disambiguation flags (D1-D4)
@@ -235,6 +243,7 @@ final readonly class AppShellNavigationBuilder
                 isOwnAbsenceActive: $isOwnAbsenceActiveInSelfService,
                 isOwnCalendarActive: $isOwnCalendarActiveInSelfService,
                 isOwnTimesheetActive: $isOwnTimesheetActiveInSelfService,
+                isScheduledInRoster: $isLinkedStaffScheduledInRoster,
             );
             if ($selfServiceGroup !== null) {
                 $groups[] = $selfServiceGroup;
@@ -391,25 +400,50 @@ final readonly class AppShellNavigationBuilder
         );
     }
 
+    /**
+     * @return array{facility: FacilitySummary, isScheduledInRoster: bool}|null
+     */
     private function resolvePersonalHomeFacility(
         AuthenticatedActorInterface $actor,
         ?FacilitySummary $activeFacility,
-    ): ?FacilitySummary {
-        if ($actor->getLinkedStaffId() === null) {
+    ): ?array {
+        $linkedStaffId = $actor->getLinkedStaffId();
+        if ($linkedStaffId === null) {
             return null;
         }
 
-        $homeFacilityId = $actor->getFacilityId();
+        $isScheduledInRoster = true;
+        $homeFacilityId = null;
+        if ($this->staffHomeFacilityLookup !== null) {
+            $homeInfo = $this->staffHomeFacilityLookup->findByStaffId($linkedStaffId);
+            if ($homeInfo !== null) {
+                $homeFacilityId = $homeInfo->facilityId;
+                $isScheduledInRoster = $homeInfo->isScheduledInRoster;
+            }
+        }
+
+        $homeFacilityId ??= $actor->getFacilityId();
         if ($homeFacilityId === null) {
             return null;
         }
 
         // Fast path: reuse already-loaded activeFacility summary (+0 SQL queries)
         if ($activeFacility !== null && $activeFacility->id->equals($homeFacilityId)) {
-            return $activeFacility;
+            return [
+                'facility' => $activeFacility,
+                'isScheduledInRoster' => $isScheduledInRoster,
+            ];
         }
 
-        return $this->facilityDirectory->findSummaryById($homeFacilityId);
+        $summary = $this->facilityDirectory->findSummaryById($homeFacilityId);
+        if ($summary === null) {
+            return null;
+        }
+
+        return [
+            'facility' => $summary,
+            'isScheduledInRoster' => $isScheduledInRoster,
+        ];
     }
 
     private function buildSelfServiceGroup(
@@ -431,6 +465,7 @@ final readonly class AppShellNavigationBuilder
         bool $isOwnAbsenceActive,
         bool $isOwnCalendarActive,
         bool $isOwnTimesheetActive,
+        bool $isScheduledInRoster = true,
     ): ?NavGroup {
         $homeId = $personalFacility->id->toString();
         $today = $this->clock->today();
@@ -462,7 +497,7 @@ final readonly class AppShellNavigationBuilder
         }
 
         // L2 #2: Mein Dienstplan
-        if ($canViewHomeFacility) {
+        if ($canViewHomeFacility && $isScheduledInRoster) {
             $myScheduleHref = $role === UserRole::Mitarbeiter
                 ? $this->urlGenerator->generate('app_schedule_index', ['facilityId' => $homeId])
                 : $this->urlGenerator->generate('app_schedule_week', [
@@ -576,7 +611,7 @@ final readonly class AppShellNavigationBuilder
             );
         }
 
-        if ($role === UserRole::Mitarbeiter && $canViewHomeFacility) {
+        if ($role === UserRole::Mitarbeiter && $canViewHomeFacility && $isScheduledInRoster) {
             $moreItems[] = new NavItem(
                 key: 'my_period_schedule',
                 label: 'Mein Zeitraumplan',
@@ -860,7 +895,7 @@ final readonly class AppShellNavigationBuilder
             );
         }
 
-        // L2 #2: Wer ist gerade da?
+        // L2 #2: Team-Stempelzeiten
         if (
             $facility->timeTrackingEnabled
             && $canViewAllTimeTracking
@@ -872,7 +907,7 @@ final readonly class AppShellNavigationBuilder
 
             $items[] = new NavItem(
                 key: 'team_time_tracking',
-                label: 'Wer ist gerade da?',
+                label: 'Team-Stempelzeiten',
                 href: $this->urlGenerator->generate('app_time_tracking_overview', ['facilityId' => $facilityId]),
                 icon: 'clock',
                 isActive: $isTeamTimeActive,

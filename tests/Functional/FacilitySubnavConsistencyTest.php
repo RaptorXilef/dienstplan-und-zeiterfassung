@@ -80,7 +80,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             'Stempeluhr-Kiosk oeffnen',
             'Diensttausch & Zeitkorrektur',
             'Leitungs-Uebersicht',
-            'Wer ist gerade da?',
+            'Team-Stempelzeiten',
             'Berichte & Auswertungen',
             'Monats-Zeiterfassung',
             'Sammel-Zeiterfassung',

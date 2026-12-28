@@ -3939,7 +3939,7 @@ final readonly class AutoScheduleSolver
     {
         $active = array_values(array_filter(
             $staffMembers,
-            static fn (StaffMemberRecord $staff): bool => $staff->isActive,
+            static fn (StaffMemberRecord $staff): bool => $staff->isActive && $staff->isScheduledInRoster,
         ));
 
         usort(

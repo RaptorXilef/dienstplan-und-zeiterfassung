@@ -13,7 +13,15 @@ const SERVER_ERROR_STEP_RULES: ReadonlyArray<{ step: number; editTab: string; ke
   {
     step: 1,
     editTab: 'stammdaten',
-    keywords: ['mitarbeitername', 'kuerzel', 'personalnummer', 'bereich', 'sekundaerbereich', 'austrittsdatum'],
+    keywords: [
+      'mitarbeitername',
+      'kuerzel',
+      'personalnummer',
+      'bereich',
+      'sekundaerbereich',
+      'eintrittsdatum',
+      'austrittsdatum',
+    ],
   },
   {
     step: 2,
@@ -48,7 +56,6 @@ const SERVER_ERROR_STEP_RULES: ReadonlyArray<{ step: number; editTab: string; ke
       'vertragsende',
       'probezeit',
       'ruhende phase',
-      'eintrittsdatum',
       'benutzerkonto',
       'login-adresse',
       'e-mail',
@@ -303,6 +310,7 @@ function initCreateWizard(root: HTMLElement): void {
   const stepErrorEl = root.querySelector<HTMLElement>('[data-wizard-step-error]');
   const summaryEl = root.querySelector<HTMLElement>('[data-wizard-summary]');
   const questionBlocks = Array.from(root.querySelectorAll<HTMLElement>('[data-wizard-only-guided]'));
+  const expertOnlyBlocks = Array.from(root.querySelectorAll<HTMLElement>('[data-wizard-only-expert]'));
 
   if (!form || stepPanels.length === 0) {
     return;
@@ -523,6 +531,10 @@ function initCreateWizard(root: HTMLElement): void {
 
     for (const block of questionBlocks) {
       block.hidden = !isGuided;
+    }
+
+    for (const block of expertOnlyBlocks) {
+      block.hidden = isGuided;
     }
 
     for (const panel of stepPanels) {

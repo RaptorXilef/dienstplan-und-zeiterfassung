@@ -14,6 +14,7 @@ use App\Reporting\Application\Dashboard\BuildFacilityDashboardQuery;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Infrastructure\Security\PersonalHomeFacilityGuard;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -25,6 +26,7 @@ final class DashboardController extends AbstractController
         private readonly CurrentActorProviderInterface $actorProvider,
         private readonly FacilityDirectoryInterface $facilityDirectory,
         private readonly BuildFacilityDashboardHandler $dashboardHandler,
+        private readonly PersonalHomeFacilityGuard $personalHomeFacilityGuard = new PersonalHomeFacilityGuard(),
     ) {
     }
 
@@ -34,13 +36,16 @@ final class DashboardController extends AbstractController
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
         $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
-        $this->denyAccessUnlessGranted(Permission::FacilityView->value, $subject);
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        $hasFacilityView = $this->isGranted(Permission::FacilityView->value, $subject);
+        if (!$hasFacilityView && !$this->personalHomeFacilityGuard->isPersonalHomeFacility($actor, $parsedFacilityId, $facility?->carrierId)) {
+            throw $this->createAccessDeniedException('Keine Berechtigung fuer das Einrichtungs-Dashboard.');
+        }
 
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
-
-        $actor = $this->actorProvider->requireCurrentActor();
 
         try {
             $view = $this->dashboardHandler->handle(new BuildFacilityDashboardQuery(
@@ -53,7 +58,7 @@ final class DashboardController extends AbstractController
             throw new NotFoundHttpException($exception->getMessage(), $exception);
         }
 
-        $canOpenKiosk = $facility->timeTrackingEnabled && in_array(
+        $canOpenKiosk = $hasFacilityView && $facility->timeTrackingEnabled && in_array(
             $actor->highestRole(),
             [
                 UserRole::Planer,

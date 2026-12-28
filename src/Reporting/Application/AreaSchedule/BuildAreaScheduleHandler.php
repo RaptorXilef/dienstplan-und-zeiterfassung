@@ -214,6 +214,9 @@ final readonly class BuildAreaScheduleHandler
             : $snapshot->staffMembers;
 
         foreach ($visibleStaffMembers as $staff) {
+            if (!$staff->isScheduledInRoster) {
+                continue;
+            }
             $staffRow = $rowsByStaffId[$staff->id->toString()] ?? null;
             if (!$staff->isActive && $staffRow === null) {
                 continue;

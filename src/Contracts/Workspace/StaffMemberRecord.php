@@ -107,6 +107,7 @@ final readonly class StaffMemberRecord
         public DailyDistributionMode $defaultDistributionMode = DailyDistributionMode::Even,
         array $defaultFixedWeekdayHours = [],
         array $shiftTimeTemplates = [],
+        public bool $isScheduledInRoster = true,
     ) {
         $trimmedName = trim($displayName);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -362,6 +363,7 @@ final readonly class StaffMemberRecord
             defaultDistributionMode: $this->defaultDistributionMode,
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
             shiftTimeTemplates: $this->shiftTimeTemplates,
+            isScheduledInRoster: $this->isScheduledInRoster,
         );
     }
 
@@ -405,6 +407,7 @@ final readonly class StaffMemberRecord
             defaultDistributionMode: $this->defaultDistributionMode,
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
             shiftTimeTemplates: $this->shiftTimeTemplates,
+            isScheduledInRoster: $this->isScheduledInRoster,
         );
     }
 
@@ -448,6 +451,7 @@ final readonly class StaffMemberRecord
             defaultDistributionMode: $this->defaultDistributionMode,
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
             shiftTimeTemplates: $this->shiftTimeTemplates,
+            isScheduledInRoster: $this->isScheduledInRoster,
         );
     }
 
@@ -491,6 +495,7 @@ final readonly class StaffMemberRecord
             defaultDistributionMode: $this->defaultDistributionMode,
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
             shiftTimeTemplates: $this->shiftTimeTemplates,
+            isScheduledInRoster: $this->isScheduledInRoster,
         );
     }
 
@@ -539,6 +544,7 @@ final readonly class StaffMemberRecord
             defaultDistributionMode: $this->defaultDistributionMode,
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
             shiftTimeTemplates: $this->shiftTimeTemplates,
+            isScheduledInRoster: $this->isScheduledInRoster,
         );
     }
 
@@ -585,6 +591,7 @@ final readonly class StaffMemberRecord
             defaultDistributionMode: $this->defaultDistributionMode,
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
             shiftTimeTemplates: $shiftTimeTemplates,
+            isScheduledInRoster: $this->isScheduledInRoster,
         );
     }
 

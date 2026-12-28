@@ -232,9 +232,9 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Leer lassen fuer externe Planer oder reine Verwaltungs-Leitung ohne eigene Schichten/Stempeluhr.');
 
-        // Unlinked Leitung: Wer ist gerade da? sidebar link points directly to /time-tracking/overview (NOT broken personal /time-tracking)
+        // Unlinked Leitung: Team-Stempelzeiten sidebar link points directly to /time-tracking/overview (NOT broken personal /time-tracking)
         $leitungSubnavTimeLink = $accountsCrawler->filter('nav.app-sidebar-nav a.app-sidebar-link')->reduce(
-            static fn ($node): bool => trim($node->text()) === 'Wer ist gerade da?',
+            static fn ($node): bool => trim($node->text()) === 'Team-Stempelzeiten',
         );
         self::assertSame(1, $leitungSubnavTimeLink->count());
         self::assertSame(
@@ -256,7 +256,7 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
             static fn ($node): string => trim($node->text()),
         );
         self::assertContains('Dienstplan erstellen / verwalten', $externalSubnavLinks);
-        self::assertNotContains('Wer ist gerade da?', $externalSubnavLinks);
+        self::assertNotContains('Team-Stempelzeiten', $externalSubnavLinks);
         self::assertNotContains('Ein- & Ausstempeln', $externalSubnavLinks);
         self::assertNotContains('Meine Termine', $externalSubnavLinks);
         self::assertNotContains('Urlaub, Krank & freie Tage', $externalSubnavLinks);

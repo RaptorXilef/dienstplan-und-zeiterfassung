@@ -12,7 +12,6 @@ import { initAutomationDayTemplates } from './automation/day-templates-tab.ts';
 import { initFairnessLimitsEditor } from './automation/fairness-limits.ts';
 import { initRuleStudio } from './automation/rule-studio.ts';
 import { initStaffingRuleForms } from './automation/staffing-rule-form.ts';
-import { initAutomationUnsavedGuard } from './automation/unsaved-changes.ts';
 import { initAvatarCropper } from './avatar-cropper.ts';
 import { initCutoffControls } from './facility/cutoff-controls.ts';
 import { initLeadApprovalControls } from './facility/lead-approval-controls.ts';
@@ -39,6 +38,7 @@ import { initPasskeyControls } from './security/passkeys.ts';
 import { initStepUpControls } from './security/step-up.ts';
 import { initIdleTimeout } from './session/idle-timeout.ts';
 import { initStaffForm } from './staff/staff-form.ts';
+import { initStaffListFilter } from './staff/staff-list-filter.ts';
 import { initStaffMobilityForm } from './staff/staff-mobility.ts';
 import { initTimeTrackingUi } from './time-tracking/clock-ui.ts';
 import { initOvertimeCreditsUi } from './time-tracking/overtime-credits.ts';
@@ -47,6 +47,7 @@ import { initInfoPopovers } from './ui/info-popover.ts';
 import { initSectionTabs } from './ui/section-tabs.ts';
 import { initStaffWizard } from './ui/staff-wizard.ts';
 import { initThemeSwitcher } from './ui/theme-switcher.ts';
+import { initUnsavedChangesGuard } from './ui/unsaved-changes.ts';
 import { initFacilityExportForm } from './workspace/facility-export.ts';
 
 function initDialogs(): void {
@@ -101,7 +102,7 @@ function initWorkspace(): void {
   initStaffingRuleForms();
   initFairnessLimitsEditor();
   initAutomationDayTemplates();
-  initAutomationUnsavedGuard();
+  initUnsavedChangesGuard();
   initCutoffControls();
   initLeadApprovalControls();
   initTerminologyControls();
@@ -155,6 +156,8 @@ function initWorkspace(): void {
     initStaffForm(staffFormRoot);
     initStaffWizard();
   }
+
+  initStaffListFilter();
 
   for (const mobilityForm of document.querySelectorAll<HTMLFormElement>('[data-mobility-form]')) {
     initStaffMobilityForm(mobilityForm);

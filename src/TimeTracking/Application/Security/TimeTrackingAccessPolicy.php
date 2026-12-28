@@ -4,18 +4,23 @@ declare(strict_types=1);
 
 namespace App\TimeTracking\Application\Security;
 
+use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Identity\StaffHomeFacilityLookupInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Infrastructure\Security\PersonalHomeFacilityGuard;
 use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
 
 final readonly class TimeTrackingAccessPolicy
 {
     public function __construct(
         private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
+        private ?StaffHomeFacilityLookupInterface $staffHomeFacilityLookup = null,
+        private ?FacilityDirectoryInterface $facilityDirectory = null,
     ) {
     }
 
@@ -58,23 +63,38 @@ final readonly class TimeTrackingAccessPolicy
 
     public function canAccessDashboard(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
     {
-        if (!$this->isWithinTenantScope($actor, $facility)) {
-            return false;
+        if ($this->isWithinTenantScope($actor, $facility)) {
+            return $actor->hasEffectivePermission(Permission::FacilityView)
+                || $actor->hasEffectivePermission(Permission::TimeTrackingClockOwn)
+                || $actor->hasEffectivePermission(Permission::TimeTrackingViewAll);
         }
 
-        return $actor->hasEffectivePermission(Permission::FacilityView)
-            || $actor->hasEffectivePermission(Permission::TimeTrackingClockOwn)
-            || $actor->hasEffectivePermission(Permission::TimeTrackingViewAll);
+        return (new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory))
+            ->canPerformOwnSelfService(
+                actor: $actor,
+                facilityId: $facility->id,
+                permission: Permission::TimeTrackingClockOwn,
+                facilityCarrierId: $facility->carrierId,
+            );
     }
 
     public function canClockOwn(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
     {
-        if (!$this->isWithinTenantScope($actor, $facility)) {
-            return false;
+        if (
+            $this->isWithinTenantScope($actor, $facility)
+            && $actor->hasEffectivePermission(Permission::TimeTrackingClockOwn)
+            && $actor->getLinkedStaffId() !== null
+        ) {
+            return true;
         }
 
-        return $actor->hasEffectivePermission(Permission::TimeTrackingClockOwn)
-            && $actor->getLinkedStaffId() !== null;
+        return (new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory))
+            ->canPerformOwnSelfService(
+                actor: $actor,
+                facilityId: $facility->id,
+                permission: Permission::TimeTrackingClockOwn,
+                facilityCarrierId: $facility->carrierId,
+            );
     }
 
     public function canViewAll(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
@@ -136,7 +156,7 @@ final readonly class TimeTrackingAccessPolicy
         FacilitySummary $facility,
         TimeRecordEntity $record,
     ): bool {
-        if (!$this->isWithinTenantScope($actor, $facility)) {
+        if (!$this->isWithinTenantScope($actor, $facility) && !$this->isPersonalHomeFacilityAccess($actor, $facility)) {
             return false;
         }
 
@@ -147,6 +167,12 @@ final readonly class TimeTrackingAccessPolicy
         $linkedStaffId = $actor->getLinkedStaffId();
 
         return $linkedStaffId !== null && $linkedStaffId->equals($record->getStaffId());
+    }
+
+    private function isPersonalHomeFacilityAccess(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
+    {
+        return (new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory))
+            ->isPersonalHomeFacility($actor, $facility->id, $facility->carrierId);
     }
 
     private function isWithinPlanerAreaScope(AuthenticatedActorInterface $actor, ?AreaId $staffAreaId): bool

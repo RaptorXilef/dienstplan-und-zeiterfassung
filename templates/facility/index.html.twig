@@ -88,9 +88,11 @@
                         {% endif %}
                         {% if facility.timeTrackingEnabled and perms.viewTimeTracking %}
                             <a class="btn btn-secondary" href="{{ path('app_kiosk_login', {facilityId: facility.idString}) }}">Kiosk</a>
-                        {% elseif perms.manageSettings %}
+                        {% endif %}
+                        {% if perms.manageSettings %}
                             <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facility.idString}) }}">Einstellungen</a>
-                        {% elseif perms.configureLeadApproval %}
+                        {% endif %}
+                        {% if perms.configureLeadApproval %}
                             <a class="btn btn-secondary" href="{{ path('app_facility_lead_approval_settings', {id: facility.idString}) }}">Freigabekette</a>
                         {% endif %}
                     </div>

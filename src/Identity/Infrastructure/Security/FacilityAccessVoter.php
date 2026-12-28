@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Identity\Infrastructure\Security;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Identity\StaffHomeFacilityLookupInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
@@ -13,6 +14,7 @@ use App\Contracts\Security\UserRole;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Infrastructure\Security\PersonalHomeFacilityGuard;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
@@ -26,6 +28,7 @@ final class FacilityAccessVoter extends Voter
         private readonly ?FacilityDirectoryInterface $facilityDirectory = null,
         private readonly ?ClockInterface $clock = null,
         private readonly ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
+        private readonly ?StaffHomeFacilityLookupInterface $staffHomeFacilityLookup = null,
     ) {
     }
 
@@ -66,7 +69,7 @@ final class FacilityAccessVoter extends Voter
         }
 
         if (!$this->isWithinTenantScope($actor, $subject)) {
-            return false;
+            return $this->voteOnPersonalHomeFacility($actor, $permission, $subject);
         }
 
         if ($permission === Permission::EmployeeViewOwnRecords) {
@@ -134,6 +137,22 @@ final class FacilityAccessVoter extends Voter
         return $actorFacilityId !== null && $actorFacilityId->equals($subject->facilityId);
     }
 
+    private function voteOnPersonalHomeFacility(
+        AuthenticatedActorInterface $actor,
+        Permission $permission,
+        FacilityAccessSubject $subject,
+    ): bool {
+        $guard = new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory);
+
+        return $guard->canPerformOwnSelfService(
+            actor: $actor,
+            facilityId: $subject->facilityId,
+            permission: $permission,
+            facilityCarrierId: $subject->carrierId,
+            targetStaffId: $subject->staffId,
+        );
+    }
+
     private function canEditSchedule(AuthenticatedActorInterface $actor, ?AreaId $targetAreaId): bool
     {
         if (!$actor->hasEffectivePermission(Permission::ScheduleEdit)) {
@@ -184,7 +203,14 @@ final class FacilityAccessVoter extends Voter
     private function canClockOwn(AuthenticatedActorInterface $actor, FacilityAccessSubject $subject): bool
     {
         if (!$actor->hasEffectivePermission(Permission::TimeTrackingClockOwn)) {
-            return false;
+            return (new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory))
+                ->canPerformOwnSelfService(
+                    actor: $actor,
+                    facilityId: $subject->facilityId,
+                    permission: Permission::TimeTrackingClockOwn,
+                    facilityCarrierId: $subject->carrierId,
+                    targetStaffId: $subject->staffId,
+                );
         }
 
         $linkedStaffId = $actor->getLinkedStaffId();
@@ -230,7 +256,14 @@ final class FacilityAccessVoter extends Voter
     private function canSubmitOwnAbsenceRequest(AuthenticatedActorInterface $actor, FacilityAccessSubject $subject): bool
     {
         if (!$actor->hasEffectivePermission(Permission::AbsenceRequestSubmitOwn)) {
-            return false;
+            return (new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory))
+                ->canPerformOwnSelfService(
+                    actor: $actor,
+                    facilityId: $subject->facilityId,
+                    permission: Permission::AbsenceRequestSubmitOwn,
+                    facilityCarrierId: $subject->carrierId,
+                    targetStaffId: $subject->staffId,
+                );
         }
 
         $linkedStaffId = $actor->getLinkedStaffId();
@@ -248,7 +281,14 @@ final class FacilityAccessVoter extends Voter
     private function canSubmitOwnDayEvent(AuthenticatedActorInterface $actor, FacilityAccessSubject $subject): bool
     {
         if (!$actor->hasEffectivePermission(Permission::DayEventSubmitOwn)) {
-            return false;
+            return (new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory))
+                ->canPerformOwnSelfService(
+                    actor: $actor,
+                    facilityId: $subject->facilityId,
+                    permission: Permission::DayEventSubmitOwn,
+                    facilityCarrierId: $subject->carrierId,
+                    targetStaffId: $subject->staffId,
+                );
         }
 
         $linkedStaffId = $actor->getLinkedStaffId();

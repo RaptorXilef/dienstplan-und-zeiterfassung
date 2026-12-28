@@ -197,13 +197,18 @@ final class ReportingController extends AbstractController
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
         $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
-        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+        $actor = $this->actorProvider->requireCurrentActor();
+        if (
+            !$this->isGranted(Permission::ScheduleViewPublic->value, $subject)
+            && !$this->accessPolicy->canAccessPersonalHomeFacility($actor, $parsedFacilityId, $facility?->carrierId)
+        ) {
+            throw $this->createAccessDeniedException('Kein Zugriff auf diesen Kalender.');
+        }
 
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $actor = $this->actorProvider->requireCurrentActor();
         $today = $this->clock->today();
         $year = $this->resolveYearParam($request, (int) $today->format('Y'));
         $month = $request->query->getInt('month', (int) $today->format('Y') === $year ? (int) $today->format('n') : 1);
@@ -245,13 +250,19 @@ final class ReportingController extends AbstractController
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
         $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
-        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+        $actor = $this->actorProvider->requireCurrentActor();
+        $hasSchedulePublicAccess = $this->isGranted(Permission::ScheduleViewPublic->value, $subject);
+        if (
+            !$hasSchedulePublicAccess
+            && !$this->accessPolicy->canAccessPersonalHomeFacility($actor, $parsedFacilityId, $facility?->carrierId)
+        ) {
+            throw $this->createAccessDeniedException('Kein Zugriff auf diesen Jahreskalender.');
+        }
 
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $actor = $this->actorProvider->requireCurrentActor();
         $targetStaffId = $this->resolveCalendarStaffId($parsedFacilityId, $facility, $actor, $year, $staffId, $request);
         if ($targetStaffId === null) {
             $this->addFlash('error', 'Fuer den Jahreskalender steht aktuell kein Mitarbeiterdatensatz zur Verfuegung.');
@@ -274,7 +285,7 @@ final class ReportingController extends AbstractController
 
         return $this->render('reporting/calendar_year.html.twig', [
             'calendar' => $view,
-            'canPlanTeamSchedule' => $actor->highestRole() !== UserRole::Mitarbeiter,
+            'canPlanTeamSchedule' => $hasSchedulePublicAccess && $actor->highestRole() !== UserRole::Mitarbeiter,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility->carrierId, $facility->timeTrackingEnabled),
         ]);
     }
@@ -291,13 +302,19 @@ final class ReportingController extends AbstractController
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
         $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
-        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+        $actor = $this->actorProvider->requireCurrentActor();
+        $hasSchedulePublicAccess = $this->isGranted(Permission::ScheduleViewPublic->value, $subject);
+        if (
+            !$hasSchedulePublicAccess
+            && !$this->accessPolicy->canAccessPersonalHomeFacility($actor, $parsedFacilityId, $facility?->carrierId)
+        ) {
+            throw $this->createAccessDeniedException('Kein Zugriff auf diesen Monatskalender.');
+        }
 
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $actor = $this->actorProvider->requireCurrentActor();
         $targetStaffId = $this->resolveCalendarStaffId($parsedFacilityId, $facility, $actor, $year, $staffId, $request);
         if ($targetStaffId === null) {
             $this->addFlash('error', 'Fuer den Monatskalender steht aktuell kein Mitarbeiterdatensatz zur Verfuegung.');
@@ -325,7 +342,7 @@ final class ReportingController extends AbstractController
         return $this->render('reporting/calendar_month.html.twig', [
             'calendar' => $view,
             'focusDate' => $focusDate,
-            'canPlanTeamSchedule' => $actor->highestRole() !== UserRole::Mitarbeiter,
+            'canPlanTeamSchedule' => $hasSchedulePublicAccess && $actor->highestRole() !== UserRole::Mitarbeiter,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility->carrierId, $facility->timeTrackingEnabled),
         ]);
     }
@@ -336,9 +353,14 @@ final class ReportingController extends AbstractController
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
         $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
-        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
-
         $actor = $this->actorProvider->requireCurrentActor();
+        if (
+            !$this->isGranted(Permission::ScheduleViewPublic->value, $subject)
+            && !$this->accessPolicy->canAccessPersonalHomeFacility($actor, $parsedFacilityId, $facility?->carrierId)
+        ) {
+            throw $this->createAccessDeniedException('Kein Zugriff auf die Mitarbeiter-Zeiterfassung.');
+        }
+
         $canViewSensitive = $this->isGranted(Permission::ScheduleViewSensitive->value, $subject);
 
         if (!$canViewSensitive) {
@@ -1093,9 +1115,13 @@ final class ReportingController extends AbstractController
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
 
         $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
-        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
-
         $actor = $this->actorProvider->requireCurrentActor();
+        if (
+            !$this->isGranted(Permission::ScheduleViewPublic->value, $subject)
+            && !$this->accessPolicy->canAccessPersonalHomeFacility($actor, $parsedFacilityId, $facility?->carrierId)
+        ) {
+            throw $this->createAccessDeniedException('Kein Zugriff auf diesen Zeitraumplan.');
+        }
 
         $rawFrom = trim($request->query->getString('from'));
         $rawTo = trim($request->query->getString('to'));
@@ -1139,9 +1165,13 @@ final class ReportingController extends AbstractController
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
 
         $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
-        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
-
         $actor = $this->actorProvider->requireCurrentActor();
+        if (
+            !$this->isGranted(Permission::ScheduleViewPublic->value, $subject)
+            && !$this->accessPolicy->canAccessPersonalHomeFacility($actor, $parsedFacilityId, $facility?->carrierId)
+        ) {
+            throw $this->createAccessDeniedException('Kein Zugriff auf diesen Zeitraumplan.');
+        }
 
         $rawFrom = trim($request->query->getString('from'));
         $rawTo = trim($request->query->getString('to'));

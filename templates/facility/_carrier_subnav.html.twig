@@ -1,0 +1,45 @@
+{# Reusable compact horizontal sub-navigation across all Carrier configuration pages #}
+{% set currentTab = active_tab|default('') %}
+{% set carrierIdStr = carrier.idString %}
+<nav class="carrier-subnav" aria-label="Traeger-Konfiguration: {{ carrier.name }}">
+  <a
+    class="carrier-subnav-link{{ currentTab == 'dashboard' ? ' is-active' : '' }}"
+    href="{{ path('app_carrier_dashboard', {carrierId: carrierIdStr}) }}"
+    {% if currentTab == 'dashboard' %}aria-current="page"{% endif %}
+  >Cockpit</a>
+  <a
+    class="carrier-subnav-link{{ currentTab == 'branding' ? ' is-active' : '' }}"
+    href="{{ path('app_carrier_branding_index', {id: carrierIdStr}) }}"
+    {% if currentTab == 'branding' %}aria-current="page"{% endif %}
+  >Branding</a>
+  <a
+    class="carrier-subnav-link{{ currentTab == 'terminology' ? ' is-active' : '' }}"
+    href="{{ path('app_carrier_terminology_index', {id: carrierIdStr}) }}"
+    {% if currentTab == 'terminology' %}aria-current="page"{% endif %}
+  >Bezeichnungen</a>
+  <a
+    class="carrier-subnav-link{{ currentTab == 'schedule_codes' ? ' is-active' : '' }}"
+    href="{{ path('app_carrier_schedule_codes_index', {carrierId: carrierIdStr}) }}"
+    {% if currentTab == 'schedule_codes' %}aria-current="page"{% endif %}
+  >Code-Vorlagen</a>
+  <a
+    class="carrier-subnav-link{{ currentTab == 'ees' ? ' is-active' : '' }}"
+    href="{{ path('app_carrier_ees_settings_index', {id: carrierIdStr}) }}"
+    {% if currentTab == 'ees' %}aria-current="page"{% endif %}
+  >EES-Einstellungen</a>
+  <a
+    class="carrier-subnav-link{{ currentTab == 'mail' ? ' is-active' : '' }}"
+    href="{{ path('app_carrier_mail_settings_index', {carrierId: carrierIdStr}) }}"
+    {% if currentTab == 'mail' %}aria-current="page"{% endif %}
+  >E-Mail-Ausgang</a>
+  <a
+    class="carrier-subnav-link{{ currentTab == 'export_password' ? ' is-active' : '' }}"
+    href="{{ path('app_carrier_export_password_index', {id: carrierIdStr}) }}"
+    {% if currentTab == 'export_password' %}aria-current="page"{% endif %}
+  >Export-Passwort</a>
+  <a
+    class="carrier-subnav-link{{ currentTab == 'functions' ? ' is-active' : '' }}"
+    href="{{ path('app_reporting_functions_carrier', {carrierId: carrierIdStr}) }}"
+    {% if currentTab == 'functions' %}aria-current="page"{% endif %}
+  >Funktionsuebersicht</a>
+</nav>

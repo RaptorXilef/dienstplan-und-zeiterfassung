@@ -884,9 +884,126 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
         self::assertSame(1, $planerPresence->absentCount);
     }
 
+    public function testTimeOnlyEmployeeHidesTodayShiftAndWeekStripOnDashboard(): void
+    {
+        $facilityId = FacilityId::fromString('01950000-0000-7000-8000-000000000901');
+        $staffId = StaffId::fromString('01950000-0000-7000-8000-000000000902');
+        $today = new \DateTimeImmutable('2026-06-15 09:00:00');
+        $isoWeek = IsoWeek::fromDate($today);
+
+        $facility = $this->createFacilitySummary($facilityId, timeTrackingEnabled: true);
+        $timeOnlyStaff = $this->createStaff($staffId, 'Nur Zeit', null, isScheduledInRoster: false);
+        $weekRecord = new WeekScheduleRecord(
+            weekNumber: $isoWeek->week,
+            employeeRows: [
+                new EmployeeWeekRecord($staffId, [1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 16, 0))]),
+            ],
+        );
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Musterhaus',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [],
+            staffMembers: [$timeOnlyStaff],
+            weeks: [$weekRecord],
+        );
+
+        $handler = new BuildFacilityDashboardHandler(
+            facilityDirectory: $this->createFacilityDirectory($facility, []),
+            workspaceRepository: $this->createWorkspaceRepository($snapshot),
+            timeTrackingDashboardProvider: $this->createSpyTimeTrackingProvider(TimeTrackingDashboardSummary::empty()),
+            absenceRequestsDashboardProvider: $this->createSpyAbsenceRequestsProvider(AbsenceRequestsDashboardSummary::empty()),
+            shiftChangeDashboardProvider: $this->createSpyShiftChangeProvider(ShiftChangeDashboardSummary::empty()),
+            clock: $this->createClock($today),
+        );
+
+        $actor = $this->createActor(UserRole::Mitarbeiter, $facilityId, $staffId);
+        $view = $handler->handle(new BuildFacilityDashboardQuery($facilityId, $actor));
+
+        self::assertNotNull($view->employeeSection);
+        self::assertFalse($view->employeeSection->isScheduledInRoster);
+        self::assertNull($view->employeeSection->todayShift);
+        self::assertSame([], $view->employeeSection->currentWeekShifts);
+    }
+
+    public function testEmployeeLivePresenceOptInListsOnlyCurrentlyPresentStaffWithoutAbsenceLeakage(): void
+    {
+        $facilityId = FacilityId::fromString('01950000-0000-7000-8000-000000000911');
+        $areaId = AreaId::fromString('01950000-0000-7000-8000-000000000912');
+        $viewerStaffId = StaffId::fromString('01950000-0000-7000-8000-000000000913');
+        $workingStaffId = StaffId::fromString('01950000-0000-7000-8000-000000000914');
+        $breakStaffId = StaffId::fromString('01950000-0000-7000-8000-000000000915');
+        $sickStaffId = StaffId::fromString('01950000-0000-7000-8000-000000000916');
+        $today = new \DateTimeImmutable('2026-06-15 10:00:00');
+
+        $area = new FacilityAreaSummary($areaId, $facilityId, 'Krippe', 1);
+        $viewerStaff = $this->createStaff($viewerStaffId, 'Viewer MA', $areaId);
+        $workingStaff = $this->createStaff($workingStaffId, 'Anna Arbeitet', $areaId);
+        $breakStaff = $this->createStaff($breakStaffId, 'Berta Pause', $areaId);
+        $sickStaff = $this->createStaff($sickStaffId, 'Kurt Krank', $areaId);
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Musterhaus',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [$area],
+            staffMembers: [$viewerStaff, $workingStaff, $breakStaff, $sickStaff],
+            weeks: [],
+        );
+
+        $ttSummary = new TimeTrackingDashboardSummary(
+            employeeTodayStatus: DashboardPunchStatus::NotStarted,
+            employeePendingEditConfirmationsCount: 0,
+            employeeDisputedEditsCount: 0,
+            activeManagementAlertsCount: 0,
+            pendingEmployeeConfirmationsTotal: 0,
+            disputedEditsTotal: 0,
+            todayStaffPresences: [
+                new LiveStaffPresenceEntry($workingStaffId->toString(), DashboardPunchStatus::Working, '08:00', true),
+                new LiveStaffPresenceEntry($breakStaffId->toString(), DashboardPunchStatus::OnBreak, '09:45', false),
+                new LiveStaffPresenceEntry($sickStaffId->toString(), DashboardPunchStatus::CheckedOut, null, false),
+            ],
+        );
+
+        $actor = $this->createActor(UserRole::Mitarbeiter, $facilityId, $viewerStaffId);
+
+        // Opt-in disabled -> null
+        $handlerOff = new BuildFacilityDashboardHandler(
+            facilityDirectory: $this->createFacilityDirectory($this->createFacilitySummary($facilityId, timeTrackingEnabled: true, employeesCanViewLivePresence: false), [$area]),
+            workspaceRepository: $this->createWorkspaceRepository($snapshot),
+            timeTrackingDashboardProvider: $this->createSpyTimeTrackingProvider($ttSummary),
+            absenceRequestsDashboardProvider: $this->createSpyAbsenceRequestsProvider(AbsenceRequestsDashboardSummary::empty()),
+            shiftChangeDashboardProvider: $this->createSpyShiftChangeProvider(ShiftChangeDashboardSummary::empty()),
+            clock: $this->createClock($today),
+        );
+        self::assertNull($handlerOff->handle(new BuildFacilityDashboardQuery($facilityId, $actor))->employeeSection?->livePresence);
+
+        // Opt-in enabled -> strictly Working + OnBreak names ONLY (CheckedOut/Sick/NotStarted excluded!)
+        $handlerOn = new BuildFacilityDashboardHandler(
+            facilityDirectory: $this->createFacilityDirectory($this->createFacilitySummary($facilityId, timeTrackingEnabled: true, employeesCanViewLivePresence: true), [$area]),
+            workspaceRepository: $this->createWorkspaceRepository($snapshot),
+            timeTrackingDashboardProvider: $this->createSpyTimeTrackingProvider($ttSummary),
+            absenceRequestsDashboardProvider: $this->createSpyAbsenceRequestsProvider(AbsenceRequestsDashboardSummary::empty()),
+            shiftChangeDashboardProvider: $this->createSpyShiftChangeProvider(ShiftChangeDashboardSummary::empty()),
+            clock: $this->createClock($today),
+        );
+        $live = $handlerOn->handle(new BuildFacilityDashboardQuery($facilityId, $actor))->employeeSection?->livePresence;
+        self::assertNotNull($live);
+        self::assertSame(2, $live->presentCount());
+        self::assertCount(1, $live->workingStaff);
+        self::assertSame('Anna Arbeitet', $live->workingStaff[0]->staffDisplayName);
+        self::assertTrue($live->workingStaff[0]->isRemote);
+        self::assertCount(1, $live->onBreakStaff);
+        self::assertSame('Berta Pause', $live->onBreakStaff[0]->staffDisplayName);
+    }
+
     private function createFacilitySummary(
         FacilityId $facilityId,
         bool $timeTrackingEnabled = false,
+        bool $employeesCanViewLivePresence = false,
     ): FacilitySummary {
         return new FacilitySummary(
             id: $facilityId,
@@ -897,6 +1014,7 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
             defaultViewDetailLevel: 3,
             keywordColorGroups: [],
             timeTrackingEnabled: $timeTrackingEnabled,
+            employeesCanViewLivePresence: $employeesCanViewLivePresence,
         );
     }
 
@@ -908,6 +1026,7 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
         string $name,
         ?AreaId $areaId,
         array $kitaRoles = [],
+        bool $isScheduledInRoster = true,
     ): StaffMemberRecord {
         return new StaffMemberRecord(
             id: $staffId,
@@ -925,6 +1044,7 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
             sortOrder: 1,
             isActive: true,
             kitaRoles: $kitaRoles,
+            isScheduledInRoster: $isScheduledInRoster,
         );
     }
 

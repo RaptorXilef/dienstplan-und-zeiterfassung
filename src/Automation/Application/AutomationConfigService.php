@@ -100,7 +100,7 @@ final readonly class AutomationConfigService
         $config = $snapshot->automationConfig ?? AutomationConfigRecord::withDefaultShiftTypes();
         $activeStaff = array_values(array_filter(
             $snapshot->staffMembers,
-            static fn (StaffMemberRecord $member): bool => $member->isActive,
+            static fn (StaffMemberRecord $member): bool => $member->isActive && $member->isScheduledInRoster,
         ));
         $editableStaff = array_values(array_filter(
             $activeStaff,
@@ -523,7 +523,7 @@ final readonly class AutomationConfigService
         $capturedRows = [];
         foreach ($weekSchedule->employeeRows as $row) {
             $staff = $staffById[$row->staffId->toString()] ?? null;
-            if ($staff === null || !$staff->isActive) {
+            if ($staff === null || !$staff->isActive || !$staff->isScheduledInRoster) {
                 continue;
             }
             if (!$this->accessPolicy->isStaffEditableByActor($actor, $staff)) {

@@ -81,13 +81,8 @@ function serializeFormState(form: HTMLFormElement): string {
   return serializeTrackedEntries(entries);
 }
 
-export function initAutomationUnsavedGuard(): void {
-  const root = document.querySelector<HTMLElement>('[data-automation-unsaved-root]');
-  if (!root) {
-    return;
-  }
-
-  const trackedForms = Array.from(root.querySelectorAll<HTMLFormElement>('form[data-track-unsaved]')).filter(
+export function initUnsavedChangesGuard(): void {
+  const trackedForms = Array.from(document.querySelectorAll<HTMLFormElement>('form[data-track-unsaved]')).filter(
     (form) => form.closest('dialog') === null
   );
   if (trackedForms.length === 0) {
@@ -129,8 +124,8 @@ export function initAutomationUnsavedGuard(): void {
     form.addEventListener('change', sync);
   }
 
-  // Bypass beforeunload for ANY real POST submission inside the automation hub.
-  root.addEventListener(
+  // Bypass beforeunload for ANY real POST submission on the page.
+  document.addEventListener(
     'submit',
     () => {
       isSubmitting = true;
@@ -146,82 +141,91 @@ export function initAutomationUnsavedGuard(): void {
     event.returnValue = '';
   });
 
-  const dialog = document.getElementById('automation-unsaved-dialog');
-  const stayBtn = dialog?.querySelector<HTMLButtonElement>('[data-unsaved-stay]') ?? null;
-  const discardBtn = dialog?.querySelector<HTMLButtonElement>('[data-unsaved-discard]') ?? null;
-  let pendingProceed: (() => void) | null = null;
-  let pendingPanel: HTMLElement | null = null;
+  const roots = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-unsaved-root], [data-automation-unsaved-root]')
+  );
+  for (const root of roots) {
+    const dialog =
+      root.querySelector<HTMLDialogElement>('dialog[data-unsaved-dialog]') ??
+      document.getElementById('unsaved-changes-dialog') ??
+      document.getElementById('automation-unsaved-dialog');
+    const stayBtn = dialog?.querySelector<HTMLButtonElement>('[data-unsaved-stay]') ?? null;
+    const discardBtn = dialog?.querySelector<HTMLButtonElement>('[data-unsaved-discard]') ?? null;
+    let pendingProceed: (() => void) | null = null;
+    let pendingPanel: HTMLElement | null = null;
 
-  function resetFormsInPanel(panel: HTMLElement): void {
-    for (const form of trackedForms) {
-      if (!panel.contains(form)) {
-        continue;
-      }
-      form.reset();
-      const hiddenMap = hiddenBaselines.get(form);
-      if (hiddenMap) {
-        for (const [hiddenInput, initialVal] of hiddenMap.entries()) {
-          hiddenInput.value = initialVal;
+    const resetFormsInPanel = (panel: HTMLElement): void => {
+      for (const form of trackedForms) {
+        if (!panel.contains(form)) {
+          continue;
+        }
+        form.reset();
+        const hiddenMap = hiddenBaselines.get(form);
+        if (hiddenMap) {
+          for (const [hiddenInput, initialVal] of hiddenMap.entries()) {
+            hiddenInput.value = initialVal;
+          }
+        }
+        form.dispatchEvent(new CustomEvent('unsaved:form-reset', { bubbles: false }));
+        form.dispatchEvent(new CustomEvent('automation:form-reset', { bubbles: false }));
+        const id = formIds.get(form);
+        if (id) {
+          tracker.reset(id);
         }
       }
-      form.dispatchEvent(new CustomEvent('automation:form-reset', { bubbles: false }));
-      const id = formIds.get(form);
-      if (id) {
-        tracker.reset(id);
+    };
+
+    stayBtn?.addEventListener('click', () => {
+      pendingProceed = null;
+      pendingPanel = null;
+      if (dialog instanceof HTMLDialogElement && dialog.open) {
+        dialog.close();
       }
-    }
-  }
-
-  stayBtn?.addEventListener('click', () => {
-    pendingProceed = null;
-    pendingPanel = null;
-    if (dialog instanceof HTMLDialogElement && dialog.open) {
-      dialog.close();
-    }
-  });
-
-  discardBtn?.addEventListener('click', () => {
-    const panelToReset = pendingPanel;
-    const proceed = pendingProceed;
-    pendingProceed = null;
-    pendingPanel = null;
-
-    if (panelToReset) {
-      resetFormsInPanel(panelToReset);
-    }
-    if (dialog instanceof HTMLDialogElement && dialog.open) {
-      dialog.close();
-    }
-    if (proceed) {
-      proceed();
-    }
-  });
-
-  root.addEventListener('section-tab:before-change', (event: Event) => {
-    const customEvent = event as CustomEvent<SectionTabBeforeChangeDetail>;
-    const detail = customEvent.detail;
-    if (!detail) {
-      return;
-    }
-
-    const hasDirtyInFromPanel = trackedForms.some((form) => {
-      if (!detail.fromPanel.contains(form)) {
-        return false;
-      }
-      const id = formIds.get(form);
-      return id !== undefined && tracker.isDirty(id);
     });
 
-    if (!hasDirtyInFromPanel) {
-      return;
-    }
+    discardBtn?.addEventListener('click', () => {
+      const panelToReset = pendingPanel;
+      const proceed = pendingProceed;
+      pendingProceed = null;
+      pendingPanel = null;
 
-    event.preventDefault();
-    pendingPanel = detail.fromPanel;
-    pendingProceed = detail.proceed;
+      if (panelToReset) {
+        resetFormsInPanel(panelToReset);
+      }
+      if (dialog instanceof HTMLDialogElement && dialog.open) {
+        dialog.close();
+      }
+      if (proceed) {
+        proceed();
+      }
+    });
 
-    if (dialog instanceof HTMLDialogElement && !dialog.open) {
-      dialog.showModal();
-    }
-  });
+    root.addEventListener('section-tab:before-change', (event: Event) => {
+      const customEvent = event as CustomEvent<SectionTabBeforeChangeDetail>;
+      const detail = customEvent.detail;
+      if (!detail) {
+        return;
+      }
+
+      const hasDirtyInFromPanel = trackedForms.some((form) => {
+        if (!detail.fromPanel.contains(form)) {
+          return false;
+        }
+        const id = formIds.get(form);
+        return id !== undefined && tracker.isDirty(id);
+      });
+
+      if (!hasDirtyInFromPanel) {
+        return;
+      }
+
+      event.preventDefault();
+      pendingPanel = detail.fromPanel;
+      pendingProceed = detail.proceed;
+
+      if (dialog instanceof HTMLDialogElement && !dialog.open) {
+        dialog.showModal();
+      }
+    });
+  }
 }

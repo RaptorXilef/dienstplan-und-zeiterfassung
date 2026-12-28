@@ -143,6 +143,8 @@ final class MigrationsSchemaSyncTest extends WebTestCase
             self::assertArrayHasKey($colName, $facilityColumns);
             self::assertFalse($facilityColumns[$colName]->getNotnull());
         }
+        self::assertArrayHasKey('employees_can_view_live_presence', $facilityColumns);
+        self::assertTrue($facilityColumns['employees_can_view_live_presence']->getNotnull());
 
         $weekColumns = self::columnsByName($connection, 'week_schedules');
         self::assertArrayHasKey('published_at', $weekColumns);

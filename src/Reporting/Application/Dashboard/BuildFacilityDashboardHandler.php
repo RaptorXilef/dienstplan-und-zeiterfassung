@@ -113,10 +113,12 @@ final readonly class BuildFacilityDashboardHandler
         $actor = $query->actor;
         $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
 
-        if (
-            !$this->accessPolicy->canAccessFacility($actor, $query->facilityId, $facility?->carrierId)
-            || !$actor->hasEffectivePermission(Permission::FacilityView)
-        ) {
+        $isInTenantScope = $this->accessPolicy->canAccessFacility($actor, $query->facilityId, $facility?->carrierId)
+            && $actor->hasEffectivePermission(Permission::FacilityView);
+        $isPersonalHomeOnly = !$isInTenantScope
+            && $this->accessPolicy->canAccessPersonalHomeFacility($actor, $query->facilityId, $facility?->carrierId);
+
+        if (!$isInTenantScope && !$isPersonalHomeOnly) {
             throw new ReportingAccessDeniedException('Keine Berechtigung fuer das Einrichtungs-Dashboard.');
         }
 
@@ -159,13 +161,17 @@ final readonly class BuildFacilityDashboardHandler
             }
         }
 
-        $canManageRequests = $actor->hasEffectivePermission(Permission::AbsenceRequestManage);
-        $canManageShiftChanges = $actor->hasEffectivePermission(Permission::ScheduleEdit);
-        $canViewSensitiveStaff = $actor->hasEffectivePermission(Permission::StaffViewSensitiveData);
+        $canManageRequests = !$isPersonalHomeOnly && $actor->hasEffectivePermission(Permission::AbsenceRequestManage);
+        $canManageShiftChanges = !$isPersonalHomeOnly && $actor->hasEffectivePermission(Permission::ScheduleEdit);
+        $canViewSensitiveStaff = !$isPersonalHomeOnly && $actor->hasEffectivePermission(Permission::StaffViewSensitiveData);
         $hasManagementSection = $canManageShiftChanges || $canManageRequests || $canViewSensitiveStaff;
         $canViewTimeTrackingAlerts = $hasManagementSection
             && $timeTrackingEnabled
             && $actor->hasEffectivePermission(Permission::TimeTrackingViewAll);
+        $includeEmployeeLivePresence = $matchedStaff !== null
+            && !$hasManagementSection
+            && $timeTrackingEnabled
+            && $facility->employeesCanViewLivePresence;
 
         $forEmployeeStaffId = $matchedStaff?->id;
         $allowedAreaIdsForChanges = $actor->highestRole() === UserRole::Planer
@@ -177,7 +183,7 @@ final readonly class BuildFacilityDashboardHandler
                 facilityId: $facility->id,
                 today: $today,
                 forEmployeeStaffId: $forEmployeeStaffId,
-                includeManagementMetrics: $canViewTimeTrackingAlerts,
+                includeManagementMetrics: $canViewTimeTrackingAlerts || $includeEmployeeLivePresence,
                 workspaceSnapshot: $primarySnapshot,
             )
             : TimeTrackingDashboardSummary::empty();
@@ -223,31 +229,35 @@ final readonly class BuildFacilityDashboardHandler
                 }
             }
 
+            $isScheduledInRoster = $matchedStaff->isScheduledInRoster;
+
             /** @var list<DashboardDayShiftView> $currentWeekShifts */
             $currentWeekShifts = [];
             $todayShift = null;
 
-            for ($offset = 0; $offset <= 6; ++$offset) {
-                $dayDate = $weekMonday->modify(sprintf('+%d days', $offset));
-                $dayView = $this->buildEmployeeDayShift(
-                    facilityId: $facility->id,
-                    snapshotsByYear: $snapshotsByYear,
-                    staff: $matchedStaff,
-                    date: $dayDate,
-                    todayIso: $todayIso,
-                    areaNamesById: $areaNamesById,
-                    secondments: $secondments,
-                    facilityNamesById: $facilityNamesById,
-                    approvedSwapLabelsByDateIso: $shiftChangeSummary->employeeApprovedSwapLabelsByDateIso,
-                    publishedOnly: $publishedOnlyForEmployee,
-                );
+            if ($isScheduledInRoster) {
+                for ($offset = 0; $offset <= 6; ++$offset) {
+                    $dayDate = $weekMonday->modify(sprintf('+%d days', $offset));
+                    $dayView = $this->buildEmployeeDayShift(
+                        facilityId: $facility->id,
+                        snapshotsByYear: $snapshotsByYear,
+                        staff: $matchedStaff,
+                        date: $dayDate,
+                        todayIso: $todayIso,
+                        areaNamesById: $areaNamesById,
+                        secondments: $secondments,
+                        facilityNamesById: $facilityNamesById,
+                        approvedSwapLabelsByDateIso: $shiftChangeSummary->employeeApprovedSwapLabelsByDateIso,
+                        publishedOnly: $publishedOnlyForEmployee,
+                    );
 
-                if ($dayDate->format('Y-m-d') === $todayIso && !$isWeekend) {
-                    $todayShift = $dayView;
-                }
+                    if ($dayDate->format('Y-m-d') === $todayIso && !$isWeekend) {
+                        $todayShift = $dayView;
+                    }
 
-                if ($offset <= 4 || $dayView->hasShiftBlocks() || $dayView->dayNote !== null || $dayView->hasHighlights()) {
-                    $currentWeekShifts[] = $dayView;
+                    if ($offset <= 4 || $dayView->hasShiftBlocks() || $dayView->dayNote !== null || $dayView->hasHighlights()) {
+                        $currentWeekShifts[] = $dayView;
+                    }
                 }
             }
 
@@ -286,7 +296,20 @@ final readonly class BuildFacilityDashboardHandler
                 ? ($areaNamesById[$matchedStaff->areaId->toString()] ?? null)
                 : null;
 
-            $isScheduledInRoster = true;
+            $employeeLivePresence = null;
+            if ($includeEmployeeLivePresence) {
+                $employeeTodaySnapshot = $this->resolveSnapshotForYear(
+                    facilityId: $facility->id,
+                    snapshotsByYear: $snapshotsByYear,
+                    year: $todayIsoWeek->year,
+                ) ?? $primarySnapshot;
+                $employeeLivePresence = $this->buildEmployeeLivePresence(
+                    snapshot: $employeeTodaySnapshot,
+                    areaNamesById: $areaNamesById,
+                    todayIso: $todayIso,
+                    todayStaffPresences: $timeTrackingSummary->todayStaffPresences,
+                );
+            }
 
             $employeeSection = new DashboardEmployeeSectionView(
                 staffId: $matchedStaff->id->toString(),
@@ -313,6 +336,7 @@ final readonly class BuildFacilityDashboardHandler
                 recentDecidedRequests: $recentDecidedRequests,
                 myScheduleRouteName: $myScheduleRouteName,
                 myScheduleRouteParams: $myScheduleRouteParams,
+                livePresence: $employeeLivePresence,
             );
         }
 
@@ -930,7 +954,7 @@ final readonly class BuildFacilityDashboardHandler
             }
 
             $entry = $weekRecord !== null ? $this->findEmployeeDayEntry($weekRecord, $member->id, $todayWeekday) : null;
-            if ($entry !== null && ($entry->block1 !== null || $entry->block2 !== null)) {
+            if ($member->isScheduledInRoster && $entry !== null && ($entry->block1 !== null || $entry->block2 !== null)) {
                 $plannedNotClockedInStaff[] = new DashboardLivePresenceSimpleView(
                     staffDisplayName: $member->displayName,
                     areaName: $areaName,
@@ -967,6 +991,74 @@ final readonly class BuildFacilityDashboardHandler
             onBreakStaff: $onBreakStaff,
             plannedNotClockedInStaff: $plannedNotClockedInStaff,
             absentStaff: $absentStaff,
+        );
+    }
+
+    /**
+     * Strictly DSGVO-safe employee live-presence projection:
+     * lists ONLY currently present staff (Working or OnBreak), never absent/sick/planned/checked-out staff.
+     *
+     * @param array<string, string>        $areaNamesById
+     * @param list<LiveStaffPresenceEntry> $todayStaffPresences
+     */
+    private function buildEmployeeLivePresence(
+        WorkspaceSnapshot $snapshot,
+        array $areaNamesById,
+        string $todayIso,
+        array $todayStaffPresences,
+    ): DashboardEmployeeLivePresenceView {
+        /** @var array<string, LiveStaffPresenceEntry> $presenceByStaffId */
+        $presenceByStaffId = [];
+        foreach ($todayStaffPresences as $presence) {
+            $presenceByStaffId[$presence->staffId] = $presence;
+        }
+
+        /** @var list<DashboardLivePresencePersonView> $workingStaff */
+        $workingStaff = [];
+        /** @var list<DashboardLivePresencePersonView> $onBreakStaff */
+        $onBreakStaff = [];
+
+        foreach ($snapshot->staffMembers as $member) {
+            if (!$member->isActive) {
+                continue;
+            }
+            if ($member->entryDate !== null && $todayIso < $member->entryDate) {
+                continue;
+            }
+            if ($member->exitDate !== null && $todayIso > $member->exitDate) {
+                continue;
+            }
+
+            $presence = $presenceByStaffId[$member->id->toString()] ?? null;
+            if ($presence === null) {
+                continue;
+            }
+
+            $areaName = $member->areaId !== null ? ($areaNamesById[$member->areaId->toString()] ?? null) : null;
+
+            if ($presence->status === DashboardPunchStatus::Working) {
+                $workingStaff[] = new DashboardLivePresencePersonView(
+                    staffDisplayName: $member->publicScheduleName(),
+                    areaName: $areaName,
+                    sinceFormatted: null,
+                    isRemote: $presence->isRemote,
+                );
+            } elseif ($presence->status === DashboardPunchStatus::OnBreak) {
+                $onBreakStaff[] = new DashboardLivePresencePersonView(
+                    staffDisplayName: $member->publicScheduleName(),
+                    areaName: $areaName,
+                    sinceFormatted: null,
+                    isRemote: $presence->isRemote,
+                );
+            }
+        }
+
+        usort($workingStaff, static fn (DashboardLivePresencePersonView $a, DashboardLivePresencePersonView $b): int => self::compareLabels($a->staffDisplayName, $b->staffDisplayName));
+        usort($onBreakStaff, static fn (DashboardLivePresencePersonView $a, DashboardLivePresencePersonView $b): int => self::compareLabels($a->staffDisplayName, $b->staffDisplayName));
+
+        return new DashboardEmployeeLivePresenceView(
+            workingStaff: $workingStaff,
+            onBreakStaff: $onBreakStaff,
         );
     }
 

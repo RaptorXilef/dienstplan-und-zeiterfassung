@@ -7,8 +7,9 @@ namespace App\StaffManagement\Application\ListStaffMembers;
 final readonly class StaffListResult
 {
     /**
-     * @param list<StaffMemberDetailView>   $detailMembers
-     * @param list<StaffMemberPlanningView> $planningMembers
+     * @param list<StaffMemberDetailView>           $detailMembers
+     * @param list<StaffMemberPlanningView>         $planningMembers
+     * @param list<array{id: string, name: string}> $areas
      */
     public function __construct(
         public bool $workspaceLoaded,
@@ -16,6 +17,7 @@ final readonly class StaffListResult
         public bool $includesSensitiveBalances,
         public array $detailMembers = [],
         public array $planningMembers = [],
+        public array $areas = [],
     ) {
     }
 }

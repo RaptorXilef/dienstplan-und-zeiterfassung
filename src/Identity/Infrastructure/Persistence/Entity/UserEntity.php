@@ -750,7 +750,7 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         }
         $this->facilityId = $facilityId?->toString();
         $this->carrierId = $carrierId?->toString();
-        $this->linkedStaffId = $role->isFacilityScoped() ? $linkedStaffId?->toString() : null;
+        $this->linkedStaffId = $linkedStaffId?->toString();
         $this->allowedAreaIds = $role === UserRole::Planer ? array_values($uniqueAreas) : [];
 
         if ($this->permissionGroup !== null && $this->permissionGroup->getTargetRole() !== $role) {

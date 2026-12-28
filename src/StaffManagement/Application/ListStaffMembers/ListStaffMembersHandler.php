@@ -49,11 +49,18 @@ final readonly class ListStaffMembersHandler
         }
 
         $areaNamesById = [];
+        $areaOptions = [];
         foreach ($this->facilityDirectory->findAreasByFacilityId($facility->id) as $area) {
-            $areaNamesById[$area->id->toString()] = $area->name;
+            $areaIdStr = $area->id->toString();
+            $areaNamesById[$areaIdStr] = $area->name;
+            $areaOptions[] = ['id' => $areaIdStr, 'name' => $area->name];
         }
         foreach ($snapshot->areas as $area) {
-            $areaNamesById[$area->id->toString()] ??= $area->name;
+            $areaIdStr = $area->id->toString();
+            if (!isset($areaNamesById[$areaIdStr])) {
+                $areaNamesById[$areaIdStr] = $area->name;
+                $areaOptions[] = ['id' => $areaIdStr, 'name' => $area->name];
+            }
         }
 
         $isDirty = $this->workspaceRepository->isDirty($facility->id, $facility->planningYear);
@@ -110,6 +117,7 @@ final readonly class ListStaffMembersHandler
                     qualifications: $this->employmentResolver->effectiveQualifications($member),
                     flextimeConfig: $member->flextimeConfig,
                     remoteWorkAllowed: $member->remoteWorkAllowed,
+                    isScheduledInRoster: $member->isScheduledInRoster,
                 ),
                 $snapshot->staffMembers,
             );
@@ -119,6 +127,7 @@ final readonly class ListStaffMembersHandler
                 isDirty: $isDirty,
                 includesSensitiveBalances: true,
                 detailMembers: $detailMembers,
+                areas: $areaOptions,
             );
         }
 
@@ -156,6 +165,7 @@ final readonly class ListStaffMembersHandler
                 qualifications: $this->employmentResolver->effectiveQualifications($member),
                 flextimeConfig: $member->flextimeConfig,
                 remoteWorkAllowed: $member->remoteWorkAllowed,
+                isScheduledInRoster: $member->isScheduledInRoster,
             ),
             $snapshot->staffMembers,
         );
@@ -165,6 +175,7 @@ final readonly class ListStaffMembersHandler
             isDirty: $isDirty,
             includesSensitiveBalances: false,
             planningMembers: $planningMembers,
+            areas: $areaOptions,
         );
     }
 }

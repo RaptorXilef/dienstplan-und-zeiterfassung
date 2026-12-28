@@ -1,4 +1,8 @@
-import { matchesRegionalFacilityFilter, resolveAccountRoleVisibility } from './account-role-visibility.ts';
+import {
+  matchesLinkedStaffOption,
+  matchesRegionalFacilityFilter,
+  resolveAccountRoleVisibility,
+} from './account-role-visibility.ts';
 import {
   buildFictionalEmailSuggestion,
   normalizeLoginLocalPart,
@@ -231,17 +235,29 @@ export function initAccountForm(form: HTMLFormElement): void {
   };
 
   const syncFacilityChildren = (): void => {
+    const role = roleSelect.value;
     const selectedFacilityId = facilitySelect?.value ?? '';
+    const selectedFacilityOption = facilitySelect?.selectedOptions[0] ?? null;
+    const selectedFacilityCarrierId = (selectedFacilityOption?.dataset.carrierId ?? '').trim();
+    const selectedCarrierId = carrierSelect ? carrierSelect.value : null;
 
     if (linkedStaffSelect) {
       for (const option of Array.from(linkedStaffSelect.options)) {
         const optionFacilityId = option.dataset.facilityId ?? '';
+        const optionCarrierId = option.dataset.carrierId ?? '';
         if (optionFacilityId === '') {
           option.hidden = false;
           option.disabled = false;
           continue;
         }
-        const matches = selectedFacilityId !== '' && optionFacilityId === selectedFacilityId;
+        const matches = matchesLinkedStaffOption(
+          role,
+          optionFacilityId,
+          optionCarrierId,
+          selectedFacilityId,
+          selectedFacilityCarrierId,
+          selectedCarrierId
+        );
         option.hidden = !matches;
         option.disabled = !matches;
         if (!matches && option.selected) {
@@ -328,7 +344,7 @@ export function initAccountForm(form: HTMLFormElement): void {
   roleSelect.addEventListener('change', syncByRole);
   carrierSelect?.addEventListener('change', () => {
     syncRegionalFacilities();
-    syncFictionalEmailHelper();
+    syncFacilityChildren();
   });
   facilitySelect?.addEventListener('change', syncFacilityChildren);
   displayNameInput?.addEventListener('input', syncFictionalEmailHelper);

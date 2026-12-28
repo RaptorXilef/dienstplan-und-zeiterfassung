@@ -541,7 +541,7 @@ final class AccountManagementController extends AbstractController
                     role: $newRole,
                     facilityId: $newRole->isFacilityScoped() ? $facilityId : null,
                     carrierId: ($newRole->isCarrierScoped() || $newRole->isRegionalScoped()) ? $carrierId : null,
-                    linkedStaffId: $newRole->isFacilityScoped() ? $linkedStaffId : null,
+                    linkedStaffId: $linkedStaffId,
                     allowedAreaIds: $newRole === UserRole::Planer ? $allowedAreaIds : [],
                     permissionGroupId: $actor->isSystemAdmin() ? $permissionGroupId : $targetUser->getPermissionGroupIdString(),
                     delegatedPermissions: $delegatedPermissions,
@@ -673,7 +673,7 @@ final class AccountManagementController extends AbstractController
         $targetFacilityId = $rawFacilityId !== '' ? $this->parseFacilityId($rawFacilityId) : null;
         $rawCarrierId = trim($request->request->getString('target_carrier_id'));
         $targetCarrierId = $rawCarrierId !== '' ? $this->parseCarrierId($rawCarrierId) : null;
-        $staffLinkMode = trim($request->request->getString('staff_link_mode', PromoteUserCommand::STAFF_LINK_DETACH));
+        $staffLinkMode = trim($request->request->getString('staff_link_mode', PromoteUserCommand::STAFF_LINK_KEEP));
         $regionalFacilityIds = $this->parseRegionalFacilityIds($request->request->all('regional_facility_ids'));
 
         try {
@@ -683,7 +683,7 @@ final class AccountManagementController extends AbstractController
                 targetRole: $targetRole,
                 targetFacilityId: $targetFacilityId,
                 targetCarrierId: $targetCarrierId,
-                staffLinkMode: $staffLinkMode !== '' ? $staffLinkMode : PromoteUserCommand::STAFF_LINK_DETACH,
+                staffLinkMode: $staffLinkMode !== '' ? $staffLinkMode : PromoteUserCommand::STAFF_LINK_KEEP,
                 regionalFacilityIds: $regionalFacilityIds,
             ));
 

@@ -51,6 +51,7 @@ final readonly class FacilitySummary
         public array $customQualifications = [],
         public array $customKitaRoles = [],
         public bool $employeesCanViewTeamSchedule = true,
+        public bool $employeesCanViewLivePresence = false,
         public string $kioskCardSortOrder = 'alphabetical',
         public ?int $kioskPinRetentionDays = 30,
         public ?string $kioskCode = null,

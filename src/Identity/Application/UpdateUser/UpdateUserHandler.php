@@ -15,6 +15,7 @@ use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\CreateUser\CreateUserHandler;
 use App\Identity\Application\Port\PermissionGroupRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Application\StaffLinkScopeValidator;
 use App\Identity\Domain\AccountLifecyclePolicy;
 use App\Identity\Domain\LastSuperAdminProtectionException;
 use App\Identity\Domain\PrivilegeEscalationException;
@@ -40,6 +41,7 @@ final readonly class UpdateUserHandler
         private ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
         private ?LeadApproverManagerInterface $leadApproverManager = null,
         private ?SupportTicketUserCleanupInterface $supportTicketCleanup = null,
+        private StaffLinkScopeValidator $staffLinkScopeValidator = new StaffLinkScopeValidator(),
     ) {
     }
 
@@ -227,11 +229,22 @@ final readonly class UpdateUserHandler
             $user->setFictionalEmail($command->isFictionalEmail);
         }
 
+        if ($command->linkedStaffId !== null) {
+            $this->staffLinkScopeValidator->assertCanLinkStaff(
+                actor: $command->actor,
+                targetRole: $command->role,
+                targetFacilityId: $command->role->isFacilityScoped() ? $command->facilityId : null,
+                targetFacility: $newFacility,
+                targetCarrierId: ($command->role->isCarrierScoped() || $command->role->isRegionalScoped()) ? $command->carrierId : null,
+                linkedStaffId: $command->linkedStaffId,
+            );
+        }
+
         $user->setDisplayName($command->displayName);
         $user->assignRoleAndScope(
             role: $command->role,
             facilityId: $command->role->isFacilityScoped() ? $command->facilityId : null,
-            linkedStaffId: $command->role->isFacilityScoped() ? $command->linkedStaffId : null,
+            linkedStaffId: $command->linkedStaffId,
             allowedAreaIds: $command->role === UserRole::Planer ? $command->allowedAreaIds : [],
             carrierId: ($command->role->isCarrierScoped() || $command->role->isRegionalScoped()) ? $command->carrierId : null,
         );

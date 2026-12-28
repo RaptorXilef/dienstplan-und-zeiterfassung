@@ -164,6 +164,7 @@ final readonly class TransferStaffMemberHandler
             defaultDistributionMode: $sourceStaff->defaultDistributionMode,
             defaultFixedWeekdayHours: $sourceStaff->defaultFixedWeekdayHours,
             shiftTimeTemplates: $sourceStaff->shiftTimeTemplates,
+            isScheduledInRoster: $sourceStaff->isScheduledInRoster,
         );
 
         $linkedUserSummary = $this->userTransferPort->findLinkedUserSummaryByStaff($sourceFacility->id, $sourceStaff->id);

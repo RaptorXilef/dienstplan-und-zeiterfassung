@@ -72,12 +72,13 @@ final readonly class ShiftChangeProposalService
         FacilityId $facilityId,
         AuthenticatedActorInterface $actor,
         ?string $selectedDateIso = null,
+        bool $personalHomeOnly = false,
     ): ShiftChangeHubView {
         $facility = $this->requireFacility($facilityId);
         $defaultDate = $this->resolveDefaultWorkDate($selectedDateIso);
         $defaultWeek = IsoWeek::fromDate($defaultDate);
-        $canApproveLead = $this->leadApprovalPolicy?->canActorApproveFacilityLeadRequest($actor, $facility->id) ?? false;
-        $isPlannerOrManager = $this->policy->canEditAny($actor) || $canApproveLead;
+        $canApproveLead = !$personalHomeOnly && ($this->leadApprovalPolicy?->canActorApproveFacilityLeadRequest($actor, $facility->id) ?? false);
+        $isPlannerOrManager = !$personalHomeOnly && ($this->policy->canEditAny($actor) || $canApproveLead);
         $linkedStaffId = $actor->getLinkedStaffId();
 
         $snapshot = $this->resolveSnapshotForYear($facility, $defaultWeek->year);
@@ -114,10 +115,10 @@ final readonly class ShiftChangeProposalService
 
         $linkedStaffName = $linkedStaffId !== null ? ($staffById[$linkedStaffId->toString()]->displayName ?? null) : null;
 
-        $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
+        $isEmployeeViewer = $personalHomeOnly || $actor->highestRole() === UserRole::Mitarbeiter;
         $staffOptions = [];
         foreach ($snapshot->staffMembers as $member) {
-            if (!$member->isActive) {
+            if (!$member->isActive || !$member->isScheduledInRoster) {
                 continue;
             }
             $isOwn = $this->policy->isOwnStaffRow($actor, $member);
@@ -126,7 +127,7 @@ final readonly class ShiftChangeProposalService
             }
             $dayEntry = $this->findDayEntry($snapshot, $member->id, $defaultDate);
             $isSick = $dayEntry !== null && $this->absenceCatalog->isSickLeaveNote($dayEntry->dayNote);
-            $maskSensitive = $this->policy->shouldMaskSensitiveNote($actor, $member, $isOwn);
+            $maskSensitive = $personalHomeOnly ? !$isOwn : $this->policy->shouldMaskSensitiveNote($actor, $member, $isOwn);
             $statusHint = null;
             if ($isSick) {
                 $statusHint = $maskSensitive
@@ -141,7 +142,7 @@ final readonly class ShiftChangeProposalService
                 'displayName' => ($isEmployeeViewer && !$isOwn) ? $member->publicScheduleName() : $member->displayName,
                 'areaName' => $member->areaId !== null ? ($areaNamesById[$member->areaId->toString()] ?? null) : null,
                 'isOwn' => $isOwn,
-                'canEdit' => $this->policy->canEditStaffRow($actor, $member),
+                'canEdit' => !$personalHomeOnly && $this->policy->canEditStaffRow($actor, $member),
                 'statusHint' => $statusHint,
                 'isSickOnSelectedDate' => $isSick,
             ];
@@ -165,8 +166,8 @@ final readonly class ShiftChangeProposalService
                 && $proposal->getPartnerStaffId() !== null
                 && $linkedStaffId->equals($proposal->getPartnerStaffId());
             $requiresLead = $this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $proposal->getPartnerStaffId());
-            $canManage = $this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff);
-            $canViewInPlannerQueue = $canManage || ($requiresLead && $this->canManageProposal($actor, $initiatorStaff, $partnerStaff));
+            $canManage = !$personalHomeOnly && $this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff);
+            $canViewInPlannerQueue = !$personalHomeOnly && ($canManage || ($requiresLead && $this->canManageProposal($actor, $initiatorStaff, $partnerStaff)));
 
             if (!$isInitiator && !$isPartner && !$canViewInPlannerQueue) {
                 continue;
@@ -224,7 +225,7 @@ final readonly class ShiftChangeProposalService
         $workDate = $this->parseWorkDate($command->workDateIso);
         $snapshot = $this->requireSnapshot($facility, IsoWeek::fromDate($workDate)->year);
 
-        $isPlannerOrManager = $this->policy->canEditAny($command->actor);
+        $isPlannerOrManager = !$command->personalHomeOnly && $this->policy->canEditAny($command->actor);
         $linkedStaffId = $command->actor->getLinkedStaffId();
 
         if ($command->initiatorStaffId !== null) {
@@ -236,8 +237,8 @@ final readonly class ShiftChangeProposalService
         }
 
         $initiatorStaff = $this->findStaffById($snapshot, $initiatorStaffId);
-        if ($initiatorStaff === null || !$initiatorStaff->isActive) {
-            throw new ScheduleInputValidationException('Der ausgewaehlte Mitarbeiter wurde nicht gefunden oder ist inaktiv.');
+        if ($initiatorStaff === null || !$initiatorStaff->isActive || !$initiatorStaff->isScheduledInRoster) {
+            throw new ScheduleInputValidationException('Der ausgewaehlte Mitarbeiter wurde nicht gefunden, ist inaktiv oder nicht im Wochen-Dienstplan eingeplant.');
         }
 
         $isSelf = $linkedStaffId !== null && $linkedStaffId->equals($initiatorStaffId);
@@ -250,8 +251,8 @@ final readonly class ShiftChangeProposalService
         $partnerStaff = null;
         if ($command->partnerStaffId !== null) {
             $partnerStaff = $this->findStaffById($snapshot, $command->partnerStaffId);
-            if ($partnerStaff === null || !$partnerStaff->isActive) {
-                throw new ScheduleInputValidationException('Der ausgewaehlte Kollege wurde nicht gefunden oder ist inaktiv.');
+            if ($partnerStaff === null || !$partnerStaff->isActive || !$partnerStaff->isScheduledInRoster) {
+                throw new ScheduleInputValidationException('Der ausgewaehlte Kollege wurde nicht gefunden, ist inaktiv oder nicht im Wochen-Dienstplan eingeplant.');
             }
         }
 
@@ -335,7 +336,7 @@ final readonly class ShiftChangeProposalService
         }
 
         $requiresLeadApproval = $this->requiresLeadApprovalForProposal($facility->id, $initiatorStaff->id, $partnerStaff?->id);
-        $canManageThisProposal = $this->canManageProposalForFacility($facility, $command->actor, $initiatorStaff, $partnerStaff);
+        $canManageThisProposal = !$command->personalHomeOnly && $this->canManageProposalForFacility($facility, $command->actor, $initiatorStaff, $partnerStaff);
         $applyDirectly = $command->applyImmediately
             && $command->type !== ShiftChangeProposalType::ShiftSwap
             && !$requiresLeadApproval;
@@ -584,6 +585,7 @@ final readonly class ShiftChangeProposalService
         string $proposalId,
         AuthenticatedActorInterface $actor,
         ?string $decisionReason = null,
+        bool $personalHomeOnly = false,
     ): ShiftChangeProposalEntity {
         $facility = $this->requireFacility($facilityId);
         $proposal = $this->requireProposal($facility->id, $proposalId);
@@ -606,7 +608,7 @@ final readonly class ShiftChangeProposalService
             && $linkedStaffId->equals($proposal->getPartnerStaffId());
 
         $requiresLeadApproval = $this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $proposal->getPartnerStaffId());
-        if (!$isPartnerOnPendingSwap && !$this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff)) {
+        if (!$isPartnerOnPendingSwap && ($personalHomeOnly || !$this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff))) {
             throw new ScheduleAccessDeniedException($requiresLeadApproval ? 'Schichtaenderungen der Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber entschieden werden.' : 'Keine Berechtigung zum Ablehnen dieses Aenderungsvorschlags.');
         }
 

@@ -8,12 +8,12 @@ Dieses Kapitel richtet sich an **Einrichtungsleitungen**, **Dienstplaner** (sofe
 
 Bereiche strukturieren deine Einrichtung - zum Beispiel `Krippe`, `Elementar`, `Hort`, `Etage 1`, `Kueche` oder `Leitung`.
 
-Unter `/facilities/{id}/settings` im Abschnitt **"Bereiche / Etagen"** kannst du:
+Unter `/facilities/{id}/settings` im Tab **"Bereiche"** kannst du:
 
 - **Neue Bereiche anlegen** (Name frei waehlbar).
 - **Bestehende Bereiche umbenennen** (alle zugeordneten Mitarbeitenden und Besetzungsregeln uebernehmen den neuen Namen automatisch).
-- **Reihenfolge anpassen:** Die Reihenfolge bestimmt die Gruppierung in der Wochen-Planungsmatrix und im gedruckten Bereichs-/Etagenplan.
-- **Bereiche loeschen:** Nicht mehr benoetigte Bereiche lassen sich entfernen; dort zugeordnete Mitarbeitende werden dabei sauber auf "Ohne Bereich" umgestellt.
+- **Reihenfolge anpassen:** Ueber die tastatur- und touchfreundlichen (`>= 44px`) **`Hoch`- / `Runter`-Buttons** direkt am Bereich (`POST /facilities/{id}/settings/areas/reorder`). Die Reihenfolge bestimmt die Gruppierung in der Wochen-Planungsmatrix und im gedruckten Bereichs-/Etagenplan.
+- **Bereiche loeschen:** Ueber einen Bestaetigungsdialog (`<dialog class="app-dialog">`) lassen sich nicht mehr benoetigte Bereiche entfernen; dort zugeordnete Mitarbeitende werden dabei sauber auf "Ohne Bereich" umgestellt.
 
 ---
 
@@ -39,8 +39,11 @@ Im Mitarbeiterformular (`/facilities/{id}/staff/{staffId}/edit`) unterstuetzt je
 Unter `/facilities/{id}/staff` siehst du alle Mitarbeitenden des aktuellen Planungsjahres:
 
 - **Neuen Mitarbeitenden anlegen (`/facilities/{id}/staff/new`)** oder **bearbeiten (`/facilities/{id}/staff/{staffId}/edit`)**.
-- **Anzeigereihenfolge aendern:** Bestimmt die Reihenfolge in der Planungsmatrix und in Listen.
-- **Aktiv / Inaktiv schalten:** Ausgeschiedene oder pausierte Personen koennen auf inaktiv gesetzt werden, ohne historische Wochenplaene zu verlieren.
+- **Schnellzugriff auf `Mehrzeit-Gutschriften`:** Fuer berechtigte Rollen steht oben in der Aktionsleiste direkt der Link **`Mehrzeit-Gutschriften`** (`/facilities/{facilityId}/overtime-credits`).
+- **Client-Filterleiste (Suche, Bereich & Status):** Ueber der Tabelle filterst du ohne Seiten-Neuladen live nach **Name, Kuerzel oder Personalnummer**, **Bereich** sowie **Status (`Alle` / `Aktiv` / `Inaktiv`)** inklusive aktuellem Trefferzaehler (**`X von Y Mitarbeitenden`**). Ist ein Filter aktiv, werden die Sortier-Buttons automatisch ausgeblendet, damit keine unvollstaendige Reihenfolge gespeichert wird.
+- **Anzeigereihenfolge aendern (`Hoch` / `Runter`):** Bei unveraenderter Gesamtliste (ohne aktiven Filter und fuer Planer ohne Bereichsbeschraenkung) stehen je Zeile touch- und tastaturfreundliche **`Hoch`- / `Runter`-Buttons** (`>= 44px`, `POST /facilities/{id}/staff/reorder`) bereit. Die Reihenfolge steuert die Anzeige in der Planungsmatrix und in Listen.
+- **Aktiv / Inaktiv schalten:** Ausgeschiedene oder pausierte Personen koennen auf inaktiv gesetzt werden, ohne historische Wochenplaene zu verlieren. Das **Deaktivieren** ist durch einen Bestaetigungsdialog (`<dialog class="app-dialog">`) mit Hinweis auf den Erhalt historischer Daten abgesichert; das Wiederaktivieren erfolgt direkt.
+- **Reiner Zeiterfassungs-Modus (`Nur Zeiterfassung`-Badge):** Mitarbeitende mit deaktiviertem Schalter **`Im Wochen-Dienstplan einplanen`** erscheinen in der Mitarbeiterliste mit dem kompakten Info-Badge **`Nur Zeiterfassung`**.
 - **Dauerhaft loeschen:** Nur fuer Einrichtungsleitung, Admin, Superadmin oder ausdruecklich berechtigte Traeger moeglich - fuer Dienstplaner immer gesperrt.
 
 ### Basisdaten & Startsalden
@@ -49,11 +52,11 @@ Fuer jeden Mitarbeitenden pflegst du:
 
 - **Anzeigename** (erscheint im Dienstplan und auf Berichten), optionaler **oeffentlicher Anzeigename / Plan-Kuerzel** (z. B. `"Anna M."` oder `"AM"` fuer den Datenschutz im Team-Dienstplan) und optionale **Personalnummer** (auch nutzbar fuer fiktive Traeger-Login-Adressen).
 - **Stammbereich / Etage** (fuer Gruppierung, Besetzungsregeln und Bereichsplan) sowie optionale zusaetzliche Einsatzbereiche (Springer).
-- **Startwerte fuer das Planungsjahr:** Ueberstunden-Startsaldo (in Minuten, positiv oder negativ), Jahresurlaubsanspruch (Tage) inkl. Resturlaub aus dem Vorjahr, AZV-Tage und Regenerationstage (RT). Diese Werte werden beim [Jahreswechsel](06-berichte-zeiterfassung-und-jahreswechsel.md) automatisch fuer das Folgejahr uebernommen.
+- **Startwerte fuer das Planungsjahr:** Ueberstunden-Startsaldo (in Minuten, positiv oder negativ - inklusive **Live-`h:mm`-Vorschau** direkt unter dem Eingabefeld, z. B. `= +2:00 h`, `= -1:30 h` oder `= 0:00 h`, auch bei der dauerhaften Versetzung), Jahresurlaubsanspruch (Tage) inkl. Resturlaub aus dem Vorjahr, AZV-Tage und Regenerationstage (RT). Diese Werte werden beim [Jahreswechsel](06-berichte-zeiterfassung-und-jahreswechsel.md) automatisch fuer das Folgejahr uebernommen.
 
 ### Gefuehrter Modus (4-Schritte-Onboarding-Wizard) beim Anlegen (`/facilities/{id}/staff/new`)
 
-Beim Anlegen eines neuen Mitarbeitenden startet das Formular standardmaessig im **Gefuehrten Modus** (`Gefuehrter Modus`). Kurze Ja/Nein-Fragen in Klartext blenden ausschliesslich die jeweils benoetigten Detailfelder ein; saemtliche Felder bleiben dabei in einem einzigen Formular gebuendelt, sodass zu jedem Zeitpunkt verlustfrei umgeschaltet werden kann.
+Beim Anlegen eines neuen Mitarbeitenden startet das Formular standardmaessig im **Gefuehrten Modus** (`Gefuehrter Modus`). Kurze Ja/Nein-Fragen in Klartext blenden ausschliesslich die jeweils benoetigten Detailfelder ein; doppelte Experten-Steuerelemente unterhalb der Frage-Karten bleiben im gefuehrten Modus ausgeblendet (`data-wizard-only-expert`). Saemtliche Felder bleiben dabei in einem einzigen Formular gebuendelt, sodass zu jedem Zeitpunkt verlustfrei umgeschaltet werden kann. Der gemeinsame **Ungespeichert-Schutz** (`assets/ui/unsaved-changes.ts`) warnt ausserdem vor versehentlichem Verlassen des Formulars mit ungespeicherten Eingaben.
 
 - **1-Klick-Umschaltung auf Expertenansicht:** Ueber den Umschalter oben rechts (`Gefuehrter Modus` | `Alle Felder (Expertenansicht)`) wechselst du jederzeit ohne Datenverlust zwischen der schrittweisen Fuehrung und der gewohnten Vollansicht aller Formularfelder. Beim Zurueckwechseln uebernimmt der gefuehrte Modus automatisch deine eingestellten Werte (z. B. Gleitzeit-Modus, Homeoffice, Nicht-Einrichtungstage, angelegte Vertragsphasen oder Kita-Zusatzfunktionen).
 - **Schritt 1 - Wer ist die Person?**
@@ -85,12 +88,12 @@ Beim Anlegen eines neuen Mitarbeitenden startet das Formular standardmaessig im 
 
 Beim Bearbeiten bestehender Mitarbeitender steht oben im Seitenkopf neben **`Zurueck zur Liste`** der direkte Sprung-Button **`Regeln im Regel-Studio oeffnen`** (`GET /facilities/{facilityId}/automation?staff={staffId}#regel-studio`). Dieser oeffnet das zentrale **Regel-Studio** und hebt die zugehoerige Mitarbeiterkarte direkt hervor - so werden persoenliche Planungsregeln, Regelvorlagen und flexible rollierende Zeitraeume ausschliesslich an einer zentralen Stelle ohne doppelte Pflege verwaltet (siehe [Kapitel 04 - Zentrales Regel-Studio](04-dienstplanung-und-automatisierung.md#21-zentrales-regel-studio-phase-24c---einrichtungs---mitarbeiterregeln-auf-einen-blick)).
 
-Alle Stammdaten-Angaben sind in **vier uebersichtliche In-Page-Reiter (Sub-Tabs)** mit gemeinsamen `"Auswirkung:"`-Beschreibungen, laienverstaendlichen **`(i)`-Kita-Beispielen** und einer gemeinsamen Speicherleiste (`"Speichert alle Aenderungen ueber alle vier Mitarbeiter-Reiter gemeinsam."`) gegliedert:
+Alle Stammdaten-Angaben sind in **vier uebersichtliche In-Page-Reiter (Sub-Tabs)** - konsistent zum Anlege-Wizard - mit gemeinsamen `"Auswirkung:"`-Beschreibungen, laienverstaendlichen **`(i)`-Kita-Beispielen**, **Ungespeichert-Schutz** (`data-track-unsaved`) und einer gemeinsamen Speicherleiste (`"Speichert alle Aenderungen ueber alle vier Mitarbeiter-Reiter gemeinsam."`) gegliedert:
 
-1. **`Stammdaten & Arbeitsschutz`:** Name, oeffentlicher Anzeigename / Plan-Kuerzel (`(i)`), Hauptbereich / Etage, Aktiv-Status, vertrauliches Geburtsdatum (`(i)`, ArbZG/JArbSchG) und Jugendschutz-Fallback; einklappbar darunter **"Weitere Stammdaten, Springer-Bereiche & Fristen (optional)"** (Personalnummer, Springer-Bereiche, Befristung, Probezeit).
-2. **`Vertrag & Arbeitsmodell`:** Basis-Vertrag (Wochenarbeitstage, Wochenstunden), **3-Stufen-Gleitzeitmodell** (`(i)`) inkl. Hybrid-Bausteinen, **Homeoffice / Telearbeit erlaubt** sowie **Flexible 3-/4-Tage-Woche & Externe Arbeitstage** (`(i)`).
+1. **`Stammdaten & Arbeitsschutz`:** Name, oeffentlicher Anzeigename / Plan-Kuerzel (`(i)`), Hauptbereich / Etage, Aktiv-Status, **Eintrittsdatum** und **Austrittsdatum** (einheitlich zum Create-Wizard), vertrauliches Geburtsdatum (`(i)`, ArbZG/JArbSchG) und Jugendschutz-Fallback (wird automatisch ausgeblendet, sobald ein Geburtsdatum eingetragen ist; stattdessen erscheint der Hinweis auf die automatische Altersberechnung); einklappbar darunter **"Weitere Stammdaten, Springer-Bereiche & Fristen (optional)"** (Personalnummer, Springer-Bereiche, Befristung, Probezeit).
+2. **`Vertrag & Arbeitsmodell`:** Basis-Vertrag (Wochenarbeitstage, Wochenstunden), **Tagessoll je Wochentag (Standard-Verteilung)**, Schalter **`Im Wochen-Dienstplan einplanen`** (Standard: aktiv; deaktivieren fuer reinen Zeiterfassungs-Modus), **3-Stufen-Gleitzeitmodell** (`(i)`) inkl. Hybrid-Bausteinen, **Homeoffice / Telearbeit erlaubt**, **Flexible 3-/4-Tage-Woche & Externe Arbeitstage** (`(i)`, blendet nur den aktiven Auswahl-/Tagesart-Zweig ein) sowie einklappbar darunter **"Zeitlich befristete Vertragsphasen & Tagesstunden-Verteilung (N)"** (`(i)`, blendet je Phase nur den aktiven Zweig `fixed_weekday_hours` vs. `flexible_pool` ein).
 3. **`Qualifikationen & Funktionen`** (mit Zaehler-Badge fuer die Summe der zugeordneten Qualifikationen und Kita-Zusatzfunktionen): Mehrfach-Qualifikationen (`(i)`), Fachkraft-Status (`(i)`), Schluesselberechtigung sowie Kita-Zusatzfunktionen inkl. Ablaufdatum (`(i)`).
-4. **`Urlaub, Salden & Phasen`:** Ein-/Austrittsdatum, anteiliger Urlaubsrechner, Jahresurlaub, vertraulicher Zusatzurlaub, Resturlaub Vorjahr, Ueberstunden-Uebertrag, AZV- und RT-Tage (`(i)`), sowie einklappbare Bereiche fuer **"Zeitlich befristete Vertragsphasen & Tagesstunden-Verteilung (N)"** (`(i)`) und (vertraulich) **"Ruhende Phasen (Elternzeit, Mutterschutz, Beschaeftigungsverbot) (N)"**.
+4. **`Urlaub & Salden`:** Anteiliger Urlaubsrechner (nutzt automatisch Eintritts-/Austrittsdatum aus Tab 1), Jahresurlaub, vertraulicher Zusatzurlaub, Resturlaub Vorjahr, Ueberstunden-Uebertrag (inkl. Live-`h:mm`-Vorschau), AZV- und RT-Tage (`(i)`) sowie einklappbar (vertraulich) **"Ruhende Phasen (Elternzeit, Mutterschutz, Beschaeftigungsverbot) (N)"**.
 
 Tritt beim Speichern ein Validierungsfehler auf, oeffnet die Anwendung automatisch den jeweils zugehoerigen Reiter.
 
@@ -152,6 +155,53 @@ Fuer Mitarbeitende ohne feste Kita-Gruppenschichten oder mit einer Mischung aus 
      - **Flexibel aus Auswahl (Auto-Planer waehlt optimal):** Lege die Anzahl Tage pro Woche (`1-4`) und die erlaubten Wochentage (`Mo-Fr`) fest (z. B. `1 Tag aus [Di, Mi, Do]` -> Bezeichnung `Homeoffice`). Der Auto-Planer waehlt pro Woche automatisch den Wochentag mit der groessten Besetzungsreserve.
    - **Freie Bezeichnung / Taetigkeit:** Du kannst beliebige eigene Bezeichnungen (bis 60 Zeichen, ohne `|`) eintragen oder aus den Schnellvorschlaegen (`Homeoffice`, `IT`, `Buero / Verwaltung`, `MPA`, `Leitungszeit`, `Konzeption`) waehlen. Beim Anlegen oder Wechseln des Regel-Typs blendet das Mitarbeiterformular strikt nur die zum gewaehlten Typ gehoerenden Felder ein (`Fester Wochentag` vs. `Anzahl Tage pro Woche` + `Erlaubte Wochentage`), und die Mitarbeiterliste (`/facilities/{id}/staff`) zeigt den aktiven Gleitzeit-Modus direkt als kompaktes Badge an.
    - **Wichtige Abgrenzung zu `Frei`-Tagen:** Ein **Frei-Tag** (z. B. in einer 4-Tage-Woche) hat `00:00 h` Soll und verteilt die Wochenstunden auf die uebrigen Tage. Ein **Gleitzeittag** behaelt hingegen sein **volles vertragliches Tages-Soll**, zaehlt **nicht** fuer die Kita-Gruppenbesetzung und wird automatisch ueber die Stempeluhr abgerechnet. An den uebrigen festen Schichttagen derselben Person gelten weiterhin alle normalen Schicht- und Berechnungsregeln.
+
+### Schalter "Im Wochen-Dienstplan einplanen" (reine Zeiterfassungs-Profile, `isScheduledInRoster`)
+
+Fuer Personen, die zwar ihre Arbeitszeit stempeln, Monatsboegen unterschreiben und Urlaub/Krankheit beantragen sollen, aber **niemals in Gruppenschichten oder Wochenplaenen verplant werden** (z. B. freigestellte Einrichtungsleitungen, Regionalleitungen, Verwaltung oder Traeger-IT), gibt es im Mitarbeiterformular (Create-Wizard Schritt 2 und Edit-Tab **`Vertrag & Arbeitsmodell`**) den Schalter **`Im Wochen-Dienstplan einplanen`** (Standard: **Aktiv**).
+
+Wird der Schalter **deaktiviert** (Badge **`Nur Zeiterfassung`** in der Mitarbeiterliste; gespeichert im verschluesselten `extended_profile_json` unter `is_scheduled_in_roster: false`):
+
+- **100 % aktiv bleiben:** Live-Stempeluhr, Monats-Zeiterfassung (Soll aus Vertrag / Vertragsphase vs. gestempeltes Ist), EES-Unterschrift, Urlaub, Krankmeldungen, Abwesenheitsantraege, Zeitkorrekturen, Mehrzeit-Gutschriften, Ueberstundenkonto und Jahresuebersicht.
+- **Sauber ausgeblendet werden:** die Person erscheint **nicht** im Wochen-Dienstplan, **nicht** im Bereichsplan, **nicht** im Wochenplan-PDF, **nicht** im Auto-Planer, **nicht** im Regel-Studio und **nicht** in Besetzungsregeln oder als "geplant, nicht gestempelt" auf dem Leitungs-Cockpit.
+- **Ruhiger Self-Service:** In der linken Sidebar (`1. Mein Bereich`) entfaellt **`Mein Dienstplan`** (sowie fuer `ROLE_MITARBEITER` **`Mein Zeitraumplan`** und **`Bereichsplan`**); im Mitarbeiter-Cockpit entfallen die Kacheln **`Geplanter Dienst`**, **`Mein Tag heute`** und **`Meine Woche`**. Statt **"Diensttausch"** zeigt der Schnellzugriff direkt **"Zeitkorrektur"**.
+
+### Sonderfaelle aus der Praxis: Freigestellte Leitungen, Regionalbueros & Traeger-IT
+
+Durch die Kombination aus **`Im Wochen-Dienstplan einplanen`** und der **traegerweiten Mitarbeiter-Verknuepfung** (Konten mit `ROLE_LEITUNG`, `ROLE_REGIONAL_LEAD`, `ROLE_CARRIER` sowie `ROLE_ADMIN`/`ROLE_SUPER_ADMIN` duerfen mit einem Mitarbeiterdatensatz in einer beliebigen Einrichtung **desselben Traegers** verknuepft sein - und behalten diese Verknuepfung beim Rollen-Aufstieg) lassen sich vier typische Organisationsformen sauber ohne Umwege abbilden:
+
+#### 1. Freigestellte Einrichtungsleitung (ohne Dienstplan, mit Stempeluhr & EES)
+
+1. Lege unter `/facilities/{kitaId}/staff/new` den Mitarbeiterdatensatz der Leitung in der eigenen Kita an (z. B. `39 h / 5 Tage`).
+2. **Deaktiviere** in Schritt 2 (oder im Edit-Tab `Vertrag & Arbeitsmodell`) den Schalter **`Im Wochen-Dienstplan einplanen`** -> Badge `Nur Zeiterfassung`.
+3. Setze optional das Gleitzeit-Modell auf **`Reine Gleitzeit`** (und aktiviere bei Bedarf **`Homeoffice / Telearbeit erlaubt`**).
+4. Verknuepfe unter `/accounts` (oder `/accounts/{userId}/edit`) das `ROLE_LEITUNG`-Konto mit diesem Mitarbeiterdatensatz.
+
+- **Ergebnis:** Die Leitung stempelt ganz normal, unterschreibt ihre Monatsboegen (EES) und beantragt Urlaub/Krank - belegt aber keine Zeile im Wochen-Dienstplan, im Auto-Planer oder in der Gruppen-Besetzung.
+
+#### 2. Einrichtungsleitung auf einem Regionalbuero-Dienstplan (Verwaltung Kita A, eigener Datensatz im Regionalbuero)
+
+1. Lege (falls noch nicht vorhanden) unter `/facilities/new` eine Einrichtung vom Typ **`Verwaltung / Geschaeftsstelle`** (z. B. `Regionalbuero Nord`) im selben Traeger an (optional mit Bereichen wie `Leitungen`, `Verwaltung`, `IT` und aktiver Live-Stempeluhr).
+2. Erfasse die Leitung als Mitarbeiterdatensatz **im `Regionalbuero Nord`** (mit **`Im Wochen-Dienstplan einplanen`** **aktiv**, damit sie dort z. B. fuer Dienstzeiten oder Praesenzplanung erscheint).
+3. Bearbeite das `ROLE_LEITUNG`-Konto fuer **Kita A** unter `/accounts/{userId}/edit` und waehle als **Mitarbeiter-Verknuepfung** den Datensatz aus **`Regionalbuero Nord`** (die UI erlaubt genau dieselbe Einrichtung **oder** jede andere Einrichtung desselben Traegers).
+
+- **Ergebnis:** **`1. Mein Bereich`** verweist fest auf die Stamm-Einrichtung **`Regionalbuero Nord`** (mit dem Hinweis **`Stamm: Regionalbuero Nord`**), waehrend **`2. Planung & Team`** und **`3. Leitung & Einrichtung`** vollstaendig **Kita A** verwalten. Die Leitung erhaelt im Regionalbuero ausschliesslich ihre eigenen Self-Service-Rechte (Stempeluhr, eigener Plan/Kalender, eigene Zeiterfassung/EES, eigene Antraege) und **keinerlei** fremde Verwaltungsrechte auf das Regionalbuero.
+
+#### 3. Regionalleitung mit oder ohne Regionalbuero-Dienstplan
+
+1. Erfasse die Regionalleitung als Mitarbeiterdatensatz im **`Regionalbuero Nord`** (bzw. in einer der Einrichtungen desselben Traegers).
+2. Stelle **`Im Wochen-Dienstplan einplanen`** je nach Bedarf auf **Aktiv** (erscheint im Regionalbuero-Dienstplan) oder **Aus** (`Nur Zeiterfassung` - kein Wochenplan, volle Stempeluhr & EES).
+3. Verknuepfe das `ROLE_REGIONAL_LEAD`-Konto unter `/accounts` bzw. `/accounts/{userId}/edit` mit diesem Mitarbeiterdatensatz - oder befoerdere ein bestehendes Konto per **Rollen-Aufstieg** mit ausgewaehlter Option **`Mitarbeiter-Verknuepfung beibehalten`**.
+
+- **Ergebnis:** Die Regionalleitung nutzt **`1. Mein Bereich`** fuer ihre eigene Stamm-Einrichtung (`Stamm: <Name>`), **`4. Region`** fuer ihr Regional-Cockpit (`/region/dashboard`) und verwaltet im Einrichtungs-Wechsler ausschliesslich ihre zugewiesenen Einrichtungen.
+
+#### 4. Traeger-IT / Geschaeftsstelle mit eigenem Abteilungs-Dienstplan und `ROLE_CARRIER`-Rechten
+
+1. Lege unter `/admin/facility-types` (falls noch nicht vorhanden) den Einrichtungstyp **`Verwaltung / Geschaeftsstelle`** an und erstelle darunter im selben Traeger die Einrichtung **`Geschaeftsstelle / Traeger`** (z. B. mit Bereichen `IT`, `Buchhaltung`, `Personal` und aktiver Live-Stempeluhr).
+2. Lege die IT- oder Verwaltungskraefte als Mitarbeitende in **`Geschaeftsstelle / Traeger`** an - mit **`Im Wochen-Dienstplan einplanen`** **aktiv** (eigener Abteilungs-Dienstplan fuer die IT/Geschaeftsstelle, getrennt von den Kitas).
+3. Verknuepfe deren `ROLE_CARRIER`-Konto unter `/accounts` bzw. `/accounts/{userId}/edit` mit ihrem jeweiligen Mitarbeiterdatensatz in **`Geschaeftsstelle / Traeger`**. Erfolgt spaeter ein Rollen-Aufstieg (z. B. `ROLE_MITARBEITER` -> `ROLE_LEITUNG` -> `ROLE_REGIONAL_LEAD` -> `ROLE_CARRIER`), bleibt die Mitarbeiter-Verknuepfung bei **`Mitarbeiter-Verknuepfung beibehalten`** innerhalb desselben Traegers lueckenlos erhalten (inkl. MFA, Passkeys, Profilbild, Kiosk-PIN und EES-Historie).
+
+- **Ergebnis:** Die Traeger-IT hat ihren eigenen Abteilungs-Dienstplan und Self-Service unter **`1. Mein Bereich`** (`Stamm: Geschaeftsstelle / Traeger`) sowie alle Organisationsrechte unter **`5. Organisation / Traeger`** (`/carriers/{carrierId}/dashboard`).
 
 ### Freigabe "Homeoffice / Telearbeit erlaubt" in den Stammdaten
 
@@ -219,7 +269,8 @@ Ueber das Formular **"Dauerhafte Versetzung zum Stichtag"** wechselt eine Fachkr
 
 - **Vollstaendiger Erhalt der Historie:** Der bisherige Datensatz in der Quell-Einrichtung wird automatisch zum **Vortag des Stichtags** (`Stichtag - 1 Tag`) abgeschlossen (inklusive bereits angelegter zukuenftiger Planungsjahre der Quell-Einrichtung). Alle historischen Dienstplaene, Stempelzeiten und Jahresberichte bleiben zu **100 % unveraendert** erhalten.
 - **Neuer Nachfolger-Datensatz ab Stichtag:** In der Ziel-Einrichtung wird im Planungsjahr des Stichtags ein neuer, verknuepfter Stammdatensatz mit `Eintrittsdatum = Stichtag` und optional gewaehltem **Ziel-Bereich / Gruppe** angelegt. Stammdaten wie Name, Personalnummer, Vertragsparameter, Vertragsphasen, Gleitzeitmodell, Qualifikationen, Kita-Zusatzfunktionen und Homeoffice-Freigabe werden uebernommen; einrichtungsbezogene Springer-Bereiche und alte ruhende Phasen werden bewusst nicht mitkopiert.
-- **Optionale Start-Uebertraege:** Fuer den neuen Datensatz koennen **Resturlaub (Tage)**, **Ueberstunden-Uebertrag (Minuten, auch negativ moeglich)**, **AZV-Tage** und **Regenerationstage** als optionale Startwerte mitgegeben werden (Standard: `0`).
+- **Optionale Start-Uebertraege:** Fuer den neuen Datensatz koennen **Resturlaub (Tage)**, **Ueberstunden-Uebertrag (Minuten, auch negativ moeglich inkl. Live-`h:mm`-Vorschau)** sowie - nur sofern fuer die Einrichtung aktiviert - **AZV-Tage** und **Regenerationstage** als optionale Startwerte mitgegeben werden (Standard: `0`).
+- **Bestaetigungsdialog & Ungespeichert-Schutz:** Das Ausfuehren der dauerhaften Versetzung wird vor dem Absenden ueber einen Bestaetigungsdialog (`<dialog class="app-dialog">`, `#confirm-permanent-transfer-dialog`) bestaetigt; ungespeicherte Eingaben in beiden Mobilitaets-Formularen werden durch `assets/ui/unsaved-changes.ts` (`data-track-unsaved`) geschuetzt.
 - **Automatische Konto-Umstellung (`app_user`):** Ist ein einrichtungsbezogenes Benutzerkonto verknuepft, bleiben Login-E-Mail, Kennzeichnung als fiktive Adresse, Passwort, Authenticator-App (TOTP), Wiederherstellungscodes, WebAuthn-Passkeys, Profilbild, Design-Modus, Arbeitsort-Voreinstellung, Kiosk-PIN, Berechtigungsgruppe und delegierte Rechte **ohne Unterbrechung** erhalten; lediglich alte Bereichseinschraenkungen (`allowedAreaIds`) der bisherigen Einrichtung werden automatisch bereinigt.
   - Liegt der **Stichtag heute oder in der Vergangenheit**, erfolgt die Umstellung des Kontos **sofort** atomar mit der Versetzung.
   - Liegt der **Stichtag in der Zukunft**, wird die Umstellung automatisch vorgemerkt und am/ab Stichtag durch den Aufbewahrungs-Lauf (`POST /cron/account-retention`, CLI `app:identity:process-retention` oder `/admin/system`) durchgefuehrt.
@@ -231,7 +282,7 @@ Fuer temporaere Vertretungen (z. B. Krankheits- oder Urlaubsvertretung in einer 
 
 - **Zeitraum & Ueberschneidungsschutz:** Gueltig fuer aktive Mitarbeitende innerhalb ihres Beschaeftigungszeitraums (`Eintritt` bis `Austritt`). Ueberschneidende aktive Abordnungen derselben Person sowie identische Quell- und Ziel-Einrichtungen werden automatisch verhindert.
 - **Automatische Rueckkehr:** Nach Ablauf des Enddatums endet die Abordnung **vollautomatisch** - in der Stamm-Einrichtung ist die Person am Folgetag wieder regulaer planbar und die temporaere Aushilfe-Zeile in der Ziel-Einrichtung verschwindet ohne manuellen Nachbearbeitungsaufwand.
-- **Vorzeitige Beendigung & Stornierung:** In der Tabelle **"Bisherige & aktive Abordnungen"** stehen fuer aktive und geplante Eintraege zwei Aktionen bereit:
+- **Vorzeitige Beendigung & Stornierung (mit `<dialog>`-Bestaetigung):** In der Tabelle **"Bisherige & aktive Abordnungen"** stehen fuer aktive und geplante Eintraege zwei Aktionen bereit, jeweils abgesichert durch einen Bestaetigungsdialog (`<dialog class="app-dialog">`) mit kurzem Folgehinweis:
   - **`Vorzeitig beenden`:** Verkuerzt das Enddatum auf ein frueheres Datum zwischen Startdatum und bisherigem Enddatum (sichtbar, solange die Abordnung noch nicht am selben Tag endet).
   - **`Stornieren`:** Hebt die Abordnung vollstaendig auf; die Fachkraft ist sofort wieder vollstaendig in der Stamm-Einrichtung planbar.
 - **Zustaendigkeitsbereich (RBAC):** `ROLE_CARRIER` (mit `staff.edit`) kann Abordnungen zwischen allen Einrichtungen des eigenen Traegers anlegen, verkuerzen oder stornieren; `ROLE_REGIONAL_LEAD` ausschliesslich zwischen Einrichtungen, die dem eigenen Regionalbereich zugeordnet sind.

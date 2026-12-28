@@ -62,6 +62,7 @@ final readonly class CreateStaffMemberCommand
         public bool $remoteWorkAllowed = false,
         public DailyDistributionMode $defaultDistributionMode = DailyDistributionMode::Even,
         public array $defaultFixedWeekdayHours = [],
+        public bool $isScheduledInRoster = true,
     ) {
     }
 }

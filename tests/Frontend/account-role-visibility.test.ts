@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  matchesLinkedStaffOption,
   matchesRegionalFacilityFilter,
   resolveAccountRoleVisibility,
 } from '../../assets/identity/account-role-visibility.ts';
@@ -14,7 +15,7 @@ describe('account-role-visibility pure logic', () => {
       assert.equal(vis.showRegionalFacilitiesSection, true);
       assert.equal(vis.showRegionalLeadDelegations, true);
       assert.equal(vis.showFacilitySection, false);
-      assert.equal(vis.showLinkedStaffSection, false);
+      assert.equal(vis.showLinkedStaffSection, true);
       assert.equal(vis.showAreasSection, false);
       assert.equal(vis.showLeitungDelegations, false);
       assert.equal(vis.showPlanerDelegations, false);
@@ -47,7 +48,26 @@ describe('account-role-visibility pure logic', () => {
       const admin = resolveAccountRoleVisibility('ROLE_ADMIN', true);
       assert.equal(admin.showCarrierSection, false);
       assert.equal(admin.showFacilitySection, false);
+      assert.equal(admin.showLinkedStaffSection, true);
       assert.equal(admin.showRegionalFacilitiesSection, false);
+    });
+  });
+
+  describe('matchesLinkedStaffOption', () => {
+    it('enforces strict same-facility scope for ROLE_MITARBEITER and ROLE_PLANER', () => {
+      assert.equal(matchesLinkedStaffOption('ROLE_MITARBEITER', 'fac-a', 'car-1', 'fac-a', 'car-1', null), true);
+      assert.equal(matchesLinkedStaffOption('ROLE_MITARBEITER', 'fac-b', 'car-1', 'fac-a', 'car-1', null), false);
+      assert.equal(matchesLinkedStaffOption('ROLE_PLANER', 'fac-b', 'car-1', 'fac-a', 'car-1', null), false);
+    });
+
+    it('allows same-carrier cross-facility linking for ROLE_LEITUNG, ROLE_REGIONAL_LEAD, and ROLE_CARRIER', () => {
+      assert.equal(matchesLinkedStaffOption('ROLE_LEITUNG', 'fac-b', 'car-1', 'fac-a', 'car-1', null), true);
+      assert.equal(matchesLinkedStaffOption('ROLE_LEITUNG', 'fac-c', 'car-2', 'fac-a', 'car-1', null), false);
+      assert.equal(matchesLinkedStaffOption('ROLE_REGIONAL_LEAD', 'fac-b', 'car-1', '', '', 'car-1'), true);
+      assert.equal(matchesLinkedStaffOption('ROLE_REGIONAL_LEAD', 'fac-c', 'car-2', '', '', 'car-1'), false);
+      assert.equal(matchesLinkedStaffOption('ROLE_CARRIER', 'fac-b', 'car-1', '', '', 'car-1'), true);
+      assert.equal(matchesLinkedStaffOption('ROLE_CARRIER', 'fac-standalone', '', '', '', 'car-1'), false);
+      assert.equal(matchesLinkedStaffOption('ROLE_ADMIN', 'fac-standalone', '', '', '', null), true);
     });
   });
 

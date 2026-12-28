@@ -1,4 +1,8 @@
+import { initOvertimeMinutesPreviews } from './overtime-format.ts';
+
 export function initStaffMobilityForm(form: HTMLFormElement): void {
+  initOvertimeMinutesPreviews(form);
+
   const facilitySelect = form.querySelector<HTMLSelectElement>('[data-mobility-facility-select]');
   const areaSelect = form.querySelector<HTMLSelectElement>('[data-mobility-area-select]');
   if (!facilitySelect || !areaSelect) {

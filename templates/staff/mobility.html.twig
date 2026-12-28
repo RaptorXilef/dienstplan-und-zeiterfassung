@@ -39,6 +39,7 @@
         action="{{ path('app_staff_secondment_create', {id: facility.id.toString, staffId: staff.id.toString}) }}"
         class="form-stack"
         data-mobility-form
+        data-track-unsaved
       >
         <input type="hidden" name="_token" value="{{ csrf_token('staff_secondment_create_' ~ staff.id.toString) }}">
 
@@ -168,19 +169,39 @@
                     {% if sec.active %}
                       <div class="inline-form">
                         {% if item.canShorten %}
-                          <form method="post" action="{{ path('app_staff_secondment_cancel', {id: facility.id.toString, secondmentId: sec.id}) }}" class="inline-form">
+                          <form id="shorten-secondment-form-{{ sec.id }}" method="post" action="{{ path('app_staff_secondment_cancel', {id: facility.id.toString, secondmentId: sec.id}) }}" class="inline-form">
                             <input type="hidden" name="_token" value="{{ csrf_token('staff_secondment_cancel_' ~ sec.id) }}">
                             <input type="hidden" name="redirect_staff_id" value="{{ staff.id.toString }}">
                             <label class="sr-only" for="shorten-date-{{ sec.id }}">Neues Enddatum</label>
                             <input id="shorten-date-{{ sec.id }}" type="date" name="shorten_to_date" min="{{ sec.startDate }}" max="{{ sec.endDate }}" value="{{ todayIso >= sec.startDate and todayIso < sec.endDate ? todayIso : sec.startDate }}">
-                            <button type="submit" class="btn btn-secondary">Vorzeitig beenden</button>
+                            <button type="button" class="btn btn-secondary" data-dialog-open="shorten-secondment-dialog-{{ sec.id }}">Vorzeitig beenden</button>
                           </form>
+                          <dialog id="shorten-secondment-dialog-{{ sec.id }}" class="app-dialog" aria-labelledby="shorten-secondment-title-{{ sec.id }}">
+                            <h3 id="shorten-secondment-title-{{ sec.id }}">Abordnung vorzeitig beenden?</h3>
+                            <p>
+                              Die Abordnung nach <strong>{{ item.targetFacilityName }}</strong> ({{ sec.startDateGerman }} - {{ sec.endDateGerman }}) wird zum gewaehlten Datum beendet; ab dem Folgetag ist {{ staff.displayName }} wieder regulaer in {{ facility.name }} planbar.
+                            </p>
+                            <div class="form-actions">
+                              <button type="submit" form="shorten-secondment-form-{{ sec.id }}" class="btn btn-primary">Jetzt vorzeitig beenden</button>
+                              <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                            </div>
+                          </dialog>
                         {% endif %}
-                        <form method="post" action="{{ path('app_staff_secondment_cancel', {id: facility.id.toString, secondmentId: sec.id}) }}">
-                          <input type="hidden" name="_token" value="{{ csrf_token('staff_secondment_cancel_' ~ sec.id) }}">
-                          <input type="hidden" name="redirect_staff_id" value="{{ staff.id.toString }}">
-                          <button type="submit" class="btn btn-danger">Stornieren</button>
-                        </form>
+                        <button type="button" class="btn btn-danger" data-dialog-open="cancel-secondment-dialog-{{ sec.id }}">Stornieren</button>
+                        <dialog id="cancel-secondment-dialog-{{ sec.id }}" class="app-dialog" aria-labelledby="cancel-secondment-title-{{ sec.id }}">
+                          <h3 id="cancel-secondment-title-{{ sec.id }}">Abordnung stornieren?</h3>
+                          <p>
+                            Die Abordnung nach <strong>{{ item.targetFacilityName }}</strong> ({{ sec.startDateGerman }} - {{ sec.endDateGerman }}) wird vollstaendig aufgehoben und die Aushilfszeile im Zielplan entfernt.
+                          </p>
+                          <div class="form-actions">
+                            <form method="post" action="{{ path('app_staff_secondment_cancel', {id: facility.id.toString, secondmentId: sec.id}) }}">
+                              <input type="hidden" name="_token" value="{{ csrf_token('staff_secondment_cancel_' ~ sec.id) }}">
+                              <input type="hidden" name="redirect_staff_id" value="{{ staff.id.toString }}">
+                              <button type="submit" class="btn btn-danger">Abordnung stornieren</button>
+                            </form>
+                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                          </div>
+                        </dialog>
                       </div>
                     {% else %}
                       <span class="text-muted">-</span>
@@ -222,10 +243,12 @@
         {% endif %}
 
         <form
+          id="staff-permanent-transfer-form"
           method="post"
           action="{{ path('app_staff_transfer', {id: facility.id.toString, staffId: staff.id.toString}) }}"
           class="form-stack"
           data-mobility-form
+          data-track-unsaved
         >
           <input type="hidden" name="_token" value="{{ csrf_token('staff_transfer_' ~ staff.id.toString) }}">
 
@@ -321,16 +344,21 @@
                   </div>
                   <div>
                     <label for="transfer-overtime-minutes">Ueberstunden-Uebertrag (Minuten)</label>
-                    <input id="transfer-overtime-minutes" name="overtime_carryover_minutes" type="number" step="1" value="0">
+                    <input id="transfer-overtime-minutes" name="overtime_carryover_minutes" type="number" step="1" value="0" data-overtime-minutes-input data-overtime-minutes-target="transfer-overtime-preview">
+                    <span id="transfer-overtime-preview" class="form-hint tabular-nums" data-overtime-minutes-preview>= 0:00 h</span>
                   </div>
-                  <div>
-                    <label for="transfer-azv-days">AZV-Tage</label>
-                    <input id="transfer-azv-days" name="azv_days" type="number" step="0.5" value="0">
-                  </div>
-                  <div>
-                    <label for="transfer-regeneration-days">Regenerationstage</label>
-                    <input id="transfer-regeneration-days" name="regeneration_days" type="number" step="0.5" value="0">
-                  </div>
+                  {% if facility.effectiveAzvEnabled %}
+                    <div>
+                      <label for="transfer-azv-days">AZV-Tage</label>
+                      <input id="transfer-azv-days" name="azv_days" type="number" step="0.5" value="0">
+                    </div>
+                  {% endif %}
+                  {% if facility.effectiveRtEnabled %}
+                    <div>
+                      <label for="transfer-regeneration-days">Regenerationstage</label>
+                      <input id="transfer-regeneration-days" name="regeneration_days" type="number" step="0.5" value="0">
+                    </div>
+                  {% endif %}
                 </div>
               </div>
             </div>
@@ -351,9 +379,20 @@
           </div>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Dauerhafte Versetzung zum Stichtag durchfuehren</button>
+            <button type="button" class="btn btn-primary" data-dialog-open="confirm-permanent-transfer-dialog">Dauerhafte Versetzung zum Stichtag durchfuehren</button>
           </div>
         </form>
+
+        <dialog id="confirm-permanent-transfer-dialog" class="app-dialog" aria-labelledby="confirm-permanent-transfer-title">
+          <h3 id="confirm-permanent-transfer-title">Dauerhafte Versetzung bestaetigen?</h3>
+          <p>
+            <strong>{{ staff.displayName }}</strong> erhaelt in {{ facility.name }} automatisch das Austrittsdatum am Vortag des Stichtags, wird in der Ziel-{{ terms.unitSingular }} neu angelegt und ein verknuepftes Benutzerkonto wechselt zum Stichtag mit.
+          </p>
+          <div class="form-actions">
+            <button type="submit" form="staff-permanent-transfer-form" class="btn btn-primary">Versetzung jetzt ausfuehren</button>
+            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+          </div>
+        </dialog>
       {% endif %}
     </section>
   {% endif %}
