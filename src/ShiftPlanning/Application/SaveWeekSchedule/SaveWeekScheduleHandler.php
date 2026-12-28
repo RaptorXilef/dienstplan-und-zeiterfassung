@@ -966,10 +966,10 @@ final readonly class SaveWeekScheduleHandler
 
         if ($parsedIncoming === PlanningCellState::Auto) {
             if ($existingDay !== null) {
-                if ($existingDay->planningState === PlanningCellState::Pinned && $isUnchangedFromExisting) {
+                if ($isUnchangedFromExisting) {
                     return PlanningCellState::Auto;
                 }
-                if ($existingDay->planningState === PlanningCellState::Auto && $isUnchangedFromExisting) {
+                if ($incomingFlag === true) {
                     return PlanningCellState::Auto;
                 }
 

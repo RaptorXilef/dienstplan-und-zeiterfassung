@@ -533,20 +533,8 @@
             {% endif %}
 
             {% if (schedule.canEditAny or schedule.hasSensitiveAccess) and not isEmployeeViewer %}
-                {% set liveWarnings = [] %}
-                {% if schedule.coverageReport is not null %}
-                    {% for finding in schedule.coverageReport.findings %}
-                        {% if finding.status.value == 'violation' %}
-                            {% set findingText = schedule.weekdays[finding.dayOfWeek - 1].shortLabel ~ ': ' ~ finding.ruleName ~ ' (' ~ finding.scopeLabel ~ ', ' ~ finding.timeRangeLabel ~ ')' ~ (finding.issues is not empty ? ' - ' ~ finding.issues[0].formatSummary : '') %}
-                            {% set liveWarnings = liveWarnings|merge([findingText]) %}
-                        {% endif %}
-                    {% endfor %}
-                {% endif %}
-                {% for row in schedule.rows %}
-                    {% for err in row.validationErrors %}
-                        {% set liveWarnings = liveWarnings|merge([row.displayName ~ ': ' ~ err.message]) %}
-                    {% endfor %}
-                {% endfor %}
+                {% set liveWarnings = schedule.liveWarnings %}
+                {% set liveWarningCount = liveWarnings.totalCount %}
                 <section
                     class="schedule-coverage-warning-banner schedule-live-warning-panel no-print"
                     role="status"
@@ -554,28 +542,77 @@
                     aria-label="Live-Warnungen fuer KW {{ schedule.weekNumber }}"
                     data-coverage-warning-banner
                     data-live-warning-panel
-                    data-warning-state="{{ liveWarnings is empty ? 'ok' : 'warnings' }}"
-                    data-warning-count="{{ liveWarnings|length }}"
+                    data-schedule-live-warnings
+                    data-warning-state="{{ liveWarningCount == 0 ? 'ok' : 'warnings' }}"
+                    data-warning-count="{{ liveWarningCount }}"
                 >
                     <div class="schedule-live-warning-main">
-                        <strong data-coverage-warning-title>
-                            {% if liveWarnings is empty %}
-                                Alle Pruefungen OK - keine offenen Hinweise in KW {{ schedule.weekNumber }}
-                            {% else %}
-                                Live-Hinweise (nicht blockierend): {{ liveWarnings|length }} Hinweis(e) in KW {{ schedule.weekNumber }}
-                            {% endif %}
-                        </strong>
+                        <div class="schedule-live-warning-header">
+                            <strong data-coverage-warning-title>
+                                {% if liveWarningCount == 0 %}
+                                    Alle Pruefungen OK - keine offenen Hinweise in KW {{ schedule.weekNumber }}
+                                {% else %}
+                                    Live-Hinweise (nicht blockierend): {{ liveWarningCount }} Hinweis(e) in KW {{ schedule.weekNumber }}
+                                {% endif %}
+                            </strong>
+                            <span class="text-muted schedule-live-warning-hint" data-live-warning-hint>
+                                {% if liveWarningCount == 0 %}
+                                    Speichern und Weiterarbeiten bleiben jederzeit moeglich.
+                                {% else %}
+                                    Klick oder Mauszeiger auf einen Hinweis zeigt Details - Speichern bleibt jederzeit moeglich.
+                                {% endif %}
+                            </span>
+                        </div>
                         <ul
-                            class="schedule-coverage-warning-list"
+                            class="schedule-live-warning-days"
                             data-coverage-warning-list
-                            {% if liveWarnings is empty %}hidden{% endif %}
+                            {% if liveWarnings.dayGroups is empty %}hidden{% endif %}
                         >
-                            {% for warningText in liveWarnings %}
-                                <li>{{ warningText }}</li>
+                            {% for dayGroup in liveWarnings.dayGroups %}
+                                <li class="schedule-live-warning-day-row" data-live-warning-day="{{ dayGroup.dayOfWeek }}">
+                                    <span class="schedule-live-warning-day-label">{{ dayGroup.dayLabel }}:</span>
+                                    <span class="schedule-live-warning-chips">
+                                        {% for item in dayGroup.items %}
+                                            <span class="info-tip schedule-live-warning-chip-wrap" data-info-tip>
+                                                <button
+                                                    type="button"
+                                                    class="schedule-live-warning-chip tabular-nums"
+                                                    aria-expanded="false"
+                                                    aria-controls="info-tip-{{ item.id }}"
+                                                    aria-describedby="info-tip-{{ item.id }}"
+                                                    data-info-tip-trigger
+                                                    data-live-warning-chip
+                                                    data-live-warning-summary="{{ item.plainSummary }}"
+                                                >{{ item.shortLabel }}</button>
+                                                <span
+                                                    id="info-tip-{{ item.id }}"
+                                                    class="info-tip-panel schedule-live-warning-popover"
+                                                    role="tooltip"
+                                                    hidden
+                                                    data-info-tip-panel
+                                                >
+                                                    <strong class="schedule-live-warning-popover-title">{{ item.detailTitle }}</strong>
+                                                    <span class="schedule-live-warning-popover-body">{{ item.detailText }}</span>
+                                                </span>
+                                            </span>
+                                        {% endfor %}
+                                    </span>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                        <ul
+                            class="schedule-live-warning-validations"
+                            data-live-warning-validations
+                            {% if liveWarnings.employeeWarnings is empty %}hidden{% endif %}
+                        >
+                            {% for empWarn in liveWarnings.employeeWarnings %}
+                                <li
+                                    class="schedule-live-warning-validation-item"
+                                    data-live-warning-summary="{{ empWarn.plainSummary }}"
+                                >{{ empWarn.plainSummary }}</li>
                             {% endfor %}
                         </ul>
                     </div>
-                    <span class="text-muted schedule-live-warning-hint">Speichern und Weiterarbeiten bleiben jederzeit moeglich.</span>
                 </section>
             {% endif %}
 
@@ -594,7 +631,7 @@
                             class="btn btn-secondary schedule-tool-btn"
                             data-planning-tool="pin"
                             aria-pressed="false"
-                            title="Pin-Pinsel: Klick auf Auto-Dienst fixiert oder loest ihn"
+                            title="Pin-Pinsel: Klick fixiert einen Auto-Dienst oder gibt einen fixierten/manuellen Dienst fuer die Auto-Planung frei"
                         >Pin-Pinsel</button>
                         <button
                             type="button"
@@ -612,6 +649,13 @@
                             data-planning-bulk-pin
                             {% if schedule.autoGeneratedCellCount == 0 and schedule.pinnedCellCount == 0 %}disabled{% endif %}
                         >{% if schedule.autoGeneratedCellCount > 0 %}Alle Auto-Dienste fixieren{% elseif schedule.pinnedCellCount > 0 %}Fixierungen loesen{% else %}Alle Auto-Dienste fixieren{% endif %}</button>
+                        <button
+                            type="button"
+                            class="btn btn-secondary schedule-tool-btn"
+                            data-planning-unpin-all
+                            {% if schedule.pinnedCellCount == 0 %}hidden{% endif %}
+                            title="Alle fixierten Dienste dieser Kalenderwoche wieder fuer die Auto-Planung freigeben"
+                        >Alle Fixierungen loesen ({{ schedule.pinnedCellCount }})</button>
                         <button
                             type="button"
                             class="btn btn-secondary schedule-tool-btn"
@@ -671,6 +715,15 @@
                             aria-pressed="false"
                             title="Wechselt zwischen Auf Knopfdruck (Standard) und automatischer Live-Anpassung offener/Auto-Dienste bei jeder Aenderung"
                         >Live-Anpassung: Aus</button>
+                        {% if schedule.rows is not empty %}
+                            <button
+                                type="button"
+                                class="btn btn-secondary schedule-tool-btn"
+                                data-schedule-fill-remaining-toolbar
+                                {% if schedule.autoGeneratedCellCount > 0 %}hidden{% endif %}
+                                title="Ergaenzt offene Tage automatisch (manuelle, fixierte Dienste und Abwesenheiten bleiben geschuetzt)"
+                            >Rest automatisch ergaenzen</button>
+                        {% endif %}
                         <button
                             type="button"
                             class="btn btn-secondary schedule-tool-btn"
@@ -1238,11 +1291,12 @@
                                                             title="Automatisch ergaenzter Dienst im Entwurf (bei manuellem Bearbeiten oder Freigabe geschuetzt)"
                                                             {% if not day.autoGenerated %}hidden{% endif %}
                                                         >Auto</span>
+                                                        {% set hasCellPlannedContent = day.block1 is not null or day.block2 is not null or day.additionalBlocks is not empty or day.isFlextimeDay or (day.dayNote is not null and day.dayNote != '') %}
                                                         <span
                                                             class="schedule-pinned-badge"
                                                             data-pinned-badge
                                                             title="Fixierter Dienst (vor Auto-Planung und Neu-Auswuerfeln geschuetzt)"
-                                                            {% if day.planningStatus != 'pinned' %}hidden{% endif %}
+                                                            {% if day.planningStatus != 'pinned' or not hasCellPlannedContent %}hidden{% endif %}
                                                         >Fixiert</span>
                                                     </div>
                                                 {% endif %}
@@ -2225,6 +2279,20 @@
             <div class="form-actions">
                 <button type="button" class="btn btn-danger" data-confirm-leave>Ohne Speichern wechseln</button>
                 <button type="button" class="btn btn-secondary" data-dialog-close>Hier bleiben</button>
+            </div>
+        </dialog>
+
+        <dialog id="schedule-unpin-week-dialog" class="app-dialog" aria-labelledby="schedule-unpin-week-title">
+            <h2 id="schedule-unpin-week-title">Alle Fixierungen dieser Woche loesen?</h2>
+            <p data-unpin-week-summary>
+                Alle fixierten Dienste in KW {{ schedule.weekNumber }}/{{ schedule.year }} werden wieder fuer die Auto-Planung freigegeben.
+            </p>
+            <p class="text-muted">
+                Manuell bearbeitete Dienste und Abwesenheiten bleiben unveraendert. Anschliessend koennen Sie speichern oder direkt neu vervollstaendigen.
+            </p>
+            <div class="form-actions">
+                <button type="button" class="btn btn-primary" data-confirm-unpin-week>Alle Fixierungen loesen</button>
+                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
             </div>
         </dialog>
 

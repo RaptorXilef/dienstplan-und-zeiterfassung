@@ -40,6 +40,7 @@ import {
   parsePlanningMode,
 } from './live-auto-mode.ts';
 import { createLiveCoverageDialog, type LiveCoverageDialogDayMeta } from './live-coverage-dialog.ts';
+import { buildLiveWarningsModel } from './live-warnings.ts';
 import {
   applyLocalDraftToPayload,
   buildCanonicalDraftFingerprint,
@@ -53,6 +54,7 @@ import {
   activateBasePlanningTool,
   type CellPlanningStatus,
   canEraseCell,
+  countEditablePinnedCells,
   createInitialPlanningToolState,
   nextStatusAfterPinClick,
   type PlanningToolState,
@@ -679,6 +681,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const statusPill = root.querySelector<HTMLElement>('[data-save-status]');
   const saveButton = root.querySelector<HTMLButtonElement>('[data-schedule-save]');
   const fillRemainingButton = root.querySelector<HTMLButtonElement>('[data-schedule-fill-remaining]');
+  const fillRemainingToolbarButton = root.querySelector<HTMLButtonElement>('[data-schedule-fill-remaining-toolbar]');
   const rerollAutoButton = root.querySelector<HTMLButtonElement>('[data-schedule-reroll-auto]');
   const rerollToolbarButton = root.querySelector<HTMLButtonElement>('[data-schedule-reroll-toolbar]');
   const discardAutoButton = root.querySelector<HTMLButtonElement>('[data-schedule-discard-auto]');
@@ -700,6 +703,11 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const planningToolButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-planning-tool]'));
   const planningToolHint = root.querySelector<HTMLElement>('[data-planning-tool-hint]');
   const bulkPinButton = root.querySelector<HTMLButtonElement>('[data-planning-bulk-pin]');
+  const unpinAllButton = root.querySelector<HTMLButtonElement>('[data-planning-unpin-all]');
+  const unpinWeekDialogEl = document.getElementById('schedule-unpin-week-dialog');
+  const unpinWeekDialog = unpinWeekDialogEl instanceof HTMLDialogElement ? unpinWeekDialogEl : null;
+  const confirmUnpinWeekButton = unpinWeekDialog?.querySelector<HTMLButtonElement>('[data-confirm-unpin-week]') ?? null;
+  const unpinWeekSummaryEl = unpinWeekDialog?.querySelector<HTMLElement>('[data-unpin-week-summary]') ?? null;
   const autoDurationToggle = root.querySelector<HTMLButtonElement>('[data-auto-duration-toggle]');
   const undoButton = root.querySelector<HTMLButtonElement>('[data-planning-undo]');
   const redoButton = root.querySelector<HTMLButtonElement>('[data-planning-redo]');
@@ -873,28 +881,33 @@ export function initScheduleMatrix(root: HTMLElement): void {
   }
 
   function syncBulkPinButton(): void {
-    if (!bulkPinButton) {
-      return;
-    }
     const cells = Array.from(root.querySelectorAll<HTMLElement>('[data-day-cell]'));
-    const plan = resolveBulkPinAction(
-      cells.map((cell) => {
-        const row = cell.closest<HTMLTableRowElement>('[data-employee-row]');
-        const isLocked = cell.dataset.cellLocked === '1' || row?.dataset.canEdit !== '1';
-        return {
-          status: readCellPlanningStatus(cell),
-          hasShiftContent: hasCellShiftContent(cell),
-          isLocked,
-        };
-      })
-    );
-    bulkPinButton.disabled = plan.mode === 'none';
-    if (plan.mode === 'unpin_all') {
-      bulkPinButton.textContent = 'Fixierungen loesen';
-      bulkPinButton.dataset.bulkPinMode = 'unpin_all';
-    } else {
-      bulkPinButton.textContent = 'Alle Auto-Dienste fixieren';
-      bulkPinButton.dataset.bulkPinMode = plan.mode;
+    const candidates = cells.map((cell) => {
+      const row = cell.closest<HTMLTableRowElement>('[data-employee-row]');
+      const isLocked = cell.dataset.cellLocked === '1' || row?.dataset.canEdit !== '1';
+      return {
+        status: readCellPlanningStatus(cell),
+        hasShiftContent: hasCellShiftContent(cell),
+        isLocked,
+      };
+    });
+    const plan = resolveBulkPinAction(candidates);
+    const editablePinnedCount = countEditablePinnedCells(candidates);
+
+    if (bulkPinButton) {
+      bulkPinButton.disabled = plan.mode === 'none';
+      if (plan.mode === 'unpin_all') {
+        bulkPinButton.textContent = 'Fixierungen loesen';
+        bulkPinButton.dataset.bulkPinMode = 'unpin_all';
+      } else {
+        bulkPinButton.textContent = 'Alle Auto-Dienste fixieren';
+        bulkPinButton.dataset.bulkPinMode = plan.mode;
+      }
+    }
+
+    if (unpinAllButton) {
+      unpinAllButton.hidden = editablePinnedCount === 0;
+      unpinAllButton.textContent = `Alle Fixierungen loesen (${editablePinnedCount})`;
     }
   }
 
@@ -907,6 +920,9 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
     if (fillRemainingButton) {
       fillRemainingButton.hidden = hasAuto;
+    }
+    if (fillRemainingToolbarButton) {
+      fillRemainingToolbarButton.hidden = hasAuto;
     }
     if (rerollAutoButton) {
       rerollAutoButton.hidden = !hasAuto;
@@ -1639,63 +1655,110 @@ export function initScheduleMatrix(root: HTMLElement): void {
       return;
     }
 
-    const weekdayLabels: Record<number, string> = {
-      1: 'Mo',
-      2: 'Di',
-      3: 'Mi',
-      4: 'Do',
-      5: 'Fr',
-      6: 'Sa',
-      7: 'So',
-    };
-
-    const messages: string[] = [];
-    const report = schedule.coverageReport;
-    if (report?.hasActiveRules && report.violationCount > 0) {
-      for (const finding of report.findings) {
-        if (finding.status !== 'violation') {
-          continue;
-        }
-        const dayPrefix = weekdayLabels[finding.dayOfWeek] ?? `Tag ${finding.dayOfWeek}`;
-        const firstIssue = finding.issues[0]?.summary ?? '';
-        const suffix = firstIssue !== '' ? ` - ${firstIssue}` : '';
-        messages.push(`${dayPrefix}: ${finding.ruleName} (${finding.scopeLabel}, ${finding.timeRangeLabel})${suffix}`);
-      }
-    }
-
-    for (const rowDto of schedule.rows) {
-      for (const err of rowDto.validationErrors) {
-        messages.push(`${rowDto.displayName}: ${err.message}`);
-      }
-    }
-
+    const model = buildLiveWarningsModel(schedule);
     const titleEl = coverageWarningBanner.querySelector<HTMLElement>('[data-coverage-warning-title]');
+    const hintEl = coverageWarningBanner.querySelector<HTMLElement>('[data-live-warning-hint]');
     const listEl = coverageWarningBanner.querySelector<HTMLUListElement>('[data-coverage-warning-list]');
+    const validationsEl = coverageWarningBanner.querySelector<HTMLUListElement>('[data-live-warning-validations]');
 
-    coverageWarningBanner.dataset.warningState = messages.length === 0 ? 'ok' : 'warnings';
-    coverageWarningBanner.dataset.warningCount = String(messages.length);
+    coverageWarningBanner.dataset.warningState = model.totalCount === 0 ? 'ok' : 'warnings';
+    coverageWarningBanner.dataset.warningCount = String(model.totalCount);
     coverageWarningBanner.hidden = false;
 
     if (titleEl) {
       titleEl.textContent =
-        messages.length === 0
+        model.totalCount === 0
           ? `Alle Pruefungen OK - keine offenen Hinweise in KW ${schedule.weekNumber}`
-          : `Live-Hinweise (nicht blockierend): ${messages.length} Hinweis(e) in KW ${schedule.weekNumber}`;
+          : `Live-Hinweise (nicht blockierend): ${model.totalCount} Hinweis(e) in KW ${schedule.weekNumber}`;
+    }
+
+    if (hintEl) {
+      hintEl.textContent =
+        model.totalCount === 0
+          ? 'Speichern und Weiterarbeiten bleiben jederzeit moeglich.'
+          : 'Klick oder Mauszeiger auf einen Hinweis zeigt Details - Speichern bleibt jederzeit moeglich.';
     }
 
     if (listEl) {
-      if (messages.length === 0) {
+      if (model.dayGroups.length === 0) {
         listEl.replaceChildren();
         listEl.hidden = true;
       } else {
-        listEl.replaceChildren(
-          ...messages.map((text) => {
+        const dayRows: HTMLLIElement[] = [];
+        for (const dayGroup of model.dayGroups) {
+          const rowLi = document.createElement('li');
+          rowLi.className = 'schedule-live-warning-day-row';
+          rowLi.dataset.liveWarningDay = String(dayGroup.dayOfWeek);
+
+          const dayLabelEl = document.createElement('span');
+          dayLabelEl.className = 'schedule-live-warning-day-label';
+          dayLabelEl.textContent = `${dayGroup.dayLabel}:`;
+
+          const chipsWrap = document.createElement('span');
+          chipsWrap.className = 'schedule-live-warning-chips';
+
+          for (const item of dayGroup.items) {
+            const panelId = `info-tip-${item.id}`;
+            const tipWrap = document.createElement('span');
+            tipWrap.className = 'info-tip schedule-live-warning-chip-wrap';
+            tipWrap.dataset.infoTip = '';
+
+            const chipBtn = document.createElement('button');
+            chipBtn.type = 'button';
+            chipBtn.className = 'schedule-live-warning-chip tabular-nums';
+            chipBtn.setAttribute('aria-expanded', 'false');
+            chipBtn.setAttribute('aria-controls', panelId);
+            chipBtn.setAttribute('aria-describedby', panelId);
+            chipBtn.dataset.infoTipTrigger = '';
+            chipBtn.dataset.liveWarningChip = '';
+            chipBtn.dataset.liveWarningSummary = item.plainSummary;
+            chipBtn.textContent = item.shortLabel;
+
+            const panel = document.createElement('span');
+            panel.id = panelId;
+            panel.className = 'info-tip-panel schedule-live-warning-popover';
+            panel.setAttribute('role', 'tooltip');
+            panel.hidden = true;
+            panel.dataset.infoTipPanel = '';
+
+            const panelTitle = document.createElement('strong');
+            panelTitle.className = 'schedule-live-warning-popover-title';
+            panelTitle.textContent = item.detailTitle;
+
+            const panelBody = document.createElement('span');
+            panelBody.className = 'schedule-live-warning-popover-body';
+            panelBody.textContent = item.detailText;
+
+            panel.append(panelTitle, panelBody);
+            tipWrap.append(chipBtn, panel);
+            chipsWrap.append(tipWrap);
+            bindInfoPopover(tipWrap);
+          }
+
+          rowLi.append(dayLabelEl, chipsWrap);
+          dayRows.push(rowLi);
+        }
+
+        listEl.replaceChildren(...dayRows);
+        listEl.hidden = false;
+      }
+    }
+
+    if (validationsEl) {
+      if (model.employeeWarnings.length === 0) {
+        validationsEl.replaceChildren();
+        validationsEl.hidden = true;
+      } else {
+        validationsEl.replaceChildren(
+          ...model.employeeWarnings.map((warn) => {
             const li = document.createElement('li');
-            li.textContent = text;
+            li.className = 'schedule-live-warning-validation-item';
+            li.dataset.liveWarningSummary = warn.plainSummary;
+            li.textContent = warn.plainSummary;
             return li;
           })
         );
-        listEl.hidden = false;
+        validationsEl.hidden = false;
       }
     }
   }
@@ -2257,6 +2320,9 @@ export function initScheduleMatrix(root: HTMLElement): void {
   function setAutomationButtonsDisabled(disabled: boolean): void {
     if (fillRemainingButton) {
       fillRemainingButton.disabled = disabled;
+    }
+    if (fillRemainingToolbarButton) {
+      fillRemainingToolbarButton.disabled = disabled;
     }
     if (rerollAutoButton) {
       rerollAutoButton.disabled = disabled;
@@ -2895,7 +2961,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
         planningToolHint.hidden = false;
       } else if (toolState.activeTool === 'pin') {
         planningToolHint.textContent =
-          'Pin-Pinsel aktiv: Klick auf Auto-Dienst fixiert oder loest ihn (Esc = Beenden).';
+          'Pin-Pinsel aktiv: Klick fixiert einen Auto-Dienst oder gibt einen fixierten/manuellen Dienst fuer die Auto-Planung frei (Esc = Beenden).';
         planningToolHint.hidden = false;
       } else if (toolState.activeTool === 'eraser') {
         planningToolHint.textContent =
@@ -4055,12 +4121,83 @@ export function initScheduleMatrix(root: HTMLElement): void {
     syncAutoDurationToggleUi();
   }
 
+  function getEditableDayCells(): HTMLElement[] {
+    return Array.from(root.querySelectorAll<HTMLElement>('[data-day-cell]')).filter((cell) => {
+      const row = cell.closest<HTMLTableRowElement>('[data-employee-row]');
+      return cell.dataset.cellLocked !== '1' && row?.dataset.canEdit === '1';
+    });
+  }
+
+  function executeUnpinAllInWeek(): void {
+    const editableCells = getEditableDayCells();
+    let changedCount = 0;
+    for (const cell of editableCells) {
+      if (!hasCellShiftContent(cell)) {
+        continue;
+      }
+      if (readCellPlanningStatus(cell) === 'pinned') {
+        setCellPlanningStatus(cell, 'auto');
+        changedCount += 1;
+      }
+    }
+
+    if (changedCount > 0) {
+      syncAutomationToolbar();
+      pushUndoSnapshot();
+      markEditedAndSchedulePreview();
+      showToast(
+        `${changedCount} Fixierung(en) in KW ${weekStr}/${yearStr} geloest - bitte speichern oder direkt neu vervollstaendigen.`,
+        'success'
+      );
+    }
+  }
+
+  function openUnpinWeekDialog(): void {
+    const editableCells = getEditableDayCells();
+    const pinnedCount = countEditablePinnedCells(
+      editableCells.map((cell) => ({
+        status: readCellPlanningStatus(cell),
+        hasShiftContent: hasCellShiftContent(cell),
+        isLocked: false,
+      }))
+    );
+    if (pinnedCount === 0) {
+      showToast('In dieser Woche sind keine fixierten Dienste vorhanden.', 'info');
+      return;
+    }
+
+    if (unpinWeekDialog) {
+      if (unpinWeekSummaryEl) {
+        unpinWeekSummaryEl.textContent =
+          pinnedCount === 1
+            ? `1 fixierter Dienst in KW ${weekStr}/${yearStr} wird wieder fuer die Auto-Planung freigegeben.`
+            : `${pinnedCount} fixierte Dienste in KW ${weekStr}/${yearStr} werden wieder fuer die Auto-Planung freigegeben.`;
+      }
+      if (!unpinWeekDialog.open) {
+        unpinWeekDialog.showModal();
+      }
+      return;
+    }
+
+    executeUnpinAllInWeek();
+  }
+
+  if (confirmUnpinWeekButton && unpinWeekDialog) {
+    confirmUnpinWeekButton.addEventListener('click', () => {
+      unpinWeekDialog.close();
+      executeUnpinAllInWeek();
+    });
+  }
+
+  if (unpinAllButton) {
+    unpinAllButton.addEventListener('click', () => {
+      openUnpinWeekDialog();
+    });
+  }
+
   if (bulkPinButton) {
     bulkPinButton.addEventListener('click', () => {
-      const editableCells = Array.from(root.querySelectorAll<HTMLElement>('[data-day-cell]')).filter((cell) => {
-        const row = cell.closest<HTMLTableRowElement>('[data-employee-row]');
-        return cell.dataset.cellLocked !== '1' && row?.dataset.canEdit === '1';
-      });
+      const editableCells = getEditableDayCells();
       const plan = resolveBulkPinAction(
         editableCells.map((cell) => ({
           status: readCellPlanningStatus(cell),
@@ -4072,17 +4209,19 @@ export function initScheduleMatrix(root: HTMLElement): void {
         return;
       }
 
+      if (plan.mode === 'unpin_all') {
+        openUnpinWeekDialog();
+        return;
+      }
+
       let changedCount = 0;
       for (const cell of editableCells) {
         if (!hasCellShiftContent(cell)) {
           continue;
         }
         const status = readCellPlanningStatus(cell);
-        if (plan.mode === 'pin_all' && status === 'auto') {
+        if (status === 'auto') {
           setCellPlanningStatus(cell, 'pinned');
-          changedCount += 1;
-        } else if (plan.mode === 'unpin_all' && status === 'pinned') {
-          setCellPlanningStatus(cell, 'auto');
           changedCount += 1;
         }
       }
@@ -4091,12 +4230,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
         syncAutomationToolbar();
         pushUndoSnapshot();
         markEditedAndSchedulePreview();
-        showToast(
-          plan.mode === 'pin_all'
-            ? `${changedCount} Auto-Dienst(e) fixiert.`
-            : `${changedCount} Fixierung(en) geloest.`,
-          'success'
-        );
+        showToast(`${changedCount} Auto-Dienst(e) fixiert.`, 'success');
       }
     });
   }
@@ -4435,13 +4569,14 @@ export function initScheduleMatrix(root: HTMLElement): void {
       }
 
       if (toolState.activeTool === 'pin') {
-        const result = nextStatusAfterPinClick(readCellPlanningStatus(cell), hasCellShiftContent(cell), isLocked);
+        const currentStatus = readCellPlanningStatus(cell);
+        const result = nextStatusAfterPinClick(currentStatus, hasCellShiftContent(cell), isLocked);
         if (result.reason === 'locked') {
           showToast('Gesperrte Zelle (Abwesenheit/Abordnung) kann nicht fixiert werden.', 'error');
           return;
         }
-        if (result.reason === 'manual_protected') {
-          showToast('Manueller Dienst ist bereits vor Automatik geschuetzt.', 'success');
+        if (result.reason === 'empty') {
+          showToast('Leere Zelle ist bereits fuer die Auto-Planung frei.', 'info');
           return;
         }
         if (result.changed) {
@@ -4449,6 +4584,13 @@ export function initScheduleMatrix(root: HTMLElement): void {
           syncAutomationToolbar();
           pushUndoSnapshot();
           markEditedAndSchedulePreview();
+          if (result.reason === 'released_manual') {
+            showToast('Manueller Dienst fuer die Auto-Planung freigegeben (Auto).', 'success');
+          } else if (result.nextStatus === 'pinned') {
+            showToast('Dienst fixiert (vor Auto-Planung geschuetzt).', 'success');
+          } else {
+            showToast('Fixierung geloest - wieder fuer Auto-Planung freigegeben.', 'success');
+          }
         }
         return;
       }
@@ -4671,6 +4813,12 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
   if (fillRemainingButton) {
     fillRemainingButton.addEventListener('click', () => {
+      void fillRemaining(false);
+    });
+  }
+
+  if (fillRemainingToolbarButton) {
+    fillRemainingToolbarButton.addEventListener('click', () => {
       void fillRemaining(false);
     });
   }

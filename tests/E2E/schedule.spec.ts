@@ -15,6 +15,24 @@ test.describe('Weekly schedule, 3 view modes, live coverage dialog and print vie
     await expect(page.locator('[data-schedule-matrix]')).toContainText(fixture.employeeDisplayName);
     await expect(page.locator('[data-schedule-mode-switcher]')).toBeVisible();
 
+    // Regression guard: empty / unpinned cells must NEVER show the "Fixiert" badge visually
+    const visiblePinnedBadges = page.locator('[data-pinned-badge]:visible');
+    await expect(visiblePinnedBadges).toHaveCount(0);
+
+    // Compact Live-Hinweise: if warnings are present, clicking a chip opens its plain-German detail popover and Escape closes it
+    const liveWarningChips = page.locator('[data-schedule-live-warnings] [data-live-warning-chip]');
+    if ((await liveWarningChips.count()) > 0) {
+      const firstChip = liveWarningChips.first();
+      const panelId = await firstChip.getAttribute('aria-controls');
+      expect(panelId).toBeTruthy();
+      const firstPopover = page.locator(`#${panelId}`);
+      await expect(firstPopover).not.toBeVisible();
+      await firstChip.click();
+      await expect(firstPopover).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(firstPopover).not.toBeVisible();
+    }
+
     // Open unified Live Coverage Detail <dialog>
     const liveCoverageDialog = page.locator('#schedule-live-coverage-dialog');
     await page.locator('[data-coverage-dialog-open]').click();

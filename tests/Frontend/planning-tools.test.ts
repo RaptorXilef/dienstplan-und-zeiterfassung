@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   activateBasePlanningTool,
   canEraseCell,
+  countEditablePinnedCells,
   createInitialPlanningToolState,
   nextStatusAfterPinClick,
   resetPlanningToolState,
@@ -12,7 +13,7 @@ import {
 } from '../../assets/schedule/planning-tools.ts';
 
 describe('planning-tools pure transitions', () => {
-  it('toggles auto <-> pinned while keeping manual and locked cells protected', () => {
+  it('toggles auto <-> pinned, releases manual to auto, and ignores empty/locked cells', () => {
     assert.deepEqual(nextStatusAfterPinClick('auto', true, false), {
       nextStatus: 'pinned',
       changed: true,
@@ -26,13 +27,19 @@ describe('planning-tools pure transitions', () => {
     });
 
     assert.deepEqual(nextStatusAfterPinClick('manual', true, false), {
-      nextStatus: 'manual',
-      changed: false,
-      reason: 'manual_protected',
+      nextStatus: 'auto',
+      changed: true,
+      reason: 'released_manual',
     });
 
     assert.deepEqual(nextStatusAfterPinClick('auto', false, false), {
       nextStatus: 'auto',
+      changed: false,
+      reason: 'empty',
+    });
+
+    assert.deepEqual(nextStatusAfterPinClick('pinned', false, false), {
+      nextStatus: 'pinned',
       changed: false,
       reason: 'empty',
     });
@@ -42,6 +49,19 @@ describe('planning-tools pure transitions', () => {
       changed: false,
       reason: 'locked',
     });
+  });
+
+  it('counts only editable non-empty pinned cells', () => {
+    assert.equal(
+      countEditablePinnedCells([
+        { status: 'pinned', hasShiftContent: true, isLocked: false },
+        { status: 'pinned', hasShiftContent: false, isLocked: false },
+        { status: 'pinned', hasShiftContent: true, isLocked: true },
+        { status: 'auto', hasShiftContent: true, isLocked: false },
+        { status: 'manual', hasShiftContent: true, isLocked: false },
+      ]),
+      1
+    );
   });
 
   it('guards eraser against locked cells', () => {

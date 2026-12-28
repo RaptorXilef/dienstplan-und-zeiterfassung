@@ -8,12 +8,14 @@ use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Facility\FacilitySummary;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
 use App\ShiftPlanning\Domain\CoverageSlotDefinitionResolver;
+use App\ShiftPlanning\Domain\LiveWarningFormatter;
 use App\ShiftPlanning\Domain\WeekPublicationStatus;
 
 /**
  * @phpstan-import-type KeywordColorGroup from FacilitySummary
  * @phpstan-import-type CoverageSlotMap from CoverageSlotDefinitionResolver
  * @phpstan-import-type CoverageRuleConfig from CoverageSlotDefinitionResolver
+ * @phpstan-import-type LiveWarningsSummary from LiveWarningFormatter
  */
 final readonly class WeekScheduleView
 {
@@ -34,6 +36,7 @@ final readonly class WeekScheduleView
      * @param ?CoverageSlotMap                                                                                                   $coverageSlots
      * @param ?list<CoverageRuleConfig>                                                                                          $coverageRules
      * @param list<string>                                                                                                       $facilityFreeKeywords
+     * @param LiveWarningsSummary                                                                                                $liveWarnings
      */
     public function __construct(
         public string $facilityId,
@@ -94,6 +97,7 @@ final readonly class WeekScheduleView
         public array $facilityFreeKeywords = ['feiertag', 'frei'],
         public string $defaultPlanningMode = 'rules',
         public int $activeRollingRotationCount = 0,
+        public array $liveWarnings = ['totalCount' => 0, 'dayGroups' => [], 'employeeWarnings' => []],
     ) {
     }
 
@@ -182,6 +186,7 @@ final readonly class WeekScheduleView
             'facilityFreeKeywords' => $this->facilityFreeKeywords,
             'defaultPlanningMode' => $this->defaultPlanningMode,
             'activeRollingRotationCount' => $this->activeRollingRotationCount,
+            'liveWarnings' => $this->liveWarnings,
         ];
     }
 }

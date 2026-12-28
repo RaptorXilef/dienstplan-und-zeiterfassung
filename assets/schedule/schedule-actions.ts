@@ -94,6 +94,18 @@ function formatShiftBlocksText(shift: SelectedShift): string {
 }
 
 function collectLiveWarningsFromDom(root: HTMLElement): string[] {
+  const panel = root.querySelector<HTMLElement>('[data-live-warning-panel]');
+  if (!panel || panel.dataset.warningState === 'ok') {
+    return [];
+  }
+
+  const summaries = Array.from(panel.querySelectorAll<HTMLElement>('[data-live-warning-summary]'))
+    .map((el) => (el.dataset.liveWarningSummary ?? '').trim())
+    .filter((text) => text !== '');
+  if (summaries.length > 0) {
+    return summaries;
+  }
+
   const list = root.querySelector<HTMLUListElement>('[data-coverage-warning-list]');
   if (!list || list.hidden) {
     return [];

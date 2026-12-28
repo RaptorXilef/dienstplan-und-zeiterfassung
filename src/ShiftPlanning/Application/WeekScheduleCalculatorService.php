@@ -62,6 +62,7 @@ use App\ShiftPlanning\Domain\DailyShiftDraft;
 use App\ShiftPlanning\Domain\DailyShiftEntry;
 use App\ShiftPlanning\Domain\EmployeeWeekDraft;
 use App\ShiftPlanning\Domain\FairnessCounterCalculator;
+use App\ShiftPlanning\Domain\LiveWarningFormatter;
 use App\ShiftPlanning\Domain\RollingAccounts;
 use App\ShiftPlanning\Domain\RollingAccountType;
 use App\ShiftPlanning\Domain\ShiftBlockInput;
@@ -858,6 +859,25 @@ final readonly class WeekScheduleCalculatorService
             }
         }
 
+        $weekdayShortLabels = [];
+        foreach ($weekdays as $dayMeta) {
+            $weekdayShortLabels[$dayMeta['dayOfWeek']] = $dayMeta['shortLabel'];
+        }
+        $employeeValidationWarnings = [];
+        foreach ($rows as $row) {
+            foreach ($row->validationErrors as $err) {
+                $employeeValidationWarnings[] = [
+                    'staffName' => $row->displayName,
+                    'message' => $err->message,
+                ];
+            }
+        }
+        $liveWarnings = (new LiveWarningFormatter())->format(
+            coverageReport: $coverageReport,
+            employeeValidationWarnings: $employeeValidationWarnings,
+            weekdayShortLabels: $weekdayShortLabels,
+        );
+
         return new WeekScheduleView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
@@ -921,6 +941,7 @@ final readonly class WeekScheduleCalculatorService
             fairnessWindowLabel: ($canEditAny && $workspaceLoaded) ? $fairnessWindowLabel : '',
             defaultPlanningMode: $defaultPlanningMode,
             activeRollingRotationCount: $activeRollingRotationCount,
+            liveWarnings: $liveWarnings,
         );
     }
 

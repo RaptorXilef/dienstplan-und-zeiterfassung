@@ -65,15 +65,16 @@ export function resetPlanningToolState(): PlanningToolState {
 export interface PinClickResult {
   nextStatus: CellPlanningStatus;
   changed: boolean;
-  reason: 'ok' | 'locked' | 'empty' | 'manual_protected';
+  reason: 'ok' | 'locked' | 'empty' | 'released_manual';
 }
 
 /**
  * Pure Pin-Brush transition rule:
  * - Locked cells (absence, inactive, seconded) cannot be modified.
- * - Empty cells have nothing to pin.
- * - Manual cells are already protected from auto-fill and stay manual (never accidentally downgraded to auto).
- * - Auto <-> Pinned toggles cleanly in both directions.
+ * - Empty cells are already free for auto-planning and have nothing to pin.
+ * - Auto -> Pinned fixes the shift so auto-planning never overwrites it.
+ * - Pinned -> Auto releases the pin so auto-planning may replan it.
+ * - Manual -> Auto intentionally releases a manually edited shift back to auto-planning.
  */
 export function nextStatusAfterPinClick(
   current: CellPlanningStatus,
@@ -87,7 +88,7 @@ export function nextStatusAfterPinClick(
     return { nextStatus: current, changed: false, reason: 'empty' };
   }
   if (current === 'manual') {
-    return { nextStatus: 'manual', changed: false, reason: 'manual_protected' };
+    return { nextStatus: 'auto', changed: true, reason: 'released_manual' };
   }
   if (current === 'auto') {
     return { nextStatus: 'pinned', changed: true, reason: 'ok' };
@@ -108,6 +109,16 @@ export interface BulkPinCandidate {
 export interface BulkPinPlan {
   mode: 'pin_all' | 'unpin_all' | 'none';
   affectedCount: number;
+}
+
+export function countEditablePinnedCells(cells: ReadonlyArray<BulkPinCandidate>): number {
+  let count = 0;
+  for (const cell of cells) {
+    if (!cell.isLocked && cell.hasShiftContent && cell.status === 'pinned') {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 /**
