@@ -35,6 +35,7 @@ final readonly class BulkMonthlyTimesheetView
         public int $signedSignatureCount = 0,
         public int $changedSignatureCount = 0,
         public int $unsignedSignatureCount = 0,
+        public bool $hasUnpublishedDraftsInMonth = false,
     ) {
     }
 }

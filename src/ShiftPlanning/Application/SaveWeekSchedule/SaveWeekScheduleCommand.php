@@ -24,6 +24,7 @@ final readonly class SaveWeekScheduleCommand
         public ?AreaId $filterAreaId = null,
         public ?int $requestedDetailLevel = null,
         public bool $requestedShowWeekend = false,
+        public ?string $expectedServerRevision = null,
     ) {
     }
 }

@@ -203,6 +203,10 @@ final class WeekendPlanningAndKioskSchedulePreviewTest extends DatabaseWebTestCa
         self::assertStringContainsString('09:00 - 14:00', $areaText);
         self::assertStringContainsString('Kita Sommerfest', $areaText);
 
+        // Release KW 10 so completed-month March 2026 timesheet includes the released weekend shift
+        $this->client->submit($reloaded->selectButton('Jetzt freigeben & benachrichtigen')->form());
+        self::assertResponseRedirects();
+
         // 6. Monthly Timesheet for March 2026 includes Saturday 07.03.2026 hours & overtime
         $timesheetCrawler = $this->client->request('GET', sprintf('/facilities/%s/reports/timesheet/%s/2026/3', $facility->getIdString(), $ma1->id->toString()));
         self::assertResponseIsSuccessful();

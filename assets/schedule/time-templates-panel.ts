@@ -1,3 +1,4 @@
+import { parseJsonResponse, SessionExpiredError } from '../ui/json-response.ts';
 import { normalizeTimeInput } from './time-input.ts';
 import {
   formatTemplateModeLabel,
@@ -658,7 +659,7 @@ export class TimeTemplatesPanelController {
         body: JSON.stringify(bodyPayload),
       });
 
-      const data: unknown = await response.json();
+      const data: unknown = await parseJsonResponse<unknown>(response);
       if (!response.ok) {
         const message =
           typeof data === 'object' &&
@@ -677,7 +678,11 @@ export class TimeTemplatesPanelController {
       this.renderDialog();
       this.renderBar();
       this.onToast('Zeitvorlage gespeichert.', 'success');
-    } catch {
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        this.showDialogError(error.message);
+        return;
+      }
       this.showDialogError('Verbindungsfehler beim Speichern der Zeitvorlage.');
     } finally {
       this.isSubmitting = false;
@@ -716,7 +721,7 @@ export class TimeTemplatesPanelController {
         body: JSON.stringify({ id: templateId, year: this.year }),
       });
 
-      const data: unknown = await response.json();
+      const data: unknown = await parseJsonResponse<unknown>(response);
       if (!response.ok) {
         const message =
           typeof data === 'object' &&
@@ -738,7 +743,11 @@ export class TimeTemplatesPanelController {
       this.renderDialog();
       this.renderBar();
       this.onToast('Zeitvorlage geloescht.', 'success');
-    } catch {
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        this.showDialogError(error.message);
+        return;
+      }
       this.showDialogError('Verbindungsfehler beim Loeschen der Zeitvorlage.');
     } finally {
       this.isSubmitting = false;

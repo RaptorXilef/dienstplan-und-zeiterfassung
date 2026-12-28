@@ -43,8 +43,9 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
         $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000000001');
         $staffId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000100');
 
-        // 2027-01-04 (Mon, KW 1): 08:00-17:00 (30m break => 8:30 net, +30m)
-        // 2027-01-25 (Mon, KW 4): 08:00-17:00 (+30m)
+        // 2027-01-04 (Mon, KW 1): 08:00-17:00 (30m break => 8:30 net, +30m), Tue-Fri 08:00-16:30 (8:00 net, 0m)
+        // 2027-01-25 (Mon, KW 4): 08:00-17:00 (+30m), Tue-Fri 08:00-16:30 (0m)
+        $publishedAt = new \DateTimeImmutable('2027-01-01 08:00:00', new \DateTimeZone('UTC'));
         $snapshot = new WorkspaceSnapshot(
             facilityId: $facilityId,
             planningYear: 2027,
@@ -55,28 +56,36 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
                 $this->createStaff($staffId, 'Alex Test', overtimeCarryoverMinutes: 60),
             ],
             weeks: [
-                new WeekScheduleRecord(
+                (new WeekScheduleRecord(
                     weekNumber: 1,
                     employeeRows: [
                         new EmployeeWeekRecord(
                             staffId: $staffId,
                             days: [
                                 1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 17, 0)),
+                                2 => new DayEntryRecord(2, new ShiftBlockRecord(8, 0, 16, 30)),
+                                3 => new DayEntryRecord(3, new ShiftBlockRecord(8, 0, 16, 30)),
+                                4 => new DayEntryRecord(4, new ShiftBlockRecord(8, 0, 16, 30)),
+                                5 => new DayEntryRecord(5, new ShiftBlockRecord(8, 0, 16, 30)),
                             ],
                         ),
                     ],
-                ),
-                new WeekScheduleRecord(
+                ))->markPublished($publishedAt, 'test-publisher'),
+                (new WeekScheduleRecord(
                     weekNumber: 4,
                     employeeRows: [
                         new EmployeeWeekRecord(
                             staffId: $staffId,
                             days: [
                                 1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 17, 0)),
+                                2 => new DayEntryRecord(2, new ShiftBlockRecord(8, 0, 16, 30)),
+                                3 => new DayEntryRecord(3, new ShiftBlockRecord(8, 0, 16, 30)),
+                                4 => new DayEntryRecord(4, new ShiftBlockRecord(8, 0, 16, 30)),
+                                5 => new DayEntryRecord(5, new ShiftBlockRecord(8, 0, 16, 30)),
                             ],
                         ),
                     ],
-                ),
+                ))->markPublished($publishedAt, 'test-publisher'),
             ],
         );
 
@@ -142,6 +151,7 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
         // Let's use weeklyHours = 30.0, weeklyWorkDays = 5 (6h/day = 360 min).
         // KW 1 (Jan 4-8): Mon 08:00-14:30 (390m -> 30m break? 6h30m -> 30m break -> 360 net) vs Mon 08:00-15:00 (420m -> 30m break -> 390 net => +30m).
         // KW 5 (Feb 1-5): Mon Schule (SOLL=0), Tue..Fri 08:00-15:30 (7h30m -> 30m break -> 420 net, SOLL = 30/4 = 7.5h = 450m => -30m each * 4 = -120m).
+        $publishedAt = new \DateTimeImmutable('2027-01-01 08:00:00', new \DateTimeZone('UTC'));
         $snapshot = new WorkspaceSnapshot(
             facilityId: $facilityId,
             planningYear: 2027,
@@ -152,7 +162,7 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
                 $this->createStaff($staffId, 'Sam Muster', weeklyWorkDays: 5, weeklyHours: 30.0, overtimeCarryoverMinutes: 60),
             ],
             weeks: [
-                new WeekScheduleRecord(
+                (new WeekScheduleRecord(
                     weekNumber: 1,
                     employeeRows: [
                         new EmployeeWeekRecord(
@@ -166,8 +176,8 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
                             ],
                         ),
                     ],
-                ),
-                new WeekScheduleRecord(
+                ))->markPublished($publishedAt, 'test-publisher'),
+                (new WeekScheduleRecord(
                     weekNumber: 5,
                     employeeRows: [
                         new EmployeeWeekRecord(
@@ -181,7 +191,7 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
                             ],
                         ),
                     ],
-                ),
+                ))->markPublished($publishedAt, 'test-publisher'),
             ],
         );
 
@@ -227,7 +237,7 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
                 $this->createStaff($staffId, 'Mika Beispiel'),
             ],
             weeks: [
-                new WeekScheduleRecord(
+                (new WeekScheduleRecord(
                     weekNumber: 1,
                     employeeRows: [
                         new EmployeeWeekRecord(
@@ -241,7 +251,7 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
                             ],
                         ),
                     ],
-                ),
+                ))->markPublished(new \DateTimeImmutable('2027-01-01 08:00:00', new \DateTimeZone('UTC')), 'test-publisher'),
             ],
         );
 
@@ -333,21 +343,25 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
                 $this->createStaff($staffId, 'Eva Exakt', overtimeCarryoverMinutes: 0),
             ],
             weeks: [
-                new WeekScheduleRecord(
+                (new WeekScheduleRecord(
                     weekNumber: 51,
                     employeeRows: [
                         new EmployeeWeekRecord(
                             staffId: $staffId,
                             days: [
+                                1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 16, 30)),
                                 2 => new DayEntryRecord(
                                     dayOfWeek: 2,
                                     block1: new ShiftBlockRecord(8, 0, 16, 30),
                                     manualOvertimeCorrectionMinutes: 15,
                                 ),
+                                3 => new DayEntryRecord(3, new ShiftBlockRecord(8, 0, 16, 30)),
+                                4 => new DayEntryRecord(4, new ShiftBlockRecord(8, 0, 16, 30)),
+                                5 => new DayEntryRecord(5, new ShiftBlockRecord(8, 0, 16, 30)),
                             ],
                         ),
                     ],
-                ),
+                ))->markPublished(new \DateTimeImmutable('2026-12-01 08:00:00', new \DateTimeZone('UTC')), 'test-publisher'),
             ],
             overtimeCredits: [
                 new OvertimeCreditRecord(
@@ -436,6 +450,7 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
         self::assertSame('normal', $normalView->printDensity);
 
         // 2. Compact month (10 days with 2 blocks -> 10 extra lines -> 'compact')
+        $densityPublishedAt = new \DateTimeImmutable('2027-01-01 08:00:00', new \DateTimeZone('UTC'));
         $compactWeeks = [];
         for ($w = 1; $w <= 2; ++$w) {
             $days = [];
@@ -446,7 +461,8 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
                     block2: new ShiftBlockRecord(13, 0, 16, 30),
                 );
             }
-            $compactWeeks[] = new WeekScheduleRecord(weekNumber: $w, employeeRows: [new EmployeeWeekRecord($staffId, $days)]);
+            $compactWeeks[] = (new WeekScheduleRecord(weekNumber: $w, employeeRows: [new EmployeeWeekRecord($staffId, $days)]))
+                ->markPublished($densityPublishedAt, 'test-publisher');
         }
         $compactSnapshot = new WorkspaceSnapshot(
             facilityId: $facilityId,
@@ -483,7 +499,8 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
                     employeeTimesheetNote: 'Eigener Hinweis zum Tag',
                 );
             }
-            $tightWeeks[] = new WeekScheduleRecord(weekNumber: $w, employeeRows: [new EmployeeWeekRecord($staffId, $days)]);
+            $tightWeeks[] = (new WeekScheduleRecord(weekNumber: $w, employeeRows: [new EmployeeWeekRecord($staffId, $days)]))
+                ->markPublished($densityPublishedAt, 'test-publisher');
         }
         $tightSnapshot = new WorkspaceSnapshot(
             facilityId: $facilityId,

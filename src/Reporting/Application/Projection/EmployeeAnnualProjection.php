@@ -6,6 +6,7 @@ namespace App\Reporting\Application\Projection;
 
 use App\Contracts\Workspace\OvertimeCreditRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
 use App\ShiftPlanning\Domain\AnnualCounters;
 use App\ShiftPlanning\Domain\RollingAccounts;
@@ -14,10 +15,10 @@ use App\ShiftPlanning\Domain\WeeklyBalanceResult;
 final readonly class EmployeeAnnualProjection
 {
     /**
-     * @param array<string, ProjectedDay>     $daysByIsoDate
-     * @param array<int, WeeklyBalanceResult> $weeklyResults
-     * @param list<OvertimeCreditRecord>      $overtimeCredits
-     * @param array<string, float>            $customAnnualCounters
+     * @param array<string, ProjectedDay>        $daysByIsoDate
+     * @param array<string, WeeklyBalanceResult> $weeklyResults        Keyed by YYYY-WW (sprintf('%04d-%02d', $isoWeek->year, $isoWeek->week))
+     * @param list<OvertimeCreditRecord>         $overtimeCredits
+     * @param array<string, float>               $customAnnualCounters
      */
     public function __construct(
         public StaffMemberRecord $staff,
@@ -35,5 +36,10 @@ final readonly class EmployeeAnnualProjection
         public array $overtimeCredits = [],
         public array $customAnnualCounters = [],
     ) {
+    }
+
+    public function findWeeklyResult(IsoWeek $isoWeek): ?WeeklyBalanceResult
+    {
+        return $this->weeklyResults[sprintf('%04d-%02d', $isoWeek->year, $isoWeek->week)] ?? null;
     }
 }

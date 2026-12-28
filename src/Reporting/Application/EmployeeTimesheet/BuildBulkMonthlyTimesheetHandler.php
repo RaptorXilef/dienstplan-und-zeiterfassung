@@ -143,13 +143,16 @@ final readonly class BuildBulkMonthlyTimesheetHandler
             snapshotsByYear: $resolved['snapshotsByYear'],
             areasOverride: $areas,
             useTrackedTime: $useTrackedTime,
-            publishedOnly: false,
+            publishedOnly: $isCompletedMonth,
             scheduleCodeCatalog: $scheduleCodeCatalog,
             timeTrackingEnabled: $facility->timeTrackingEnabled,
             timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
             today: $today,
             openPastPunchDatesByStaff: $openPastPunchDatesByStaff,
         );
+
+        $hasUnpublishedDraftsInMonth = $isCompletedMonth
+            && BuildEmployeeTimesheetHandler::hasUnpublishedDraftsForMonth($resolved['snapshotsByYear'], $query->year, $query->month);
 
         $daysInMonth = (int) $firstDayOfMonth->format('t');
         $activeSignaturesByStaff = $this->signatureRepository?->findActiveForFacilityMonth($facility->id, $query->year, $query->month) ?? [];
@@ -227,6 +230,7 @@ final readonly class BuildBulkMonthlyTimesheetHandler
             signedSignatureCount: $signedSignatureCount,
             changedSignatureCount: $changedSignatureCount,
             unsignedSignatureCount: $unsignedSignatureCount,
+            hasUnpublishedDraftsInMonth: $hasUnpublishedDraftsInMonth,
         );
     }
 

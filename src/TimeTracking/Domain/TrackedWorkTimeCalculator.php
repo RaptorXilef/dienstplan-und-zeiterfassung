@@ -213,39 +213,9 @@ final readonly class TrackedWorkTimeCalculator
             static fn (TimeInterval $a, TimeInterval $b): int => $a->startAt->getTimestamp() <=> $b->startAt->getTimestamp(),
         );
 
-        $blockThreshold = $isMinor
-            ? BreakCalculator::YOUTH_BLOCK_THRESHOLD_MINUTES
-            : BreakCalculator::ADULT_BLOCK_THRESHOLD_MINUTES;
         $maxBreak = $isMinor
             ? BreakCalculator::YOUTH_MAX_BREAK_MINUTES
             : BreakCalculator::ADULT_MAX_BREAK_MINUTES;
-
-        if (count($sorted) === 2) {
-            $firstDuration = Minutes::fromInt($sorted[0]->durationMinutes());
-            $secondDuration = Minutes::fromInt($sorted[1]->durationMinutes());
-
-            if ($firstDuration->value >= $blockThreshold || $secondDuration->value >= $blockThreshold) {
-                $firstBreak = $this->breakCalculator->lookupTableBreak($firstDuration, $isMinor, $breakMode);
-                $secondBreak = $this->breakCalculator->lookupTableBreak($secondDuration, $isMinor, $breakMode);
-
-                return $firstBreak->add($secondBreak)->min(new Minutes($maxBreak));
-            }
-
-            $totalWorked = $firstDuration->add($secondDuration);
-            $tableBreak = $this->breakCalculator->lookupTableBreak($totalWorked, $isMinor, $breakMode);
-
-            $firstEnd = $sorted[0]->endAt;
-            if ($firstEnd !== null) {
-                $gapSeconds = max(0, $sorted[1]->startAt->getTimestamp() - $firstEnd->getTimestamp());
-                if ($this->breakCalculator->isGapCredited($gapSeconds)) {
-                    $gapMinutes = Minutes::fromInt(intdiv($gapSeconds, 60));
-
-                    return Minutes::zero()->max($tableBreak->subtract($gapMinutes));
-                }
-            }
-
-            return $tableBreak;
-        }
 
         $totalWorked = Minutes::zero();
         $intrinsicBlockBreak = Minutes::zero();
@@ -256,7 +226,6 @@ final readonly class TrackedWorkTimeCalculator
                 $this->breakCalculator->lookupTableBreak($duration, $isMinor, $breakMode),
             );
         }
-        $intrinsicBlockBreak = $intrinsicBlockBreak->min(new Minutes($maxBreak));
 
         $creditedGapMinutes = Minutes::zero();
         $segmentCount = count($sorted);

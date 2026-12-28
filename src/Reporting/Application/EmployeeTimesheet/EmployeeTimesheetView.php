@@ -68,6 +68,7 @@ final readonly class EmployeeTimesheetView
         public int $openPastPunchCount = 0,
         public bool $isOwnTimesheet = false,
         public ?TimesheetSignatureSummaryView $signatureSummary = null,
+        public bool $hasUnpublishedDraftsInMonth = false,
     ) {
     }
 
@@ -126,6 +127,7 @@ final readonly class EmployeeTimesheetView
             openPastPunchCount: $this->openPastPunchCount,
             isOwnTimesheet: $this->isOwnTimesheet,
             signatureSummary: $signatureSummary,
+            hasUnpublishedDraftsInMonth: $this->hasUnpublishedDraftsInMonth,
         );
     }
 }

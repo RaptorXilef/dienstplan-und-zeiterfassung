@@ -37,6 +37,7 @@ final readonly class MultiYearScheduleWorkspaceResolver
      *     snapshotsByYear: array<int, WorkspaceSnapshot>,
      *     availableYears: list<int>,
      *     isDirty: bool,
+     *     usedRosterFallback: bool,
      * }
      */
     public function resolveForWeek(
@@ -143,6 +144,7 @@ final readonly class MultiYearScheduleWorkspaceResolver
             'snapshotsByYear' => $snapshotsByYear,
             'availableYears' => $this->buildAvailableYears($persistedYears, $targetYear, $currentCalendarYear, $facility->planningYear),
             'isDirty' => $isDirty,
+            'usedRosterFallback' => $needsRosterFallback,
         ];
     }
 

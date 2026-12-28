@@ -600,10 +600,14 @@ Idempotent (`hasTable`/`hasColumn`-Guards, inkl. vollstaendigem `down()`) fuer *
 
 ### Cross-Slice-Aenderungserkennung & `SecurityAuditAction`-Events
 
-- **Deptrac-konformer Contract (`src/Contracts/Reporting/TimesheetSignatureChangeNotifierInterface.php`):** Gebunden auf `DoctrineTimesheetSignatureChangeNotifier` (`config/services.yaml`). Protokolliert bei vorhandener aktiver Signatur `timesheet.modified_after_signature` aus folgenden 8 Handlern:
+- **Deptrac-konformer Contract (`src/Contracts/Reporting/TimesheetSignatureChangeNotifierInterface.php`):** Gebunden auf `DoctrineTimesheetSignatureChangeNotifier` (`config/services.yaml`). Protokolliert bei vorhandener aktiver Signatur `timesheet.modified_after_signature` aus folgenden 12 Handlern (in Phase 28C-2 `M-01` um Krankmeldungen, Attestanforderung, Abwesenheits-Ruecknahme und `facilityDayNotices` vervollstaendigt):
   - `DecideAbsenceRequestHandler` (`absence_requests.absence_approved`)
   - `DecideTimeCorrectionRequestHandler` (`absence_requests.time_correction_approved`)
-  - `SaveWeekScheduleHandler` (`shift_planning.save_week_schedule`)
+  - `RecordSickLeaveRangeHandler` (`absence_requests.record_sick_leave`)
+  - `SubmitSelfSickReportHandler` (`absence_requests.self_sick_report`)
+  - `RequestSickCertificateHandler` (`absence_requests.request_sick_certificate`)
+  - `DecideAbsenceCancellationHandler` (`absence_requests.approve_cancellation`)
+  - `SaveWeekScheduleHandler` (`shift_planning.save_week_schedule`, inkl. `facilityDayNotices`-Aenderungen mit `facility_day_notice_changed: true`)
   - `GrantOvertimeCreditHandler` (`time_tracking.overtime_credit_granted`)
   - `RevokeOvertimeCreditHandler` (`time_tracking.overtime_credit_revoked`)
   - `RetroactivelyEditTimeRecordHandler` (`time_tracking.retroactive_edit`)
@@ -973,6 +977,42 @@ Phase 28C-1 behebt die im Pre-1.0-Deep-Audit identifizierten Sicherheits-, RBAC-
 
 - **Tests:** `tests/Functional/Phase28C1SecurityWorkflowTest.php` (`7/7`, 119 Assertions), `tests/Unit/Identity/DatabaseFieldEncryptorTest.php` (`7/7`), `tests/Unit/Identity/UserManagementPolicyTest.php` (`7/7`), `tests/Unit/StaffManagement/StaffMobilityPolicyTest.php` (`4/4`) sowie `NPlusOneQueryGuardTest` (`11/11`).
 - **Vollstaendige Pruefungen:** `composer check-all` (**19/19 OK**), `composer test-mariadb` (**3/3 OK**), `composer test-mutation` (**100 % Mutation Code Coverage**, **85,96 % MSI** / **85 % Covered Code MSI** fuer die 31 kritischen Dateien inkl. `UserManagementPolicy.php`), `npm run test:e2e` (**10/10 OK**), `composer test-coverage-domain` (**90,63 %**).
+
+---
+
+## 20. Phase 28C-2: Aktor-unabhaengiges EES-Hashing, Audit-Vollstaendigkeit & Concurrency-Hardening
+
+Phase 28C-2 schliesst die verbleibenden Pre-1.0-Deep-Audit-Befunde aus Rechenkern, EES-Integritaet, Audit-Vollstaendigkeit und Nebenlaeufigkeit (`RB-01`, `RB-02`, `RB-03`, `H-05`, `M-01`, `M-02`, `M-04`, `L-02`).
+
+### Aktor-unabhaengiges kanonisches EES-Hashing (`RB-02`)
+
+- **Problem:** Zuvor projizierte `BuildEmployeeTimesheetHandler` abgeschlossene Monate fuer `ROLE_MITARBEITER` mit `publishedOnly: true`, fuer Leitungs-/Traeger-/Admin-Rollen sowie in `BuildBulkMonthlyTimesheetHandler` jedoch mit `publishedOnly: false`. Unveroeffentlichte Entwurfsaenderungen fuehrten dadurch zu unterschiedlichen SHA-256-Hashs und falschen `"Nach Unterschrift geaendert"`-Warnungen zwischen den Rollen.
+- **Kanonische Regel ueber alle EES-Endpunkte:**
+  - `BuildEmployeeTimesheetHandler::handle()` setzt `publishedOnly = $isCompletedMonth || !$canViewAllStaff` (damit sehen auch `ROLE_LEITUNG`/`ROLE_REGIONAL_LEAD`/`ROLE_CARRIER` auf ihrer persoenlichen Stamm-Einrichtung selbst in laufenden Monaten keine unveroeffentlichten Entwuerfe).
+  - `BuildBulkMonthlyTimesheetHandler::handle()` projiziert mit `publishedOnly: $isCompletedMonth`.
+  - `SignTimesheetHandler::handle()` nutzt denselben kanonischen Pfad ueber `BuildEmployeeTimesheetHandler`.
+  - `BuildFacilityDashboardHandler::buildEesReminders()` projiziert stets mit `publishedOnly: true` (und laedt angrenzende ISO-Wochenjahre lesend nach).
+  - `WeekScheduleRecord::hasUnpublishedDraftEdits()` und `BuildEmployeeTimesheetHandler::hasUnpublishedDraftsForMonth()` speisen das View-Flag `$hasUnpublishedDraftsInMonth` (`EmployeeTimesheetView`, `BulkMonthlyTimesheetView`), sodass berechtigte Leitungs-/Traegerrollen in `templates/reporting/timesheet.html.twig` und `templates/reporting/timesheet_bulk.html.twig` einen ruhigen Hinweisbanner (`alert alert-info no-print`) erhalten.
+
+### Lueckenlose EES-Audit-Protokollierung nach Unterschrift (`M-01`)
+
+- Alle Handlers, die unterschriebene Monatsdaten veraendern koennen, injizieren optional `?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null` (Deptrac-konform ueber `src/Contracts/`):
+  - `RecordSickLeaveRangeHandler` (`source: 'absence_requests.record_sick_leave'`, nur wenn sich ein Snapshot geaendert hat)
+  - `SubmitSelfSickReportHandler` (`source: 'absence_requests.self_sick_report'`, analog)
+  - `RequestSickCertificateHandler` (`source: 'absence_requests.request_sick_certificate'`, wenn `convertKarenzToCertificateInWorkspace() > 0`)
+  - `DecideAbsenceCancellationHandler` (`source: 'absence_requests.approve_cancellation'`, bei Genehmigung und `revertRequestFromWorkspace() > 0`)
+  - `SaveWeekScheduleHandler::notifyChangedMonthsAfterScheduleSave()` meldet zusaetzlich Aenderungen an einrichtungsweiten Tageshinweisen (`facilityDayNotices`, z. B. `Feiertag` / `Konzeptionstag`) fuer alle aktiven und betroffenen Mitarbeitenden der jeweiligen Monate mit `metadata['facility_day_notice_changed'] = true` (dedupliziert pro `(staffId, YYYY-MM)`).
+
+### Integritaets- & Nebenlaeufigkeitsschutz (`H-05`)
+
+- **Datenbank-Unique-Constraint fuer EES-Revisionen:** Migration `migrations/Version20270106100000.php` und `TimesheetSignatureEntity` erzwingen `UNIQUE(facility_id, staff_id, year, month, revision)` (`uniq_ts_sig_month_revision`) auf MariaDB/MySQL und SQLite.
+- **Orphan-Cleanup bei Rennbedingungen:** Verliert ein paralleler `DrawnCanvas`-Signaturversuch gegen `DuplicateTimesheetSignatureRevisionException`, entfernt `SignatureStorageService::deleteOrphanFile()` die uncommittete PNG-Datei aus `var/storage/signatures/`, bevor die gewinnende Revision idempotent zurueckgegeben wird.
+- **Optimistischer Revisions-Guard & Session-Management:** `ScheduleController::save()` weist veraltete `expectedServerRevision`-Payloads mit `HTTP 409 Conflict` (`code: 'schedule_conflict'`) ab; Kiosk- und EES-Repositories nutzen `SQLitePlatform`-geschuetztes `PESSIMISTIC_WRITE`-Locking sowie `Doctrine\Bundle\DoctrineBundle\Registry::resetManager()` nach `UniqueConstraintViolationException`.
+
+### Absicherung & Qualitaetstore (Phase 28C-2)
+
+- **Tests:** `tests/Unit/ShiftPlanning/Domain/BreakCalculatorTest.php`, `tests/Unit/TimeTracking/TrackedWorkTimeCalculatorTest.php`, `tests/Unit/Reporting/Phase28C2SaldoAndBoundaryTest.php` (`4/4`, 49 Assertions), `tests/Unit/ShiftPlanning/SaveWeekScheduleHandlerTest.php`, `tests/Functional/Phase28C2AuditConcurrencyAndWeekendPdfTest.php` (`4/4`, 51 Assertions), `tests/Frontend/json-response.test.ts`, `MigrationsSchemaSyncTest` (`1/1`, 278 Assertions) und `NPlusOneQueryGuardTest` (`11/11`, 74 Assertions).
+- **Vollstaendige Pruefungen:** `composer check-all` (**19/19 OK**), `composer test-mariadb` (**3/3 OK**), `composer test-mutation` (**100 % Mutation Code Coverage**, **86,66 % MSI** / **86 % Covered Code MSI**, 1.885 / 2.182 Mutanten getoetet), `npm run test:e2e` (**10/10 OK**), `composer test-coverage-domain` (**90,64 %**).
 
 ---
 

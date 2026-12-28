@@ -165,4 +165,33 @@ final readonly class WeekScheduleRecord
 
         return false;
     }
+
+    public function hasUnpublishedDraftEdits(): bool
+    {
+        if (!$this->isPublished()) {
+            return $this->facilityDayNotices !== [] || $this->employeeRows !== [];
+        }
+
+        if ($this->publishedSnapshot === null) {
+            return false;
+        }
+
+        if ($this->facilityDayNotices !== $this->publishedSnapshot->facilityDayNotices) {
+            return true;
+        }
+
+        $draftRows = [];
+        foreach ($this->employeeRows as $row) {
+            $draftRows[$row->staffId->toString()] = $row;
+        }
+        ksort($draftRows);
+
+        $publishedRows = [];
+        foreach ($this->publishedSnapshot->employeeRows as $row) {
+            $publishedRows[$row->staffId->toString()] = $row;
+        }
+        ksort($publishedRows);
+
+        return serialize($draftRows) !== serialize($publishedRows);
+    }
 }

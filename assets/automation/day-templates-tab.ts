@@ -4,6 +4,7 @@ import {
   type ShiftTimeTemplateMode,
   validateTimeTemplateDraft,
 } from '../schedule/time-templates.ts';
+import { parseJsonResponse, SessionExpiredError } from '../ui/json-response.ts';
 
 interface StaffTemplatesScopeDto {
   name: string;
@@ -215,11 +216,11 @@ export function initAutomationDayTemplates(): void {
         body: JSON.stringify(payload),
       });
 
-      const data = (await response.json()) as {
+      const data = await parseJsonResponse<{
         ok?: boolean;
         error?: string;
         templates?: ShiftTimeTemplateDto[];
-      };
+      }>(response);
 
       if (!response.ok || !data.ok || !Array.isArray(data.templates)) {
         showError(data.error ?? 'Tagesvorlage konnte nicht gespeichert werden.');
@@ -227,7 +228,11 @@ export function initAutomationDayTemplates(): void {
       }
 
       return data.templates;
-    } catch {
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        showError(error.message);
+        return null;
+      }
       showError('Netzwerkfehler beim Speichern der Tagesvorlage.');
       return null;
     }

@@ -124,14 +124,14 @@ final class BreakCalculatorTest extends TestCase
 
     public function testSplitShiftCaseBWhenOneBlockReachesThreshold(): void
     {
-        // Adult: Block 1 = 6:00 h (reaches >= 6:00 h threshold -> Case B), Block 2 = 2:00 h
+        // Adult: Block 1 = 6:00 h (360m) + 10m uncredited gap + Block 2 = 2:00 h (120m) = 480m -> 30 min statutory break
         $exactSixHoursBlock = $this->calculator->calculate(
             firstBlock: TimeRange::fromStrings('08:00', '14:00'),
             secondBlock: TimeRange::fromStrings('14:10', '16:10'),
             isYouth: false,
             mode: BreakCalculationMode::MinuteExact,
         );
-        self::assertSame(0, $exactSixHoursBlock->automaticBreak->value);
+        self::assertSame(30, $exactSixHoursBlock->automaticBreak->value);
 
         // Adult: Block 1 = 6:30 h (30 min), Block 2 = 6:30 h (30 min) -> capped at 45 min
         $adultCapped = $this->calculator->calculate(
@@ -150,6 +150,49 @@ final class BreakCalculatorTest extends TestCase
             mode: BreakCalculationMode::MinuteExact,
         );
         self::assertSame(60, $youthCapped->automaticBreak->value);
+    }
+
+    #[DataProvider('provideSplitShiftUnifiedFormulaCases')]
+    public function testSplitShiftUnifiedFormulaPreservesStatutoryBreak(
+        string $firstStart,
+        string $firstEnd,
+        string $secondStart,
+        string $secondEnd,
+        bool $isYouth,
+        BreakCalculationMode $mode,
+        int $expectedBreakMinutes,
+    ): void {
+        $result = $this->calculator->calculate(
+            firstBlock: TimeRange::fromStrings($firstStart, $firstEnd),
+            secondBlock: TimeRange::fromStrings($secondStart, $secondEnd),
+            isYouth: $isYouth,
+            mode: $mode,
+        );
+
+        self::assertSame($expectedBreakMinutes, $result->automaticBreak->value);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, string, bool, BreakCalculationMode, int}>
+     */
+    public static function provideSplitShiftUnifiedFormulaCases(): iterable
+    {
+        // Adult 360 + 10m gap + 240 = 600m -> 45m in both modes
+        yield 'adult 360+10m+240 FullDeduction' => ['06:00', '12:00', '12:10', '16:10', false, BreakCalculationMode::FullDeduction, 45];
+        yield 'adult 360+10m+240 MinuteExact' => ['06:00', '12:00', '12:10', '16:10', false, BreakCalculationMode::MinuteExact, 45];
+        // Adult 360 + 30m credited gap + 240 = 600m -> 45 - 30 = 15m in both modes
+        yield 'adult 360+30m+240 FullDeduction' => ['06:00', '12:00', '12:30', '16:30', false, BreakCalculationMode::FullDeduction, 15];
+        yield 'adult 360+30m+240 MinuteExact' => ['06:00', '12:00', '12:30', '16:30', false, BreakCalculationMode::MinuteExact, 15];
+        // Adult 365 + 10m gap + 240 = 605m -> 45m in both modes
+        yield 'adult 365+10m+240 FullDeduction' => ['06:00', '12:05', '12:15', '16:15', false, BreakCalculationMode::FullDeduction, 45];
+        yield 'adult 365+10m+240 MinuteExact' => ['06:00', '12:05', '12:15', '16:15', false, BreakCalculationMode::MinuteExact, 45];
+        // Adult 390 + 45m credited gap + 150 = 540m (day=30, gap=45 -> gapReduced=0, intrinsic=30 -> max(30, 0) = 30m)
+        yield 'adult intrinsic dominates over gap-reduced day break' => ['06:00', '12:30', '13:15', '15:45', false, BreakCalculationMode::MinuteExact, 30];
+        // Youth 270 + 10m gap + 240 = 510m -> 60m in both modes
+        yield 'youth 270+10m+240 FullDeduction' => ['08:00', '12:30', '12:40', '16:40', true, BreakCalculationMode::FullDeduction, 60];
+        yield 'youth 270+10m+240 MinuteExact' => ['08:00', '12:30', '12:40', '16:40', true, BreakCalculationMode::MinuteExact, 60];
+        // Unordered inputs still sort chronologically before computing gap
+        yield 'unordered blocks still credit 30m gap' => ['12:30', '16:30', '06:00', '12:00', false, BreakCalculationMode::MinuteExact, 15];
     }
 
     #[DataProvider('provideBreakWaiverCases')]

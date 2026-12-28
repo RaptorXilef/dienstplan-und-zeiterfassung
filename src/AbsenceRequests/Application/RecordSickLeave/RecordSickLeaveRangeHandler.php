@@ -15,6 +15,7 @@ use App\AbsenceRequests\Domain\AbsenceScheduleApplier;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
@@ -33,6 +34,7 @@ final readonly class RecordSickLeaveRangeHandler
         private AbsenceScheduleApplier $scheduleApplier = new AbsenceScheduleApplier(),
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
         private ?SickLeaveAbsenceOverrideService $absenceOverrideService = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
     ) {
     }
 
@@ -78,6 +80,7 @@ final readonly class RecordSickLeaveRangeHandler
         }
 
         $now = $this->clock->now();
+        $anyWorkspaceChanged = false;
 
         foreach ($snapshotsByYear as $snapshot) {
             $effectiveCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog(
@@ -93,6 +96,27 @@ final readonly class RecordSickLeaveRangeHandler
 
             if ($updated !== $snapshot) {
                 $this->workspaceRepository->save($updated);
+                $anyWorkspaceChanged = true;
+            }
+        }
+
+        if ($anyWorkspaceChanged && $this->signatureChangeNotifier !== null) {
+            /** @var array<string, array{0: int, 1: int}> $affectedMonths */
+            $affectedMonths = [];
+            foreach ($workdays as $slot) {
+                $y = (int) substr($slot->dateIso, 0, 4);
+                $m = (int) substr($slot->dateIso, 5, 2);
+                $affectedMonths[sprintf('%04d-%02d', $y, $m)] = [$y, $m];
+            }
+            foreach ($affectedMonths as [$affectedYear, $affectedMonth]) {
+                $this->signatureChangeNotifier->notifyMonthDataChanged(
+                    facilityId: $command->facilityId,
+                    staffId: $command->staffId,
+                    year: $affectedYear,
+                    month: $affectedMonth,
+                    source: 'absence_requests.record_sick_leave',
+                    actor: $command->actor,
+                );
             }
         }
 

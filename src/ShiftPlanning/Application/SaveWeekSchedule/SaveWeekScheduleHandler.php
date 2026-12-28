@@ -21,6 +21,7 @@ use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffSecondmentLookupInterface;
 use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WeekScopedWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
@@ -33,6 +34,7 @@ use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\ShiftPlanning\Application\MultiYearScheduleWorkspaceResolver;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
+use App\ShiftPlanning\Application\ScheduleConflictException;
 use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
 use App\ShiftPlanning\Application\ScheduleInputValidationException;
 use App\ShiftPlanning\Application\ScheduleViewPolicy;
@@ -58,6 +60,7 @@ final readonly class SaveWeekScheduleHandler
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?StaffSecondmentLookupInterface $secondmentLookup = null,
         private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
+        private ?WeekScopedWorkspaceRepositoryInterface $weekScopedRepository = null,
     ) {
     }
 
@@ -122,6 +125,13 @@ final readonly class SaveWeekScheduleHandler
             if ($weekRecord->weekNumber === $command->weekNumber) {
                 $existingWeek = $weekRecord;
                 break;
+            }
+        }
+
+        if ($command->expectedServerRevision !== null && trim($command->expectedServerRevision) !== '') {
+            $currentServerRevision = $this->calculatorService->computeWeekRevision($isoWeek, $existingWeek);
+            if (trim($command->expectedServerRevision) !== $currentServerRevision) {
+                throw new ScheduleConflictException('Dieser Wochenplan wurde zwischenzeitlich von jemand anderem geaendert. Bitte laden Sie die Seite neu, bevor Sie speichern.');
             }
         }
 
@@ -258,17 +268,32 @@ final readonly class SaveWeekScheduleHandler
                 employeeRows: array_values($updatedRowsByStaffId),
             );
 
-        if ($updatedNotices !== [] || $updatedRowsByStaffId !== [] || $updatedWeekRecord->isPublished()) {
+        $shouldPersistWeek = $updatedNotices !== [] || $updatedRowsByStaffId !== [] || $updatedWeekRecord->isPublished();
+        if ($shouldPersistWeek) {
             $updatedWeeks[] = $updatedWeekRecord;
         }
 
         $updatedSnapshot = $snapshot->withWeeks($updatedWeeks);
-        $this->workspaceRepository->save($updatedSnapshot);
+        $weekWriter = $this->weekScopedRepository
+            ?? ($this->workspaceRepository instanceof WeekScopedWorkspaceRepositoryInterface ? $this->workspaceRepository : null);
+
+        if ($weekWriter !== null && !$resolved['usedRosterFallback']) {
+            if ($shouldPersistWeek) {
+                $weekWriter->saveWeek($command->facilityId, $command->year, $updatedWeekRecord);
+            } else {
+                $weekWriter->deleteWeek($command->facilityId, $command->year, $command->weekNumber);
+            }
+        } else {
+            $this->workspaceRepository->save($updatedSnapshot);
+        }
 
         if ($this->signatureChangeNotifier !== null) {
             $this->notifyChangedMonthsAfterScheduleSave(
                 facilityId: $facility->id,
                 allDays: $allDays,
+                existingNotices: $existingNotices,
+                updatedNotices: $updatedNotices,
+                staffMembers: $snapshot->staffMembers,
                 originalRowsByStaffId: $originalRowsByStaffId,
                 updatedRowsByStaffId: $updatedRowsByStaffId,
                 actor: $command->actor,
@@ -299,12 +324,18 @@ final readonly class SaveWeekScheduleHandler
 
     /**
      * @param list<\DateTimeImmutable>          $allDays
+     * @param array<int, string>                $existingNotices
+     * @param array<int, string>                $updatedNotices
+     * @param list<StaffMemberRecord>           $staffMembers
      * @param array<string, EmployeeWeekRecord> $originalRowsByStaffId
      * @param array<string, EmployeeWeekRecord> $updatedRowsByStaffId
      */
     private function notifyChangedMonthsAfterScheduleSave(
         FacilityId $facilityId,
         array $allDays,
+        array $existingNotices,
+        array $updatedNotices,
+        array $staffMembers,
         array $originalRowsByStaffId,
         array $updatedRowsByStaffId,
         AuthenticatedActorInterface $actor,
@@ -313,6 +344,9 @@ final readonly class SaveWeekScheduleHandler
         if ($this->signatureChangeNotifier === null) {
             return;
         }
+
+        /** @var array<string, true> $notifiedPairs */
+        $notifiedPairs = [];
 
         $allStaffIds = array_unique(array_merge(
             array_keys($originalRowsByStaffId),
@@ -346,7 +380,13 @@ final readonly class SaveWeekScheduleHandler
             }
 
             $staffId = StaffId::fromString($staffIdString);
-            foreach ($affectedMonths as [$year, $month]) {
+            foreach ($affectedMonths as $ymKey => [$year, $month]) {
+                $pairKey = $staffIdString.':'.$ymKey;
+                if (isset($notifiedPairs[$pairKey])) {
+                    continue;
+                }
+                $notifiedPairs[$pairKey] = true;
+
                 $this->signatureChangeNotifier->notifyMonthDataChanged(
                     facilityId: $facilityId,
                     staffId: $staffId,
@@ -359,6 +399,57 @@ final readonly class SaveWeekScheduleHandler
                         'iso_week' => $isoWeek->week,
                     ],
                 );
+            }
+        }
+
+        // M-01: Notify all active/affected staff when facility-wide day notices (e.g. Feiertag / Frei) change.
+        if ($existingNotices !== $updatedNotices) {
+            /** @var array<string, array{0: int, 1: int}> $noticeChangedMonths */
+            $noticeChangedMonths = [];
+            foreach ($allDays as $dayDate) {
+                $dayOfWeek = (int) $dayDate->format('N');
+                if (($existingNotices[$dayOfWeek] ?? null) !== ($updatedNotices[$dayOfWeek] ?? null)) {
+                    $y = (int) $dayDate->format('Y');
+                    $m = (int) $dayDate->format('n');
+                    $noticeChangedMonths[sprintf('%04d-%02d', $y, $m)] = [$y, $m];
+                }
+            }
+
+            if ($noticeChangedMonths !== []) {
+                /** @var array<string, StaffId> $staffToNotify */
+                $staffToNotify = [];
+                foreach ($staffMembers as $member) {
+                    if ($member->isActive) {
+                        $staffToNotify[$member->id->toString()] = $member->id;
+                    }
+                }
+                foreach ($allStaffIds as $staffIdString) {
+                    $staffToNotify[$staffIdString] ??= StaffId::fromString($staffIdString);
+                }
+
+                foreach ($staffToNotify as $staffIdString => $staffId) {
+                    foreach ($noticeChangedMonths as $ymKey => [$year, $month]) {
+                        $pairKey = $staffIdString.':'.$ymKey;
+                        if (isset($notifiedPairs[$pairKey])) {
+                            continue;
+                        }
+                        $notifiedPairs[$pairKey] = true;
+
+                        $this->signatureChangeNotifier->notifyMonthDataChanged(
+                            facilityId: $facilityId,
+                            staffId: $staffId,
+                            year: $year,
+                            month: $month,
+                            source: 'shift_planning.save_week_schedule',
+                            actor: $actor,
+                            metadata: [
+                                'iso_year' => $isoWeek->year,
+                                'iso_week' => $isoWeek->week,
+                                'facility_day_notice_changed' => true,
+                            ],
+                        );
+                    }
+                }
             }
         }
     }

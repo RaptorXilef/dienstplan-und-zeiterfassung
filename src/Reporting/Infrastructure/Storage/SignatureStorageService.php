@@ -71,6 +71,18 @@ final readonly class SignatureStorageService
         return 'data:image/png;base64,'.base64_encode($bytes);
     }
 
+    /**
+     * Deletes an uncommitted freshly generated PNG file when a concurrent signing attempt
+     * loses a unique-revision race before the database row is persisted.
+     */
+    public function deleteOrphanFile(?string $filename): void
+    {
+        $path = $this->resolvePath($filename);
+        if ($path !== null) {
+            @unlink($path);
+        }
+    }
+
     private function ensureStorageDirectoryExists(): void
     {
         if (!is_dir($this->storageDirectory) && !@mkdir($this->storageDirectory, 0755, true) && !is_dir($this->storageDirectory)) {

@@ -10,7 +10,6 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\AuthenticatedActorInterface;
-use App\Contracts\Security\UserRole;
 use App\Contracts\TimeTracking\OpenPastTimeRecordSummary;
 use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
@@ -35,6 +34,7 @@ use App\Reporting\Infrastructure\Persistence\Entity\TimesheetSignatureEntity;
 use App\Reporting\Infrastructure\Storage\SignatureStorageService;
 use App\SharedKernel\Domain\AnnualSummaryPeriod;
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
@@ -168,7 +168,13 @@ final readonly class BuildEmployeeTimesheetHandler
 
         $snapshot = $resolved['primarySnapshot'];
         $isDirty = $resolved['isDirty'];
-        $publishedOnly = $query->actor->highestRole() === UserRole::Mitarbeiter;
+        $canViewAllStaff = $this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId, $facility->carrierId);
+        // Completed months always project strictly from released snapshots across ALL roles
+        // so EES hashing & verification are 100% actor-independent.
+        $publishedOnly = $isCompletedMonth || !$canViewAllStaff;
+        $hasUnpublishedDraftsInMonth = $isCompletedMonth
+            && $canViewAllStaff
+            && self::hasUnpublishedDraftsForMonth($resolved['snapshotsByYear'], $query->year, $query->month);
         $scheduleCodeCatalog = $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates);
         $activeCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog($scheduleCodeCatalog);
         $openByFacility = ($useTrackedTime && $this->trackedWorkTimeProvider !== null)
@@ -201,7 +207,6 @@ final readonly class BuildEmployeeTimesheetHandler
             throw ReportingStaffNotFoundException::forId($query->staffId);
         }
 
-        $canViewAllStaff = $this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId, $facility->carrierId);
         $selectableStaff = [];
         foreach ($snapshot->staffMembers as $member) {
             if ($canViewAllStaff || $member->id->equals($query->staffId)) {
@@ -229,6 +234,7 @@ final readonly class BuildEmployeeTimesheetHandler
             availableYears: $availableYears,
             openPastPunchesByDate: $openPastPunchesByDate,
             includeSignatureImageDataUri: $query->includeSignatureImageDataUri,
+            hasUnpublishedDraftsInMonth: $hasUnpublishedDraftsInMonth,
         );
     }
 
@@ -259,6 +265,7 @@ final readonly class BuildEmployeeTimesheetHandler
         ?CarrierSummary $carrierOverride = null,
         bool $hasCarrierOverride = false,
         bool $includeSignatureImageDataUri = false,
+        bool $hasUnpublishedDraftsInMonth = false,
     ): EmployeeTimesheetView {
         $firstDayOfMonth = new \DateTimeImmutable(sprintf('%04d-%02d-01 00:00:00', $year, $month), $today->getTimezone());
         $firstDayOfNextMonth = $firstDayOfMonth->modify('+1 month');
@@ -346,6 +353,7 @@ final readonly class BuildEmployeeTimesheetHandler
 
         $totalTargetMinutes = 0;
         $totalNetMinutes = 0;
+        $totalDeltaMinutes = 0;
         $totalBreakMinutes = 0;
         $openPastPunchCount = 0;
 
@@ -490,6 +498,7 @@ final readonly class BuildEmployeeTimesheetHandler
 
             $totalTargetMinutes += $target->toInt();
             $totalNetMinutes += $net->toInt();
+            $totalDeltaMinutes += $delta->toInt();
             $totalBreakMinutes += $breakMinutes;
 
             $hideFutureDeltas = !$isCompletedMonth && $isFuture;
@@ -585,7 +594,7 @@ final readonly class BuildEmployeeTimesheetHandler
         $latestVisibleRunning = Minutes::fromInt($latestVisibleRunningMinutes);
         $totalTarget = Minutes::fromInt($totalTargetMinutes);
         $totalNet = Minutes::fromInt($totalNetMinutes);
-        $totalDelta = Minutes::fromInt($totalNetMinutes - $totalTargetMinutes);
+        $totalDelta = Minutes::fromInt($totalDeltaMinutes);
         $totalOvertimeCredit = Minutes::fromInt($totalOvertimeCreditMinutes);
         $printDensity = $this->resolvePrintDensity($dayViews, $monthCreditViews);
 
@@ -641,6 +650,7 @@ final readonly class BuildEmployeeTimesheetHandler
             printDensity: $printDensity,
             openPastPunchCount: $openPastPunchCount,
             isOwnTimesheet: $isOwnTimesheet,
+            hasUnpublishedDraftsInMonth: $hasUnpublishedDraftsInMonth,
         );
 
         $activeSignature = $hasActiveSignatureOverride
@@ -662,6 +672,41 @@ final readonly class BuildEmployeeTimesheetHandler
         );
 
         return $baseView->withSignatureSummary($signatureSummary);
+    }
+
+    /**
+     * Checks whether any ISO week overlapping the given calendar month contains unpublished draft edits.
+     *
+     * @param array<int, WorkspaceSnapshot> $snapshotsByYear
+     */
+    public static function hasUnpublishedDraftsForMonth(array $snapshotsByYear, int $year, int $month): bool
+    {
+        $firstDay = new \DateTimeImmutable(sprintf('%04d-%02d-01 00:00:00', $year, $month), new \DateTimeZone('UTC'));
+        $daysInMonth = (int) $firstDay->format('t');
+        /** @var array<string, true> $checkedWeeks */
+        $checkedWeeks = [];
+
+        for ($day = 1; $day <= $daysInMonth; ++$day) {
+            $date = new \DateTimeImmutable(sprintf('%04d-%02d-%02d 00:00:00', $year, $month, $day), new \DateTimeZone('UTC'));
+            $isoWeek = IsoWeek::fromDate($date);
+            $weekKey = sprintf('%04d-%02d', $isoWeek->year, $isoWeek->week);
+            if (isset($checkedWeeks[$weekKey])) {
+                continue;
+            }
+            $checkedWeeks[$weekKey] = true;
+
+            $yearSnapshot = $snapshotsByYear[$isoWeek->year] ?? null;
+            if ($yearSnapshot === null) {
+                continue;
+            }
+            foreach ($yearSnapshot->weeks as $weekRecord) {
+                if ($weekRecord->weekNumber === $isoWeek->week && $weekRecord->hasUnpublishedDraftEdits()) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private function buildSignatureSummary(

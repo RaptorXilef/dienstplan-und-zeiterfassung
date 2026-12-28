@@ -6,23 +6,43 @@ namespace App\TimeTracking\Infrastructure\Persistence;
 
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use App\TimeTracking\Application\Port\DuplicateTimeRecordException;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
 use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
+use Doctrine\Bundle\DoctrineBundle\Registry;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositoryInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
+        #[Autowire(service: 'doctrine')]
+        private ?Registry $managerRegistry = null,
     ) {
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        if ($this->managerRegistry !== null) {
+            $manager = $this->managerRegistry->getManager();
+            if ($manager instanceof EntityManagerInterface) {
+                return $manager;
+            }
+        }
+
+        return $this->entityManager;
     }
 
     public function findById(string $id): ?TimeRecordEntity
     {
-        return $this->entityManager->find(TimeRecordEntity::class, $id);
+        return $this->em()->find(TimeRecordEntity::class, $id);
     }
 
     public function findByFacilityStaffAndDate(
@@ -30,10 +50,54 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
         StaffId $staffId,
         \DateTimeImmutable $workDate,
     ): ?TimeRecordEntity {
-        $normalizedDate = $workDate->setTime(0, 0, 0);
+        return $this->queryByFacilityStaffAndDate($facilityId, $staffId, $workDate, forUpdate: false);
+    }
 
-        /** @var TimeRecordEntity|null $record */
-        $record = $this->entityManager->createQueryBuilder()
+    public function findByFacilityStaffAndDateForUpdate(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        \DateTimeImmutable $workDate,
+    ): ?TimeRecordEntity {
+        return $this->queryByFacilityStaffAndDate($facilityId, $staffId, $workDate, forUpdate: true);
+    }
+
+    public function lockForUpdate(TimeRecordEntity $record): void
+    {
+        $em = $this->em();
+        if (!$em->getConnection()->getDatabasePlatform() instanceof SQLitePlatform) {
+            $em->lock($record, LockMode::PESSIMISTIC_WRITE);
+        }
+    }
+
+    public function runInTransaction(callable $operation): mixed
+    {
+        $connection = $this->em()->getConnection();
+        $connection->beginTransaction();
+
+        try {
+            $result = $operation();
+            $connection->commit();
+
+            return $result;
+        } catch (\Throwable $exception) {
+            if ($connection->isTransactionActive()) {
+                $connection->rollBack();
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function queryByFacilityStaffAndDate(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        \DateTimeImmutable $workDate,
+        bool $forUpdate,
+    ): ?TimeRecordEntity {
+        $normalizedDate = $workDate->setTime(0, 0, 0);
+        $em = $this->em();
+
+        $query = $em->createQueryBuilder()
             ->select('r')
             ->from(TimeRecordEntity::class, 'r')
             ->where('r.facilityId = :facilityId')
@@ -42,8 +106,14 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
             ->setParameter('facilityId', $facilityId->toString())
             ->setParameter('staffId', $staffId->toString())
             ->setParameter('workDate', $normalizedDate, Types::DATE_IMMUTABLE)
-            ->getQuery()
-            ->getOneOrNullResult();
+            ->getQuery();
+
+        if ($forUpdate && !$em->getConnection()->getDatabasePlatform() instanceof SQLitePlatform) {
+            $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        }
+
+        /** @var TimeRecordEntity|null $record */
+        $record = $query->getOneOrNullResult();
 
         return $record;
     }
@@ -55,7 +125,7 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
         \DateTimeImmutable $toDate,
     ): array {
         /** @var list<TimeRecordEntity> $records */
-        $records = $this->entityManager->createQueryBuilder()
+        $records = $this->em()->createQueryBuilder()
             ->select('r')
             ->from(TimeRecordEntity::class, 'r')
             ->where('r.facilityId = :facilityId')
@@ -78,7 +148,7 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
         StaffId $staffId,
     ): array {
         /** @var list<TimeRecordEntity> $records */
-        $records = $this->entityManager->createQueryBuilder()
+        $records = $this->em()->createQueryBuilder()
             ->select('r')
             ->from(TimeRecordEntity::class, 'r')
             ->where('r.facilityId = :facilityId')
@@ -103,7 +173,7 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
     public function findPendingOrDisputedByFacility(FacilityId $facilityId): array
     {
         /** @var list<TimeRecordEntity> $records */
-        $records = $this->entityManager->createQueryBuilder()
+        $records = $this->em()->createQueryBuilder()
             ->select('r')
             ->from(TimeRecordEntity::class, 'r')
             ->where('r.facilityId = :facilityId')
@@ -126,7 +196,7 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
         \DateTimeImmutable $toDate,
     ): array {
         /** @var list<TimeRecordEntity> $records */
-        $records = $this->entityManager->createQueryBuilder()
+        $records = $this->em()->createQueryBuilder()
             ->select('r')
             ->from(TimeRecordEntity::class, 'r')
             ->where('r.facilityId = :facilityId')
@@ -153,7 +223,7 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
         $toDate = new \DateTimeImmutable(sprintf('%04d-12-31 00:00:00', $year));
 
         /** @var list<TimeRecordEntity> $records */
-        $records = $this->entityManager->createQueryBuilder()
+        $records = $this->em()->createQueryBuilder()
             ->select('r')
             ->from(TimeRecordEntity::class, 'r')
             ->where('r.facilityId = :facilityId')
@@ -177,7 +247,7 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
         \DateTimeImmutable $beforeDate,
     ): array {
         /** @var list<TimeRecordEntity> $records */
-        $records = $this->entityManager->createQueryBuilder()
+        $records = $this->em()->createQueryBuilder()
             ->select('r')
             ->from(TimeRecordEntity::class, 'r')
             ->where('r.facilityId = :facilityId')
@@ -203,7 +273,7 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
         \DateTimeImmutable $beforeDate,
     ): array {
         /** @var list<TimeRecordEntity> $records */
-        $records = $this->entityManager->createQueryBuilder()
+        $records = $this->em()->createQueryBuilder()
             ->select('r')
             ->from(TimeRecordEntity::class, 'r')
             ->where('r.facilityId = :facilityId')
@@ -225,7 +295,18 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
 
     public function save(TimeRecordEntity $record): void
     {
-        $this->entityManager->persist($record);
-        $this->entityManager->flush();
+        $em = $this->em();
+        try {
+            $em->persist($record);
+            $em->flush();
+        } catch (UniqueConstraintViolationException $exception) {
+            if ($this->managerRegistry !== null) {
+                $this->managerRegistry->resetManager();
+            } elseif ($em->isOpen()) {
+                $em->detach($record);
+            }
+
+            throw new DuplicateTimeRecordException('Zeiteintrag fuer diesen Tag wurde zeitgleich bereits angelegt.', previous: $exception);
+        }
     }
 }

@@ -1,3 +1,4 @@
+import { parseJsonResponse, SessionExpiredError } from '../ui/json-response.ts';
 import { serializeTrackedEntries } from '../ui/unsaved-changes.ts';
 
 interface CronRevealPreset {
@@ -341,7 +342,7 @@ export function initMailCronRevealDialog(dialog: HTMLDialogElement): void {
       }),
     })
       .then(async (response) => {
-        const data = (await response.json()) as CronRevealResponse;
+        const data = await parseJsonResponse<CronRevealResponse>(response);
         if (!response.ok || !data.ok) {
           setStatusNotice(statusBox, data.error ?? 'Step-Up-Bestaetigung fehlgeschlagen.', 'error');
           if (resultBox) {
@@ -356,7 +357,11 @@ export function initMailCronRevealDialog(dialog: HTMLDialogElement): void {
           renderRevealedCronConfig(resultBox, data);
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        if (error instanceof SessionExpiredError) {
+          setStatusNotice(statusBox, error.message, 'error');
+          return;
+        }
         setStatusNotice(statusBox, 'Netzwerkfehler beim Abrufen der Cron-Zugangsdaten.', 'error');
       })
       .finally(() => {

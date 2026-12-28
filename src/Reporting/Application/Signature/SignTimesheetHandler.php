@@ -9,6 +9,7 @@ use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Reporting\Application\EmployeeTimesheet\BuildEmployeeTimesheetHandler;
 use App\Reporting\Application\EmployeeTimesheet\BuildEmployeeTimesheetQuery;
+use App\Reporting\Application\Port\DuplicateTimesheetSignatureRevisionException;
 use App\Reporting\Application\Port\TimesheetSignatureRepositoryInterface;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
@@ -122,64 +123,118 @@ final readonly class SignTimesheetHandler
         }
 
         $nowUtc = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
-        $wasResignAfterChange = false;
-        $nextRevision = 1;
-
-        if ($existingActive !== null) {
-            $existingActive->markSuperseded($nowUtc);
-            $this->signatureRepository->save($existingActive);
-            $nextRevision = $existingActive->getRevision() + 1;
-            $wasResignAfterChange = true;
-        }
-
         $signerNameSnapshot = trim($view->staffDisplayName) !== ''
             ? $view->staffDisplayName
             : $command->actor->getDisplayName();
 
-        $newSignature = new TimesheetSignatureEntity(
-            id: $this->idGenerator->generateUuidV7(),
-            facilityId: $command->facilityId,
-            staffId: $command->staffId,
-            year: $command->year,
-            month: $command->month,
-            signerUserId: $command->actor->getActorUserId(),
-            signerNameSnapshot: $signerNameSnapshot,
-            signedAtUtc: $nowUtc,
-            signedTimezone: TimesheetSignatureEntity::DEFAULT_TIMEZONE,
-            snapshotVersion: $snapshot->version,
-            snapshotHashSha256: $snapshot->sha256Hash,
-            snapshotPayloadJson: $snapshot->canonicalJson,
-            confirmationText: BuildEmployeeTimesheetHandler::VERIFICATION_STATEMENT,
-            signatureMode: $command->signatureMode,
-            signatureTypedName: $trimmedTypedName !== '' ? $trimmedTypedName : null,
-            signatureImageFilename: $storedImageFilename,
-            revision: $nextRevision,
-        );
+        try {
+            $result = $this->signatureRepository->runInTransaction(function () use (
+                $command,
+                $snapshot,
+                $nowUtc,
+                $signerNameSnapshot,
+                $trimmedTypedName,
+                $storedImageFilename,
+            ): SignTimesheetResult {
+                $lockedActive = $this->signatureRepository->findActiveForMonthForUpdate(
+                    $command->facilityId,
+                    $command->staffId,
+                    $command->year,
+                    $command->month,
+                );
 
-        $this->signatureRepository->save($newSignature);
+                $lockedStatus = $this->snapshotHasher->evaluateStatus(
+                    $lockedActive?->getSnapshotHashSha256(),
+                    $snapshot->sha256Hash,
+                );
 
-        $this->auditRecorder?->recordAuditEvent(
-            actor: $command->actor,
-            action: $wasResignAfterChange ? 'timesheet.resigned_after_change' : 'timesheet.signed',
-            targetType: 'timesheet_signature',
-            targetId: $newSignature->getId(),
-            metadata: [
-                'facility_id' => $command->facilityId->toString(),
-                'staff_id' => $command->staffId->toString(),
-                'year' => $command->year,
-                'month' => $command->month,
-                'snapshot_version' => $snapshot->version,
-                'snapshot_hash_sha256' => $snapshot->sha256Hash,
-                'signature_mode' => $command->signatureMode->value,
-                'revision' => $nextRevision,
-                'was_resign_after_change' => $wasResignAfterChange,
-            ],
-        );
+                if ($lockedActive !== null && $lockedStatus === TimesheetSignatureStatus::Valid) {
+                    $this->signatureStorage->deleteOrphanFile($storedImageFilename);
 
-        return new SignTimesheetResult(
-            signature: $newSignature,
-            alreadySigned: false,
-            wasResignAfterChange: $wasResignAfterChange,
-        );
+                    return new SignTimesheetResult(
+                        signature: $lockedActive,
+                        alreadySigned: true,
+                        wasResignAfterChange: false,
+                    );
+                }
+
+                $wasResignAfterChange = false;
+                $nextRevision = 1;
+
+                if ($lockedActive !== null) {
+                    $lockedActive->markSuperseded($nowUtc);
+                    $this->signatureRepository->save($lockedActive);
+                    $nextRevision = $lockedActive->getRevision() + 1;
+                    $wasResignAfterChange = true;
+                }
+
+                $newSignature = new TimesheetSignatureEntity(
+                    id: $this->idGenerator->generateUuidV7(),
+                    facilityId: $command->facilityId,
+                    staffId: $command->staffId,
+                    year: $command->year,
+                    month: $command->month,
+                    signerUserId: $command->actor->getActorUserId(),
+                    signerNameSnapshot: $signerNameSnapshot,
+                    signedAtUtc: $nowUtc,
+                    signedTimezone: TimesheetSignatureEntity::DEFAULT_TIMEZONE,
+                    snapshotVersion: $snapshot->version,
+                    snapshotHashSha256: $snapshot->sha256Hash,
+                    snapshotPayloadJson: $snapshot->canonicalJson,
+                    confirmationText: BuildEmployeeTimesheetHandler::VERIFICATION_STATEMENT,
+                    signatureMode: $command->signatureMode,
+                    signatureTypedName: $trimmedTypedName !== '' ? $trimmedTypedName : null,
+                    signatureImageFilename: $storedImageFilename,
+                    revision: $nextRevision,
+                );
+
+                $this->signatureRepository->save($newSignature);
+
+                return new SignTimesheetResult(
+                    signature: $newSignature,
+                    alreadySigned: false,
+                    wasResignAfterChange: $wasResignAfterChange,
+                );
+            });
+        } catch (DuplicateTimesheetSignatureRevisionException $exception) {
+            $this->signatureStorage->deleteOrphanFile($storedImageFilename);
+            $winning = $this->signatureRepository->findActiveForMonth(
+                $command->facilityId,
+                $command->staffId,
+                $command->year,
+                $command->month,
+            );
+            if ($winning !== null) {
+                return new SignTimesheetResult(
+                    signature: $winning,
+                    alreadySigned: true,
+                    wasResignAfterChange: false,
+                );
+            }
+
+            throw $exception;
+        }
+
+        if (!$result->alreadySigned) {
+            $this->auditRecorder?->recordAuditEvent(
+                actor: $command->actor,
+                action: $result->wasResignAfterChange ? 'timesheet.resigned_after_change' : 'timesheet.signed',
+                targetType: 'timesheet_signature',
+                targetId: $result->signature->getId(),
+                metadata: [
+                    'facility_id' => $command->facilityId->toString(),
+                    'staff_id' => $command->staffId->toString(),
+                    'year' => $command->year,
+                    'month' => $command->month,
+                    'snapshot_version' => $snapshot->version,
+                    'snapshot_hash_sha256' => $snapshot->sha256Hash,
+                    'signature_mode' => $command->signatureMode->value,
+                    'revision' => $result->signature->getRevision(),
+                    'was_resign_after_change' => $result->wasResignAfterChange,
+                ],
+            );
+        }
+
+        return $result;
     }
 }

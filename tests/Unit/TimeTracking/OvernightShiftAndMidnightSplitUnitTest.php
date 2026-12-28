@@ -383,6 +383,20 @@ final class OvernightShiftAndMidnightSplitUnitTest extends TestCase
                 return null;
             }
 
+            public function findByFacilityStaffAndDateForUpdate(FacilityId $facilityId, StaffId $staffId, \DateTimeImmutable $workDate): ?TimeRecordEntity
+            {
+                return null;
+            }
+
+            public function lockForUpdate(TimeRecordEntity $record): void
+            {
+            }
+
+            public function runInTransaction(callable $operation): mixed
+            {
+                return $operation();
+            }
+
             public function findByFacilityAndStaffInRange(FacilityId $facilityId, StaffId $staffId, \DateTimeImmutable $fromDate, \DateTimeImmutable $toDate): array
             {
                 return [];

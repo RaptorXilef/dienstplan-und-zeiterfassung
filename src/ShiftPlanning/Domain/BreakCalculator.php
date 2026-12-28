@@ -122,34 +122,7 @@ final readonly class BreakCalculator
             }
         }
 
-        $blockThreshold = $isYouth ? self::YOUTH_BLOCK_THRESHOLD_MINUTES : self::ADULT_BLOCK_THRESHOLD_MINUTES;
         $maxBreak = $isYouth ? self::YOUTH_MAX_BREAK_MINUTES : self::ADULT_MAX_BREAK_MINUTES;
-
-        if ($validAdditional === []) {
-            $firstDuration = $validFirst?->duration() ?? Minutes::zero();
-            $secondDuration = $validSecond?->duration() ?? Minutes::zero();
-
-            // Fall B: Mindestens ein Block erreicht oder ueberschreitet die Block-Schwelle
-            if ($firstDuration->value >= $blockThreshold || $secondDuration->value >= $blockThreshold) {
-                $firstBreak = $this->lookupTableBreak($firstDuration, $isYouth, $mode);
-                $secondBreak = $this->lookupTableBreak($secondDuration, $isYouth, $mode);
-
-                return $firstBreak->add($secondBreak)->min(new Minutes($maxBreak));
-            }
-
-            // Fall A: Beide Einzelbloecke liegen unterhalb der Block-Schwelle
-            $totalWorked = $firstDuration->add($secondDuration);
-            $tableBreak = $this->lookupTableBreak($totalWorked, $isYouth, $mode);
-
-            if ($validFirst !== null && $validSecond !== null) {
-                $gap = $validFirst->gapTo($validSecond);
-                if ($this->isGapCredited($gap->toSeconds())) {
-                    return Minutes::zero()->max($tableBreak->subtract($gap));
-                }
-            }
-
-            return $tableBreak;
-        }
 
         /** @var list<TimeRange> $allBlocks */
         $allBlocks = [];
@@ -175,7 +148,6 @@ final readonly class BreakCalculator
             $totalWorked = $totalWorked->add($duration);
             $intrinsicBlockBreak = $intrinsicBlockBreak->add($this->lookupTableBreak($duration, $isYouth, $mode));
         }
-        $intrinsicBlockBreak = $intrinsicBlockBreak->min(new Minutes($maxBreak));
 
         $creditedGapMinutes = Minutes::zero();
         $blockCount = count($allBlocks);

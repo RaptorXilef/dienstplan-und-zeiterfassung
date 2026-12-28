@@ -81,6 +81,12 @@
                 </form>
             </section>
 
+            {% if timesheet.hasUnpublishedDraftsInMonth %}
+                <section class="alert alert-info no-print" role="status">
+                    Hinweis: Fuer diesen abgeschlossenen Monat werden ausschliesslich freigegebene Dienstplanwochen beruecksichtigt. Nicht freigegebene Entwurfsaenderungen fliessen erst nach Freigabe der jeweiligen Woche ein.
+                </section>
+            {% endif %}
+
             <article class="card report-sheet timesheet-sheet timesheet-density-{{ timesheet.printDensity }}">
                 <header class="report-sheet-header">
                     {{ include('_partials/_brand_logo_slot.html.twig', {

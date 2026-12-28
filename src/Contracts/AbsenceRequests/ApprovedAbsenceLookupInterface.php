@@ -13,5 +13,10 @@ interface ApprovedAbsenceLookupInterface
      *
      * @return array<string, array<string, ApprovedAbsenceBadge>> keyed by staffId -> YYYY-MM-DD
      */
-    public function findForWeek(FacilityId $facilityId, string $mondayIso, string $fridayIso): array;
+    public function findForWeek(
+        FacilityId $facilityId,
+        string $mondayIso,
+        string $fridayIso,
+        bool $includeWeekend = false,
+    ): array;
 }

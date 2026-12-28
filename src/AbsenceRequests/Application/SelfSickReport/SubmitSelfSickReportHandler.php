@@ -21,6 +21,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\SharedKernel\Domain\ClockInterface;
@@ -43,6 +44,7 @@ final readonly class SubmitSelfSickReportHandler
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
         private ?SickLeaveAbsenceOverrideService $absenceOverrideService = null,
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
     ) {
     }
 
@@ -130,6 +132,7 @@ final readonly class SubmitSelfSickReportHandler
         }
 
         $now = $this->clock->now();
+        $anyWorkspaceChanged = false;
 
         foreach ($snapshotsByYear as $snapshot) {
             $effectiveCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog(
@@ -145,6 +148,27 @@ final readonly class SubmitSelfSickReportHandler
 
             if ($updated !== $snapshot) {
                 $this->workspaceRepository->save($updated);
+                $anyWorkspaceChanged = true;
+            }
+        }
+
+        if ($anyWorkspaceChanged && $this->signatureChangeNotifier !== null) {
+            /** @var array<string, array{0: int, 1: int}> $affectedMonths */
+            $affectedMonths = [];
+            foreach ($workdays as $slot) {
+                $y = (int) substr($slot->dateIso, 0, 4);
+                $m = (int) substr($slot->dateIso, 5, 2);
+                $affectedMonths[sprintf('%04d-%02d', $y, $m)] = [$y, $m];
+            }
+            foreach ($affectedMonths as [$affectedYear, $affectedMonth]) {
+                $this->signatureChangeNotifier->notifyMonthDataChanged(
+                    facilityId: $command->facilityId,
+                    staffId: $linkedStaffId,
+                    year: $affectedYear,
+                    month: $affectedMonth,
+                    source: 'absence_requests.self_sick_report',
+                    actor: $command->actor,
+                );
             }
         }
 

@@ -16,6 +16,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\SharedKernel\Domain\ClockInterface;
@@ -32,6 +33,7 @@ final readonly class RequestSickCertificateHandler
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?SecurityAuditRecorderInterface $auditRecorder = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
     ) {
     }
 
@@ -67,8 +69,31 @@ final readonly class RequestSickCertificateHandler
             throw new AbsenceRequestsValidationException($exception->getMessage(), previous: $exception);
         }
 
-        $this->workspaceSupport->convertKarenzToCertificateInWorkspace($record);
+        $convertedDays = $this->workspaceSupport->convertKarenzToCertificateInWorkspace($record);
         $this->sickLeaveRepository->save($record);
+
+        if ($convertedDays > 0 && $this->signatureChangeNotifier !== null) {
+            /** @var array<string, array{0: int, 1: int}> $affectedMonths */
+            $affectedMonths = [];
+            $cursor = $record->getStartDate()->setTime(0, 0, 0);
+            $end = $record->getEndDate()->setTime(0, 0, 0);
+            while ($cursor <= $end) {
+                $y = (int) $cursor->format('Y');
+                $m = (int) $cursor->format('n');
+                $affectedMonths[sprintf('%04d-%02d', $y, $m)] = [$y, $m];
+                $cursor = $cursor->modify('+1 day');
+            }
+            foreach ($affectedMonths as [$affectedYear, $affectedMonth]) {
+                $this->signatureChangeNotifier->notifyMonthDataChanged(
+                    facilityId: $facility->id,
+                    staffId: $record->getStaffId(),
+                    year: $affectedYear,
+                    month: $affectedMonth,
+                    source: 'absence_requests.request_sick_certificate',
+                    actor: $command->actor,
+                );
+            }
+        }
 
         if ($requiresLeadApproval) {
             $this->auditRecorder?->recordAuditEvent(

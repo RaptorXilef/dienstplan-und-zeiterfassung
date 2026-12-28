@@ -68,6 +68,7 @@ services:
 
     App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
     App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
+    App\Contracts\Workspace\WeekScopedWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
     App\Contracts\Workspace\OvertimeCreditRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DoctrineOvertimeCreditRepository'
     App\Contracts\Workspace\StaffTransferRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DoctrineStaffTransferRepository'
     App\Contracts\Workspace\DueStaffTransferRelinkProcessorInterface: '@App\StaffManagement\Application\Mobility\ApplyDueStaffTransferRelinksHandler'

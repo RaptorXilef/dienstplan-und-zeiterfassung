@@ -74,11 +74,11 @@ final class ReportingWorkflowTest extends DatabaseWebTestCase
                     : new DayEntryRecord(5, dayNote: $w === 2 ? 'BU' : 'K'), // KW 2 => +1 BU, KW 3..5 => +3 K
             ];
 
-            $weeks[] = new WeekScheduleRecord(
+            $weeks[] = (new WeekScheduleRecord(
                 weekNumber: $w,
                 facilityDayNotices: [],
                 employeeRows: [new EmployeeWeekRecord($staffActive->id, $days)],
-            );
+            ))->markPublished(new \DateTimeImmutable('2026-01-01 08:00:00', new \DateTimeZone('UTC')), 'test-publisher');
         }
 
         $workspaceRepository->save($snapshot->withWeeks($weeks));

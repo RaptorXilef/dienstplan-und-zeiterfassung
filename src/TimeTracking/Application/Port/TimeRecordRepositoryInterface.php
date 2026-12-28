@@ -18,6 +18,23 @@ interface TimeRecordRepositoryInterface
         \DateTimeImmutable $workDate,
     ): ?TimeRecordEntity;
 
+    public function findByFacilityStaffAndDateForUpdate(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        \DateTimeImmutable $workDate,
+    ): ?TimeRecordEntity;
+
+    public function lockForUpdate(TimeRecordEntity $record): void;
+
+    /**
+     * @template T
+     *
+     * @param callable(): T $operation
+     *
+     * @return T
+     */
+    public function runInTransaction(callable $operation): mixed;
+
     /**
      * @return list<TimeRecordEntity>
      */

@@ -196,6 +196,12 @@ final class DayDetailsAndCompositeNotesTest extends DatabaseWebTestCase
         self::assertNull($filledAnnaRow['days']['2']['block1']);
         self::assertSame('Springer Mitte | Krank', $filledAnnaRow['days']['2']['dayNote']);
 
+        // Release KW 10 so completed-month timesheet, employee schedule, and area report reflect published shifts
+        $publishCrawler = $this->client->request('GET', $weekUrl);
+        self::assertResponseIsSuccessful();
+        $this->client->submit($publishCrawler->selectButton('Jetzt freigeben & benachrichtigen')->form());
+        self::assertResponseRedirects();
+
         // Monthly Timesheet expands each |-separated token individually
         $this->client->request(
             'GET',
@@ -206,12 +212,6 @@ final class DayDetailsAndCompositeNotesTest extends DatabaseWebTestCase
         self::assertStringContainsString('Mittelbare paed. Arbeit | Dienstberatung | Jour-Fixe', $timesheetHtml);
         self::assertStringContainsString('W1 | Urlaub', $timesheetHtml);
         self::assertStringContainsString('Springer Mitte | Krank', $timesheetHtml);
-
-        // Release KW 10 so employees can view the published schedule and area report
-        $publishCrawler = $this->client->request('GET', $weekUrl);
-        self::assertResponseIsSuccessful();
-        $this->client->submit($publishCrawler->selectButton('Jetzt freigeben & benachrichtigen')->form());
-        self::assertResponseRedirects();
 
         // Uninvolved ROLE_MITARBEITER sees "Springer Mitte | Krank" masked completely to "Abwesend" (no context leak!)
         $this->loginUserWithMfa($colleague);
@@ -379,14 +379,16 @@ final class DayDetailsAndCompositeNotesTest extends DatabaseWebTestCase
         );
         self::assertResponseIsSuccessful();
 
-        // 5) Reload weekly schedule and verify concise matrix badge + data attributes
-        $this->client->request('GET', $weekUrl);
+        // 5) Reload weekly schedule, verify concise matrix badge + data attributes, and release week for completed-month timesheet
+        $reloadedWeek = $this->client->request('GET', $weekUrl);
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('[data-actual-summary]', 'Ist: 07:30-13:30, 14:00-16:00 +1');
         $reloadedHtml = (string) $this->client->getResponse()->getContent();
         self::assertStringContainsString('16:15', $reloadedHtml);
         self::assertStringContainsString('17:30', $reloadedHtml);
         self::assertStringContainsString('Sonderdienst bestaetigt', $reloadedHtml);
+        $this->client->submit($reloadedWeek->selectButton('Jetzt freigeben & benachrichtigen')->form());
+        self::assertResponseRedirects();
 
         // 6) Verify DB persistence AND snapshot serializer roundtrip preserve all 3 actual blocks & original plan
         $this->entityManager->clear();

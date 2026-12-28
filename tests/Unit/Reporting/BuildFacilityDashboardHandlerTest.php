@@ -1421,6 +1421,16 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
                 return $this->activeByYearMonth[sprintf('%04d-%02d', $year, $month)] ?? null;
             }
 
+            public function findActiveForMonthForUpdate(FacilityId $facilityId, StaffId $staffId, int $year, int $month): ?TimesheetSignatureEntity
+            {
+                return $this->findActiveForMonth($facilityId, $staffId, $year, $month);
+            }
+
+            public function runInTransaction(callable $operation): mixed
+            {
+                return $operation();
+            }
+
             public function findByRevisionForMonth(FacilityId $facilityId, StaffId $staffId, int $year, int $month, int $revision): ?TimesheetSignatureEntity
             {
                 return null;

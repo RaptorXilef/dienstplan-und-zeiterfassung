@@ -182,12 +182,14 @@ final class Milestone10BWorkflowTest extends DatabaseWebTestCase
         );
         self::assertResponseIsSuccessful();
 
-        // Reload weekly schedule and confirm +1 Block badge is shown.
-        $this->client->request('GET', $weekUrl);
+        // Reload weekly schedule, confirm +1 Block badge is shown, and release KW 10 for completed-month timesheet
+        $reloadedWeek = $this->client->request('GET', $weekUrl);
         self::assertResponseIsSuccessful();
         $weekHtml = (string) $this->client->getResponse()->getContent();
         self::assertStringContainsString('+1 Block', $weekHtml);
         self::assertStringContainsString('16:15-17:30', $weekHtml);
+        $this->client->submit($reloadedWeek->selectButton('Jetzt freigeben & benachrichtigen')->form());
+        self::assertResponseRedirects();
 
         // 2) Also seed a checked-out TimeRecordEntity with 3 punched segments on Tuesday 2026-03-03.
         $calculator = new TrackedWorkTimeCalculator();

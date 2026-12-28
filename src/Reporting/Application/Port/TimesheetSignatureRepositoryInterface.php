@@ -17,6 +17,22 @@ interface TimesheetSignatureRepositoryInterface
         int $month,
     ): ?TimesheetSignatureEntity;
 
+    public function findActiveForMonthForUpdate(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        int $year,
+        int $month,
+    ): ?TimesheetSignatureEntity;
+
+    /**
+     * @template T
+     *
+     * @param callable(): T $operation
+     *
+     * @return T
+     */
+    public function runInTransaction(callable $operation): mixed;
+
     public function findByRevisionForMonth(
         FacilityId $facilityId,
         StaffId $staffId,

@@ -11,6 +11,7 @@ use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AnnualSummaryPeriod;
+use App\SharedKernel\Domain\IsoWeek;
 
 /**
  * Resolves multi-year workspace snapshots for Reporting views, Annual Summary, and Year Rollover.
@@ -99,6 +100,25 @@ final readonly class MultiYearReportingWorkspaceResolver
 
         if (!$anyLoaded || $primarySnapshot === null) {
             return null;
+        }
+
+        // Load adjacent ISO-week boundary year snapshots (read-only) when period start/end dates
+        // fall inside an ISO week owned by an adjacent ISO year (e.g. 2027-01-01 in 2026-W53).
+        $boundaryYears = [
+            IsoWeek::fromDate($period->startDate)->year,
+            IsoWeek::fromDate($period->endDate)->year,
+        ];
+        foreach ($boundaryYears as $boundaryYear) {
+            if (
+                !isset($snapshotsByYear[$boundaryYear])
+                && $boundaryYear >= WorkspaceSnapshot::MIN_PLANNING_YEAR
+                && $boundaryYear <= WorkspaceSnapshot::MAX_PLANNING_YEAR
+            ) {
+                $boundarySnapshot = $this->workspaceRepository->load($facility->id, $boundaryYear);
+                if ($boundarySnapshot !== null) {
+                    $snapshotsByYear[$boundaryYear] = $boundarySnapshot;
+                }
+            }
         }
 
         $isDirty = false;

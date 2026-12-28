@@ -1,4 +1,5 @@
 import { bindInfoPopover } from '../ui/info-popover.ts';
+import { parseJsonResponse, SessionExpiredError } from '../ui/json-response.ts';
 import { type BreakMode, completeShiftPair, lookupStatutoryBreakMinutes } from './auto-duration.ts';
 import {
   type CoverageCellInput,
@@ -1277,6 +1278,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
       detailLevel,
       rows,
       showWeekend: isWeekendVisible,
+      ...(currentServerRevision !== '' ? { expectedServerRevision: currentServerRevision } : {}),
     };
 
     if (canEditNotices) {
@@ -1992,7 +1994,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
         return;
       }
 
-      const data: unknown = await response.json();
+      const data: unknown = await parseJsonResponse<unknown>(response);
       if (!response.ok) {
         const errorMessage =
           typeof data === 'object' &&
@@ -2009,8 +2011,13 @@ export function initScheduleMatrix(root: HTMLElement): void {
       const typed = data as PreviewApiResponse;
       applyScheduleResponse(typed.schedule);
       setStatus(hasUnsavedEdits ? 'unsaved' : 'idle', hasUnsavedEdits ? 'Ungespeichert' : 'Bereit');
-    } catch {
+    } catch (error) {
       if (requestId === previewRequestCounter) {
+        if (error instanceof SessionExpiredError) {
+          setStatus('error', 'Sitzung abgelaufen');
+          showToast(error.message, 'error');
+          return;
+        }
         setStatus('error', 'Verbindungsfehler');
       }
     }
@@ -2170,7 +2177,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
         return;
       }
 
-      const data: unknown = await response.json();
+      const data: unknown = await parseJsonResponse<unknown>(response);
       if (!response.ok) {
         const errorMessage =
           typeof data === 'object' &&
@@ -2213,6 +2220,11 @@ export function initScheduleMatrix(root: HTMLElement): void {
         return;
       }
       if (requestId === liveRecalcRequestCounter) {
+        if (error instanceof SessionExpiredError) {
+          setStatus('error', 'Sitzung abgelaufen');
+          showToast(error.message, 'error');
+          return;
+        }
         setStatus('error', 'Verbindungsfehler');
         showToast('Verbindungsfehler bei der Live-Anpassung.', 'error');
       }
@@ -2276,7 +2288,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
         body: JSON.stringify(collectPayload()),
       });
 
-      const data: unknown = await response.json();
+      const data: unknown = await parseJsonResponse<unknown>(response);
       if (!response.ok) {
         const errorMessage =
           typeof data === 'object' &&
@@ -2285,6 +2297,12 @@ export function initScheduleMatrix(root: HTMLElement): void {
           typeof (data as ApiErrorResponse).error === 'string'
             ? (data as ApiErrorResponse).error
             : 'Speichern fehlgeschlagen.';
+        if (response.status === 409) {
+          // Preserve local draft recovery on optimistic concurrency conflict!
+          setStatus('error', 'Konflikt - bitte neu laden');
+          showToast(errorMessage, 'error');
+          return;
+        }
         setStatus('error', 'Fehler beim Speichern');
         showToast(errorMessage, 'error');
         return;
@@ -2309,7 +2327,12 @@ export function initScheduleMatrix(root: HTMLElement): void {
       }
 
       showToast(saveMessage, 'success');
-    } catch {
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        setStatus('error', 'Sitzung abgelaufen');
+        showToast(error.message, 'error');
+        return;
+      }
       setStatus('error', 'Verbindungsfehler');
       showToast('Verbindungsfehler beim Speichern des Wochenplans.', 'error');
     } finally {
@@ -2368,7 +2391,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
         body: JSON.stringify(fillPayload),
       });
 
-      const data: unknown = await response.json();
+      const data: unknown = await parseJsonResponse<unknown>(response);
       if (!response.ok) {
         const errorMessage =
           typeof data === 'object' &&
@@ -2413,7 +2436,12 @@ export function initScheduleMatrix(root: HTMLElement): void {
       }
 
       showToast(typed.summaryMessage, 'success');
-    } catch {
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        setStatus('error', 'Sitzung abgelaufen');
+        showToast(error.message, 'error');
+        return;
+      }
       setStatus('error', 'Verbindungsfehler');
       showToast('Verbindungsfehler bei der automatischen Ergaenzung.', 'error');
     } finally {
@@ -2450,7 +2478,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
         }),
       });
 
-      const data: unknown = await response.json();
+      const data: unknown = await parseJsonResponse<unknown>(response);
       if (!response.ok) {
         const errorMessage =
           typeof data === 'object' &&
@@ -2520,7 +2548,12 @@ export function initScheduleMatrix(root: HTMLElement): void {
             : typed.summaryMessage;
 
       showToast(effectiveMessage, 'success');
-    } catch {
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        setStatus('error', 'Sitzung abgelaufen');
+        showToast(error.message, 'error');
+        return;
+      }
       setStatus('error', 'Verbindungsfehler');
       showToast('Verbindungsfehler beim Verwerfen der Auto-Dienste.', 'error');
     } finally {

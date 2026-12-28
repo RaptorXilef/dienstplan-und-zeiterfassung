@@ -2457,6 +2457,15 @@ final readonly class WeekScheduleCalculatorService
         );
     }
 
+    public function computeWeekRevision(IsoWeek $isoWeek, ?WeekScheduleRecord $persistedWeek): string
+    {
+        $publishedAtFormatted = $persistedWeek?->publishedAt !== null
+            ? $persistedWeek->publishedAt->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i')
+            : null;
+
+        return $this->computeServerRevision($isoWeek, $persistedWeek, $publishedAtFormatted);
+    }
+
     private function computeServerRevision(
         IsoWeek $isoWeek,
         ?WeekScheduleRecord $persistedWeek,

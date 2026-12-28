@@ -381,4 +381,111 @@ final class TrackedWorkTimeCalculatorTest extends TestCase
         self::assertSame(30, $result->effectiveBreakMinutes->toInt());
         self::assertSame(390, $result->netMinutes->toInt());
     }
+
+    public function testOvernightTwoBlockSplitShiftAppliesUnifiedStatutoryBreakFormula(): void
+    {
+        $calculator = new TrackedWorkTimeCalculator();
+        $tz = new \DateTimeZone('UTC');
+
+        // Adult overnight: 19:00-01:00 (360m) + 10m uncredited gap + 01:10-05:10 (240m) = 600m -> 45m statutory break in both modes
+        $adultShortGapSegments = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-17 19:00:00', $tz),
+                new \DateTimeImmutable('2026-12-18 01:00:00', $tz),
+            ),
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-18 01:10:00', $tz),
+                new \DateTimeImmutable('2026-12-18 05:10:00', $tz),
+            ),
+        ];
+
+        $adultFull = $calculator->calculate($adultShortGapSegments, [], isMinor: false, breakMode: BreakCalculationMode::FullDeduction);
+        $adultRamp = $calculator->calculate($adultShortGapSegments, [], isMinor: false, breakMode: BreakCalculationMode::MinuteExact);
+
+        self::assertSame(45, $adultFull->statutoryBreakMinutes->toInt());
+        self::assertTrue($adultFull->statutoryBreakWarningTriggered);
+        self::assertSame(45, $adultRamp->statutoryBreakMinutes->toInt());
+        self::assertTrue($adultRamp->statutoryBreakWarningTriggered);
+
+        // Adult overnight: 19:00-01:00 (360m) + 30m credited gap + 01:30-05:30 (240m) = 600m -> 45 - 30 = 15m statutory break
+        $adultCreditedGapSegments = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-18 01:30:00', $tz),
+                new \DateTimeImmutable('2026-12-18 05:30:00', $tz),
+            ),
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-17 19:00:00', $tz),
+                new \DateTimeImmutable('2026-12-18 01:00:00', $tz),
+            ),
+        ];
+
+        $adultCredited = $calculator->calculate($adultCreditedGapSegments, [], isMinor: false, breakMode: BreakCalculationMode::MinuteExact);
+        self::assertSame(15, $adultCredited->statutoryBreakMinutes->toInt());
+
+        // Adult overnight: 19:00-01:05 (365m) + 10m gap + 01:15-05:15 (240m) = 605m -> 45m in both modes
+        $adultOverSixSegments = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-17 19:00:00', $tz),
+                new \DateTimeImmutable('2026-12-18 01:05:00', $tz),
+            ),
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-18 01:15:00', $tz),
+                new \DateTimeImmutable('2026-12-18 05:15:00', $tz),
+            ),
+        ];
+        self::assertSame(45, $calculator->calculate($adultOverSixSegments, [], isMinor: false, breakMode: BreakCalculationMode::FullDeduction)->statutoryBreakMinutes->toInt());
+        self::assertSame(45, $calculator->calculate($adultOverSixSegments, [], isMinor: false, breakMode: BreakCalculationMode::MinuteExact)->statutoryBreakMinutes->toInt());
+
+        // Youth overnight: 20:00-00:30 (270m) + 10m uncredited gap + 00:40-04:40 (240m) = 510m -> 60m statutory break in both modes
+        $youthSegments = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-17 20:00:00', $tz),
+                new \DateTimeImmutable('2026-12-18 00:30:00', $tz),
+            ),
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-18 00:40:00', $tz),
+                new \DateTimeImmutable('2026-12-18 04:40:00', $tz),
+            ),
+        ];
+        self::assertSame(60, $calculator->calculate($youthSegments, [], isMinor: true, breakMode: BreakCalculationMode::FullDeduction)->statutoryBreakMinutes->toInt());
+        self::assertSame(60, $calculator->calculate($youthSegments, [], isMinor: true, breakMode: BreakCalculationMode::MinuteExact)->statutoryBreakMinutes->toInt());
+
+        // Gap boundary around 870s (14m29s = 869s NOT credited vs 14m30s = 870s credited as 14 min)
+        $gap869Segments = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-17 20:30:00', $tz),
+                new \DateTimeImmutable('2026-12-18 00:00:00', $tz),
+            ),
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-18 00:14:29', $tz),
+                new \DateTimeImmutable('2026-12-18 03:44:29', $tz),
+            ),
+        ];
+        $gap870Segments = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-17 20:30:00', $tz),
+                new \DateTimeImmutable('2026-12-18 00:00:00', $tz),
+            ),
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-18 00:14:30', $tz),
+                new \DateTimeImmutable('2026-12-18 03:44:30', $tz),
+            ),
+        ];
+        // 210m + 210m = 420m -> 30m table break; 869s not credited (30m); 870s credited as 14m -> 16m
+        self::assertSame(30, $calculator->calculate($gap869Segments, [], isMinor: false, breakMode: BreakCalculationMode::MinuteExact)->statutoryBreakMinutes->toInt());
+        self::assertSame(16, $calculator->calculate($gap870Segments, [], isMinor: false, breakMode: BreakCalculationMode::MinuteExact)->statutoryBreakMinutes->toInt());
+
+        // Adult overnight intrinsic block break dominates over credited gap + caps at 45m
+        $adultIntrinsicCapSegments = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-17 18:00:00', $tz),
+                new \DateTimeImmutable('2026-12-18 00:30:00', $tz),
+            ),
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-18 01:00:00', $tz),
+                new \DateTimeImmutable('2026-12-18 07:30:00', $tz),
+            ),
+        ];
+        self::assertSame(45, $calculator->calculate($adultIntrinsicCapSegments, [], isMinor: false, breakMode: BreakCalculationMode::MinuteExact)->statutoryBreakMinutes->toInt());
+    }
 }

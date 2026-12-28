@@ -203,10 +203,12 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertSame(390, $mondayDto['netMinutes']);
         self::assertSame(30, $rowDto['weeklyDeltaMinutes']);
 
-        // Reload weekly HTML and confirm original shift & "Ist: 08:00-14:30" badge both render
-        $this->client->request('GET', $weekUrl);
+        // Reload weekly HTML, confirm original shift & "Ist: 08:00-14:30" badge both render, and release week for completed-month timesheet
+        $reloadedWeek = $this->client->request('GET', $weekUrl);
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('[data-actual-summary]', 'Ist: 08:00-14:30');
+        $this->client->submit($reloadedWeek->selectButton('Jetzt freigeben & benachrichtigen')->form());
+        self::assertResponseRedirects();
 
         // Verify Employee Timesheet reflects actual billed 08:00-14:30, +00:30 overtime, and Plan note
         $this->client->request('GET', sprintf('/facilities/%s/reports/timesheet/%s/2026/6', $facility->getIdString(), $staffId->toString()));

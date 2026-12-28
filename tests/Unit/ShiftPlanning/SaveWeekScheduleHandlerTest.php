@@ -9,6 +9,7 @@ use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\RoleDefaultPermissions;
@@ -19,10 +20,12 @@ use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WeekScopedWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\StartPagePreference;
 use App\SharedKernel\Domain\UserId;
@@ -34,7 +37,9 @@ use App\ShiftPlanning\Application\SaveWeekSchedule\EmployeeWeekInput;
 use App\ShiftPlanning\Application\SaveWeekSchedule\SaveWeekScheduleCommand;
 use App\ShiftPlanning\Application\SaveWeekSchedule\SaveWeekScheduleHandler;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
+use App\ShiftPlanning\Application\ScheduleConflictException;
 use App\ShiftPlanning\Application\ScheduleInputValidationException;
+use App\ShiftPlanning\Application\WeekScheduleCalculatorService;
 use App\ShiftPlanning\Domain\ShiftValidationErrorCode;
 use PHPUnit\Framework\TestCase;
 
@@ -137,6 +142,150 @@ final class SaveWeekScheduleHandlerTest extends TestCase
         $benRow = $result->schedule->rows[1];
         self::assertSame('09:00', $benRow->days[1]->block1?->start);
         self::assertSame('15:00', $benRow->days[1]->block1->end);
+    }
+
+    public function testStaleExpectedServerRevisionThrowsScheduleConflictException(): void
+    {
+        $facilityId = FacilityId::fromString('01955c60-0000-7000-8000-000000000090');
+        $staffId = StaffId::fromString('01955c60-0000-7000-8000-000000000901');
+        $facility = new FacilitySummary($facilityId, 'Kita Konflikt', FacilityType::Kita, 2026);
+        $week1 = new WeekScheduleRecord(
+            weekNumber: 1,
+            employeeRows: [
+                new EmployeeWeekRecord($staffId, [
+                    1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 16, 0)),
+                ]),
+            ],
+        );
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: $facility->name,
+            facilityType: $facility->type,
+            breakCalculationSetting: $facility->breakCalculationSetting,
+            staffMembers: [
+                new StaffMemberRecord($staffId, 'Konflikt Kraft', null, null, false, 5, 40.0, 30.0, 0.0, 0, 0.0, 0.0, 0, true),
+            ],
+            weeks: [$week1],
+        );
+
+        $repo = $this->createInMemoryRepo($snapshot);
+        $calculator = new WeekScheduleCalculatorService();
+        $handler = new SaveWeekScheduleHandler($this->createDirectory($facility, []), $repo, $calculator);
+        $leitung = $this->createActor(UserRole::Leitung, $facilityId);
+
+        // Matching revision succeeds
+        $currentRev = $calculator->computeWeekRevision(new IsoWeek(2026, 1), $week1);
+        $handler->handle(new SaveWeekScheduleCommand(
+            facilityId: $facilityId,
+            year: 2026,
+            weekNumber: 1,
+            actor: $leitung,
+            employeeRows: [
+                new EmployeeWeekInput($staffId, [1 => new DayScheduleInput('08:00', '16:30')]),
+            ],
+            expectedServerRevision: $currentRev,
+        ));
+        self::assertSame(1, $repo->saveCount);
+
+        // Saving again with the now-stale revision throws ScheduleConflictException without saving!
+        $this->expectException(ScheduleConflictException::class);
+        try {
+            $handler->handle(new SaveWeekScheduleCommand(
+                facilityId: $facilityId,
+                year: 2026,
+                weekNumber: 1,
+                actor: $leitung,
+                employeeRows: [
+                    new EmployeeWeekInput($staffId, [1 => new DayScheduleInput('09:00', '17:00')]),
+                ],
+                expectedServerRevision: $currentRev,
+            ));
+        } finally {
+            self::assertSame(1, $repo->saveCount);
+        }
+    }
+
+    public function testWeekScopedWriterAndFacilityDayNoticeAuditNotifications(): void
+    {
+        $facilityId = FacilityId::fromString('01955c60-0000-7000-8000-000000000091');
+        $staffA = StaffId::fromString('01955c60-0000-7000-8000-000000000911');
+        $staffB = StaffId::fromString('01955c60-0000-7000-8000-000000000912');
+        $facility = new FacilitySummary($facilityId, 'Kita NoticeAudit', FacilityType::Kita, 2026);
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: $facility->name,
+            facilityType: $facility->type,
+            breakCalculationSetting: $facility->breakCalculationSetting,
+            staffMembers: [
+                new StaffMemberRecord($staffA, 'Aktiv A', null, null, false, 5, 40.0, 30.0, 0.0, 0, 0.0, 0.0, 0, true),
+                new StaffMemberRecord($staffB, 'Aktiv B', null, null, false, 5, 40.0, 30.0, 0.0, 0, 0.0, 0.0, 1, true),
+            ],
+        );
+
+        $repo = $this->createInMemoryRepo($snapshot);
+        $weekWriter = new class implements WeekScopedWorkspaceRepositoryInterface {
+            /** @var list<int> */
+            public array $savedWeeks = [];
+            /** @var list<int> */
+            public array $deletedWeeks = [];
+
+            public function saveWeek(FacilityId $facilityId, int $planningYear, WeekScheduleRecord $week): void
+            {
+                $this->savedWeeks[] = $week->weekNumber;
+            }
+
+            public function deleteWeek(FacilityId $facilityId, int $planningYear, int $weekNumber): void
+            {
+                $this->deletedWeeks[] = $weekNumber;
+            }
+        };
+        $notifier = new class implements TimesheetSignatureChangeNotifierInterface {
+            /** @var list<array{staffId: string, year: int, month: int, source: string, noticeChanged: bool}> */
+            public array $events = [];
+
+            public function notifyMonthDataChanged(
+                FacilityId $facilityId,
+                StaffId $staffId,
+                int $year,
+                int $month,
+                string $source,
+                ?AuthenticatedActorInterface $actor = null,
+                array $metadata = [],
+            ): void {
+                $this->events[] = [
+                    'staffId' => $staffId->toString(),
+                    'year' => $year,
+                    'month' => $month,
+                    'source' => $source,
+                    'noticeChanged' => (bool) ($metadata['facility_day_notice_changed'] ?? false),
+                ];
+            }
+        };
+
+        $handler = new SaveWeekScheduleHandler(
+            facilityDirectory: $this->createDirectory($facility, []),
+            workspaceRepository: $repo,
+            signatureChangeNotifier: $notifier,
+            weekScopedRepository: $weekWriter,
+        );
+
+        $handler->handle(new SaveWeekScheduleCommand(
+            facilityId: $facilityId,
+            year: 2026,
+            weekNumber: 2,
+            actor: $this->createActor(UserRole::Leitung, $facilityId),
+            facilityDayNotices: [3 => 'Feiertag'],
+        ));
+
+        self::assertSame(0, $repo->saveCount);
+        self::assertSame([2], $weekWriter->savedWeeks);
+        self::assertCount(2, $notifier->events);
+        self::assertTrue($notifier->events[0]['noticeChanged']);
+        self::assertTrue($notifier->events[1]['noticeChanged']);
+        self::assertSame(2026, $notifier->events[0]['year']);
+        self::assertSame(1, $notifier->events[0]['month']);
     }
 
     public function testPlanerCannotEditStaffOutsideAllowedAreaIds(): void

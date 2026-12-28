@@ -4,17 +4,37 @@ declare(strict_types=1);
 
 namespace App\Reporting\Infrastructure\Persistence;
 
+use App\Reporting\Application\Port\DuplicateTimesheetSignatureRevisionException;
 use App\Reporting\Application\Port\TimesheetSignatureRepositoryInterface;
 use App\Reporting\Infrastructure\Persistence\Entity\TimesheetSignatureEntity;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use Doctrine\Bundle\DoctrineBundle\Registry;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final readonly class DoctrineTimesheetSignatureRepository implements TimesheetSignatureRepositoryInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
+        #[Autowire(service: 'doctrine')]
+        private ?Registry $managerRegistry = null,
     ) {
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        if ($this->managerRegistry !== null) {
+            $manager = $this->managerRegistry->getManager();
+            if ($manager instanceof EntityManagerInterface) {
+                return $manager;
+            }
+        }
+
+        return $this->entityManager;
     }
 
     public function findActiveForMonth(
@@ -23,7 +43,46 @@ final readonly class DoctrineTimesheetSignatureRepository implements TimesheetSi
         int $year,
         int $month,
     ): ?TimesheetSignatureEntity {
-        $result = $this->entityManager->createQueryBuilder()
+        return $this->queryActiveForMonth($facilityId, $staffId, $year, $month, forUpdate: false);
+    }
+
+    public function findActiveForMonthForUpdate(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        int $year,
+        int $month,
+    ): ?TimesheetSignatureEntity {
+        return $this->queryActiveForMonth($facilityId, $staffId, $year, $month, forUpdate: true);
+    }
+
+    public function runInTransaction(callable $operation): mixed
+    {
+        $connection = $this->em()->getConnection();
+        $connection->beginTransaction();
+
+        try {
+            $result = $operation();
+            $connection->commit();
+
+            return $result;
+        } catch (\Throwable $exception) {
+            if ($connection->isTransactionActive()) {
+                $connection->rollBack();
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function queryActiveForMonth(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        int $year,
+        int $month,
+        bool $forUpdate,
+    ): ?TimesheetSignatureEntity {
+        $em = $this->em();
+        $query = $em->createQueryBuilder()
             ->select('s')
             ->from(TimesheetSignatureEntity::class, 's')
             ->where('s.facilityId = :facilityId')
@@ -37,8 +96,13 @@ final readonly class DoctrineTimesheetSignatureRepository implements TimesheetSi
             ->setParameter('staffId', $staffId->toString())
             ->setParameter('year', $year)
             ->setParameter('month', $month)
-            ->getQuery()
-            ->getOneOrNullResult();
+            ->getQuery();
+
+        if ($forUpdate && !$em->getConnection()->getDatabasePlatform() instanceof SQLitePlatform) {
+            $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        }
+
+        $result = $query->getOneOrNullResult();
 
         return $result instanceof TimesheetSignatureEntity ? $result : null;
     }
@@ -50,7 +114,7 @@ final readonly class DoctrineTimesheetSignatureRepository implements TimesheetSi
         int $month,
         int $revision,
     ): ?TimesheetSignatureEntity {
-        $result = $this->entityManager->createQueryBuilder()
+        $result = $this->em()->createQueryBuilder()
             ->select('s')
             ->from(TimesheetSignatureEntity::class, 's')
             ->where('s.facilityId = :facilityId')
@@ -77,7 +141,7 @@ final readonly class DoctrineTimesheetSignatureRepository implements TimesheetSi
         int $month,
     ): array {
         /** @var list<TimesheetSignatureEntity> $rows */
-        $rows = $this->entityManager->createQueryBuilder()
+        $rows = $this->em()->createQueryBuilder()
             ->select('s')
             ->from(TimesheetSignatureEntity::class, 's')
             ->where('s.facilityId = :facilityId')
@@ -101,7 +165,7 @@ final readonly class DoctrineTimesheetSignatureRepository implements TimesheetSi
         int $month,
     ): array {
         /** @var list<TimesheetSignatureEntity> $rows */
-        $rows = $this->entityManager->createQueryBuilder()
+        $rows = $this->em()->createQueryBuilder()
             ->select('s')
             ->from(TimesheetSignatureEntity::class, 's')
             ->where('s.facilityId = :facilityId')
@@ -133,7 +197,7 @@ final readonly class DoctrineTimesheetSignatureRepository implements TimesheetSi
             return [];
         }
 
-        $qb = $this->entityManager->createQueryBuilder()
+        $qb = $this->em()->createQueryBuilder()
             ->select('s')
             ->from(TimesheetSignatureEntity::class, 's')
             ->where('s.facilityId = :facilityId')
@@ -165,7 +229,18 @@ final readonly class DoctrineTimesheetSignatureRepository implements TimesheetSi
 
     public function save(TimesheetSignatureEntity $signature): void
     {
-        $this->entityManager->persist($signature);
-        $this->entityManager->flush();
+        $em = $this->em();
+        try {
+            $em->persist($signature);
+            $em->flush();
+        } catch (UniqueConstraintViolationException $exception) {
+            if ($this->managerRegistry !== null) {
+                $this->managerRegistry->resetManager();
+            } elseif ($em->isOpen()) {
+                $em->detach($signature);
+            }
+
+            throw new DuplicateTimesheetSignatureRevisionException('Diese Unterschriften-Revision wurde zeitgleich bereits gespeichert.', previous: $exception);
+        }
     }
 }

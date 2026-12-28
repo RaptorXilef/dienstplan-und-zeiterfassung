@@ -280,7 +280,8 @@ final readonly class BuildWeeklySchedulePdfHandler
         $absenceBadgesByStaffAndDate = $this->approvedAbsenceLookup?->findForWeek(
             facilityId: $facility->id,
             mondayIso: $weekFromIso,
-            fridayIso: $allDays[4]->format('Y-m-d'),
+            fridayIso: $weekToIso,
+            includeWeekend: $showWeekend,
         ) ?? [];
 
         /** @var array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff */
@@ -386,8 +387,9 @@ final readonly class BuildWeeklySchedulePdfHandler
                     today: $today,
                 );
                 foreach ($projection->allEmployees() as $empProjection) {
-                    if (isset($empProjection->weeklyResults[$isoWeek->week])) {
-                        $weeklyResultByStaffId[$empProjection->staff->id->toString()] = $empProjection->weeklyResults[$isoWeek->week];
+                    $empWeeklyResult = $empProjection->findWeeklyResult($isoWeek);
+                    if ($empWeeklyResult !== null) {
+                        $weeklyResultByStaffId[$empProjection->staff->id->toString()] = $empWeeklyResult;
                     }
                 }
             }

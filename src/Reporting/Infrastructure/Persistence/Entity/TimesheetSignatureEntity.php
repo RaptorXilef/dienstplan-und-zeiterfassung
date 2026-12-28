@@ -14,6 +14,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'timesheet_signatures')]
+#[ORM\UniqueConstraint(name: 'uniq_ts_sig_month_revision', columns: ['facility_id', 'staff_id', 'year', 'month', 'revision'])]
 #[ORM\Index(name: 'idx_ts_sig_lookup', columns: ['facility_id', 'staff_id', 'year', 'month', 'superseded_at'])]
 #[ORM\Index(name: 'idx_ts_sig_facility_month', columns: ['facility_id', 'year', 'month'])]
 class TimesheetSignatureEntity

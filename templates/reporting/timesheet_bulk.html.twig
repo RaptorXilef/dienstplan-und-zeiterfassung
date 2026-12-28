@@ -96,6 +96,12 @@
                 </div>
             </section>
 
+            {% if bulk.hasUnpublishedDraftsInMonth %}
+                <section class="alert alert-info no-print" role="status">
+                    Hinweis: Fuer diesen abgeschlossenen Monat werden ausschliesslich freigegebene Dienstplanwochen beruecksichtigt. Nicht freigegebene Entwurfsaenderungen fliessen erst nach Freigabe der jeweiligen Woche ein.
+                </section>
+            {% endif %}
+
             {% if bulk.canViewSignatureCounts and bulk.timesheets is not empty %}
                 <section class="bulk-ees-summary no-print" aria-label="Status elektronischer Unterschriften" data-bulk-ees-filter-bar>
                     <span class="bulk-ees-summary-label">

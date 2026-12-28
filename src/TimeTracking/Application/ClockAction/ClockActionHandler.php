@@ -6,6 +6,7 @@ namespace App\TimeTracking\Application\ClockAction;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffEmploymentResolver;
@@ -16,6 +17,7 @@ use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\WorkLocation;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
+use App\TimeTracking\Application\Port\DuplicateTimeRecordException;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
 use App\TimeTracking\Application\TimeTrackingAccessDeniedException;
@@ -75,23 +77,53 @@ final readonly class ClockActionHandler
         $now = $this->clock->now();
         $today = $this->clock->today()->setTime(0, 0, 0);
 
-        // Bind automatically to an active overnight shift from yesterday (<= 16h) after midnight.
-        $activeOvernightRecord = $this->findActiveOvernightRecord($command->facilityId, $linkedStaffId, $today, $now);
+        try {
+            return $this->timeRecordRepository->runInTransaction(function () use ($command, $facility, $linkedStaffId, $now, $today): TimeRecordEntity {
+                // Bind automatically to an active overnight shift from yesterday (<= 16h) after midnight.
+                $activeOvernightRecord = $this->findActiveOvernightRecord($command->facilityId, $linkedStaffId, $today, $now);
+                if ($activeOvernightRecord !== null) {
+                    $this->timeRecordRepository->lockForUpdate($activeOvernightRecord);
+                    $record = $activeOvernightRecord;
+                } else {
+                    $record = $this->timeRecordRepository->findByFacilityStaffAndDateForUpdate(
+                        $command->facilityId,
+                        $linkedStaffId,
+                        $today,
+                    );
+                }
 
-        $record = $activeOvernightRecord ?? $this->timeRecordRepository->findByFacilityStaffAndDate(
-            $command->facilityId,
-            $linkedStaffId,
-            $today,
-        );
+                $record ??= new TimeRecordEntity(
+                    id: $this->idGenerator->generateUuidV7(),
+                    facilityId: $command->facilityId,
+                    staffId: $linkedStaffId,
+                    workDate: $today,
+                    now: $now,
+                );
 
-        $record ??= new TimeRecordEntity(
-            id: $this->idGenerator->generateUuidV7(),
-            facilityId: $command->facilityId,
-            staffId: $linkedStaffId,
-            workDate: $today,
-            now: $now,
-        );
+                return $this->applyAndPersistTransition($command, $facility, $linkedStaffId, $record, $now);
+            });
+        } catch (DuplicateTimeRecordException $exception) {
+            // Concurrent rapid first CheckIn race: reload the winning record idempotently (no HTTP 500).
+            $winning = $this->timeRecordRepository->findByFacilityStaffAndDate(
+                $command->facilityId,
+                $linkedStaffId,
+                $today,
+            );
+            if ($winning !== null) {
+                return $winning;
+            }
 
+            throw $exception;
+        }
+    }
+
+    private function applyAndPersistTransition(
+        ClockActionCommand $command,
+        FacilitySummary $facility,
+        StaffId $linkedStaffId,
+        TimeRecordEntity $record,
+        \DateTimeImmutable $now,
+    ): TimeRecordEntity {
         $recordWorkDate = $record->getWorkDate();
         $recordWorkDateIso = $record->getWorkDateIso();
 

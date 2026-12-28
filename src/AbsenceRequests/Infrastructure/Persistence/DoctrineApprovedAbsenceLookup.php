@@ -22,8 +22,12 @@ final readonly class DoctrineApprovedAbsenceLookup implements ApprovedAbsenceLoo
     ) {
     }
 
-    public function findForWeek(FacilityId $facilityId, string $mondayIso, string $fridayIso): array
-    {
+    public function findForWeek(
+        FacilityId $facilityId,
+        string $mondayIso,
+        string $fridayIso,
+        bool $includeWeekend = false,
+    ): array {
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
         if ($facility === null) {
             return [];
@@ -62,7 +66,7 @@ final readonly class DoctrineApprovedAbsenceLookup implements ApprovedAbsenceLoo
             $end = WorkdayRangeExpander::parseIsoDate($clampedEnd, 'Ende');
             while ($current <= $end) {
                 $dayOfWeek = (int) $current->format('N');
-                if ($dayOfWeek <= 5) {
+                if ($includeWeekend || $dayOfWeek <= 5) {
                     $dateIso = $current->format('Y-m-d');
                     $badges[$request->getStaffIdString()][$dateIso] = new ApprovedAbsenceBadge(
                         date: $dateIso,
@@ -100,7 +104,7 @@ final readonly class DoctrineApprovedAbsenceLookup implements ApprovedAbsenceLoo
             $end = WorkdayRangeExpander::parseIsoDate($clampedEnd, 'Ende');
             while ($current <= $end) {
                 $dayOfWeek = (int) $current->format('N');
-                if ($dayOfWeek <= 5) {
+                if ($includeWeekend || $dayOfWeek <= 5) {
                     $dateIso = $current->format('Y-m-d');
                     $badges[$sick->getStaffIdString()][$dateIso] = new ApprovedAbsenceBadge(
                         date: $dateIso,

@@ -16,6 +16,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\SharedKernel\Domain\ClockInterface;
@@ -32,6 +33,7 @@ final readonly class DecideAbsenceCancellationHandler
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?SecurityAuditRecorderInterface $auditRecorder = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
     ) {
     }
 
@@ -57,6 +59,7 @@ final readonly class DecideAbsenceCancellationHandler
         }
 
         $now = $this->clock->now();
+        $revertedDays = 0;
 
         try {
             if ($command->decision === DecideAbsenceCancellationCommand::DECISION_APPROVE) {
@@ -66,7 +69,7 @@ final readonly class DecideAbsenceCancellationHandler
                     decidedAt: $now,
                     decisionReason: $command->decisionReason,
                 );
-                $this->workspaceSupport->revertRequestFromWorkspace($request, $facility);
+                $revertedDays = $this->workspaceSupport->revertRequestFromWorkspace($request, $facility);
             } elseif ($command->decision === DecideAbsenceCancellationCommand::DECISION_REJECT) {
                 $request->rejectCancellation(
                     decidedByUserId: $command->actor->getActorUserId(),
@@ -84,6 +87,28 @@ final readonly class DecideAbsenceCancellationHandler
         $this->absenceRequestRepository->save($request);
 
         $isApproved = $command->decision === DecideAbsenceCancellationCommand::DECISION_APPROVE;
+        if ($isApproved && $revertedDays > 0 && $this->signatureChangeNotifier !== null) {
+            /** @var array<string, array{0: int, 1: int}> $affectedMonths */
+            $affectedMonths = [];
+            $cursor = $request->getStartDate()->setTime(0, 0, 0);
+            $end = $request->getEndDate()->setTime(0, 0, 0);
+            while ($cursor <= $end) {
+                $y = (int) $cursor->format('Y');
+                $m = (int) $cursor->format('n');
+                $affectedMonths[sprintf('%04d-%02d', $y, $m)] = [$y, $m];
+                $cursor = $cursor->modify('+1 day');
+            }
+            foreach ($affectedMonths as [$affectedYear, $affectedMonth]) {
+                $this->signatureChangeNotifier->notifyMonthDataChanged(
+                    facilityId: $facility->id,
+                    staffId: $request->getStaffId(),
+                    year: $affectedYear,
+                    month: $affectedMonth,
+                    source: 'absence_requests.approve_cancellation',
+                    actor: $command->actor,
+                );
+            }
+        }
         if ($requiresLeadApproval) {
             $this->auditRecorder?->recordAuditEvent(
                 actor: $command->actor,

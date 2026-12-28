@@ -209,7 +209,8 @@ final readonly class BuildFacilityDashboardHandler
 
         $employeeSection = null;
         if ($matchedStaff !== null) {
-            $publishedOnlyForEmployee = $actor->highestRole() === UserRole::Mitarbeiter;
+            $publishedOnlyForEmployee = $actor->highestRole() === UserRole::Mitarbeiter
+                || !$this->accessPolicy->canAccessFacility($actor, $facility->id, $facility->carrierId);
             $canViewOwnTimesheet = $this->accessPolicy->canViewTimesheet(
                 $actor,
                 $facility->id,
@@ -270,7 +271,6 @@ final readonly class BuildFacilityDashboardHandler
                 today: $today,
                 isDirty: $isDirty,
                 canViewOwnTimesheet: $canViewOwnTimesheet,
-                publishedOnly: $publishedOnlyForEmployee,
             );
 
             [$openRequests, $recentDecidedRequests] = $this->buildOwnRequestItems(
@@ -434,7 +434,6 @@ final readonly class BuildFacilityDashboardHandler
         \DateTimeImmutable $today,
         bool $isDirty,
         bool $canViewOwnTimesheet,
-        bool $publishedOnly,
     ): array {
         if (!$facility->timeTrackingEnabled || !$canViewOwnTimesheet || $this->signatureRepository === null) {
             return [];
@@ -529,6 +528,14 @@ final readonly class BuildFacilityDashboardHandler
                         $periodSnapshots[$calYear] = $calSnap;
                     }
                 }
+                foreach ([IsoWeek::fromDate($period->startDate)->year, IsoWeek::fromDate($period->endDate)->year] as $boundaryYear) {
+                    if (!isset($periodSnapshots[$boundaryYear])) {
+                        $boundarySnap = $this->resolveSnapshotForYear($facility->id, $snapshotsByYear, $boundaryYear);
+                        if ($boundarySnap !== null) {
+                            $periodSnapshots[$boundaryYear] = $boundarySnap;
+                        }
+                    }
+                }
 
                 if (!$openByFacilityLoaded) {
                     $openByFacilityLoaded = true;
@@ -547,7 +554,7 @@ final readonly class BuildFacilityDashboardHandler
                     snapshotsByYear: $periodSnapshots,
                     areasOverride: $areas,
                     useTrackedTime: true,
-                    publishedOnly: $publishedOnly,
+                    publishedOnly: true,
                     scheduleCodeCatalog: $scheduleCodeCatalog,
                     timeTrackingEnabled: $facility->timeTrackingEnabled,
                     timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
