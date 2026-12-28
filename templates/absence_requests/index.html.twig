@@ -1278,6 +1278,8 @@
                         method="post"
                         action="{{ path('app_absence_requests_sick_leave', {facilityId: hub.facilityId}) }}"
                         class="form-stack"
+                        data-sick-leave-wizard-form
+                        data-today-iso="{{ hub.todayIso }}"
                     >
                         <input type="hidden" name="_token" value="{{ csrf_token('absence_sick_leave_' ~ hub.facilityId) }}">
 
@@ -1313,6 +1315,8 @@
                             </div>
                         </div>
 
+                        <p class="form-help tabular-nums" data-sick-wizard-workdays role="status" aria-live="polite"></p>
+
                         <div class="form-field">
                             <label for="sick-note">Interne Leitungsnotiz (optional)</label>
                             <input id="sick-note" name="note" type="text" maxlength="250" placeholder="z. B. AU liegt vor">
@@ -1322,6 +1326,23 @@
                             <button type="submit" class="btn btn-primary">Krankmeldung in Dienstplan eintragen</button>
                         </div>
                     </form>
+
+                    <dialog
+                        id="sick-leave-confirm-dialog"
+                        class="app-dialog"
+                        aria-labelledby="sick-leave-confirm-title"
+                        data-sick-leave-confirm-dialog
+                    >
+                        <h3 id="sick-leave-confirm-title">Krankmeldung bestaetigen</h3>
+                        <p data-sick-confirm-summary></p>
+                        <p class="text-muted" data-sick-confirm-retroactive hidden>
+                            Hinweis: Der Beginn liegt in der Vergangenheit (rueckwirkender Eintrag in den Dienstplan).
+                        </p>
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-primary" data-sick-confirm-submit>Eintragen bestaetigen</button>
+                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                        </div>
+                    </dialog>
                 {% endif %}
             </section>
 

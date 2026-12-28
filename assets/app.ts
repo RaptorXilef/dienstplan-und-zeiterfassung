@@ -21,6 +21,7 @@ import { initAccountForm, initLifecycleRetentionGroup } from './identity/account
 import { initAccountPromoteForm } from './identity/account-promote.ts';
 import { initAccountsListFilter } from './identity/accounts-list-filter.ts';
 import { initAuthIdleAutoRefresh } from './identity/auth-idle-refresh.ts';
+import { wirePasswordFieldHelpers } from './identity/email-mode-helper.ts';
 import { initKioskLoginUi } from './identity/kiosk-login.ts';
 import { initPermissionGroupForm } from './identity/permission-group-form.ts';
 import { initMailCronRevealDialog, initMailSettingsForm } from './notifications/mail-settings.ts';
@@ -112,10 +113,57 @@ function initDialogs(): void {
   }
 }
 
+function initDeployConfirmDialog(): void {
+  const form = document.querySelector<HTMLFormElement>('[data-deploy-migrate-form]');
+  const trigger = form?.querySelector<HTMLButtonElement>('[data-deploy-migrate-trigger]') ?? null;
+  const dialogElement = document.querySelector<HTMLElement>('[data-deploy-migrate-dialog]');
+  const dialog = dialogElement instanceof HTMLDialogElement ? dialogElement : null;
+  const confirmBtn = dialog?.querySelector<HTMLButtonElement>('[data-deploy-migrate-confirm]') ?? null;
+
+  if (!form || !trigger || !dialog || !confirmBtn) {
+    return;
+  }
+
+  let confirmed = false;
+
+  trigger.addEventListener('click', (event: MouseEvent) => {
+    if (confirmed) {
+      confirmed = false;
+      return;
+    }
+    if (!form.reportValidity()) {
+      return;
+    }
+    event.preventDefault();
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+  });
+
+  confirmBtn.addEventListener('click', () => {
+    confirmed = true;
+    if (dialog.open) {
+      dialog.close();
+    }
+    if (typeof form.requestSubmit === 'function') {
+      form.requestSubmit(trigger);
+      return;
+    }
+    const hiddenAction = document.createElement('input');
+    hiddenAction.type = 'hidden';
+    hiddenAction.name = 'action';
+    hiddenAction.value = trigger.value;
+    form.appendChild(hiddenAction);
+    form.submit();
+  });
+}
+
 function initWorkspace(): void {
   const root = document.documentElement;
   root.dataset.appReady = 'true';
   initDialogs();
+  initDeployConfirmDialog();
+  wirePasswordFieldHelpers(document);
   initAppShell();
   initThemeSwitcher();
   initInfoPopovers();

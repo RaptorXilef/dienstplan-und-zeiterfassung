@@ -46,6 +46,7 @@
                             class="btn btn-secondary"
                             href="{{ path('app_schedule_releases', {facilityId: overview.facilityId, year: overview.year - 1, filter: activeFilter}) }}"
                             aria-label="Vorheriges Jahr {{ overview.year - 1 }}"
+                            data-release-year-link
                         >&larr; {{ overview.year - 1 }}</a>
 
                         <div class="schedule-filter-field">
@@ -62,12 +63,13 @@
                         </div>
 
                         <input type="hidden" name="filter" value="{{ activeFilter }}">
-                        <button type="submit" class="btn btn-secondary">Jahr laden</button>
+                        <button type="submit" class="btn btn-secondary" data-release-year-submit>Jahr laden</button>
 
                         <a
                             class="btn btn-secondary"
                             href="{{ path('app_schedule_releases', {facilityId: overview.facilityId, year: overview.year + 1, filter: activeFilter}) }}"
                             aria-label="Naechstes Jahr {{ overview.year + 1 }}"
+                            data-release-year-link
                         >{{ overview.year + 1 }} &rarr;</a>
                     </form>
 
@@ -309,7 +311,7 @@
                         <span class="badge">{{ overview.schedulePublishEmailScope.publishBadgeHint }}</span>
                     </p>
                     <p class="text-muted">
-                        Anti-Spam-Buendelung: Jede berechtigte aktive Mitarbeiterin und jeder Mitarbeiter erhaelt genau <strong>eine gebuendelte Benachrichtigung</strong> in der Glocke sowie (bei aktiviertem E-Mail-Opt-in) genau <strong>eine gebuendelte 1-zu-1-Einzel-E-Mail</strong> mit allen ausgewaehlten Wochen in chronologischer Reihenfolge.
+                        Jede berechtigte aktive Mitarbeiterin und jeder Mitarbeiter erhaelt genau <strong>eine gemeinsame Benachrichtigung</strong> in der Glocke sowie (bei aktiviertem E-Mail-Empfang) genau <strong>eine eigene persoenliche E-Mail</strong> mit allen ausgewaehlten Wochen in zeitlicher Reihenfolge.
                     </p>
                     <div class="form-field">
                         <label for="release-bulk-note">Optionale Nachricht an das Team (max. 300 Zeichen)</label>
@@ -328,6 +330,22 @@
                     </div>
                 </dialog>
             </form>
+
+            <dialog
+                id="release-year-leave-dialog"
+                class="app-dialog"
+                aria-labelledby="release-year-leave-title"
+                data-release-year-leave-dialog
+            >
+                <h2 id="release-year-leave-title">Auswahl beim Jahreswechsel verwerfen?</h2>
+                <p class="text-muted" data-release-year-leave-message>
+                    Sie haben Wochen fuer die Sammel-Freigabe ausgewaehlt. Beim Jahreswechsel wird diese Auswahl verworfen.
+                </p>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-primary" data-release-leave-stay>Hier bleiben</button>
+                    <button type="button" class="btn btn-danger" data-release-leave-confirm>Auswahl verwerfen &amp; Jahr wechseln</button>
+                </div>
+            </dialog>
 
             <section class="card release-legend-card" aria-label="Legende fuer die Freigabe-Uebersicht" data-release-legend>
                 <h2>Legende: Statusfarben, Symbole &amp; Abkuerzungen</h2>
@@ -370,7 +388,7 @@
                             </li>
                             <li class="schedule-swatch-item">
                                 <span class="badge badge-muted">KW</span>
-                                <span><strong>Kalenderwoche</strong> nach ISO-8601 (52 bzw. 53 Wochen pro Jahr).</span>
+                                <span><strong>Kalenderwoche</strong> nach deutschem Kalenderstandard (52 bzw. 53 Wochen pro Jahr).</span>
                             </li>
                             <li class="schedule-swatch-item">
                                 <span class="badge badge-muted">Sa/So</span>

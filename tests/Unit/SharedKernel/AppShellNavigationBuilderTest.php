@@ -921,6 +921,100 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertNoDuplicateHrefs($delegatedNav);
     }
 
+    public function testFacilitySwitcherPreservesSubpagesWithRbacFallbacks(): void
+    {
+        $facilityA = $this->makeFacility(self::FACILITY_A, 'Kita A', self::CARRIER_A);
+        $facilityB = $this->makeFacility(self::FACILITY_B, 'Kita B', self::CARRIER_A);
+
+        $superAdmin = $this->makeActor(role: UserRole::SuperAdmin, permissions: Permission::cases());
+        $superBuilder = $this->createBuilder($superAdmin, [$facilityA, $facilityB]);
+
+        // 1. Schedule codes preserved with facilityId parameter
+        $codesNav = $superBuilder->build($this->makeRequest('app_facility_schedule_codes_index', ['facilityId' => self::FACILITY_A]));
+        self::assertSame(
+            '/app_facility_schedule_codes_index?facilityId='.self::FACILITY_B,
+            $codesNav->switcherItems[1]->href,
+        );
+
+        // 2. Mail settings preserved with facilityId parameter
+        $mailNav = $superBuilder->build($this->makeRequest('app_facility_mail_settings_index', ['facilityId' => self::FACILITY_A]));
+        self::assertSame(
+            '/app_facility_mail_settings_index?facilityId='.self::FACILITY_B,
+            $mailNav->switcherItems[1]->href,
+        );
+
+        // 3. Lead approval settings preserved with id parameter (NOT facilityId!)
+        $leadNav = $superBuilder->build($this->makeRequest('app_facility_lead_approval_settings', ['id' => self::FACILITY_A]));
+        self::assertSame(
+            '/app_facility_lead_approval_settings?id='.self::FACILITY_B,
+            $leadNav->switcherItems[1]->href,
+        );
+
+        // 4. Annual summary preserved as app_reporting_annual_default with facilityId parameter
+        $annualNav = $superBuilder->build($this->makeRequest('app_reporting_annual', ['facilityId' => self::FACILITY_A, 'year' => '2026']));
+        self::assertSame(
+            '/app_reporting_annual_default?facilityId='.self::FACILITY_B,
+            $annualNav->switcherItems[1]->href,
+        );
+
+        // 5. Own-carrier Carrier preserves lead approval settings, but falls back when lacking settings/mail/annual permissions
+        $carrierMinimal = $this->makeActor(
+            role: UserRole::Carrier,
+            permissions: [Permission::FacilityView],
+            carrierId: CarrierId::fromString(self::CARRIER_A),
+        );
+        $carrierBuilder = $this->createBuilder($carrierMinimal, [$facilityA, $facilityB]);
+
+        self::assertSame(
+            '/app_facility_lead_approval_settings?id='.self::FACILITY_B,
+            $carrierBuilder->build($this->makeRequest('app_facility_lead_approval_settings', ['id' => self::FACILITY_A]))->switcherItems[1]->href,
+        );
+        self::assertSame(
+            '/app_facility_dashboard?facilityId='.self::FACILITY_B,
+            $carrierBuilder->build($this->makeRequest('app_facility_schedule_codes_index', ['facilityId' => self::FACILITY_A]))->switcherItems[1]->href,
+        );
+        self::assertSame(
+            '/app_facility_dashboard?facilityId='.self::FACILITY_B,
+            $carrierBuilder->build($this->makeRequest('app_facility_mail_settings_index', ['facilityId' => self::FACILITY_A]))->switcherItems[1]->href,
+        );
+        self::assertSame(
+            '/app_reporting_index?facilityId='.self::FACILITY_B,
+            $carrierBuilder->build($this->makeRequest('app_reporting_annual_default', ['facilityId' => self::FACILITY_A]))->switcherItems[1]->href,
+        );
+
+        // 6. RegionalLead cannot access lead approval settings -> falls back safely to settings or dashboard
+        $lookup = new readonly class($facilityA->id, $facilityB->id) implements RegionalLeadScopeLookupInterface {
+            public function __construct(private FacilityId $facA, private FacilityId $facB)
+            {
+            }
+
+            public function findAssignedFacilityIds(UserId $userId): array
+            {
+                return [$this->facA, $this->facB];
+            }
+
+            public function isFacilityAssigned(UserId $userId, FacilityId $facilityId): bool
+            {
+                return $facilityId->equals($this->facA) || $facilityId->equals($this->facB);
+            }
+
+            public function findAssignedFacilityIdsByUserIds(array $userIds): array
+            {
+                return [];
+            }
+        };
+        $regionalLead = $this->makeActor(
+            role: UserRole::RegionalLead,
+            permissions: [Permission::FacilityView, Permission::FacilityManageSettings],
+            carrierId: CarrierId::fromString(self::CARRIER_A),
+        );
+        $regionalBuilder = $this->createBuilder($regionalLead, [$facilityA, $facilityB], regionalLeadScopeLookup: $lookup);
+        self::assertSame(
+            '/app_facility_settings?id='.self::FACILITY_B,
+            $regionalBuilder->build($this->makeRequest('app_facility_lead_approval_settings', ['id' => self::FACILITY_A]))->switcherItems[1]->href,
+        );
+    }
+
     /**
      * @param list<FacilitySummary> $facilities
      */

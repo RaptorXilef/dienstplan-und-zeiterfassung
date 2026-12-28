@@ -1,7 +1,8 @@
 {# Reusable compact horizontal sub-navigation across all Carrier configuration pages #}
 {% set currentTab = active_tab|default('') %}
 {% set carrierIdStr = carrier.idString %}
-<nav class="carrier-subnav" aria-label="Traeger-Konfiguration: {{ carrier.name }}">
+{% set terms = org_terms_for_carrier(carrierIdStr) %}
+<nav class="carrier-subnav" aria-label="{{ terms.orgSingular }}-Konfiguration: {{ carrier.name }}">
   <a
     class="carrier-subnav-link{{ currentTab == 'dashboard' ? ' is-active' : '' }}"
     href="{{ path('app_carrier_dashboard', {carrierId: carrierIdStr}) }}"

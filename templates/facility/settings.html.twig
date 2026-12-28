@@ -280,15 +280,15 @@
                                 <div class="setting-row">
                                     <div class="setting-row-meta">
                                         <div class="setting-row-title">
-                                            <label for="settings-carrier">Traeger (optional)</label>
+                                            <label for="settings-carrier">{{ terms.orgSingular }} (optional)</label>
                                         </div>
                                         <p class="setting-effect">
-                                            <strong>Auswirkung:</strong> Verknuepft die Einrichtung mit einem Traeger fuer zentrale Vorgaben (Stichtag, E-Mail-Ausgang, Code-Vorlagen, Export-Passwort und Kiosk-PIN-Dauer).
+                                            <strong>Auswirkung:</strong> Verknuepft die {{ terms.unitSingular }} mit {{ terms.isDefault ? 'einem Traeger' : terms.orgSingular }} fuer zentrale Vorgaben (Stichtag, E-Mail-Ausgang, Code-Vorlagen, Export-Passwort und Kiosk-PIN-Dauer).
                                         </p>
                                     </div>
                                     <div class="setting-row-control">
                                         <select id="settings-carrier" name="carrier_id">
-                                            <option value="">Eigenstaendig (ohne Traeger)</option>
+                                            <option value="">Eigenstaendig (ohne {{ terms.orgSingular }})</option>
                                             {% for carrier in carriers %}
                                                 <option value="{{ carrier.idString }}" {% if facility.carrierIdString == carrier.idString %}selected{% endif %}>
                                                     {{ carrier.name }}{% if carrier.loginDomain %} ({{ carrier.loginDomain }}){% endif %}
@@ -314,8 +314,8 @@
                                     <span class="badge-override">Einrichtungs-Ueberschreibung</span>
                                 {% elseif assignedCarrier is not null %}
                                     <span class="badge-inherited">
-                                        {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
-                                        Vom Traeger vorgegeben
+                                        {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
+                                        Vom {{ terms.orgSingular }} vorgegeben
                                     </span>
                                 {% else %}
                                     <span class="badge badge-muted">Standard</span>
@@ -340,7 +340,7 @@
                                     <p class="setting-effect">
                                         <strong>Auswirkung:</strong> Steuert den Abschlusszeitraum fuer Jahreszusammenfassungen, Salden-Perioden und Uebertraege (z. B. 31.12. Kalenderjahr oder 31.07. Kita-Jahr).
                                         {% if assignedCarrier is not null and facilityCutoffOverride is null %}
-                                            Aktuell vom Traeger "{{ assignedCarrier.name }}" uebernommen.
+                                            {{ terms.isDefault ? 'Aktuell vom Traeger' : ('Aktuell von ' ~ terms.orgSingular) }} "{{ assignedCarrier.name }}" uebernommen.
                                         {% endif %}
                                     </p>
                                 </div>
@@ -348,13 +348,13 @@
                                     <select id="settings-cutoff-mode" name="annual_summary_cutoff_mode" data-cutoff-mode-select>
                                         <option value="inherit" {% if facilityCutoffOverride is null %}selected{% endif %}>
                                             {% if assignedCarrier is not null %}
-                                                Vom Traeger uebernehmen (aktuell {{ inheritedCutoff.formatGerman }})
+                                                {{ terms.isDefault ? 'Vom Traeger uebernehmen' : ('Von ' ~ terms.orgSingular ~ ' uebernehmen') }} (aktuell {{ inheritedCutoff.formatGerman }})
                                             {% else %}
                                                 Standard verwenden (31.12. - Kalenderjahr)
                                             {% endif %}
                                         </option>
                                         <option value="override" {% if facilityCutoffOverride is not null %}selected{% endif %}>
-                                            Eigenen Stichtag fuer diese Einrichtung festlegen
+                                            Eigenen Stichtag fuer diese {{ terms.unitSingular }} festlegen
                                         </option>
                                     </select>
                                 </div>
@@ -363,10 +363,10 @@
                             <div class="setting-row setting-row-stacked" data-cutoff-override-fields{% if facilityCutoffOverride is null %} hidden{% endif %}>
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title">
-                                        <span>Eigener Einrichtungs-Stichtag</span>
+                                        <span>Eigener {{ terms.unitSingular }}-Stichtag</span>
                                     </div>
                                     <p class="setting-effect">
-                                        <strong>Auswirkung:</strong> Ueberschreibt den Traeger- bzw. Kalenderjahr-Standard gezielt fuer diese Einrichtung.
+                                        <strong>Auswirkung:</strong> Ueberschreibt den {{ terms.orgSingular }}- bzw. Kalenderjahr-Standard gezielt fuer diese {{ terms.unitSingular }}.
                                     </p>
                                 </div>
                                 <div class="form-stack">
@@ -419,8 +419,8 @@
                                     <span class="badge-override">Einrichtungs-Ueberschreibung</span>
                                 {% elseif assignedCarrier is not null %}
                                     <span class="badge-inherited">
-                                        {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
-                                        Vom Traeger vorgegeben
+                                        {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
+                                        Vom {{ terms.orgSingular }} vorgegeben
                                     </span>
                                 {% else %}
                                     <span class="badge badge-muted">Standard</span>
@@ -445,7 +445,7 @@
                                     <p class="setting-effect">
                                         <strong>Auswirkung:</strong> Begrenzt die maximale Anzahl an selbst gemeldeten Karenztagen (KO) pro Mitarbeitendem und Kalenderjahr; bei Ueberschreitung wird automatisch auf "Krank (Attest)" (KA) verwiesen.
                                         {% if assignedCarrier is not null and facilityMaxKarenzDaysOverride is null %}
-                                            Aktuell vom Traeger "{{ assignedCarrier.name }}" uebernommen ({{ inheritedMaxKarenzDays }} Tage).
+                                            {{ terms.isDefault ? 'Aktuell vom Traeger' : ('Aktuell von ' ~ terms.orgSingular) }} "{{ assignedCarrier.name }}" uebernommen ({{ inheritedMaxKarenzDays }} Tage).
                                         {% endif %}
                                     </p>
                                 </div>
@@ -453,13 +453,13 @@
                                     <select id="settings-karenz-mode" name="max_karenz_days_mode" data-cutoff-mode-select>
                                         <option value="inherit" {% if facilityMaxKarenzDaysOverride is null %}selected{% endif %}>
                                             {% if assignedCarrier is not null %}
-                                                Vom Traeger uebernehmen (aktuell {{ inheritedMaxKarenzDays }} Tage)
+                                                {{ terms.isDefault ? 'Vom Traeger uebernehmen' : ('Von ' ~ terms.orgSingular ~ ' uebernehmen') }} (aktuell {{ inheritedMaxKarenzDays }} Tage)
                                             {% else %}
                                                 Standard verwenden (3 Tage / Kalenderjahr)
                                             {% endif %}
                                         </option>
                                         <option value="override" {% if facilityMaxKarenzDaysOverride is not null %}selected{% endif %}>
-                                            Eigenes Limit fuer diese Einrichtung festlegen
+                                            Eigenes Limit fuer diese {{ terms.unitSingular }} festlegen
                                         </option>
                                     </select>
                                 </div>
@@ -471,7 +471,7 @@
                                         <label for="settings-max-karenz-days">Max. Karenztage (KO) pro Kalenderjahr (0-30)</label>
                                     </div>
                                     <p class="setting-effect">
-                                        <strong>Auswirkung:</strong> Ueberschreibt den Traeger- bzw. Standardwert gezielt fuer diese Einrichtung (0 = Attestpflicht ab dem 1. Tag).
+                                        <strong>Auswirkung:</strong> Ueberschreibt den {{ terms.orgSingular }}- bzw. Standardwert gezielt fuer diese {{ terms.unitSingular }} (0 = Attestpflicht ab dem 1. Tag).
                                     </p>
                                 </div>
                                 <div class="setting-row-control">
@@ -493,7 +493,7 @@
                             <div>
                                 <h2>Optionale Abwesenheitskonten &amp; Antragsarten (AZV, RT, BU)</h2>
                                 <p class="text-muted">
-                                    Kernarten (Urlaub, Mehrzeitabbau, Krank KA/KK/KO) bleiben immer aktiv. Optionale Konten koennen je Einrichtung vom Traeger geerbt oder ueberschrieben werden.
+                                    Kernarten (Urlaub, Mehrzeitabbau, Krank KA/KK/KO) bleiben immer aktiv. Optionale Konten koennen je {{ terms.unitSingular }} {{ terms.isDefault ? 'vom Traeger' : ('von ' ~ terms.orgSingular) }} geerbt oder ueberschrieben werden.
                                 </p>
                             </div>
                             <div class="badge-group">
@@ -535,7 +535,7 @@
                                     <select id="settings-azv-enabled-mode" name="azv_enabled_mode">
                                         <option value="inherit" {% if facilityAzvEnabledOverride is null %}selected{% endif %}>
                                             {% if assignedCarrier is not null %}
-                                                Vom Traeger uebernehmen (aktuell: {{ inheritedAzvEnabled ? 'Aktiv' : 'Deaktiviert' }})
+                                                {{ terms.isDefault ? 'Vom Traeger uebernehmen' : ('Von ' ~ terms.orgSingular ~ ' uebernehmen') }} (aktuell: {{ inheritedAzvEnabled ? 'Aktiv' : 'Deaktiviert' }})
                                             {% else %}
                                                 Standard verwenden (aktuell: Aktiv)
                                             {% endif %}
@@ -576,7 +576,7 @@
                                     <select id="settings-rt-enabled-mode" name="rt_enabled_mode">
                                         <option value="inherit" {% if facilityRtEnabledOverride is null %}selected{% endif %}>
                                             {% if assignedCarrier is not null %}
-                                                Vom Traeger uebernehmen (aktuell: {{ inheritedRtEnabled ? 'Aktiv' : 'Deaktiviert' }})
+                                                {{ terms.isDefault ? 'Vom Traeger uebernehmen' : ('Von ' ~ terms.orgSingular ~ ' uebernehmen') }} (aktuell: {{ inheritedRtEnabled ? 'Aktiv' : 'Deaktiviert' }})
                                             {% else %}
                                                 Standard verwenden (aktuell: Aktiv)
                                             {% endif %}
@@ -617,7 +617,7 @@
                                     <select id="settings-bu-enabled-mode" name="bu_enabled_mode">
                                         <option value="inherit" {% if facilityBuEnabledOverride is null %}selected{% endif %}>
                                             {% if assignedCarrier is not null %}
-                                                Vom Traeger uebernehmen (aktuell: {{ inheritedBuEnabled ? 'Aktiv' : 'Deaktiviert' }})
+                                                {{ terms.isDefault ? 'Vom Traeger uebernehmen' : ('Von ' ~ terms.orgSingular ~ ' uebernehmen') }} (aktuell: {{ inheritedBuEnabled ? 'Aktiv' : 'Deaktiviert' }})
                                             {% else %}
                                                 Standard verwenden (aktuell: Aktiv)
                                             {% endif %}
@@ -643,8 +643,8 @@
                                     <span class="badge-override">Einrichtungs-Ueberschreibung</span>
                                 {% elseif assignedCarrier is not null %}
                                     <span class="badge-inherited">
-                                        {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
-                                        Vom Traeger vorgegeben
+                                        {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
+                                        Vom {{ terms.orgSingular }} vorgegeben
                                     </span>
                                 {% else %}
                                     <span class="badge badge-muted">Datenschutz-Standard</span>
@@ -728,7 +728,7 @@
                                         <p class="setting-effect">
                                             <strong>Auswirkung:</strong> Jede empfangsberechtigte Person erhaelt immer eine 1-zu-1-Einzel-E-Mail ohne sichtbare Adressen anderer Mitarbeitender; Krankheiten und Urlaub erscheinen bei Dritten neutral als "Abwesend".
                                             {% if assignedCarrier is not null and facilityEmailScopeOverride is null %}
-                                                Vom Traeger "{{ assignedCarrier.name }}" uebernommen.
+                                                {{ terms.isDefault ? 'Vom Traeger' : ('Von ' ~ terms.orgSingular) }} "{{ assignedCarrier.name }}" uebernommen.
                                             {% endif %}
                                         </p>
                                     </div>
@@ -736,7 +736,7 @@
                                         <select id="settings-schedule-publish-email-scope" name="schedule_publish_email_scope_override">
                                             <option value="" {% if facilityEmailScopeOverride is null %}selected{% endif %}>
                                                 {% if assignedCarrier is not null and carrierEmailScope is not null %}
-                                                    Vom Traeger uebernehmen (aktuell: {{ carrierEmailScope.shortLabel }})
+                                                    {{ terms.isDefault ? 'Vom Traeger uebernehmen' : ('Von ' ~ terms.orgSingular ~ ' uebernehmen') }} (aktuell: {{ carrierEmailScope.shortLabel }})
                                                 {% else %}
                                                     Standard verwenden (aktuell: Nur eigener Dienstplan)
                                                 {% endif %}
@@ -755,17 +755,17 @@
                                         <div class="setting-row-title">
                                             <span>Versandumfang bei "Freigeben &amp; Benachrichtigen"</span>
                                             <span class="badge-inherited">
-                                                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
-                                                Vom Traeger vorgegeben
+                                                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
+                                                Vom {{ terms.orgSingular }} vorgegeben
                                             </span>
                                         </div>
                                         <p class="setting-effect">
-                                            <strong>Auswirkung:</strong> Diese Datenschutz-Vorgabe ist durch den Traeger verbindlich gesperrt. Jede Person erhaelt immer eine 1-zu-1-Einzel-E-Mail.
+                                            <strong>Auswirkung:</strong> Diese Datenschutz-Vorgabe ist durch {{ terms.isDefault ? 'den Traeger' : terms.orgSingular }} verbindlich gesperrt. Jede Person erhaelt immer eine 1-zu-1-Einzel-E-Mail.
                                         </p>
                                     </div>
                                     <div class="setting-row-control">
                                         <p class="setting-row-locked-value" data-email-scope-locked>
-                                            <strong>Festgelegt durch Traeger: {{ effectiveEmailScope.label }} (Abweichung durch Traeger deaktiviert)</strong>
+                                            <strong>Festgelegt durch {{ terms.orgSingular }}: {{ effectiveEmailScope.label }} (Abweichung durch {{ terms.orgSingular }} deaktiviert)</strong>
                                         </p>
                                     </div>
                                 </div>
@@ -1174,13 +1174,13 @@
                                                 <span>Kiosk-PIN-Speicherdauer</span>
                                                 {{ include('_partials/_info_tip.html.twig', {
                                                     id: 'settings-kiosk-retention-carrier',
-                                                    label: 'Kiosk-PIN-Speicherdauer vom Traeger',
-                                                    text: 'Da diese Einrichtung einem Traeger zugeordnet ist, gilt die zentral beim Traeger hinterlegte Speicherdauer fuer gemerkte Kiosk-PIN-Karten.',
-                                                }, false) }}
+                                                    label: 'Kiosk-PIN-Speicherdauer (' ~ terms.orgSingular ~ ')',
+                                                    text: 'Da diese ' ~ terms.unitSingular ~ ' einer Organisation (' ~ terms.orgSingular ~ ') zugeordnet ist, gilt die zentral hinterlegte Speicherdauer fuer gemerkte Kiosk-PIN-Karten.',
+                                                }, with_context: false) }}
                                             </span>
                                             <span class="badge-inherited">
-                                                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
-                                                Vom Traeger vorgegeben
+                                                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
+                                                Vom {{ terms.orgSingular }} vorgegeben
                                             </span>
                                         </div>
                                         <p class="setting-effect">
@@ -1189,7 +1189,7 @@
                                     </div>
                                     <div class="setting-row-control">
                                         <p class="setting-row-locked-value">
-                                            Traeger <strong>{{ assignedCarrier.name }}</strong>:
+                                            {{ terms.orgSingular }} <strong>{{ assignedCarrier.name }}</strong>:
                                             <strong>
                                                 {% if assignedCarrier.kioskPinRetentionDays is null %}
                                                     Unbegrenzt
@@ -1210,8 +1210,8 @@
                                                 {{ include('_partials/_info_tip.html.twig', {
                                                     id: 'settings-kiosk-retention-facility',
                                                     label: 'Kiosk-PIN-Speicherdauer',
-                                                    text: 'Legt fuer eigenstaendige Einrichtungen ohne Traeger fest, wie lange freigeschaltete Mitarbeiter-PIN-Karten im Browser des Kioskgeraets gemerkt werden (Standard: 30 Tage oder unbegrenzt).',
-                                                }, false) }}
+                                                    text: 'Legt fuer eigenstaendige ' ~ terms.unitPlural ~ ' ohne ' ~ terms.orgSingular ~ ' fest, wie lange freigeschaltete Mitarbeiter-PIN-Karten im Browser des Kioskgeraets gemerkt werden (Standard: 30 Tage oder unbegrenzt).',
+                                                }, with_context: false) }}
                                             </label>
                                         </div>
                                         <p class="setting-effect">
@@ -1641,17 +1641,17 @@
                                 {{ include('_partials/_info_tip.html.twig', {
                                     id: 'settings-export-zip-password',
                                     label: 'Export-ZIP-Passwort',
-                                    text: 'Praxis-Beispiel: Wird fuer das verschluesselte Jahres-Archiv fuer den Traeger genutzt und ueberschreibt das Traeger-Standard-Passwort. Fuer Einzel-DSGVO-Auskunft (Art. 15/20) fragt das System aus Sicherheit immer ein neues Einmal-Passwort ab.',
-                                }, false) }}
+                                    text: 'Praxis-Beispiel: Wird fuer das verschluesselte Jahres-Archiv (' ~ terms.orgSingular ~ ') genutzt und ueberschreibt das ' ~ terms.orgSingular ~ '-Standard-Passwort. Fuer Einzel-DSGVO-Auskunft (Art. 15/20) fragt das System aus Sicherheit immer ein neues Einmal-Passwort ab.',
+                                }, with_context: false) }}
                             </h2>
                             <p class="setting-effect">
                                 <strong>Auswirkung:</strong>
                                 {% if hasFacilityExportPassword %}
-                                    Fuer diese Einrichtung ist ein eigenes Export-Passwort AES-256-GCM-verschluesselt hinterlegt (Einrichtungs-Ueberschreibung). Es gilt fuer Gesamtpaket- und Jahreszusammenfassungs-ZIPs; DSGVO-Einzelauskuenfte (Art. 15/20) verlangen immer ein Einmal-Passwort.
+                                    Fuer diese {{ terms.unitSingular }} ist ein eigenes Export-Passwort AES-256-GCM-verschluesselt hinterlegt ({{ terms.unitSingular }}-Ueberschreibung). Es gilt fuer Gesamtpaket- und Jahreszusammenfassungs-ZIPs; DSGVO-Einzelauskuenfte (Art. 15/20) verlangen immer ein Einmal-Passwort.
                                 {% elseif hasCarrierExportPassword %}
-                                    Es gilt aktuell das Standard-Export-Passwort des Traegers. Optional koennen Sie hier ein abweichendes Einrichtungs-Passwort festlegen; DSGVO-Einzelauskuenfte (Art. 15/20) nutzen niemals das Standard-Passwort.
+                                    {{ terms.isDefault ? 'Es gilt aktuell das Standard-Export-Passwort des Traegers.' : ('Es gilt aktuell das zentrale Standard-Export-Passwort (' ~ terms.orgSingular ~ ').') }} Optional koennen Sie hier ein abweichendes {{ terms.unitSingular }}-Passwort festlegen; DSGVO-Einzelauskuenfte (Art. 15/20) nutzen niemals das Standard-Passwort.
                                 {% else %}
-                                    Weder fuer diese Einrichtung noch fuer den Traeger ist ein Standard-Export-Passwort hinterlegt. Exporte sind ohne Passwort gesperrt bzw. erfordern ein Einmal-Passwort beim Download.
+                                    Weder fuer diese {{ terms.unitSingular }} noch fuer {{ terms.isDefault ? 'den Traeger' : terms.orgSingular }} ist ein Standard-Export-Passwort hinterlegt. Exporte sind ohne Passwort gesperrt bzw. erfordern ein Einmal-Passwort beim Download.
                                 {% endif %}
                             </p>
                         </div>

@@ -109,6 +109,10 @@ export function generateSecurePassword(length = 16): string {
 export function wirePasswordFieldHelpers(container: ParentNode): void {
   const toggleButtons = container.querySelectorAll<HTMLButtonElement>('[data-password-toggle]');
   for (const button of toggleButtons) {
+    if (button.dataset.passwordToggleBound === '1') {
+      continue;
+    }
+
     const targetId = button.dataset.passwordTarget ?? '';
     if (targetId === '') {
       continue;
@@ -119,6 +123,7 @@ export function wirePasswordFieldHelpers(container: ParentNode): void {
       continue;
     }
 
+    button.dataset.passwordToggleBound = '1';
     button.addEventListener('click', () => {
       const reveal = input.type === 'password';
       input.type = reveal ? 'text' : 'password';
@@ -129,6 +134,10 @@ export function wirePasswordFieldHelpers(container: ParentNode): void {
 
   const generateButtons = container.querySelectorAll<HTMLButtonElement>('[data-password-generate]');
   for (const button of generateButtons) {
+    if (button.dataset.passwordGenerateBound === '1') {
+      continue;
+    }
+
     const targetId = button.dataset.passwordTarget ?? '';
     if (targetId === '') {
       continue;
@@ -139,6 +148,7 @@ export function wirePasswordFieldHelpers(container: ParentNode): void {
       continue;
     }
 
+    button.dataset.passwordGenerateBound = '1';
     button.addEventListener('click', () => {
       input.value = generateSecurePassword(16);
       input.type = 'text';

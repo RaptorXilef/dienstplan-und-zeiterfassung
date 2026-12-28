@@ -36,7 +36,10 @@
 
                     <section class="card">
                         <h2>Wartungsaktion ausfuehren</h2>
-                        <form method="post" action="{{ path('app_deploy_execute') }}" class="form-stack">
+                        <p class="text-muted">
+                            Empfohlener Ablauf: Pruefen Sie zuerst unverbindlich den Migrationsstatus per Vorschau, bevor Sie ausstehende Datenbank-Migrationen ausfuehren.
+                        </p>
+                        <form method="post" action="{{ path('app_deploy_execute') }}" class="form-stack" data-deploy-migrate-form>
                             <input type="hidden" name="_token" value="{{ csrf_token(csrfTokenId) }}">
 
                             <div class="form-field">
@@ -51,17 +54,44 @@
                             </div>
 
                             <div class="form-actions">
-                                <button type="submit" name="action" value="status_preview" class="btn btn-secondary">
+                                <button type="submit" name="action" value="status_preview" class="btn btn-primary touch-action">
                                     Status pruefen (Vorschau)
                                 </button>
-                                <button type="submit" name="action" value="migrate_and_clear_cache" class="btn btn-primary">
+                                <button
+                                    type="submit"
+                                    name="action"
+                                    value="migrate_and_clear_cache"
+                                    class="btn btn-secondary touch-action"
+                                    data-deploy-migrate-trigger
+                                >
                                     Migrationen ausfuehren &amp; Cache leeren
                                 </button>
-                                <button type="submit" name="action" value="clear_cache_only" class="btn btn-secondary">
+                                <button type="submit" name="action" value="clear_cache_only" class="btn btn-secondary touch-action">
                                     Nur App-Cache leeren
                                 </button>
                             </div>
                         </form>
+
+                        <dialog
+                            id="deploy-migrate-confirm-dialog"
+                            class="app-dialog"
+                            aria-labelledby="deploy-migrate-confirm-title"
+                            data-deploy-migrate-dialog
+                        >
+                            <h3 id="deploy-migrate-confirm-title">Migrationen ausfuehren &amp; Cache leeren?</h3>
+                            <p class="text-muted">
+                                Ausstehende Datenbank-Migrationen werden jetzt auf der aktiven Datenbank ausgefuehrt und anschliessend wird der Anwendungs-Cache geleert.
+                                Bitte stellen Sie sicher, dass zuvor ein aktuelles Datenbank-Backup erstellt wurde.
+                            </p>
+                            <div class="form-actions">
+                                <button type="button" class="btn btn-primary touch-action" data-deploy-migrate-confirm>
+                                    Jetzt verbindlich ausfuehren
+                                </button>
+                                <button type="button" class="btn btn-secondary touch-action" data-dialog-close>
+                                    Abbrechen
+                                </button>
+                            </div>
+                        </dialog>
                     </section>
 
                     {% if result is not null %}
@@ -140,5 +170,6 @@
                 </section>
             </main>
         </div>
+        {{ vite_entry_script_tags('app') }}
     </body>
 </html>

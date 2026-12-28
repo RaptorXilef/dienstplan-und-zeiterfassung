@@ -18,7 +18,7 @@
         </div>
         <div class="card-actions">
             {% if canManageCarriers %}
-                <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Zurueck zur Traeger-Verwaltung</a>
+                <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Zurueck zur {{ terms.orgSingular }}-Verwaltung</a>
             {% else %}
                 <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">{{ terms.isDefault ? 'Zurueck zu Einrichtungen' : ('Zurueck zu ' ~ terms.unitPlural) }}</a>
             {% endif %}
@@ -32,15 +32,15 @@
             <div class="card-header">
                 <div>
                     <h2 class="label-with-tip">
-                        <span>Neue Traeger-Vorlage anlegen</span>
+                        <span>Neue {{ terms.orgSingular }}-Vorlage anlegen</span>
                         {{ include('_partials/_info_tip.html.twig', {
                             id: 'carrier-codes-overview-tip',
-                            label: 'Vererbung von Traeger-Vorlagen',
-                            text: 'Beispiel Traeger-Standard: Legen Sie z. B. "FOBI" oder "TEAM" einmal beim Traeger an - alle Kitas im Verbund erhalten sofort dieselbe Farbe, Bedeutung und Rechenwirkung und koennen den Code nicht versehentlich loeschen.',
+                            label: 'Vererbung von ' ~ terms.orgSingular ~ '-Vorlagen',
+                            text: 'Beispiel ' ~ terms.orgSingular ~ '-Standard: Legen Sie z. B. "FOBI" oder "TEAM" einmal zentral an - alle ' ~ terms.unitPlural ~ ' im Verbund erhalten sofort dieselbe Farbe, Bedeutung und Rechenwirkung und koennen den Code nicht versehentlich loeschen.',
                         }, with_context: false) }}
                     </h2>
                     <p class="setting-effect">
-                        <strong>Auswirkung:</strong> Traeger-Vorlagen stehen allen zugeordneten Einrichtungen sofort im Wochenplan zur Verfuegung und koennen dort nicht ueberschrieben oder geloescht werden. Wird ein System-Kuerzel (z. B. <code>FOBI</code>) neu definiert, gelten traegerweit die hier festgelegten Farben, Bedeutungen und Wirkungen.
+                        <strong>Auswirkung:</strong> {{ terms.orgSingular }}-Vorlagen stehen allen zugeordneten {{ terms.unitPlural }} sofort im Wochenplan zur Verfuegung und koennen dort nicht ueberschrieben oder geloescht werden. Wird ein System-Kuerzel (z. B. <code>FOBI</code>) neu definiert, gelten zentral die hier festgelegten Farben, Bedeutungen und Wirkungen.
                     </p>
                 </div>
             </div>
@@ -50,7 +50,7 @@
                 form_prefix: 'carrier-code-create',
                 effects: effects,
                 counters: counters,
-                submit_label: 'Traeger-Code anlegen',
+                submit_label: terms.orgSingular ~ '-Code anlegen',
                 track_unsaved: true,
             }, with_context: false) }}
         </section>
@@ -59,9 +59,9 @@
     <section class="card" id="carrier-custom-codes">
         <div class="card-header">
             <div>
-                <h2>Traeger-Vorgaben (vererbt an alle Einrichtungen)</h2>
+                <h2>{{ terms.orgSingular }}-Vorgaben (vererbt an alle {{ terms.unitPlural }})</h2>
                 <p class="setting-effect">
-                    <strong>Auswirkung:</strong> Jede aktive Vorlage erscheint verbindlich in allen Einrichtungen dieses Traegers als schreibgeschuetzte Vorgabe.
+                    <strong>Auswirkung:</strong> Jede aktive Vorlage erscheint verbindlich in allen zugeordneten {{ terms.unitPlural }} ({{ terms.orgSingular }}) als schreibgeschuetzte Vorgabe.
                 </p>
             </div>
             <span class="badge-inherited">
@@ -70,7 +70,7 @@
             </span>
         </div>
         {% if carrierCodes is empty %}
-            <p class="text-muted">Noch keine eigenen Traeger-Vorlagen angelegt.</p>
+            <p class="text-muted">Noch keine eigenen {{ terms.orgSingular }}-Vorlagen angelegt.</p>
         {% else %}
             <div class="table-wrap">
                 <table class="data-table">
@@ -138,7 +138,7 @@
                                     </div>
 
                                     <dialog id="edit-carrier-code-{{ def.id }}" class="app-dialog schedule-dialog" aria-labelledby="edit-carrier-code-title-{{ def.id }}">
-                                        <h3 id="edit-carrier-code-title-{{ def.id }}">Traeger-Code "{{ def.code }}" bearbeiten</h3>
+                                        <h3 id="edit-carrier-code-title-{{ def.id }}">{{ terms.orgSingular }}-Code "{{ def.code }}" bearbeiten</h3>
                                         {{ include('facility/_schedule_code_form.html.twig', {
                                             form_action: path('app_carrier_schedule_codes_update', {carrierId: carrier.idString, templateId: def.id}),
                                             csrf_token_id: csrfTokenId,
@@ -148,13 +148,13 @@
                                             counters: counters,
                                             submit_label: 'Aenderungen speichern',
                                             show_cancel_dialog: true,
-                                        }, false) }}
+                                        }, with_context: false) }}
                                     </dialog>
 
                                     <dialog id="delete-carrier-code-{{ def.id }}" class="app-dialog" aria-labelledby="delete-carrier-code-title-{{ def.id }}">
-                                        <h3 id="delete-carrier-code-title-{{ def.id }}">Traeger-Code loeschen?</h3>
+                                        <h3 id="delete-carrier-code-title-{{ def.id }}">{{ terms.orgSingular }}-Code loeschen?</h3>
                                         <p>
-                                            Soll die Traeger-Vorlage <strong>{{ def.code }}</strong> ({{ def.fullName }}) dauerhaft entfernt werden?
+                                            Soll die {{ terms.orgSingular }}-Vorlage <strong>{{ def.code }}</strong> ({{ def.fullName }}) dauerhaft entfernt werden?
                                             Bestehende Notiz-Texte in gespeicherten Wochenplaenen bleiben erhalten.
                                         </p>
                                         <div class="form-actions">

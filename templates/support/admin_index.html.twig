@@ -121,6 +121,13 @@
     </form>
   </section>
 
+  {% set sortHint = filterStatus == 'resolved'
+    ? 'zuletzt erledigt zuerst'
+    : 'nach Dringlichkeit, aelteste zuerst' %}
+  <p class="text-muted tabular-nums support-results-meta" data-support-admin-results-meta>
+    {{ tickets|length }} Treffer angezeigt (Sortierung: {{ sortHint }}).
+  </p>
+
   {% if tickets is empty %}
     <section class="card empty-state">
       <h2>Keine Support-Tickets gefunden</h2>

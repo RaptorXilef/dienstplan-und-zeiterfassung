@@ -159,12 +159,124 @@ export function shouldRequireQuotaPeriodDates(mode: QuotaScopeMode): boolean {
   return mode === 'period';
 }
 
+export function shouldConfirmSickLeaveEntry(startIso: string, endIso: string, todayIso: string): boolean {
+  if (startIso === '' || endIso === '' || endIso < startIso) {
+    return false;
+  }
+
+  const isMultiDay = startIso !== endIso || countWeekdaysInclusive(startIso, endIso) > 1;
+  const isRetroactive = todayIso !== '' && startIso < todayIso;
+
+  return isMultiDay || isRetroactive;
+}
+
+export function formatSickLeaveWorkdaysPreview(startIso: string, endIso: string): string {
+  const workdays = countWeekdaysInclusive(startIso, endIso);
+  if (workdays <= 0) {
+    return 'Bitte gueltigen Zeitraum mit mindestens einem Werktag (Mo-Fr) waehlen.';
+  }
+  const unit = workdays === 1 ? 'Werktag' : 'Werktage';
+  if (startIso === endIso) {
+    return `Umfang: ${formatGermanDate(startIso)} (${workdays} ${unit}, Mo-Fr ohne Feiertage)`;
+  }
+
+  return `Umfang: ${formatGermanDate(startIso)} - ${formatGermanDate(endIso)} (${workdays} ${unit}, Mo-Fr ohne Feiertage)`;
+}
+
 export function initAbsenceRequestsUi(): void {
   initHourlyOvertimeFields();
   initRejectDialog();
   initRequireCertificateDialog();
   initFullYearCapacityCalendar();
   initQuotaRuleForm();
+  initSickLeaveWizardForm();
+}
+
+function initSickLeaveWizardForm(): void {
+  const form = document.querySelector<HTMLFormElement>('[data-sick-leave-wizard-form]');
+  if (!form) {
+    return;
+  }
+
+  const staffSelect = form.querySelector<HTMLSelectElement>('#sick-staff-id');
+  const typeSelect = form.querySelector<HTMLSelectElement>('#sick-type');
+  const startInput = form.querySelector<HTMLInputElement>('#sick-start-date');
+  const endInput = form.querySelector<HTMLInputElement>('#sick-end-date');
+  const workdaysEl = form.querySelector<HTMLElement>('[data-sick-wizard-workdays]');
+  const dialog = document.getElementById('sick-leave-confirm-dialog');
+  const confirmDialog = dialog instanceof HTMLDialogElement ? dialog : null;
+  const summaryEl = confirmDialog?.querySelector<HTMLElement>('[data-sick-confirm-summary]') ?? null;
+  const retroactiveEl = confirmDialog?.querySelector<HTMLElement>('[data-sick-confirm-retroactive]') ?? null;
+  const confirmSubmitBtn = confirmDialog?.querySelector<HTMLButtonElement>('[data-sick-confirm-submit]') ?? null;
+  const todayIso = form.dataset.todayIso ?? '';
+
+  const syncWorkdays = (): void => {
+    if (!startInput || !endInput || !workdaysEl) {
+      return;
+    }
+    workdaysEl.textContent = formatSickLeaveWorkdaysPreview(startInput.value, endInput.value);
+  };
+
+  startInput?.addEventListener('change', syncWorkdays);
+  startInput?.addEventListener('input', syncWorkdays);
+  endInput?.addEventListener('change', syncWorkdays);
+  endInput?.addEventListener('input', syncWorkdays);
+  syncWorkdays();
+
+  let confirmed = false;
+
+  if (confirmSubmitBtn && confirmDialog) {
+    confirmSubmitBtn.addEventListener('click', () => {
+      confirmed = true;
+      if (confirmDialog.open) {
+        confirmDialog.close();
+      }
+      if (typeof form.requestSubmit === 'function') {
+        form.requestSubmit();
+      } else {
+        form.submit();
+      }
+    });
+  }
+
+  form.addEventListener('submit', (event: SubmitEvent) => {
+    if (confirmed) {
+      confirmed = false;
+      return;
+    }
+    if (!startInput || !endInput || !confirmDialog) {
+      return;
+    }
+
+    const startIso = startInput.value;
+    const endIso = endInput.value;
+    if (!shouldConfirmSickLeaveEntry(startIso, endIso, todayIso)) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const staffName = staffSelect?.selectedOptions.item(0)?.textContent?.trim() || 'Ausgewaehlte Person';
+    const typeLabel = typeSelect?.selectedOptions.item(0)?.textContent?.trim() || 'Krankmeldung';
+    const workdays = countWeekdaysInclusive(startIso, endIso);
+    const unit = workdays === 1 ? 'Werktag' : 'Werktage';
+    const rangeLabel =
+      startIso === endIso
+        ? formatGermanDate(startIso)
+        : `${formatGermanDate(startIso)} bis ${formatGermanDate(endIso)}`;
+
+    if (summaryEl) {
+      summaryEl.textContent = `${typeLabel} fuer ${staffName} im Zeitraum ${rangeLabel} (${workdays} ${unit}) direkt in den Dienstplan eintragen?`;
+    }
+
+    if (retroactiveEl) {
+      retroactiveEl.hidden = !(todayIso !== '' && startIso < todayIso);
+    }
+
+    if (!confirmDialog.open) {
+      confirmDialog.showModal();
+    }
+  });
 }
 
 function initQuotaRuleForm(): void {

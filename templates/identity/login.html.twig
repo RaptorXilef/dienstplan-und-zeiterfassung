@@ -60,13 +60,24 @@
 
             <div class="form-field">
                 <label for="login-password">Passwort</label>
-                <input
-                    id="login-password"
-                    name="_password"
-                    type="password"
-                    autocomplete="current-password"
-                    required
-                >
+                <div class="password-input-row">
+                    <input
+                        id="login-password"
+                        name="_password"
+                        type="password"
+                        autocomplete="current-password"
+                        required
+                    >
+                    <button
+                        type="button"
+                        class="btn btn-secondary touch-action"
+                        data-password-toggle
+                        data-password-target="login-password"
+                        aria-pressed="false"
+                    >
+                        Anzeigen
+                    </button>
+                </div>
             </div>
 
             <div class="form-actions">

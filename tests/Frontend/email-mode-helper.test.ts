@@ -6,6 +6,7 @@ import {
   generateSecurePassword,
   normalizeLoginLocalPart,
   resolveFictionalLoginDomain,
+  wirePasswordFieldHelpers,
 } from '../../assets/identity/email-mode-helper.ts';
 
 describe('email-mode-helper pure logic', () => {
@@ -86,6 +87,84 @@ describe('email-mode-helper pure logic', () => {
       }
 
       assert.equal(generated.size, 50, 'should generate unique passwords across 50 runs');
+    });
+  });
+
+  describe('wirePasswordFieldHelpers', () => {
+    it('toggles password visibility, updates aria-pressed/label, and stays idempotent when wired twice', () => {
+      class FakeInput {
+        type = 'password';
+        value = 'Secret123!';
+      }
+
+      class FakeButton {
+        dataset: Record<string, string | undefined>;
+        textContent = 'Anzeigen';
+        readonly attributes = new Map<string, string>([['aria-pressed', 'false']]);
+        private readonly clickHandlers: Array<() => void> = [];
+
+        constructor(targetId: string) {
+          this.dataset = { passwordTarget: targetId };
+        }
+
+        addEventListener(eventName: string, handler: () => void): void {
+          if (eventName === 'click') {
+            this.clickHandlers.push(handler);
+          }
+        }
+
+        setAttribute(name: string, value: string): void {
+          this.attributes.set(name, value);
+        }
+
+        click(): void {
+          for (const handler of this.clickHandlers) {
+            handler();
+          }
+        }
+      }
+
+      const loginInput = new FakeInput();
+      const toggleBtn = new FakeButton('login-password');
+
+      const fakeContainer = {
+        querySelectorAll(selector: string): ReadonlyArray<FakeButton> {
+          return selector === '[data-password-toggle]' ? [toggleBtn] : [];
+        },
+      } as unknown as ParentNode;
+
+      const globalRecord = globalThis as unknown as {
+        HTMLInputElement?: unknown;
+        document?: unknown;
+      };
+      const prevHtmlInput = globalRecord.HTMLInputElement;
+      const prevDocument = globalRecord.document;
+
+      globalRecord.HTMLInputElement = FakeInput;
+      globalRecord.document = {
+        getElementById(id: string): FakeInput | null {
+          return id === 'login-password' ? loginInput : null;
+        },
+      };
+
+      try {
+        wirePasswordFieldHelpers(fakeContainer);
+        // Second call must NOT double-bind the click handler
+        wirePasswordFieldHelpers(fakeContainer);
+
+        toggleBtn.click();
+        assert.equal(loginInput.type, 'text');
+        assert.equal(toggleBtn.textContent, 'Verbergen');
+        assert.equal(toggleBtn.attributes.get('aria-pressed'), 'true');
+
+        toggleBtn.click();
+        assert.equal(loginInput.type, 'password');
+        assert.equal(toggleBtn.textContent, 'Anzeigen');
+        assert.equal(toggleBtn.attributes.get('aria-pressed'), 'false');
+      } finally {
+        globalRecord.HTMLInputElement = prevHtmlInput;
+        globalRecord.document = prevDocument;
+      }
     });
   });
 });

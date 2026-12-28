@@ -81,6 +81,10 @@ function serializeFormState(form: HTMLFormElement): string {
   return serializeTrackedEntries(entries);
 }
 
+export function shouldBypassBeforeUnloadForSubmit(formMethod: string): boolean {
+  return formMethod.trim().toLowerCase() !== 'get';
+}
+
 export function initUnsavedChangesGuard(): void {
   const trackedForms = Array.from(document.querySelectorAll<HTMLFormElement>('form[data-track-unsaved]')).filter(
     (form) => form.closest('dialog') === null
@@ -124,10 +128,14 @@ export function initUnsavedChangesGuard(): void {
     form.addEventListener('change', sync);
   }
 
-  // Bypass beforeunload for ANY real POST submission on the page.
+  // Bypass beforeunload only for real non-GET form submissions (e.g. POST save forms).
   document.addEventListener(
     'submit',
-    () => {
+    (event: SubmitEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLFormElement && !shouldBypassBeforeUnloadForSubmit(target.method)) {
+        return;
+      }
       isSubmitting = true;
     },
     true

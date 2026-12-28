@@ -5,6 +5,7 @@ import {
   countWeekdaysInclusive,
   evaluateOccupiedSelection,
   formatGermanDate,
+  formatSickLeaveWorkdaysPreview,
   getEffectiveDateRange,
   nextDateRangeSelection,
   normalizeDateRange,
@@ -12,6 +13,7 @@ import {
   resolveAbsenceDialogTitleText,
   resolveQuotaScopeMode,
   resolveSickDialogTitle,
+  shouldConfirmSickLeaveEntry,
   shouldRequireQuotaPeriodDates,
   shouldShowKarenzHint,
 } from '../../assets/absence-requests/requests-ui.ts';
@@ -174,6 +176,37 @@ describe('requests-ui pure logic', () => {
       assert.equal(resolveQuotaScopeMode('2026-07-01', ''), 'period');
       assert.equal(shouldRequireQuotaPeriodDates('default'), false);
       assert.equal(shouldRequireQuotaPeriodDates('period'), true);
+    });
+  });
+
+  describe('management sick-leave wizard helpers', () => {
+    it('requires confirmation for multi-day or retroactive entries, but not for single current/future days', () => {
+      // Single day today -> direct submit
+      assert.equal(shouldConfirmSickLeaveEntry('2026-06-15', '2026-06-15', '2026-06-15'), false);
+      // Single day in future -> direct submit
+      assert.equal(shouldConfirmSickLeaveEntry('2026-06-16', '2026-06-16', '2026-06-15'), false);
+      // Multi-day -> confirm
+      assert.equal(shouldConfirmSickLeaveEntry('2026-06-15', '2026-06-17', '2026-06-15'), true);
+      // Retroactive single day -> confirm
+      assert.equal(shouldConfirmSickLeaveEntry('2026-06-12', '2026-06-12', '2026-06-15'), true);
+      // Invalid or reversed -> false
+      assert.equal(shouldConfirmSickLeaveEntry('2026-06-18', '2026-06-15', '2026-06-15'), false);
+      assert.equal(shouldConfirmSickLeaveEntry('', '2026-06-15', '2026-06-15'), false);
+    });
+
+    it('formats live workday preview for single-day, multi-day, and invalid/weekend selections', () => {
+      assert.equal(
+        formatSickLeaveWorkdaysPreview('2026-06-15', '2026-06-15'),
+        'Umfang: 15.06.2026 (1 Werktag, Mo-Fr ohne Feiertage)'
+      );
+      assert.equal(
+        formatSickLeaveWorkdaysPreview('2026-06-15', '2026-06-19'),
+        'Umfang: 15.06.2026 - 19.06.2026 (5 Werktage, Mo-Fr ohne Feiertage)'
+      );
+      assert.equal(
+        formatSickLeaveWorkdaysPreview('2026-06-20', '2026-06-21'),
+        'Bitte gueltigen Zeitraum mit mindestens einem Werktag (Mo-Fr) waehlen.'
+      );
     });
   });
 });

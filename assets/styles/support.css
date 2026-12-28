@@ -378,4 +378,30 @@
     border-top: 1px solid var(--border-subtle);
     font-size: var(--text-sm);
   }
+
+  .support-technical-details {
+    padding: 0.65rem 0.9rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
+
+    & summary {
+      cursor: pointer;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--text-secondary);
+      min-height: 2.75rem;
+      display: flex;
+      align-items: center;
+    }
+
+    &[open] summary {
+      margin-bottom: 0.65rem;
+    }
+  }
+
+  .support-results-meta {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
 }

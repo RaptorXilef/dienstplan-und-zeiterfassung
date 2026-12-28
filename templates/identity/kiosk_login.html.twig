@@ -51,6 +51,14 @@
                 >
                     Als App installieren (Windows / Mobil)
                 </button>
+                <button
+                    type="button"
+                    class="btn btn-secondary touch-action"
+                    data-kiosk-pwa-help-trigger
+                    hidden
+                >
+                    Als App einrichten (Hilfe)
+                </button>
                 {% if cards is not empty %}
                     <div class="kiosk-sort-toggle" role="group" aria-label="Sortierung der Mitarbeiter-Karten">
                         <a
@@ -169,7 +177,7 @@
             </article>
         </details>
 
-        <details class="card kiosk-pwa-help">
+        <details id="kiosk-pwa-help" class="card kiosk-pwa-help" data-kiosk-pwa-help>
             <summary>Als feste Kiosk-App einrichten (Windows, Android, iOS / iPadOS)</summary>
             <div class="kiosk-pwa-help-body text-muted">
                 <p>

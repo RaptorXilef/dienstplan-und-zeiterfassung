@@ -7,7 +7,7 @@
 
 ## Checkliste
 
-- [ ] **27A - Navigation, Terminologie, Auth/Support-Alltagsfeinschliff & Kiosk-/Kalender-Details**
+- [x] **27A - Navigation, Terminologie, Auth/Support-Alltagsfeinschliff & Kiosk-/Kalender-Details**
 - [ ] **27B - `<dialog>`-Bereinigung ausserhalb von Tabellen-Zellen (`<td>`) & mobile/formale Abschluss-Haertung**
 
 ---
@@ -42,5 +42,12 @@
 ---
 
 ## Umsetzungsprotokoll (append-only)
+
+### Phase 27A (Navigation, Terminologie, Freigaben, Kiosk, Kalender, Auth/Support/Deploy Feinschliff) - abgeschlossen
+
+- **Einrichtungs-Wechsler & Traeger-Konsistenz:** `AppShellNavigationBuilder::resolveFacilitySwitcherHref()` haelt Unterseiten (`Code-Vorlagen`, `E-Mail-Ausgang`, `Freigabekette`, `Jahresuebersicht`) rechtegeprueft beim Einrichtungswechsel bei; Zurueck-Links und `org_terms()` / `org_terms_for_carrier()` wurden ueber `_carrier_subnav.html.twig`, alle Traeger-Unterseiten und `settings.html.twig` vereinheitlicht; ungenutzte Template-Flags in `DashboardController::show()` wurden entfernt.
+- **Freigaben, Kiosk, Kalender & Mehrzeit-Gutschriften:** `releases.html.twig` / `release-calendar.ts` schuetzen den Jahreswechsel bei angehakten Wochen per `#release-year-leave-dialog`, blenden den redundanten `Jahr laden`-Button bei aktivem JS aus und nutzen ruhiges Alltagsdeutsch (`gemeinsame Benachrichtigung`, `eigene persoenliche E-Mail`, `deutscher Kalenderstandard`). Kiosk erhielt den Herkunftshinweis auf `/kiosk`, den Header-Hilfe-Button `Als App einrichten (Hilfe)` (`data-kiosk-pwa-help-trigger`) fuer Safari/Firefox sowie den Kiosk-PIN-Hinweis auf `time_tracking/dashboard.html.twig`. Der Leitungs-Krankmeldungs-Assistent zeigt eine Live-Werktags-Vorschau und bestaetigt mehrtaegige/rueckwirkende Eintraege per `#sick-leave-confirm-dialog`; `calendar_year.html.twig` / `calendar_month.html.twig` / `ReportingController` erhalten den Monat beim Wechsel `Jahr <-> Monat`; `overtime_credits.html.twig` schreibt `MPA (mittelbare paedagogische Arbeit)` aus und bindet `data-track-unsaved` inkl. `_unsaved_changes_dialog.html.twig` ein (`shouldBypassBeforeUnloadForSubmit()` in `unsaved-changes.ts`).
+- **Auth, Support, MFA & Deploy:** `wirePasswordFieldHelpers(document)` aktiviert `data-password-toggle` ("Anzeigen") auf `login.html.twig`, `reset_password.html.twig` und `setup.html.twig` (idempotente Bindings). `support/index.html.twig` klappt den vorausgefuellten Pfad in `<details>` (`Technische Details (optional, bereits vorausgefuellt)`) ein; `support/admin_index.html.twig` zeigt Trefferanzahl und Sortierhinweis im Kopf; `mfa_verify.html.twig` haelt RFC-6238-Details ruhig im `(i)`-Tooltip (`mfa-verify-totp-tip`); `security.html.twig` nutzt `"eigene persoenliche E-Mail-Adresse"`; `deploy.html.twig` hebt `Status pruefen (Vorschau)` als ersten Schritt hervor und bestaetigt Migrationen per `#deploy-migrate-confirm-dialog`.
+- **Absicherung & Doku-Sync:** Neue/erweiterte Tests (`tests/Functional/Phase27AWorkflowTest.php`, `tests/Unit/SharedKernel/AppShellNavigationBuilderTest.php`, `tests/Frontend/{email-mode-helper,kiosk-login,release-calendar,requests-ui,unsaved-changes}.test.ts`) sowie Aktualisierung von `docs/benutzerhandbuch/{01,02,04,05,06}-*.md` und `docs/entwickler/04-frontend-styling-und-csp.md` (inkl. Nachtrag zum vorangegangenen Wochenplan-Commit `c9ccf272`: kompakte tagesgruppierte Live-Hinweise, Pin-Pinsel `manual/pinned -> auto`, `Alle Fixierungen loesen (N)`-Dialog und Toolbar-Button `Rest automatisch ergaenzen`).
 
 _(Eintraege werden nach Abschluss von 27A und 27B hier angehaengt.)_

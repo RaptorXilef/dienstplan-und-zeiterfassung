@@ -5,6 +5,10 @@ interface BeforeInstallPromptEvent extends Event {
   readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+export function shouldShowKioskPwaHelpTrigger(isStandalone: boolean, hasInstallPrompt: boolean): boolean {
+  return !isStandalone && !hasInstallPrompt;
+}
+
 function initKioskPwa(): void {
   const swHost = document.querySelector<HTMLElement>('[data-sw-url]');
   if (swHost && 'serviceWorker' in navigator) {
@@ -18,6 +22,25 @@ function initKioskPwa(): void {
   }
 
   const installBtn = document.querySelector<HTMLButtonElement>('[data-kiosk-install-btn]');
+  const pwaHelpTrigger = document.querySelector<HTMLButtonElement>('[data-kiosk-pwa-help-trigger]');
+  const pwaHelpDetails = document.querySelector<HTMLDetailsElement>('[data-kiosk-pwa-help]');
+
+  const isStandalone =
+    (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) ||
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+
+  if (pwaHelpTrigger) {
+    pwaHelpTrigger.hidden = !shouldShowKioskPwaHelpTrigger(isStandalone, false);
+    pwaHelpTrigger.addEventListener('click', () => {
+      if (!pwaHelpDetails) {
+        return;
+      }
+      pwaHelpDetails.open = true;
+      pwaHelpDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      pwaHelpDetails.querySelector<HTMLElement>('summary')?.focus();
+    });
+  }
+
   if (!installBtn) {
     return;
   }
@@ -28,11 +51,17 @@ function initKioskPwa(): void {
     event.preventDefault();
     deferredPrompt = event as BeforeInstallPromptEvent;
     installBtn.hidden = false;
+    if (pwaHelpTrigger) {
+      pwaHelpTrigger.hidden = true;
+    }
   });
 
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
     installBtn.hidden = true;
+    if (pwaHelpTrigger) {
+      pwaHelpTrigger.hidden = true;
+    }
   });
 
   installBtn.addEventListener('click', () => {
@@ -47,6 +76,9 @@ function initKioskPwa(): void {
       .then((choice) => {
         if (choice.outcome === 'accepted') {
           installBtn.hidden = true;
+          if (pwaHelpTrigger) {
+            pwaHelpTrigger.hidden = true;
+          }
         }
       });
   });

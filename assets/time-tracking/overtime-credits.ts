@@ -30,6 +30,7 @@ function initGrantForm(form: HTMLFormElement): void {
       const value = button.dataset.overtimeCreditPreset ?? '';
       if (presetInput) {
         presetInput.value = value;
+        presetInput.dispatchEvent(new Event('change', { bubbles: true }));
       }
       for (const candidate of presetButtons) {
         const isSelected = candidate === button;

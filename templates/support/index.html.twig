@@ -108,20 +108,23 @@
           >{{ formValues.description }}</textarea>
         </div>
 
-        <div class="form-field">
-          <label for="support-context-route">Betroffene Seite (optional, relativer Pfad)</label>
-          <input
-            id="support-context-route"
-            type="text"
-            name="context_route"
-            maxlength="255"
-            value="{{ formValues.context_route }}"
-            placeholder="/schedule/week"
-          >
-          <p class="form-help">
-            Query-Parameter oder Tokens werden aus Datenschutzgruenden automatisch entfernt.
-          </p>
-        </div>
+        <details class="support-technical-details" data-support-technical-details>
+          <summary>Technische Details (optional, bereits vorausgefuellt)</summary>
+          <div class="form-field">
+            <label for="support-context-route">Betroffene Seite (optional, relativer Pfad)</label>
+            <input
+              id="support-context-route"
+              type="text"
+              name="context_route"
+              maxlength="255"
+              value="{{ formValues.context_route }}"
+              placeholder="/schedule/week"
+            >
+            <p class="form-help">
+              Query-Parameter oder Tokens werden aus Datenschutzgruenden automatisch entfernt.
+            </p>
+          </div>
+        </details>
 
         <div class="form-actions">
           <button type="submit" class="btn btn-primary touch-action">Meldung absenden</button>

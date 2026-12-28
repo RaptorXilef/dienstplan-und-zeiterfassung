@@ -592,6 +592,12 @@
             {% endif %}
         {% endif %}
 
+        <p class="form-help tt-kiosk-pin-hint" data-tt-kiosk-pin-hint>
+            Tipp fuer das gemeinsame Einrichtungs-Tablet: Ihre persoenliche Kiosk-PIN koennen Sie jederzeit unter
+            <a href="{{ path('identity_security_index') }}">Sicherheit &amp; Konto</a>
+            einrichten oder aendern.
+        </p>
+
         {% if dashboard.checkInPrompt is not null and dashboard.checkInPrompt.shouldPrompt and dashboard.canCheckIn %}
             {% set ciPrompt = dashboard.checkInPrompt %}
             <dialog id="tt-checkin-choice-dialog" class="app-dialog tt-choice-dialog" aria-labelledby="tt-checkin-choice-title">

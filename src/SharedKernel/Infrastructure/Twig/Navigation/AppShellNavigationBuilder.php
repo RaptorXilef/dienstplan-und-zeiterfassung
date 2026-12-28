@@ -1567,7 +1567,7 @@ final readonly class AppShellNavigationBuilder
             $items[] = new FacilitySwitcherItem(
                 id: $idString,
                 name: $summary->name,
-                href: $this->resolveFacilitySwitcherHref($summary, $route),
+                href: $this->resolveFacilitySwitcherHref($summary, $route, $actor),
                 isCurrent: $activeFacility !== null && $activeFacility->id->equals($summary->id),
             );
         }
@@ -1602,9 +1602,50 @@ final readonly class AppShellNavigationBuilder
         ));
     }
 
-    private function resolveFacilitySwitcherHref(FacilitySummary $summary, string $route): string
-    {
+    private function resolveFacilitySwitcherHref(
+        FacilitySummary $summary,
+        string $route,
+        AuthenticatedActorInterface $actor,
+    ): string {
         $id = $summary->id->toString();
+        $subject = FacilityAccessSubject::fromSummary($summary);
+
+        if (str_starts_with($route, 'app_facility_schedule_codes_')) {
+            return $this->authorizationChecker->isGranted(Permission::FacilityManageSettings->value, $subject)
+                ? $this->urlGenerator->generate('app_facility_schedule_codes_index', ['facilityId' => $id])
+                : $this->urlGenerator->generate('app_facility_dashboard', ['facilityId' => $id]);
+        }
+
+        if (str_starts_with($route, 'app_facility_mail_settings_')) {
+            if ($this->authorizationChecker->isGranted(Permission::FacilityManageMailSettings->value, $subject)) {
+                return $this->urlGenerator->generate('app_facility_mail_settings_index', ['facilityId' => $id]);
+            }
+
+            return $this->authorizationChecker->isGranted(Permission::FacilityManageSettings->value, $subject)
+                ? $this->urlGenerator->generate('app_facility_settings', ['id' => $id])
+                : $this->urlGenerator->generate('app_facility_dashboard', ['facilityId' => $id]);
+        }
+
+        if (in_array($route, ['app_facility_lead_approval_settings', 'app_facility_lead_approval_settings_update'], true)) {
+            $canConfigureLeadApproval = $actor->isSystemAdmin()
+                || ($actor->highestRole() === UserRole::Carrier
+                    && $summary->carrierId !== null
+                    && $actor->carrierId()?->equals($summary->carrierId) === true);
+
+            if ($canConfigureLeadApproval) {
+                return $this->urlGenerator->generate('app_facility_lead_approval_settings', ['id' => $id]);
+            }
+
+            return $this->authorizationChecker->isGranted(Permission::FacilityManageSettings->value, $subject)
+                ? $this->urlGenerator->generate('app_facility_settings', ['id' => $id])
+                : $this->urlGenerator->generate('app_facility_dashboard', ['facilityId' => $id]);
+        }
+
+        if (str_starts_with($route, 'app_reporting_annual')) {
+            return $this->authorizationChecker->isGranted(Permission::ReportViewAnnual->value, $subject)
+                ? $this->urlGenerator->generate('app_reporting_annual_default', ['facilityId' => $id])
+                : $this->urlGenerator->generate('app_reporting_index', ['facilityId' => $id]);
+        }
 
         return match (true) {
             str_starts_with($route, 'app_schedule_releases') => $this->urlGenerator->generate('app_schedule_releases', ['facilityId' => $id]),
@@ -1620,9 +1661,7 @@ final readonly class AppShellNavigationBuilder
             str_starts_with($route, 'app_time_tracking_') && $summary->timeTrackingEnabled => $this->urlGenerator->generate('app_time_tracking_overview', ['facilityId' => $id]),
             str_starts_with($route, 'app_overtime_credits_') => $this->urlGenerator->generate('app_overtime_credits_index', ['facilityId' => $id]),
             str_starts_with($route, 'app_facility_export_') => $this->urlGenerator->generate('app_facility_export_index', ['facilityId' => $id]),
-            in_array($route, self::FACILITY_ID_FROM_ID_ROUTES, true)
-                || str_starts_with($route, 'app_facility_schedule_codes_')
-                || str_starts_with($route, 'app_facility_mail_settings_') => $this->urlGenerator->generate('app_facility_settings', ['id' => $id]),
+            in_array($route, self::FACILITY_ID_FROM_ID_ROUTES, true) => $this->urlGenerator->generate('app_facility_settings', ['id' => $id]),
             str_starts_with($route, 'app_identity_users_') => $this->urlGenerator->generate('app_identity_users_index', ['facility' => $id]),
             default => $this->urlGenerator->generate('app_facility_dashboard', ['facilityId' => $id]),
         };

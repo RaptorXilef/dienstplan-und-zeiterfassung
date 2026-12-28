@@ -168,26 +168,48 @@
                     <div class="form-row">
                         <div class="form-field">
                             <label for="setup-password">Passwort (mindestens {{ minPasswordLength }} Zeichen)</label>
-                            <input
-                                id="setup-password"
-                                name="password"
-                                type="password"
-                                minlength="{{ minPasswordLength }}"
-                                autocomplete="new-password"
-                                required
-                            >
+                            <div class="password-input-row">
+                                <input
+                                    id="setup-password"
+                                    name="password"
+                                    type="password"
+                                    minlength="{{ minPasswordLength }}"
+                                    autocomplete="new-password"
+                                    required
+                                >
+                                <button
+                                    type="button"
+                                    class="btn btn-secondary touch-action"
+                                    data-password-toggle
+                                    data-password-target="setup-password"
+                                    aria-pressed="false"
+                                >
+                                    Anzeigen
+                                </button>
+                            </div>
                         </div>
 
                         <div class="form-field">
                             <label for="setup-confirm-password">Passwort bestaetigen</label>
-                            <input
-                                id="setup-confirm-password"
-                                name="confirm_password"
-                                type="password"
-                                minlength="{{ minPasswordLength }}"
-                                autocomplete="new-password"
-                                required
-                            >
+                            <div class="password-input-row">
+                                <input
+                                    id="setup-confirm-password"
+                                    name="confirm_password"
+                                    type="password"
+                                    minlength="{{ minPasswordLength }}"
+                                    autocomplete="new-password"
+                                    required
+                                >
+                                <button
+                                    type="button"
+                                    class="btn btn-secondary touch-action"
+                                    data-password-toggle
+                                    data-password-target="setup-confirm-password"
+                                    aria-pressed="false"
+                                >
+                                    Anzeigen
+                                </button>
+                            </div>
                         </div>
                     </div>
 

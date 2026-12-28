@@ -52,7 +52,7 @@
                         href="{{ path('app_calendar_month', {
                             facilityId: calendar.facilityId,
                             year: calendar.year,
-                            month: calendar.year == calendar.todayYear ? calendar.todayMonth : 1,
+                            month: selectedMonth,
                             staffId: calendar.staffId,
                         }) }}"
                     >Monat</a>
@@ -80,6 +80,7 @@
                             facilityId: calendar.facilityId,
                             year: calendar.previousYear,
                             staffId: calendar.staffId,
+                            month: hasExplicitMonth ? selectedMonth : null,
                         }) }}"
                     >&larr; {{ calendar.previousYear }}</a>
                     <a
@@ -98,6 +99,7 @@
                             facilityId: calendar.facilityId,
                             year: calendar.nextYear,
                             staffId: calendar.staffId,
+                            month: hasExplicitMonth ? selectedMonth : null,
                         }) }}"
                     >{{ calendar.nextYear }} &rarr;</a>
                 </div>
@@ -116,6 +118,7 @@
                                         facilityId: calendar.facilityId,
                                         year: calendar.year,
                                         staffId: member.id,
+                                        month: hasExplicitMonth ? selectedMonth : null,
                                     }) }}"
                                     {% if member.id == calendar.staffId %}selected{% endif %}
                                 >{{ member.displayName }}</option>
@@ -133,6 +136,7 @@
                                     facilityId: calendar.facilityId,
                                     year: y,
                                     staffId: calendar.staffId,
+                                    month: hasExplicitMonth ? selectedMonth : null,
                                 }) }}"
                                 {% if y == calendar.year %}selected{% endif %}
                             >{{ y }}</option>
@@ -149,7 +153,7 @@
                             facilityId: calendar.facilityId,
                             staffId: calendar.staffId,
                             year: calendar.year,
-                            month: calendar.year == calendar.todayYear ? calendar.todayMonth : 1,
+                            month: selectedMonth,
                         }) }}"
                     >Zeiterfassung / PDF</a>
                 {% endif %}

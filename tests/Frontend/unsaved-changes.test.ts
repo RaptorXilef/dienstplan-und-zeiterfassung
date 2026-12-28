@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createDirtyTracker, serializeTrackedEntries } from '../../assets/ui/unsaved-changes.ts';
+import {
+  createDirtyTracker,
+  serializeTrackedEntries,
+  shouldBypassBeforeUnloadForSubmit,
+} from '../../assets/ui/unsaved-changes.ts';
 
 describe('automation unsaved-changes dirty tracker', () => {
   it('serializes form entries deterministically regardless of insertion order', () => {
@@ -54,5 +58,13 @@ describe('automation unsaved-changes dirty tracker', () => {
     tracker.reset('formB');
     assert.equal(tracker.isDirty('formB'), false);
     assert.equal(tracker.getBaseline('formB'), baselineB);
+  });
+
+  it('bypasses beforeunload for POST submissions while still guarding GET filter forms', () => {
+    assert.equal(shouldBypassBeforeUnloadForSubmit('post'), true);
+    assert.equal(shouldBypassBeforeUnloadForSubmit('POST'), true);
+    assert.equal(shouldBypassBeforeUnloadForSubmit('get'), false);
+    assert.equal(shouldBypassBeforeUnloadForSubmit('GET'), false);
+    assert.equal(shouldBypassBeforeUnloadForSubmit('  get  '), false);
   });
 });

@@ -75,19 +75,6 @@ final class DashboardController extends AbstractController
             'dashboard' => $view,
             'canOpenKiosk' => $canOpenKiosk,
             'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
-            'canViewAutomation' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
-                || $actor->hasEffectivePermission(Permission::ScheduleEdit),
-            'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
-            'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
-            'canViewTimeTracking' => $facility->timeTrackingEnabled && (
-                $this->isGranted(Permission::TimeTrackingClockOwn->value, $subject)
-                || $this->isGranted(Permission::TimeTrackingViewAll->value, $subject)
-            ),
-            'canViewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
-                || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
-                || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject),
-            'canManageUsers' => $this->isGranted(Permission::AccountManageFacilityUsers->value, $subject)
-                || $this->isGranted(Permission::AccountManageLeitung->value, $subject),
         ]);
     }
 

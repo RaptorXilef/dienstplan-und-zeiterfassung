@@ -288,8 +288,18 @@ final class ReportingController extends AbstractController
             || $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
         );
 
+        $requestedMonth = $request->query->getInt('month', 0);
+        $hasExplicitMonth = $requestedMonth >= 1 && $requestedMonth <= 12;
+        $selectedMonth = $hasExplicitMonth
+            ? $requestedMonth
+            : ($year === (int) $this->clock->today()->format('Y')
+                ? (int) $this->clock->today()->format('n')
+                : 1);
+
         return $this->render('reporting/calendar_year.html.twig', [
             'calendar' => $view,
+            'selectedMonth' => $selectedMonth,
+            'hasExplicitMonth' => $hasExplicitMonth,
             'canPlanTeamSchedule' => $canPlanTeamSchedule,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility->carrierId, $facility->timeTrackingEnabled),
         ]);

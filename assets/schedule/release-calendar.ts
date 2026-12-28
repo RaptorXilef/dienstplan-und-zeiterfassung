@@ -20,6 +20,15 @@ export function filterVisibleOpenKeys(items: ReadonlyArray<{ key: string; isHidd
   return result;
 }
 
+export function shouldGuardReleaseYearChange(selectedCount: number): boolean {
+  return selectedCount > 0;
+}
+
+export function formatReleaseYearLeaveMessage(selectedCount: number): string {
+  const unit = selectedCount === 1 ? 'Woche' : 'Wochen';
+  return `Sie haben ${selectedCount} ${unit} fuer die Sammel-Freigabe ausgewaehlt. Beim Jahreswechsel wird diese Auswahl verworfen.`;
+}
+
 function isReleaseFilterKey(value: string): value is ReleaseFilterKey {
   return (
     value === 'all' ||
@@ -32,6 +41,8 @@ function isReleaseFilterKey(value: string): value is ReleaseFilterKey {
 
 export function initReleaseCalendar(root: HTMLElement): void {
   const yearSelect = root.querySelector<HTMLSelectElement>('[data-release-year-select]');
+  const yearSubmitBtn = root.querySelector<HTMLButtonElement>('[data-release-year-submit]');
+  const yearLinks = Array.from(root.querySelectorAll<HTMLAnchorElement>('[data-release-year-link]'));
   const filterLinks = Array.from(root.querySelectorAll<HTMLAnchorElement>('[data-release-filter]'));
   const monthSections = Array.from(root.querySelectorAll<HTMLElement>('[data-release-month-section]'));
   const weekCards = Array.from(root.querySelectorAll<HTMLElement>('[data-release-week-card]'));
@@ -45,18 +56,86 @@ export function initReleaseCalendar(root: HTMLElement): void {
   const confirmDialogElement = root.querySelector<HTMLElement>('[data-release-confirm-dialog]');
   const confirmDialog = confirmDialogElement instanceof HTMLDialogElement ? confirmDialogElement : null;
   const dialogWeeksContainer = confirmDialog?.querySelector<HTMLElement>('[data-release-dialog-weeks]') ?? null;
+  const yearLeaveDialogElement = root.querySelector<HTMLElement>('[data-release-year-leave-dialog]');
+  const yearLeaveDialog = yearLeaveDialogElement instanceof HTMLDialogElement ? yearLeaveDialogElement : null;
+  const yearLeaveMessage = yearLeaveDialog?.querySelector<HTMLElement>('[data-release-year-leave-message]') ?? null;
+  const yearLeaveStayBtn = yearLeaveDialog?.querySelector<HTMLButtonElement>('[data-release-leave-stay]') ?? null;
+  const yearLeaveConfirmBtn = yearLeaveDialog?.querySelector<HTMLButtonElement>('[data-release-leave-confirm]') ?? null;
 
   let activeFilter: ReleaseFilterKey = isReleaseFilterKey(root.dataset.activeFilter ?? '')
     ? (root.dataset.activeFilter as ReleaseFilterKey)
     : 'all';
 
+  if (yearSubmitBtn) {
+    yearSubmitBtn.hidden = true;
+  }
+
+  const initialYear = yearSelect?.value ?? root.dataset.year ?? '';
+  let pendingYearUrl: string | null = null;
+
+  const getSelectedCount = (): number => checkboxes.filter((cb) => cb.checked).length;
+
+  const requestYearNavigation = (targetUrl: string): void => {
+    const selectedCount = getSelectedCount();
+    if (!shouldGuardReleaseYearChange(selectedCount) || !yearLeaveDialog) {
+      window.location.assign(targetUrl);
+      return;
+    }
+
+    pendingYearUrl = targetUrl;
+    if (yearLeaveMessage) {
+      yearLeaveMessage.textContent = formatReleaseYearLeaveMessage(selectedCount);
+    }
+    if (!yearLeaveDialog.open) {
+      yearLeaveDialog.showModal();
+    }
+  };
+
+  if (yearLeaveStayBtn && yearLeaveDialog) {
+    yearLeaveStayBtn.addEventListener('click', () => {
+      pendingYearUrl = null;
+      if (yearLeaveDialog.open) {
+        yearLeaveDialog.close();
+      }
+    });
+  }
+
+  if (yearLeaveConfirmBtn && yearLeaveDialog) {
+    yearLeaveConfirmBtn.addEventListener('click', () => {
+      const targetUrl = pendingYearUrl;
+      pendingYearUrl = null;
+      if (yearLeaveDialog.open) {
+        yearLeaveDialog.close();
+      }
+      if (targetUrl) {
+        window.location.assign(targetUrl);
+      }
+    });
+  }
+
   if (yearSelect) {
     yearSelect.addEventListener('change', () => {
       const selectedOption = yearSelect.selectedOptions[0];
       const targetUrl = selectedOption?.dataset.yearUrl;
-      if (targetUrl) {
-        window.location.assign(targetUrl);
+      if (!targetUrl) {
+        return;
       }
+      if (shouldGuardReleaseYearChange(getSelectedCount()) && yearLeaveDialog) {
+        yearSelect.value = initialYear;
+        requestYearNavigation(targetUrl);
+        return;
+      }
+      window.location.assign(targetUrl);
+    });
+  }
+
+  for (const link of yearLinks) {
+    link.addEventListener('click', (event: MouseEvent) => {
+      if (!shouldGuardReleaseYearChange(getSelectedCount()) || !yearLeaveDialog) {
+        return;
+      }
+      event.preventDefault();
+      requestYearNavigation(link.href);
     });
   }
 

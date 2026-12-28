@@ -24,7 +24,7 @@
     <section class="card" aria-labelledby="oc-grant-heading">
             <h2 id="oc-grant-heading">Mehrzeit gutschreiben</h2>
             <p class="text-muted">
-                Fuer vereinbarte Zeiten ausserhalb regulaerer Dienste (z. B. nachgearbeitete MPA
+                Fuer vereinbarte Zeiten ausserhalb regulaerer Dienste (z. B. nachgearbeitete MPA (mittelbare paedagogische Arbeit)
                 {{ include('_partials/_info_tip.html.twig', {
                   id: 'oc-mpa-tip',
                   label: 'MPA',
@@ -43,6 +43,7 @@
                     action="{{ path('app_overtime_credits_grant', {facilityId: view.facilityId}) }}"
                     class="form-stack"
                     data-overtime-credit-form
+                    data-track-unsaved
                 >
                     <input type="hidden" name="_token" value="{{ csrf_token(grantCsrfTokenId) }}">
                     <input type="hidden" name="return_year" value="{{ view.selectedEndYear }}">
@@ -282,4 +283,6 @@
                 </div>
             </form>
         </dialog>
+
+        {{ include('_partials/_unsaved_changes_dialog.html.twig', with_context: false) }}
 {% endblock %}

@@ -15,7 +15,7 @@
       </div>
       <div class="card-actions">
         {% if canManageCarriers %}
-          <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Zurueck zur Traeger-Verwaltung</a>
+          <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Zurueck zur {{ terms.orgSingular }}-Verwaltung</a>
         {% endif %}
         <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">
           {{ terms.isDefault ? 'Zu Einrichtungen' : ('Zu ' ~ terms.unitPlural) }}
