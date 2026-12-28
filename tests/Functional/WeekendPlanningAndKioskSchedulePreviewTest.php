@@ -317,8 +317,10 @@ final class WeekendPlanningAndKioskSchedulePreviewTest extends DatabaseWebTestCa
             'pin' => '2468',
             'pin_confirm' => '2468',
         ]));
+        $setupPunchCrawler = $this->client->followRedirect();
+        $this->client->submit($setupPunchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
 
-        $pinCrawler = $this->client->request('GET', $kioskUrl);
+        $pinCrawler = $this->client->followRedirect();
         $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
             'user_id' => $employee->getIdString(),
             'pin' => '2468',

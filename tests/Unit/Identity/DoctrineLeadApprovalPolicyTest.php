@@ -152,6 +152,225 @@ final class DoctrineLeadApprovalPolicyTest extends TestCase
         ));
     }
 
+    public function testRequestScopedMemoizationAvoidsRepeatedQueriesAndClearsOnReset(): void
+    {
+        $carrierId = CarrierId::fromString('00000000-0000-7000-8000-000000000250');
+        $facilityId = FacilityId::fromString('00000000-0000-7000-8000-000000000150');
+        $leadStaffId = StaffId::fromString('00000000-0000-7000-8000-000000000350');
+        $otherStaffId1 = StaffId::fromString('00000000-0000-7000-8000-000000000351');
+        $otherStaffId2 = StaffId::fromString('00000000-0000-7000-8000-000000000352');
+        $approverId = UserId::fromString('00000000-0000-7000-8000-000000000450');
+
+        $leadUser = new UserEntity(
+            id: UserId::fromString('00000000-0000-7000-8000-000000000451'),
+            email: 'lead-memo@example.test',
+            displayName: 'Leitung Memo',
+            passwordHash: 'hash',
+            role: UserRole::Leitung,
+            facilityId: $facilityId,
+            linkedStaffId: $leadStaffId,
+        );
+
+        $facilityDir = new class($facilityId, $carrierId) implements FacilityDirectoryInterface {
+            public int $findSummaryByIdCalls = 0;
+            public bool $leadApprovalRequired = true;
+
+            public function __construct(
+                private readonly FacilityId $facilityId,
+                private readonly CarrierId $carrierId,
+            ) {
+            }
+
+            public function findSummaryById(FacilityId $facilityId): ?FacilitySummary
+            {
+                ++$this->findSummaryByIdCalls;
+                if (!$facilityId->equals($this->facilityId)) {
+                    return null;
+                }
+
+                return new FacilitySummary(
+                    id: $this->facilityId,
+                    name: 'Kita Memo',
+                    type: FacilityType::Kita,
+                    planningYear: 2026,
+                    carrierId: $this->carrierId,
+                    leadApprovalRequired: $this->leadApprovalRequired,
+                );
+            }
+
+            public function findByKioskCode(string $code): ?FacilitySummary
+            {
+                return null;
+            }
+
+            public function findAllSummaries(): array
+            {
+                return [];
+            }
+
+            public function findSummariesByCarrierId(CarrierId $carrierId): array
+            {
+                return [];
+            }
+
+            public function findAreasByFacilityId(FacilityId $facilityId): array
+            {
+                return [];
+            }
+        };
+
+        $userRepo = new class([$leadUser]) implements UserRepositoryInterface {
+            public int $findByFacilityIdCalls = 0;
+
+            /** @param list<UserEntity> $users */
+            public function __construct(private readonly array $users)
+            {
+            }
+
+            public function findById(UserId $id): ?UserEntity
+            {
+                return null;
+            }
+
+            public function findByEmail(string $email): ?UserEntity
+            {
+                return null;
+            }
+
+            public function findByPendingEmailTokenHash(string $tokenHash): ?UserEntity
+            {
+                return null;
+            }
+
+            public function findActiveByPendingEmail(string $email, \DateTimeImmutable $now): ?UserEntity
+            {
+                return null;
+            }
+
+            public function findByFacilityId(FacilityId $facilityId): array
+            {
+                ++$this->findByFacilityIdCalls;
+
+                return $this->users;
+            }
+
+            public function findByFacilityIds(array $facilityIds): array
+            {
+                return [];
+            }
+
+            public function findByCarrierId(CarrierId $carrierId): array
+            {
+                return [];
+            }
+
+            public function findAllOrdered(): array
+            {
+                return $this->users;
+            }
+
+            public function findAllWithEncryptedTotpSecret(): array
+            {
+                return [];
+            }
+
+            public function countActiveSuperAdmins(): int
+            {
+                return 1;
+            }
+
+            public function clearPermissionGroup(string $permissionGroupId): void
+            {
+            }
+
+            public function save(UserEntity $user): void
+            {
+            }
+
+            public function delete(UserEntity $user): void
+            {
+            }
+        };
+
+        $manager = new class($facilityId, $approverId) implements LeadApproverManagerInterface {
+            public int $findActiveApproverSummariesCalls = 0;
+
+            public function __construct(
+                private readonly FacilityId $facilityId,
+                private readonly UserId $approverId,
+            ) {
+            }
+
+            public function findPersistedApproverUserIds(FacilityId $facilityId): array
+            {
+                return [];
+            }
+
+            public function findEligibleApproverCandidates(FacilityId $facilityId): array
+            {
+                return [];
+            }
+
+            public function findActiveApproverSummaries(FacilityId $facilityId): array
+            {
+                ++$this->findActiveApproverSummariesCalls;
+
+                return $facilityId->equals($this->facilityId)
+                    ? [['id' => $this->approverId->toString(), 'displayName' => 'Carrier Approver', 'roleValue' => UserRole::Carrier->value, 'roleLabel' => 'Traeger']]
+                    : [];
+            }
+
+            public function findActiveApproverFacilityIdsForUser(UserId $userId, array $facilityIds): array
+            {
+                return [];
+            }
+
+            public function replaceApprovers(FacilityId $facilityId, array $userIds): void
+            {
+            }
+
+            public function clearForFacility(FacilityId $facilityId): int
+            {
+                return 0;
+            }
+
+            public function clearForUser(UserId $userId): int
+            {
+                return 0;
+            }
+
+            public function clearForUserExceptFacilities(UserId $userId, array $retainedFacilityIds): int
+            {
+                return 0;
+            }
+        };
+
+        $policy = new DoctrineLeadApprovalPolicy($facilityDir, $userRepo, $manager);
+        $approverActor = $this->createActor(UserRole::Carrier, $approverId, carrierId: $carrierId);
+
+        // Multiple calls across different staff members & approver checks hit each backend ONCE (O(1))
+        self::assertTrue($policy->requiresLeadApprovalForStaff($facilityId, $leadStaffId));
+        self::assertFalse($policy->requiresLeadApprovalForStaff($facilityId, $otherStaffId1));
+        self::assertFalse($policy->requiresLeadApprovalForStaff($facilityId, $otherStaffId2));
+        self::assertTrue($policy->canActorApproveFacilityLeadRequest($approverActor, $facilityId));
+        self::assertTrue($policy->canActorApproveFacilityLeadRequest($approverActor, $facilityId));
+        self::assertFalse($policy->isEmergencyFallbackActive($facilityId));
+
+        self::assertSame(1, $facilityDir->findSummaryByIdCalls);
+        self::assertSame(1, $userRepo->findByFacilityIdCalls);
+        self::assertSame(1, $manager->findActiveApproverSummariesCalls);
+
+        // Mutating underlying state is still cached until reset() is called
+        $facilityDir->leadApprovalRequired = false;
+        self::assertTrue($policy->isLeadApprovalRequiredForFacility($facilityId));
+        self::assertSame(1, $facilityDir->findSummaryByIdCalls);
+
+        // ResetInterface::reset() clears all request-scoped caches cleanly
+        $policy->reset();
+        self::assertFalse($policy->isLeadApprovalRequiredForFacility($facilityId));
+        self::assertSame(2, $facilityDir->findSummaryByIdCalls);
+    }
+
     /**
      * @param list<FacilitySummary>                                                                             $facilities
      * @param list<UserEntity>                                                                                  $users

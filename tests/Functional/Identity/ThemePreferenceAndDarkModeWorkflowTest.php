@@ -223,9 +223,11 @@ final class ThemePreferenceAndDarkModeWorkflowTest extends DatabaseWebTestCase
             'pin' => '5678',
             'pin_confirm' => '5678',
         ]));
+        $setupPunchCrawler = $this->client->followRedirect();
+        $this->client->submit($setupPunchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
 
         // Log in with Kiosk PIN -> punch-only session
-        $pinCrawler = $this->client->request('GET', $kioskUrl);
+        $pinCrawler = $this->client->followRedirect();
         $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
             'user_id' => $employee->getIdString(),
             'pin' => '5678',

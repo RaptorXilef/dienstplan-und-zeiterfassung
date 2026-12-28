@@ -265,6 +265,18 @@ final class WebAuthnPasskeyServiceTest extends TestCase
                 return count($this->findByUserId($userId));
             }
 
+            public function countGroupedByUserId(): array
+            {
+                /** @var array<string, int> $counts */
+                $counts = [];
+                foreach ($this->items as $item) {
+                    $key = $item->getUserId()->toString();
+                    $counts[$key] = ($counts[$key] ?? 0) + 1;
+                }
+
+                return $counts;
+            }
+
             public function findByCredentialIdHash(string $credentialIdHash): ?UserPasskeyEntity
             {
                 foreach ($this->items as $item) {

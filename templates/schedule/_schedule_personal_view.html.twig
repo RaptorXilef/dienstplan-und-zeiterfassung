@@ -46,6 +46,7 @@
             week: schedule.weekNumber,
             view: 'personal',
             staff: activeStaffId,
+            source: schedule.canEditAny ? null : 'published',
             weekend: personalWeekendParam,
           }) }}"
         >Als PDF speichern</a>

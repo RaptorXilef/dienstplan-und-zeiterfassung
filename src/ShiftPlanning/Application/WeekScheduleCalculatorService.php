@@ -740,6 +740,7 @@ final readonly class WeekScheduleCalculatorService
             fairnessWindowLabel: $fairnessWindowLabel,
             defaultPlanningMode: $defaultPlanningMode,
             activeRollingRotationCount: $activeRollingRotationCount,
+            personalHomeOnly: $personalHomeOnly,
         );
     }
 
@@ -786,6 +787,7 @@ final readonly class WeekScheduleCalculatorService
         string $fairnessWindowLabel = '',
         string $defaultPlanningMode = 'rules',
         int $activeRollingRotationCount = 0,
+        bool $personalHomeOnly = false,
     ): WeekScheduleView {
         $resolvedCodeCatalog = $scheduleCodeCatalog ?? $facility->effectiveScheduleCodeCatalog();
         $resolvedAbsenceCatalog = $activeAbsenceCatalog ?? $this->absenceCatalog;
@@ -837,7 +839,7 @@ final readonly class WeekScheduleCalculatorService
                 static fn (int $y): bool => $y >= WorkspaceSnapshot::MIN_PLANNING_YEAR && $y <= WorkspaceSnapshot::MAX_PLANNING_YEAR,
             ));
 
-        $canEditAny = $this->policy->canEditAny($actor);
+        $canEditAny = !$personalHomeOnly && $this->policy->canEditAny($actor);
         $disabledBuiltInSuggestions = ScheduleCodeCatalog::disabledBuiltInSuggestionTokens(
             azvEnabled: $facility->effectiveAzvEnabled,
             rtEnabled: $facility->effectiveRtEnabled,
@@ -902,9 +904,9 @@ final readonly class WeekScheduleCalculatorService
             suggestedNotes: $canEditAny ? $resolvedAbsenceCatalog->suggestedNotes($disabledBuiltInSuggestions) : [],
             facilityDayNotices: $normalizedNotices,
             canEditAny: $canEditAny,
-            canEditFacilityNotices: $this->policy->canEditFacilityNotices($actor),
-            canEditOvertimeCorrections: $this->policy->canEditOvertimeCorrections($actor),
-            hasSensitiveAccess: $this->policy->canViewSensitive($actor),
+            canEditFacilityNotices: !$personalHomeOnly && $this->policy->canEditFacilityNotices($actor),
+            canEditOvertimeCorrections: !$personalHomeOnly && $this->policy->canEditOvertimeCorrections($actor),
+            hasSensitiveAccess: !$personalHomeOnly && $this->policy->canViewSensitive($actor),
             rows: $rows,
             coverageReport: $coverageReport,
             dayEventTemplates: $dayEventTemplates,

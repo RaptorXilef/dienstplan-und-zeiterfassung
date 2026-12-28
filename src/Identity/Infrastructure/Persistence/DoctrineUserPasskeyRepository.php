@@ -49,6 +49,25 @@ final readonly class DoctrineUserPasskeyRepository implements UserPasskeyReposit
         return (int) $count;
     }
 
+    public function countGroupedByUserId(): array
+    {
+        /** @var list<array{userId: string, cnt: int|string}> $rows */
+        $rows = $this->entityManager->createQueryBuilder()
+            ->select('p.userId AS userId, COUNT(p.id) AS cnt')
+            ->from(UserPasskeyEntity::class, 'p')
+            ->groupBy('p.userId')
+            ->getQuery()
+            ->getArrayResult();
+
+        /** @var array<string, int> $counts */
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[$row['userId']] = (int) $row['cnt'];
+        }
+
+        return $counts;
+    }
+
     public function findByCredentialIdHash(string $credentialIdHash): ?UserPasskeyEntity
     {
         /** @var UserPasskeyEntity|null $item */

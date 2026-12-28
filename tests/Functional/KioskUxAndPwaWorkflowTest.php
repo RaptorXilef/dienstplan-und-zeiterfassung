@@ -93,9 +93,11 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
             'pin' => '4321',
             'pin_confirm' => '4321',
         ]));
+        $setupPunchCrawler = $this->client->followRedirect();
+        $this->client->submit($setupPunchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
 
         // Switch to Kiosk PIN session and punch in at 08:00
-        $pinCrawler = $this->client->request('GET', $kioskUrl);
+        $pinCrawler = $this->client->followRedirect();
         $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
             'user_id' => $employee->getIdString(),
             'pin' => '4321',
@@ -276,7 +278,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
 
         // Log out so user is anonymous, keep kiosk_device_id cookie
         $afterSetupCrawler = $this->client->followRedirect();
-        $this->client->submit($afterSetupCrawler->filter('form[action="/logout"]')->form());
+        $this->client->submit($afterSetupCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
         self::assertResponseRedirects($expectedKioskUrl);
 
         // Now anonymous browser WITH enrolled device cookie hits GET /kiosk -> auto-redirects to /kiosk/{facilityId}!
@@ -509,8 +511,10 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
             'pin' => '1357',
             'pin_confirm' => '1357',
         ]));
+        $setupPunchCrawler = $this->client->followRedirect();
+        $this->client->submit($setupPunchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
 
-        $pinCrawler = $this->client->request('GET', $kioskUrl);
+        $pinCrawler = $this->client->followRedirect();
         $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
             'user_id' => $employee->getIdString(),
             'pin' => '1357',
@@ -729,7 +733,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
         self::assertNull($this->getSecurityTokenStorage()->getToken());
 
-        // 2. Password login via /kiosk/{facilityId} WITH PIN setup -> dashboard -> header /logout -> /kiosk/{facilityId}
+        // 2. Password login via /kiosk/{facilityId} WITH PIN setup -> immediate punch-only mode (403 on dashboard) -> kiosk logout -> password login (already enrolled) -> dashboard -> header /logout -> /kiosk/{facilityId}
         $kioskCrawler = $this->client->request('GET', $kioskUrl);
         $this->client->submit($kioskCrawler->filter('[data-kiosk-password-card] form')->form([
             'email' => $employee->getEmail(),
@@ -740,8 +744,21 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
             'pin' => '2468',
             'pin_confirm' => '2468',
         ]));
-        $this->client->followRedirect();
-        $dashboardCrawler = $this->client->request('GET', $dashboardUrl);
+        $punchAfterSetup = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        $this->client->request('GET', $dashboardUrl);
+        self::assertResponseStatusCodeSame(403);
+        $this->client->submit($punchAfterSetup->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
+        self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
+        self::assertNull($this->getSecurityTokenStorage()->getToken());
+
+        // Password login with already-enrolled device -> dashboard -> header /logout -> /kiosk/{facilityId}
+        $enrolledKioskCrawler = $this->client->followRedirect();
+        $this->client->submit($enrolledKioskCrawler->filter('[data-kiosk-password-card] form')->form([
+            'email' => $employee->getEmail(),
+            'password' => 'Password12345!',
+        ]));
+        $dashboardCrawler = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
 
         $this->client->submit($dashboardCrawler->filter('form[action="/logout"]')->form());
@@ -895,9 +912,8 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
 
         $kioskUrl = sprintf('/kiosk/%s', $facility->getIdString());
         $punchUrl = sprintf('/kiosk/%s/punch', $facility->getIdString());
-        $dashboardUrl = sprintf('/facilities/%s/dashboard', $facility->getIdString());
 
-        // 1. Password login + PIN enrollment -> header /logout across fresh kernel reboots -> /kiosk/{facilityId}
+        // 1. Password login + PIN enrollment -> punch-only kiosk logout -> password login (already enrolled) -> header /logout across fresh kernel reboots -> /kiosk/{facilityId}
         $kioskCrawler = $this->client->request('GET', $kioskUrl);
         $this->client->submit($kioskCrawler->filter('[data-kiosk-password-card] form')->form([
             'email' => $employee->getEmail(),
@@ -908,8 +924,17 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
             'pin' => '5678',
             'pin_confirm' => '5678',
         ]));
-        $this->client->followRedirect();
-        $dashboardCrawler = $this->client->request('GET', $dashboardUrl);
+        $punchAfterSetup = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        $this->client->submit($punchAfterSetup->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
+        self::assertResponseRedirects($kioskUrl);
+
+        $enrolledKioskCrawler = $this->client->followRedirect();
+        $this->client->submit($enrolledKioskCrawler->filter('[data-kiosk-password-card] form')->form([
+            'email' => $employee->getEmail(),
+            'password' => 'Password12345!',
+        ]));
+        $dashboardCrawler = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
 
         $this->client->submit($dashboardCrawler->filter('form[action="/logout"]')->form());
@@ -965,9 +990,8 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
             'pin' => '7531',
             'pin_confirm' => '7531',
         ]));
-        $this->client->followRedirect();
-        $dashboardCrawler = $this->client->request('GET', sprintf('/facilities/%s/dashboard', $facility->getIdString()));
-        $this->client->submit($dashboardCrawler->filter('form[action="/logout"]')->form());
+        $punchAfterSetup = $this->client->followRedirect();
+        $this->client->submit($punchAfterSetup->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
         self::assertResponseRedirects($kioskUrl);
 
         // 2. Load /kiosk/{facilityId} and capture the pre-login session cookie

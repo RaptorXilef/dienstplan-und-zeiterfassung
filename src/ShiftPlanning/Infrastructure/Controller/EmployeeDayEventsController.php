@@ -142,6 +142,7 @@ final class EmployeeDayEventsController extends AbstractController
         $year = $request->request->getInt('year', $defaultYear);
         $week = $request->request->getInt('week', 1);
         $dayOfWeek = $request->request->getInt('day_of_week', 1);
+        $preserveWeekend = $request->request->getBoolean('weekend', false) || $dayOfWeek >= 6;
 
         try {
             $result = $this->service->deleteSelfEvent(
@@ -154,11 +155,16 @@ final class EmployeeDayEventsController extends AbstractController
             );
             $this->addFlash('success', 'Eigenes Tagesereignis wurde entfernt.');
 
-            return $this->redirectToRoute('app_schedule_my_events', [
+            $redirectParams = [
                 'facilityId' => $parsedFacilityId->toString(),
                 'year' => $result['year'],
                 'week' => $result['week'],
-            ]);
+            ];
+            if ($preserveWeekend) {
+                $redirectParams['weekend'] = '1';
+            }
+
+            return $this->redirectToRoute('app_schedule_my_events', $redirectParams);
         } catch (ScheduleFacilityNotFoundException) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         } catch (ScheduleAccessDeniedException $exception) {
@@ -166,11 +172,16 @@ final class EmployeeDayEventsController extends AbstractController
         } catch (ScheduleInputValidationException $exception) {
             $this->addFlash('error', $exception->getMessage());
 
-            return $this->redirectToRoute('app_schedule_my_events', [
+            $redirectParams = [
                 'facilityId' => $parsedFacilityId->toString(),
                 'year' => $year,
                 'week' => $week,
-            ]);
+            ];
+            if ($preserveWeekend) {
+                $redirectParams['weekend'] = '1';
+            }
+
+            return $this->redirectToRoute('app_schedule_my_events', $redirectParams);
         }
     }
 

@@ -166,7 +166,7 @@ final readonly class ShiftChangeProposalService
                 && $proposal->getPartnerStaffId() !== null
                 && $linkedStaffId->equals($proposal->getPartnerStaffId());
             $requiresLead = $this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $proposal->getPartnerStaffId());
-            $canManage = !$personalHomeOnly && $this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff);
+            $canManage = !$personalHomeOnly && $this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff, $requiresLead);
             $canViewInPlannerQueue = !$personalHomeOnly && ($canManage || ($requiresLead && $this->canManageProposal($actor, $initiatorStaff, $partnerStaff)));
 
             if (!$isInitiator && !$isPartner && !$canViewInPlannerQueue) {
@@ -692,12 +692,15 @@ final readonly class ShiftChangeProposalService
         AuthenticatedActorInterface $actor,
         ?StaffMemberRecord $initiatorStaff,
         ?StaffMemberRecord $partnerStaff,
+        ?bool $requiresLead = null,
     ): bool {
         if ($initiatorStaff === null) {
             return false;
         }
 
-        if ($this->requiresLeadApprovalForProposal($facility->id, $initiatorStaff->id, $partnerStaff?->id)) {
+        $effectiveRequiresLead = $requiresLead
+            ?? $this->requiresLeadApprovalForProposal($facility->id, $initiatorStaff->id, $partnerStaff?->id);
+        if ($effectiveRequiresLead) {
             return $this->leadApprovalPolicy?->canActorApproveFacilityLeadRequest($actor, $facility->id) ?? false;
         }
 

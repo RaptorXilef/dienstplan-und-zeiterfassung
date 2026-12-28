@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   createDirtyTracker,
+  evaluateSubmitBypass,
   serializeTrackedEntries,
   shouldBypassBeforeUnloadForSubmit,
 } from '../../assets/ui/unsaved-changes.ts';
@@ -66,5 +67,37 @@ describe('automation unsaved-changes dirty tracker', () => {
     assert.equal(shouldBypassBeforeUnloadForSubmit('get'), false);
     assert.equal(shouldBypassBeforeUnloadForSubmit('GET'), false);
     assert.equal(shouldBypassBeforeUnloadForSubmit('  get  '), false);
+  });
+
+  it('scopes submit bypass strictly to non-prevented tracked POST forms without other dirty forms', () => {
+    // Canceled submit (validation or JS preventDefault) must never disable beforeunload
+    assert.deepEqual(evaluateSubmitBypass('post', true, true, false), {
+      bypass: false,
+      resetAfterTick: false,
+    });
+
+    // Unrelated or modal <dialog> POST form must never disable beforeunload for tracked forms
+    assert.deepEqual(evaluateSubmitBypass('post', false, false, false), {
+      bypass: false,
+      resetAfterTick: false,
+    });
+
+    // Tracked GET form must never bypass beforeunload
+    assert.deepEqual(evaluateSubmitBypass('get', false, true, false), {
+      bypass: false,
+      resetAfterTick: false,
+    });
+
+    // Submitting one tracked form while another tracked form on the page is still dirty keeps the guard active
+    assert.deepEqual(evaluateSubmitBypass('post', false, true, true), {
+      bypass: false,
+      resetAfterTick: false,
+    });
+
+    // Real non-prevented POST submit of a tracked form with no other dirty tracked forms bypasses and schedules reset
+    assert.deepEqual(evaluateSubmitBypass('POST', false, true, false), {
+      bypass: true,
+      resetAfterTick: true,
+    });
   });
 });

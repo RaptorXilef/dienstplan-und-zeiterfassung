@@ -274,7 +274,9 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
             'pin' => '2468',
             'pin_confirm' => '2468',
         ]));
-        $pinCrawler = $this->client->request('GET', $kioskUrl);
+        $setupPunchCrawler = $this->client->followRedirect();
+        $this->client->submit($setupPunchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
+        $pinCrawler = $this->client->followRedirect();
         $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
             'user_id' => $empA->getIdString(),
             'pin' => '2468',
@@ -915,7 +917,9 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
             'pin' => '1357',
             'pin_confirm' => '1357',
         ]));
-        $pinCrawler = $this->client->request('GET', $kioskUrl);
+        $setupPunchCrawler = $this->client->followRedirect();
+        $this->client->submit($setupPunchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
+        $pinCrawler = $this->client->followRedirect();
         $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
             'user_id' => $empA->getIdString(),
             'pin' => '1357',

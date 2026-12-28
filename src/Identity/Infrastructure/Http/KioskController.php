@@ -559,6 +559,20 @@ JS;
 
             $this->addFlash('success', sprintf('Kiosk-PIN-Karte fuer dieses Geraet wurde aktiviert (Speicherdauer: %s).', $retentionLabel));
 
+            if ($request->hasSession()) {
+                $session = $request->getSession();
+                $idleNow = $this->idleTimeoutClock->nowTimestamp();
+                $kioskTimeout = IdleTimeoutPolicy::resolveEffectiveKioskTimeout(
+                    $facility->kioskIdleTimeoutSecondsOverride,
+                    $this->idleTimeoutSettingsProvider->getSettings(),
+                );
+                $session->remove(IdleTimeoutSessionKeys::NORMAL_EXPIRES_AT);
+                $session->set(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID, $facility->id->toString());
+                $session->set(KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID, $facility->id->toString());
+                $session->set(KioskSessionKeys::LAST_ACTIVITY_AT, $idleNow);
+                $session->set(IdleTimeoutSessionKeys::KIOSK_EXPIRES_AT, $idleNow + $kioskTimeout);
+            }
+
             $response = $this->redirectToRoute('app_kiosk_punch', ['facilityId' => $facility->id->toString()]);
             $this->cookieManager->attachCookie($response, $request, $tokenInfo['rawToken'], $now, $expiresAt);
 

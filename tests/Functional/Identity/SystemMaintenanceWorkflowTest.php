@@ -14,11 +14,14 @@ use App\Identity\Application\SystemOperations\MigrationRunnerInterface;
 use App\Identity\Domain\Security\RecoveryCodeGenerator;
 use App\Identity\Domain\Security\TotpService;
 use App\Identity\Domain\SecurityAuditAction;
+use App\Identity\Infrastructure\Persistence\Entity\UserPasskeyEntity;
 use App\Identity\Infrastructure\Security\OpenSslSecretCipher;
 use App\Tests\Functional\DatabaseWebTestCase;
+use App\Tests\Support\Doctrine\SqlQueryCounter;
 use App\Tests\Support\SoftwareWebAuthnAuthenticator;
 use App\Tests\Support\TestDatabaseCleaner;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Uid\Uuid;
 
 final class SystemMaintenanceWorkflowTest extends DatabaseWebTestCase
 {
@@ -535,5 +538,77 @@ final class SystemMaintenanceWorkflowTest extends DatabaseWebTestCase
         self::assertNotNull($reloadedEmployeeAfterReplay);
         self::assertTrue($reloadedEmployeeAfterReplay->isTotpEnabled());
         self::assertCount(1, $auditRepo->findLatest(10, SecurityAuditAction::SystemMaintenanceStepUpFailed->value));
+    }
+
+    public function testSystemMaintenanceIndexScalesInConstantQueriesAndGroupedPasskeyCountsAreExact(): void
+    {
+        $this->client->disableReboot();
+
+        /** @var UserPasskeyRepositoryInterface $passkeyRepo */
+        $passkeyRepo = static::getContainer()->get(UserPasskeyRepositoryInterface::class);
+        self::assertSame([], $passkeyRepo->countGroupedByUserId(), 'Empty passkey table must return empty map.');
+
+        $superAdmin = $this->createUser(
+            email: 'maint-n1-super@example.test',
+            displayName: 'Super N1',
+            plainPassword: 'SuperPassword123!',
+            role: UserRole::SuperAdmin,
+        );
+        $this->enrollTotpForUser($superAdmin);
+        $this->loginUserWithMfa($superAdmin);
+
+        $u1 = $this->createUser('maint-u1@example.test', 'User 1', 'UserPassword123!', UserRole::Admin);
+        $u2 = $this->createUser('maint-u2@example.test', 'User 2', 'UserPassword123!', UserRole::Admin);
+        $passkeyRepo->save(new UserPasskeyEntity(Uuid::v7()->toRfc4122(), $u1->getId(), 'cred-u1-a', '{"id":"u1a"}', 'Key U1 A', 1));
+        $passkeyRepo->save(new UserPasskeyEntity(Uuid::v7()->toRfc4122(), $u1->getId(), 'cred-u1-b', '{"id":"u1b"}', 'Key U1 B', 1));
+        $passkeyRepo->save(new UserPasskeyEntity(Uuid::v7()->toRfc4122(), $u2->getId(), 'cred-u2-a', '{"id":"u2a"}', 'Key U2 A', 1));
+
+        self::assertSame(
+            [$u1->getIdString() => 2, $u2->getIdString() => 1],
+            $passkeyRepo->countGroupedByUserId(),
+        );
+
+        /** @var SqlQueryCounter $counter */
+        $counter = static::getContainer()->get(SqlQueryCounter::class);
+
+        $this->entityManager->clear();
+        $counter->start();
+        try {
+            $this->client->request('GET', '/admin/system');
+            self::assertResponseIsSuccessful();
+        } finally {
+            $counter->stop();
+        }
+        $qSmall = $counter->getCount();
+        $htmlSmall = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('2 (3 Passkeys gesamt)', $htmlSmall);
+
+        // Seed 6 more users (4 with passkeys) -> query count MUST stay O(1) (delta === 0)!
+        for ($i = 3; $i <= 8; ++$i) {
+            $extra = $this->createUser(sprintf('maint-u%d@example.test', $i), sprintf('User %d', $i), 'UserPassword123!', UserRole::Admin);
+            if ($i <= 6) {
+                $passkeyRepo->save(new UserPasskeyEntity(
+                    Uuid::v7()->toRfc4122(),
+                    $extra->getId(),
+                    sprintf('cred-u%d-a', $i),
+                    sprintf('{"id":"u%da"}', $i),
+                    sprintf('Key U%d', $i),
+                    1,
+                ));
+            }
+        }
+
+        $this->entityManager->clear();
+        $counter->start();
+        try {
+            $this->client->request('GET', '/admin/system');
+            self::assertResponseIsSuccessful();
+        } finally {
+            $counter->stop();
+        }
+        $qLarge = $counter->getCount();
+        $htmlLarge = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('6 (7 Passkeys gesamt)', $htmlLarge);
+        self::assertSame($qSmall, $qLarge, sprintf('SystemMaintenanceController::index() scaled with users (small=%d, large=%d).', $qSmall, $qLarge));
     }
 }

@@ -59,8 +59,10 @@ use App\ShiftPlanning\Application\SaveWeekSchedule\SaveWeekScheduleHandler;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
 use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalStatus;
 use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalType;
+use App\ShiftPlanning\Infrastructure\Persistence\Entity\ShiftChangeProposalEntity;
 use App\Tests\Functional\DatabaseWebTestCase;
 use App\Tests\Support\CapturingMailSender;
+use App\Tests\Support\Doctrine\SqlQueryCounter;
 use App\Tests\Support\MutableClock;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -701,6 +703,89 @@ final class LeadApprovalChainWorkflowTest extends DatabaseWebTestCase
         $this->entityManager->clear();
         self::assertFalse($policy->isLeadApprovalRequiredForFacility($facB->getId()));
         self::assertSame([], $approverManager->findPersistedApproverUserIds($facB->getId()));
+    }
+
+    public function testShiftChangeHubWithLeadApprovalScalesInConstantQueries(): void
+    {
+        $this->client->disableReboot();
+
+        $carrier = $this->createCarrier('Traeger ShiftChange O1');
+        $facility = $this->createFacility('Kita ShiftChange O1', FacilityType::Kita, 2026, $carrier->getId());
+        $leadStaffId = StaffId::fromString('00000000-0000-7000-8000-000000007701');
+        $empStaffId = StaffId::fromString('00000000-0000-7000-8000-000000007702');
+        $this->seedWorkspaceWithStaff($facility->getId(), 2026, [
+            ['id' => $leadStaffId, 'name' => 'Leitung O1'],
+            ['id' => $empStaffId, 'name' => 'Mitarbeiter O1'],
+        ]);
+
+        $carrierUser = $this->createUser('carrier-sc-o1@example.test', 'Traeger O1', 'CarrierPass123!', UserRole::Carrier, carrierId: $carrier->getId());
+        $leadUser = $this->createUser('lead-sc-o1@example.test', 'Leitung O1', 'LeadPass123!', UserRole::Leitung, $facility->getId(), $leadStaffId);
+        $empUser = $this->createUser('emp-sc-o1@example.test', 'Mitarbeiter O1', 'EmpPass123!', UserRole::Mitarbeiter, $facility->getId(), $empStaffId);
+
+        /** @var UpdateFacilityLeadApprovalSettingsHandler $updateLeadSettings */
+        $updateLeadSettings = static::getContainer()->get(UpdateFacilityLeadApprovalSettingsHandler::class);
+        $updateLeadSettings->handle(new UpdateFacilityLeadApprovalSettingsCommand(
+            actor: $carrierUser,
+            facilityId: $facility->getId(),
+            leadApprovalRequired: true,
+            approverUserIds: [$carrierUser->getId()],
+        ));
+
+        $seedProposals = function (int $from, int $to) use ($facility, $leadStaffId, $leadUser, $empStaffId, $empUser): void {
+            $baseDate = new \DateTimeImmutable('2026-06-08 09:00:00', new \DateTimeZone('UTC'));
+            for ($i = $from; $i <= $to; ++$i) {
+                $isLeadProposal = ($i % 2 === 1);
+                $this->entityManager->persist(new ShiftChangeProposalEntity(
+                    id: Uuid::v7()->toRfc4122(),
+                    facilityId: $facility->getId(),
+                    workDate: new \DateTimeImmutable(sprintf('2026-06-%02d', min(28, 8 + $i))),
+                    type: ShiftChangeProposalType::ShiftExtension,
+                    initialStatus: ShiftChangeProposalStatus::PendingApproval,
+                    initiatorStaffId: $isLeadProposal ? $leadStaffId : $empStaffId,
+                    initiatorUserId: $isLeadProposal ? $leadUser->getId() : $empUser->getId(),
+                    partnerStaffId: null,
+                    initiatorOriginalSummary: '08:00-16:00',
+                    initiatorProposedBlock1: new ShiftBlockRecord(8, 0, 17, 0),
+                    initiatorProposedBlock2: null,
+                    partnerOriginalSummary: null,
+                    partnerProposedBlock1: null,
+                    partnerProposedBlock2: null,
+                    reason: sprintf('Grund %d', $i),
+                    coverageWarningSummary: null,
+                    createdAt: $baseDate->modify(sprintf('+%d minutes', $i)),
+                ));
+            }
+            $this->entityManager->flush();
+        };
+
+        $this->loginUserWithMfa($carrierUser);
+        $hubUrl = sprintf('/facilities/%s/schedule/changes', $facility->getIdString());
+
+        $seedProposals(1, 2);
+        /** @var SqlQueryCounter $counter */
+        $counter = static::getContainer()->get(SqlQueryCounter::class);
+        $this->entityManager->clear();
+        $counter->start();
+        try {
+            $this->client->request('GET', $hubUrl);
+            self::assertResponseIsSuccessful();
+        } finally {
+            $counter->stop();
+        }
+        $qSmall = $counter->getCount();
+
+        $seedProposals(3, 10);
+        $this->entityManager->clear();
+        $counter->start();
+        try {
+            $this->client->request('GET', $hubUrl);
+            self::assertResponseIsSuccessful();
+        } finally {
+            $counter->stop();
+        }
+        $qLarge = $counter->getCount();
+
+        self::assertSame($qSmall, $qLarge, sprintf('ShiftChangeProposalService::loadHub() scaled with proposals (small=%d, large=%d).', $qSmall, $qLarge));
     }
 
     /**

@@ -1099,8 +1099,9 @@ final class ReportingController extends AbstractController
             ? BuildWeeklySchedulePdfQuery::MODE_SIMPLE
             : BuildWeeklySchedulePdfQuery::MODE_NORMAL;
 
+        $canViewDraft = $this->accessPolicy->canViewDraftWeeklySchedulePdf($actor, $parsedFacilityId, $facility?->carrierId);
         $rawSource = strtolower(trim($request->query->getString('source', BuildWeeklySchedulePdfQuery::SOURCE_DRAFT)));
-        $source = ($actor->highestRole() === UserRole::Mitarbeiter || $rawSource === BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED)
+        $source = (!$canViewDraft || $rawSource === BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED)
             ? BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED
             : BuildWeeklySchedulePdfQuery::SOURCE_DRAFT;
 

@@ -327,8 +327,10 @@ final class TimesheetMultiBlockOpenPunchAndSchedulePrintWorkflowTest extends Dat
             'pin' => '4829',
             'pin_confirm' => '4829',
         ]));
+        $setupPunchCrawler = $this->client->followRedirect();
+        $this->client->submit($setupPunchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
 
-        $pinCrawler = $this->client->request('GET', $kioskUrl);
+        $pinCrawler = $this->client->followRedirect();
         $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
             'user_id' => $employee->getIdString(),
             'pin' => '4829',

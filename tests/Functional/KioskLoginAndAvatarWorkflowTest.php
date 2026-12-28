@@ -290,6 +290,26 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
             'pin' => '7788',
             'pin_confirm' => '7788',
         ]));
+        self::assertResponseRedirects($punchUrl);
+
+        // C1: Immediately after pinSetup(), the session MUST already be in strict punch-only mode!
+        $punchAfterSetup = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $punchAfterSetup->filter('main a[href]'), 'pinSetup() must hide "Zurueck zum Dashboard" on punch screen.');
+
+        $this->client->request('GET', sprintf('/facilities/%s/dashboard', $facility->getIdString()));
+        self::assertResponseStatusCodeSame(403);
+        $this->client->request('GET', '/account/security');
+        self::assertResponseStatusCodeSame(403);
+
+        // C1: 60s kiosk idle timeout also applies immediately after pinSetup()
+        /** @var MutableIdleTimeoutClock $setupIdleClock */
+        $setupIdleClock = static::getContainer()->get(MutableIdleTimeoutClock::class);
+        $setupIdleClock->freeze(time() + 65);
+        $this->client->request('GET', $punchUrl);
+        self::assertResponseRedirects($kioskUrl.'?reason=timeout');
+        $setupIdleClock->reset();
+
         $this->logoutCurrentSessionKeepKioskCookie();
 
         // Log in via Card + PIN -> redirects to /kiosk/{facilityId}/punch
@@ -441,6 +461,14 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
             'pin' => '5566',
             'pin_confirm' => '5566',
         ]));
+        self::assertResponseRedirects(sprintf('/kiosk/%s/punch', $facility->getIdString()));
+
+        // C1: pinSetup() transitions immediately into punch-only isolation, so /account/security returns 403 until standard login
+        $this->client->request('GET', '/account/security');
+        self::assertResponseStatusCodeSame(403);
+
+        $this->logoutCurrentSessionKeepKioskCookie();
+        $this->loginUserWithMfa($greta);
 
         // 2. Upload SVG disguised as avatar on /account/security -> MUST be strictly rejected!
         $securityCrawler = $this->client->request('GET', '/account/security');

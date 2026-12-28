@@ -349,6 +349,7 @@ final class ScheduleController extends AbstractController
         $canDownloadWeeklyPdf = $schedule->workspaceLoaded && (
             (!$isPersonalHomeOnly && !$isEmployeeViewer)
             || ($isEmployeeViewer && $schedule->isWeekPublishedForViewer && ($linkedStaffId !== null || $employeesCanViewTeamSchedule))
+            || ($isPersonalHomeOnly && $linkedStaffId !== null && $schedule->isWeekPublishedForViewer)
         );
 
         $simpleSchedule = ($viewMode === 'simple' && $printLayout === 'compact' && $schedule->workspaceLoaded && $schedule->isWeekPublishedForViewer)

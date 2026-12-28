@@ -417,7 +417,9 @@ final class AutomationModeAndLiveRecalcWorkflowTest extends DatabaseWebTestCase
             'pin' => '3579',
             'pin_confirm' => '3579',
         ]));
-        $pinFormCrawler = $this->client->request('GET', $kioskUrl);
+        $setupPunchCrawler = $this->client->followRedirect();
+        $this->client->submit($setupPunchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
+        $pinFormCrawler = $this->client->followRedirect();
         $this->client->submit($pinFormCrawler->filter('[data-kiosk-pin-form]')->form([
             'user_id' => $mitarbeiterA->getIdString(),
             'pin' => '3579',

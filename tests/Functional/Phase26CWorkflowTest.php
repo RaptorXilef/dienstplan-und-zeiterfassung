@@ -119,10 +119,17 @@ final class Phase26CWorkflowTest extends DatabaseWebTestCase
 
         $punchAfterSetup = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
+        // C1: Kiosk Hard-Firewall applies immediately after pinSetup() - zero external links, 403 on main app routes
+        self::assertCount(0, $punchAfterSetup->filter('main a[href]'));
         // Full-width check-in bar sits above the 4-button grid and safely defaults to on_site on shared Kiosk devices
         self::assertCount(1, $punchAfterSetup->filter('[data-checkin-location-form]'));
         self::assertNotNull($punchAfterSetup->filter('[data-checkin-location-form] input[name="work_location"][value="on_site"]')->attr('checked'));
         self::assertNull($punchAfterSetup->filter('[data-checkin-location-form] input[name="work_location"][value="remote"]')->attr('checked'));
+
+        $this->client->request('GET', sprintf('/facilities/%s/dashboard', $facility->getIdString()));
+        self::assertResponseStatusCodeSame(403);
+        $this->client->request('GET', '/account/security');
+        self::assertResponseStatusCodeSame(403);
 
         // Log out back to kiosk login -> card exists -> password <details> is now collapsed!
         $logoutForm = $punchAfterSetup->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form();

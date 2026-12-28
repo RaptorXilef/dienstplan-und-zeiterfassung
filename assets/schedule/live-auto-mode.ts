@@ -128,12 +128,30 @@ export function filterRecalculableChangedCells(
   return result;
 }
 
-function buildPayloadCellSignature(
-  start: string | null | undefined,
-  end: string | null | undefined,
-  note: string | null | undefined
-): string {
-  return `${(start ?? '').trim()}|${(end ?? '').trim()}|${(note ?? '').trim()}`;
+interface PayloadCellSignatureInput {
+  block1Start?: string | null;
+  block1End?: string | null;
+  block2Start?: string | null;
+  block2End?: string | null;
+  additionalBlocks?: readonly { readonly start?: string | null; readonly end?: string | null }[] | null;
+  dayNote?: string | null;
+  isFlextimeDay?: boolean | null;
+}
+
+function buildPayloadCellSignature(input: PayloadCellSignatureInput): string {
+  const extraSig = (input.additionalBlocks ?? [])
+    .map((block) => `${(block.start ?? '').trim()}-${(block.end ?? '').trim()}`)
+    .join(',');
+
+  return [
+    (input.block1Start ?? '').trim(),
+    (input.block1End ?? '').trim(),
+    (input.block2Start ?? '').trim(),
+    (input.block2End ?? '').trim(),
+    extraSig,
+    (input.dayNote ?? '').trim(),
+    input.isFlextimeDay ? '1' : '0',
+  ].join('|');
 }
 
 /**
@@ -145,11 +163,20 @@ export function diffAutoCellsAgainstPayload(
   afterSchedule: WeekScheduleDto,
   protectedCellKeys: ReadonlySet<string>
 ): ChangedCellCoord[] {
+  const emptySignature = buildPayloadCellSignature({});
   const beforeMap = new Map<string, string>();
   for (const row of beforePayload.rows) {
     for (let day = 1; day <= 7; day += 1) {
       const dayPayload = row.days[String(day)];
-      const sig = buildPayloadCellSignature(dayPayload?.block1Start, dayPayload?.block1End, dayPayload?.dayNote);
+      const sig = buildPayloadCellSignature({
+        block1Start: dayPayload?.block1Start,
+        block1End: dayPayload?.block1End,
+        block2Start: dayPayload?.block2Start,
+        block2End: dayPayload?.block2End,
+        additionalBlocks: dayPayload?.additionalBlocks,
+        dayNote: dayPayload?.dayNote,
+        isFlextimeDay: dayPayload?.isFlextimeDay,
+      });
       beforeMap.set(`${row.staffId}|${day}`, sig);
     }
   }
@@ -171,8 +198,16 @@ export function diffAutoCellsAgainstPayload(
       if (dayDto.planningStatus === 'manual' || dayDto.planningStatus === 'pinned') {
         continue;
       }
-      const beforeSig = beforeMap.get(key) ?? '||';
-      const afterSig = buildPayloadCellSignature(dayDto.block1?.start, dayDto.block1?.end, dayDto.dayNote);
+      const beforeSig = beforeMap.get(key) ?? emptySignature;
+      const afterSig = buildPayloadCellSignature({
+        block1Start: dayDto.block1?.start,
+        block1End: dayDto.block1?.end,
+        block2Start: dayDto.block2?.start,
+        block2End: dayDto.block2?.end,
+        additionalBlocks: dayDto.additionalBlocks,
+        dayNote: dayDto.dayNote,
+        isFlextimeDay: dayDto.isFlextimeDay,
+      });
       if (beforeSig !== afterSig) {
         changed.push({ staffId: rowDto.staffId, dayOfWeek: day });
       }

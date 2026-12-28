@@ -14,9 +14,9 @@ final readonly class DashboardQuickStartStepView
         public string $title,
         public string $description,
         public bool $completed,
-        public string $routeName,
+        public ?string $routeName,
         public array $routeParams,
-        public string $ctaLabel,
+        public ?string $ctaLabel,
     ) {
     }
 }

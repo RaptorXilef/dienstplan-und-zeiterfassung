@@ -416,6 +416,46 @@ final class DashboardAndErrorPagesTest extends DatabaseWebTestCase
         self::assertStringContainsString('Laeuft ab: 10.07.2026', $liveContent);
     }
 
+    public function testPlanerQuickStartOmitsForbiddenCtaLinks(): void
+    {
+        $this->client->disableReboot();
+        $today = new \DateTimeImmutable('2026-06-15 09:00:00');
+        /** @var MutableClock $clock */
+        $clock = static::getContainer()->get(MutableClock::class);
+        $clock->setNow($today);
+
+        $facility = $this->createFacility('Kita Planer QuickStart', planningYear: 2026);
+        $planer = $this->createUser(
+            email: 'planer-quickstart@example.test',
+            displayName: 'Planer QuickStart',
+            plainPassword: 'PasswordPlaner123!',
+            role: UserRole::Planer,
+            facilityId: $facility->getId(),
+        );
+
+        $this->client->loginUser($planer);
+        $crawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/dashboard');
+        self::assertResponseIsSuccessful();
+
+        $quickStartLinks = $crawler->filter('.quickstart-list a[href]');
+        self::assertCount(2, $quickStartLinks, 'Planer without FacilityManageSettings/StaffCreate should only see Automation + Schedule CTAs.');
+
+        $hrefs = [];
+        foreach ($quickStartLinks as $linkNode) {
+            self::assertInstanceOf(\DOMElement::class, $linkNode);
+            $href = $linkNode->getAttribute('href');
+            $hrefs[] = $href;
+            self::assertStringNotContainsString('/settings', $href);
+            self::assertStringNotContainsString('/staff/new', $href);
+        }
+
+        // Every rendered Quick-Start CTA MUST be accessible (200/302, never 403!)
+        foreach ($hrefs as $href) {
+            $this->client->request('GET', $href);
+            self::assertNotSame(403, $this->client->getResponse()->getStatusCode(), sprintf('Quick-Start CTA %s returned 403 for Planer.', $href));
+        }
+    }
+
     public function testCrossTenantDashboardAccessIsForbidden(): void
     {
         $facilityA = $this->createFacility('Kita Alpha');

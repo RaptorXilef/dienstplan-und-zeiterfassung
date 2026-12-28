@@ -330,6 +330,46 @@ final class DayEventsWorkflowTest extends DatabaseWebTestCase
         $this->client->request('GET', $weekUrl);
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('Familie M.', (string) $this->client->getResponse()->getContent());
+
+        // L4: Adding and deleting a weekend self-event (Saturday 2026-02-21, day_of_week=6) preserves weekend=1 on redirect
+        $this->client->loginUser($userMa1);
+        $weekendUrl = sprintf('/facilities/%s/schedule/my-events?year=2026&week=8&weekend=1', $facility->getIdString());
+        $weekendCrawler = $this->client->request('GET', $weekendUrl);
+        self::assertResponseIsSuccessful();
+
+        $weekendAddForm = $weekendCrawler->selectButton('Ereignis eintragen')->form([
+            'date' => '2026-02-21',
+            'template_id' => $talkTplId,
+            'start_time' => '10:00',
+            'end_time' => '11:00',
+            'allow_weekend' => '1',
+        ]);
+        $this->client->submit($weekendAddForm);
+        self::assertResponseRedirects();
+        self::assertStringContainsString('weekend=1', (string) $this->client->getResponse()->headers->get('Location'));
+
+        $afterWeekendAdd = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        $saturdayDeleteBtn = $afterWeekendAdd->filter('button[data-row-dialog-target="delete-my-event-dialog"][data-row-field-day_of_week="6"]');
+        self::assertCount(1, $saturdayDeleteBtn, 'Expected delete button for Saturday self-event (day_of_week=6).');
+
+        $deleteAction = (string) $saturdayDeleteBtn->attr('data-row-action');
+        $deleteToken = (string) $saturdayDeleteBtn->attr('data-row-csrf');
+        $deleteEventId = (string) $saturdayDeleteBtn->attr('data-row-field-event_id');
+
+        $this->client->request('POST', $deleteAction, [
+            '_token' => $deleteToken,
+            'year' => '2026',
+            'week' => '8',
+            'day_of_week' => '6',
+            'event_id' => $deleteEventId,
+        ]);
+        self::assertResponseRedirects();
+        self::assertStringContainsString(
+            'weekend=1',
+            (string) $this->client->getResponse()->headers->get('Location'),
+            'Deleting a weekend self-event must preserve weekend=1 on redirect.',
+        );
     }
 
     public function testCrossTenantIsolationBlocksForeignDayEventsAndTemplates(): void

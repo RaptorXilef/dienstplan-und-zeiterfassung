@@ -14,40 +14,83 @@ use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
+use Doctrine\ORM\Events;
+use Symfony\Contracts\Service\ResetInterface;
 
-final readonly class DoctrineLeadApprovalPolicy implements LeadApprovalPolicyInterface
+#[AsDoctrineListener(event: Events::onClear)]
+#[AsDoctrineListener(event: Events::postFlush)]
+final class DoctrineLeadApprovalPolicy implements LeadApprovalPolicyInterface, ResetInterface
 {
+    /** @var array<string, bool> */
+    private array $facilityRequiresLeadCache = [];
+
+    /** @var array<string, array<string, true>> */
+    private array $facilityLeadStaffIdsCache = [];
+
+    /** @var array<string, list<UserId>> */
+    private array $assignedApproverIdsCache = [];
+
     public function __construct(
-        private FacilityDirectoryInterface $facilityDirectory,
-        private UserRepositoryInterface $userRepository,
-        private LeadApproverManagerInterface $leadApproverManager,
-        private ?ClockInterface $clock = null,
+        private readonly FacilityDirectoryInterface $facilityDirectory,
+        private readonly UserRepositoryInterface $userRepository,
+        private readonly LeadApproverManagerInterface $leadApproverManager,
+        private readonly ?ClockInterface $clock = null,
     ) {
+    }
+
+    public function reset(): void
+    {
+        $this->facilityRequiresLeadCache = [];
+        $this->facilityLeadStaffIdsCache = [];
+        $this->assignedApproverIdsCache = [];
+    }
+
+    public function onClear(): void
+    {
+        $this->reset();
+    }
+
+    public function postFlush(): void
+    {
+        $this->reset();
     }
 
     public function isLeadApprovalRequiredForFacility(FacilityId $facilityId): bool
     {
+        $key = $facilityId->toString();
+        if (array_key_exists($key, $this->facilityRequiresLeadCache)) {
+            return $this->facilityRequiresLeadCache[$key];
+        }
+
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
 
-        return $facility !== null
+        return $this->facilityRequiresLeadCache[$key] = $facility !== null
             && $facility->carrierId !== null
             && $facility->leadApprovalRequired;
     }
 
     private function isStaffLinkedToFacilityLead(FacilityId $facilityId, StaffId $staffId): bool
     {
-        foreach ($this->userRepository->findByFacilityId($facilityId) as $user) {
-            if ($user->highestRole() !== UserRole::Leitung) {
-                continue;
+        $key = $facilityId->toString();
+        if (!array_key_exists($key, $this->facilityLeadStaffIdsCache)) {
+            /** @var array<string, true> $leadStaffIds */
+            $leadStaffIds = [];
+            foreach ($this->userRepository->findByFacilityId($facilityId) as $user) {
+                if ($user->highestRole() !== UserRole::Leitung) {
+                    continue;
+                }
+
+                $linkedStaffId = $user->getLinkedStaffId();
+                if ($linkedStaffId !== null) {
+                    $leadStaffIds[$linkedStaffId->toString()] = true;
+                }
             }
 
-            $linkedStaffId = $user->getLinkedStaffId();
-            if ($linkedStaffId !== null && $linkedStaffId->equals($staffId)) {
-                return true;
-            }
+            $this->facilityLeadStaffIdsCache[$key] = $leadStaffIds;
         }
 
-        return false;
+        return isset($this->facilityLeadStaffIdsCache[$key][$staffId->toString()]);
     }
 
     public function requiresLeadApprovalForStaff(FacilityId $facilityId, StaffId $staffId): bool
@@ -61,9 +104,14 @@ final readonly class DoctrineLeadApprovalPolicy implements LeadApprovalPolicyInt
 
     public function assignedApproverUserIds(FacilityId $facilityId): array
     {
+        $key = $facilityId->toString();
+        if (array_key_exists($key, $this->assignedApproverIdsCache)) {
+            return $this->assignedApproverIdsCache[$key];
+        }
+
         $summaries = $this->leadApproverManager->findActiveApproverSummaries($facilityId);
 
-        return array_map(
+        return $this->assignedApproverIdsCache[$key] = array_map(
             static fn (array $summary): UserId => UserId::fromString($summary['id']),
             $summaries,
         );

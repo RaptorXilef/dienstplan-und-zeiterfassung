@@ -170,6 +170,97 @@ describe('live-auto-mode pure helpers', () => {
     assert.deepEqual(diff, [{ staffId: 'staff-1', dayOfWeek: 2 }]);
   });
 
+  it('detects auto-cell diffs for block2, additionalBlocks, and isFlextimeDay changes', () => {
+    const day1 = makeEmptyDayPayload(1);
+    day1.block1Start = '08:00';
+    day1.block1End = '12:00';
+    day1.block2Start = '13:00';
+    day1.block2End = '16:00';
+
+    const day2 = makeEmptyDayPayload(2);
+    day2.block1Start = '08:00';
+    day2.block1End = '12:00';
+    day2.additionalBlocks = [{ start: '14:00', end: '15:30' }];
+
+    const day3 = makeEmptyDayPayload(3);
+    day3.isFlextimeDay = false;
+
+    const day4 = makeEmptyDayPayload(4);
+    day4.block1Start = '08:00';
+    day4.block1End = '12:00';
+    day4.block2Start = '13:00';
+    day4.block2End = '16:00';
+    day4.additionalBlocks = [{ start: '16:30', end: '17:30' }];
+    day4.isFlextimeDay = false;
+
+    const beforePayload: ScheduleRequestPayload = {
+      selectedAreaId: null,
+      detailLevel: 3,
+      rows: [
+        {
+          staffId: 'staff-split',
+          weeklyWorkDaysOverride: null,
+          extraRowVisible: false,
+          days: { '1': day1, '2': day2, '3': day3, '4': day4 },
+        },
+      ],
+    };
+
+    const afterSchedule = {
+      rows: [
+        {
+          staffId: 'staff-split',
+          canEdit: true,
+          days: {
+            // Only block2 changed
+            '1': {
+              block1: { start: '08:00', end: '12:00' },
+              block2: { start: '13:30', end: '16:30' },
+              additionalBlocks: [],
+              dayNote: null,
+              isFlextimeDay: false,
+              planningStatus: 'auto',
+            },
+            // Only additionalBlocks changed
+            '2': {
+              block1: { start: '08:00', end: '12:00' },
+              block2: null,
+              additionalBlocks: [{ start: '14:00', end: '16:00' }],
+              dayNote: null,
+              isFlextimeDay: false,
+              planningStatus: 'auto',
+            },
+            // Only isFlextimeDay changed
+            '3': {
+              block1: null,
+              block2: null,
+              additionalBlocks: [],
+              dayNote: null,
+              isFlextimeDay: true,
+              planningStatus: 'auto',
+            },
+            // Completely unchanged cell -> must NOT be flagged
+            '4': {
+              block1: { start: '08:00', end: '12:00' },
+              block2: { start: '13:00', end: '16:00' },
+              additionalBlocks: [{ start: '16:30', end: '17:30' }],
+              dayNote: null,
+              isFlextimeDay: false,
+              planningStatus: 'auto',
+            },
+          },
+        },
+      ],
+    } as unknown as WeekScheduleDto;
+
+    const diff = diffAutoCellsAgainstPayload(beforePayload, afterSchedule, new Set());
+    assert.deepEqual(diff, [
+      { staffId: 'staff-split', dayOfWeek: 1 },
+      { staffId: 'staff-split', dayOfWeek: 2 },
+      { staffId: 'staff-split', dayOfWeek: 3 },
+    ]);
+  });
+
   it('debounces and cancels live recalculations cleanly', () => {
     let triggeredCount = 0;
     let nextId = 1;

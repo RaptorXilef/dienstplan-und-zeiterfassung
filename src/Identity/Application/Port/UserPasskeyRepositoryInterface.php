@@ -18,6 +18,11 @@ interface UserPasskeyRepositoryInterface
 
     public function countByUserId(UserId $userId): int;
 
+    /**
+     * @return array<string, int> map of userId string to passkey count (only users with >= 1 passkey)
+     */
+    public function countGroupedByUserId(): array;
+
     public function findByCredentialIdHash(string $credentialIdHash): ?UserPasskeyEntity;
 
     public function save(UserPasskeyEntity $passkey): void;

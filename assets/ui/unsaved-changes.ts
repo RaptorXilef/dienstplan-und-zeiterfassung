@@ -85,6 +85,27 @@ export function shouldBypassBeforeUnloadForSubmit(formMethod: string): boolean {
   return formMethod.trim().toLowerCase() !== 'get';
 }
 
+export interface SubmitBypassDecision {
+  bypass: boolean;
+  resetAfterTick: boolean;
+}
+
+export function evaluateSubmitBypass(
+  formMethod: string,
+  defaultPrevented: boolean,
+  isTrackedForm: boolean,
+  hasOtherDirtyTrackedForms: boolean
+): SubmitBypassDecision {
+  if (defaultPrevented || !isTrackedForm || !shouldBypassBeforeUnloadForSubmit(formMethod)) {
+    return { bypass: false, resetAfterTick: false };
+  }
+
+  return {
+    bypass: !hasOtherDirtyTrackedForms,
+    resetAfterTick: !hasOtherDirtyTrackedForms,
+  };
+}
+
 export function initUnsavedChangesGuard(): void {
   const trackedForms = Array.from(document.querySelectorAll<HTMLFormElement>('form[data-track-unsaved]')).filter(
     (form) => form.closest('dialog') === null
@@ -113,6 +134,14 @@ export function initUnsavedChangesGuard(): void {
 
   const tracker = createDirtyTracker(initialSnapshots);
   let isSubmitting = false;
+  let resetSubmitTimerId: number | null = null;
+  const clearSubmitBypass = (): void => {
+    isSubmitting = false;
+    if (resetSubmitTimerId !== null) {
+      window.clearTimeout(resetSubmitTimerId);
+      resetSubmitTimerId = null;
+    }
+  };
 
   for (const form of trackedForms) {
     const id = formIds.get(form);
@@ -128,18 +157,45 @@ export function initUnsavedChangesGuard(): void {
     form.addEventListener('change', sync);
   }
 
-  // Bypass beforeunload only for real non-GET form submissions (e.g. POST save forms).
+  // Bypass beforeunload only for real non-prevented non-GET submissions of a tracked form
+  // when no other tracked form on the page still has unsaved changes.
   document.addEventListener(
     'submit',
     (event: SubmitEvent) => {
-      const target = event.target;
-      if (target instanceof HTMLFormElement && !shouldBypassBeforeUnloadForSubmit(target.method)) {
+      const submittedForm = event.target instanceof HTMLFormElement ? event.target : null;
+      const submittedFormId = submittedForm ? formIds.get(submittedForm) : undefined;
+      const isTrackedForm = submittedFormId !== undefined;
+      const hasOtherDirtyTrackedForms = trackedForms.some((form) => {
+        const id = formIds.get(form);
+        return id !== undefined && id !== submittedFormId && tracker.isDirty(id);
+      });
+
+      const decision = evaluateSubmitBypass(
+        submittedForm?.method ?? 'get',
+        event.defaultPrevented,
+        isTrackedForm,
+        hasOtherDirtyTrackedForms
+      );
+
+      if (!decision.bypass) {
         return;
       }
+
       isSubmitting = true;
+      if (decision.resetAfterTick) {
+        if (resetSubmitTimerId !== null) {
+          window.clearTimeout(resetSubmitTimerId);
+        }
+        resetSubmitTimerId = window.setTimeout(() => {
+          isSubmitting = false;
+          resetSubmitTimerId = null;
+        }, 0);
+      }
     },
-    true
+    false
   );
+
+  window.addEventListener('pageshow', clearSubmitBypass);
 
   window.addEventListener('beforeunload', (event: BeforeUnloadEvent) => {
     if (isSubmitting || !tracker.isDirty()) {

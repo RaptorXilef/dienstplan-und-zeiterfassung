@@ -75,14 +75,15 @@ final readonly class BuildWeeklySchedulePdfHandler
         $mode = $query->mode === BuildWeeklySchedulePdfQuery::MODE_SIMPLE
             ? BuildWeeklySchedulePdfQuery::MODE_SIMPLE
             : BuildWeeklySchedulePdfQuery::MODE_NORMAL;
-        $isEmployeeViewer = $query->actor->highestRole() === UserRole::Mitarbeiter;
-        $source = ($isEmployeeViewer || $query->source === BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED)
-            ? BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED
-            : BuildWeeklySchedulePdfQuery::SOURCE_DRAFT;
         $personalOnly = $query->personalOnly || $query->targetStaffId !== null;
         $resolvedTargetStaffId = $personalOnly ? ($query->targetStaffId ?? $query->actor->getLinkedStaffId()) : null;
 
         $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
+
+        $canViewDraft = $this->accessPolicy->canViewDraftWeeklySchedulePdf($query->actor, $query->facilityId, $facility?->carrierId);
+        $source = (!$canViewDraft || $query->source === BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED)
+            ? BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED
+            : BuildWeeklySchedulePdfQuery::SOURCE_DRAFT;
 
         if ($personalOnly) {
             if (

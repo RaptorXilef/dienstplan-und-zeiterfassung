@@ -325,8 +325,9 @@
               </div>
               <ol class="quickstart-list">
                 {% for step in mgmt.quickStart.steps %}
-                  {% set stepBtnClass = (not step.completed and not quickstartPrimaryUsed) ? 'btn-primary' : 'btn-secondary' %}
-                  {% if not step.completed and not quickstartPrimaryUsed %}
+                  {% set hasStepCta = step.routeName is not null and step.ctaLabel is not null %}
+                  {% set stepBtnClass = (not step.completed and hasStepCta and not quickstartPrimaryUsed) ? 'btn-primary' : 'btn-secondary' %}
+                  {% if not step.completed and hasStepCta and not quickstartPrimaryUsed %}
                     {% set quickstartPrimaryUsed = true %}
                   {% endif %}
                   <li class="quickstart-step {{ step.completed ? 'is-completed' : 'is-pending' }}">
@@ -339,9 +340,11 @@
                       </div>
                       <p class="text-muted">{{ step.description }}</p>
                     </div>
-                    <a class="btn {{ stepBtnClass }} touch-action" href="{{ path(step.routeName, step.routeParams) }}">
-                      {{ step.ctaLabel }}
-                    </a>
+                    {% if hasStepCta %}
+                      <a class="btn {{ stepBtnClass }} touch-action" href="{{ path(step.routeName, step.routeParams) }}">
+                        {{ step.ctaLabel }}
+                      </a>
+                    {% endif %}
                   </li>
                 {% endfor %}
               </ol>

@@ -6,6 +6,7 @@ namespace App\Tests\Functional\ShiftPlanning;
 
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Identity\KioskSessionKeys;
+use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\DayEventRecord;
@@ -19,7 +20,9 @@ use App\Facility\Application\ManageAreas\CreateAreaHandler;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityAreaEntity;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
+use App\Identity\Infrastructure\Persistence\Entity\PermissionGroupEntity;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
+use App\Reporting\Application\Security\ReportingAccessPolicy;
 use App\Reporting\Application\WeeklySchedulePdf\BuildWeeklySchedulePdfHandler;
 use App\Reporting\Application\WeeklySchedulePdf\BuildWeeklySchedulePdfQuery;
 use App\SharedKernel\Domain\ScheduleCodeCounter;
@@ -398,6 +401,156 @@ final class ScheduleSimpleViewAndPdfExportTest extends DatabaseWebTestCase
             sprintf('/facilities/%s/reports/weekly-schedule/2026/2/pdf?mode=simple', $fixture['facilityId']),
         );
         self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testPersonalHomeManagerSeesPdfButtonAndCannotBypassIntoDraftWeeklySchedulePdf(): void
+    {
+        $this->setClockToJan2026();
+        $carrier = $this->createCarrier('Traeger Personal Home PDF');
+        $homeFacility = $this->createFacility('Kita Heimat PDF', FacilityType::Kita, 2026, $carrier->getId());
+        $managedFacility = $this->createFacility('Kita Leitung PDF', FacilityType::Kita, 2026, $carrier->getId());
+
+        /** @var CreateAreaHandler $createArea */
+        $createArea = static::getContainer()->get(CreateAreaHandler::class);
+        $homeArea = $createArea->handle(new CreateAreaCommand($homeFacility->getId(), 'Heimatgruppe'));
+
+        /** @var CreateStaffMemberHandler $createStaff */
+        $createStaff = static::getContainer()->get(CreateStaffMemberHandler::class);
+        $homeStaff = $createStaff->handle(new CreateStaffMemberCommand(
+            facilityId: $homeFacility->getId(),
+            displayName: 'Lina Heimatleitung',
+            areaId: $homeArea->getId(),
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 38.5,
+            annualLeaveDays: 30.0,
+        ));
+
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
+        $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+        $snapshot = $workspaceRepo->load($homeFacility->getId(), 2026);
+        self::assertNotNull($snapshot);
+
+        // KW 2: published with 08:00-15:00, then edited in unpublished draft to 09:30-17:30 + secret note
+        $week2Published = (new WeekScheduleRecord(
+            weekNumber: 2,
+            employeeRows: [
+                new EmployeeWeekRecord($homeStaff->id, [
+                    1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 15, 0), dayNote: 'Publiziert'),
+                ]),
+            ],
+        ))->markPublished(new \DateTimeImmutable('2026-01-04 10:00:00', new \DateTimeZone('UTC')));
+
+        $week2Modified = $week2Published->withDraftContent([], [
+            new EmployeeWeekRecord($homeStaff->id, [
+                1 => new DayEntryRecord(1, new ShiftBlockRecord(9, 30, 17, 30), dayNote: 'GEHEIMER_ENTWURF_M1'),
+            ]),
+        ]);
+
+        // KW 3: completely unpublished draft
+        $week3DraftOnly = new WeekScheduleRecord(
+            weekNumber: 3,
+            employeeRows: [
+                new EmployeeWeekRecord($homeStaff->id, [
+                    1 => new DayEntryRecord(1, new ShiftBlockRecord(7, 0, 14, 0), dayNote: 'UNVEROEFFENTLICHT_KW3'),
+                ]),
+            ],
+        );
+
+        $workspaceRepo->save($snapshot->withWeeks([$week2Modified, $week3DraftOnly]));
+
+        // Leitung of managedFacility whose linked personal staff record lives in homeFacility (same carrier)
+        $personalHomeLeitung = $this->createUser(
+            email: 'leitung-home-pdf@example.test',
+            displayName: 'Lina Heimatleitung',
+            plainPassword: 'PasswordHomePdf123!',
+            role: UserRole::Leitung,
+            facilityId: $managedFacility->getId(),
+            linkedStaffId: $homeStaff->id,
+        );
+        $this->client->loginUser($personalHomeLeitung);
+
+        // L3: Personal home schedule view renders "Als PDF speichern" with explicit source=published
+        $crawler = $this->client->request(
+            'GET',
+            sprintf('/facilities/%s/schedule/2026/2?view=personal', $homeFacility->getIdString()),
+        );
+        self::assertResponseIsSuccessful();
+        $pdfLink = $crawler->filter('[data-schedule-pdf-save-link]');
+        self::assertCount(1, $pdfLink);
+        self::assertStringContainsString('Als PDF speichern', $pdfLink->text());
+        $pdfHref = (string) $pdfLink->attr('href');
+        self::assertStringContainsString('view=personal', $pdfHref);
+        self::assertStringContainsString('source=published', $pdfHref);
+
+        // Published personal PDF succeeds (200 OK)
+        $this->client->request('GET', $pdfHref);
+        self::assertResponseIsSuccessful();
+        self::assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
+
+        // M1: Attempting ?view=personal&source=draft MUST force SOURCE_PUBLISHED and NEVER leak draft shift/note
+        $this->client->request(
+            'GET',
+            sprintf('/facilities/%s/reports/weekly-schedule/2026/2/pdf?view=personal&source=draft', $homeFacility->getIdString()),
+        );
+        self::assertResponseIsSuccessful();
+
+        /** @var BuildWeeklySchedulePdfHandler $pdfHandler */
+        $pdfHandler = static::getContainer()->get(BuildWeeklySchedulePdfHandler::class);
+        /** @var Environment $twig */
+        $twig = static::getContainer()->get(Environment::class);
+        $forcedPublishedView = $pdfHandler->handle(new BuildWeeklySchedulePdfQuery(
+            facilityId: $homeFacility->getId(),
+            year: 2026,
+            weekNumber: 2,
+            actor: $personalHomeLeitung,
+            mode: BuildWeeklySchedulePdfQuery::MODE_NORMAL,
+            source: BuildWeeklySchedulePdfQuery::SOURCE_DRAFT,
+            personalOnly: true,
+            targetStaffId: $homeStaff->id,
+        ));
+        self::assertSame(BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED, $forcedPublishedView->source);
+        $renderedHtml = $twig->render('reporting/pdf/weekly_schedule_normal.html.twig', [
+            'report' => $forcedPublishedView,
+            'generatedAt' => '06.01.2026 09:00',
+        ]);
+        self::assertStringContainsString('08:00', $renderedHtml);
+        self::assertStringContainsString('15:00', $renderedHtml);
+        self::assertStringNotContainsString('09:30', $renderedHtml);
+        self::assertStringNotContainsString('17:30', $renderedHtml);
+        self::assertStringNotContainsString('GEHEIMER_ENTWURF_M1', $renderedHtml);
+
+        // M1: Unpublished KW 3 with ?view=personal&source=draft MUST NOT return draft (404 because no published version)
+        $this->client->request(
+            'GET',
+            sprintf('/facilities/%s/reports/weekly-schedule/2026/3/pdf?view=personal&source=draft', $homeFacility->getIdString()),
+        );
+        self::assertResponseStatusCodeSame(404);
+
+        // M1: Custom restricted Planer without ScheduleEdit and without ScheduleViewSensitive is also blocked from draft PDF
+        $restrictedGroup = new PermissionGroupEntity(
+            id: '01950000-0000-7000-8000-00000000c111',
+            code: 'planer_public_only_m1',
+            name: 'Nur Planansicht',
+            description: null,
+            targetRole: UserRole::Planer,
+            permissions: [Permission::FacilityView, Permission::ScheduleViewPublic],
+        );
+        $this->entityManager->persist($restrictedGroup);
+        $this->entityManager->flush();
+
+        $restrictedPlaner = $this->createUser(
+            email: 'planer-restricted-pdf@example.test',
+            displayName: 'Eingeschraenkter Planer',
+            plainPassword: 'PasswordPlanerRest1!',
+            role: UserRole::Planer,
+            facilityId: $homeFacility->getId(),
+            permissionGroupId: $restrictedGroup->getId(),
+        );
+        /** @var ReportingAccessPolicy $accessPolicy */
+        $accessPolicy = static::getContainer()->get(ReportingAccessPolicy::class);
+        self::assertFalse($accessPolicy->canViewDraftWeeklySchedulePdf($personalHomeLeitung, $homeFacility->getId(), $carrier->getId()));
+        self::assertFalse($accessPolicy->canViewDraftWeeklySchedulePdf($restrictedPlaner, $homeFacility->getId(), $carrier->getId()));
     }
 
     public function testReleaseOverviewShowsPdfLinksForReleasedWeeksAndExportsFrozenPublishedSnapshot(): void

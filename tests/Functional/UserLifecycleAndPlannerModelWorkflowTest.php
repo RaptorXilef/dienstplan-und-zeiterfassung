@@ -337,9 +337,16 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
         ]);
         $this->client->submit($pinSetupForm);
         self::assertResponseRedirects(sprintf('/kiosk/%s/punch', $facility->getIdString()));
+        $punchAfterSetupCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $punchAfterSetupCrawler->filter('main a[href]'));
+
+        // Log out of punch-only mode back to Kiosk card grid (keeping kiosk device cookie)
+        $this->client->submit($punchAfterSetupCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
+        self::assertResponseRedirects(sprintf('/kiosk/%s', $facility->getIdString()));
 
         // Kiosk grid shows Petra Planerin (linked), never Externer Planer (unlinked)
-        $kioskGridCrawler = $this->client->request('GET', sprintf('/kiosk/%s', $facility->getIdString()));
+        $kioskGridCrawler = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Petra Planerin');
         self::assertStringNotContainsString('Externer Planer', (string) $this->client->getResponse()->getContent());
@@ -484,9 +491,27 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
         ]);
         $this->client->submit($pinSetupForm);
         self::assertResponseRedirects(sprintf('/kiosk/%s/punch', $facility->getIdString()));
+        $punchAfterSetup = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $punchAfterSetup->filter('main a[href]'));
+
+        // C1: Punch-only session blocks main-app routes until user leaves kiosk punch mode
+        $this->client->request('GET', sprintf('/facilities/%s/time-tracking', $facility->getIdString()));
+        self::assertResponseStatusCodeSame(403);
 
         // Remember device cookie for later Kiosk PIN check on 2027-01-01
         $kioskCookieJar = $this->client->getCookieJar()->all();
+
+        // Log out of punch-only mode and sign in with password on Kiosk (now enrolled -> standard session with kiosk origin)
+        $this->client->submit($punchAfterSetup->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
+        $kioskAgainCrawler = $this->client->followRedirect();
+        $kioskPwToken2 = (string) $kioskAgainCrawler->filter('form[action$="/password-login"] input[name="_token"]')->attr('value');
+        $this->client->request('POST', sprintf('/kiosk/%s/password-login', $facility->getIdString()), [
+            '_token' => $kioskPwToken2,
+            'email' => $employee->getEmail(),
+            'password' => 'EmployeeLife123!',
+        ]);
+        $this->loginUserWithMfa($reloadedEmp);
 
         // Active dashboard works on 2026-12-31
         $this->client->request('GET', sprintf('/facilities/%s/time-tracking', $facility->getIdString()));

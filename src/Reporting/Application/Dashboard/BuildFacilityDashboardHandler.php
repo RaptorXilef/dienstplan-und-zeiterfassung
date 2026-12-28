@@ -343,7 +343,7 @@ final readonly class BuildFacilityDashboardHandler
         $managementSection = null;
         if ($hasManagementSection) {
             $quickStart = $primarySnapshot !== null
-                ? $this->buildQuickStart($facility->id->toString(), $primarySnapshot, $areas)
+                ? $this->buildQuickStart($actor, $facility->id->toString(), $primarySnapshot, $areas)
                 : null;
 
             $expiringCertificates = ($canViewSensitiveStaff && $primarySnapshot !== null)
@@ -801,6 +801,7 @@ final readonly class BuildFacilityDashboardHandler
      * @param list<FacilityAreaSummary> $areas
      */
     private function buildQuickStart(
+        AuthenticatedActorInterface $actor,
         string $facilityId,
         WorkspaceSnapshot $snapshot,
         array $areas,
@@ -811,42 +812,50 @@ final readonly class BuildFacilityDashboardHandler
             && $snapshot->automationConfig->staffingRules !== [];
         $hasPlannedWeek = $this->hasAnyPlannedShiftEntry($snapshot);
 
+        $canManageAreas = $actor->hasEffectivePermission(Permission::FacilityManageSettings);
+        $canAccessStaffStep = $hasStaff
+            ? $actor->hasEffectivePermission(Permission::StaffViewPlanningData)
+            : $actor->hasEffectivePermission(Permission::StaffCreate);
+        $canAccessAutomation = $actor->hasEffectivePermission(Permission::ScheduleEdit)
+            || $actor->hasEffectivePermission(Permission::ScheduleViewSensitive);
+        $canAccessSchedule = $actor->hasEffectivePermission(Permission::ScheduleViewPublic);
+
         $steps = [
             new DashboardQuickStartStepView(
                 key: 'areas',
                 title: 'Bereiche / Etagen anlegen',
                 description: 'Legen Sie Gruppen, Etagen oder Funktionsbereiche Ihrer Einrichtung fest.',
                 completed: $hasAreas,
-                routeName: 'app_facility_settings',
-                routeParams: ['id' => $facilityId, '_fragment' => 'tab-bereiche'],
-                ctaLabel: 'Bereiche verwalten',
+                routeName: $canManageAreas ? 'app_facility_settings' : null,
+                routeParams: $canManageAreas ? ['id' => $facilityId, '_fragment' => 'tab-bereiche'] : [],
+                ctaLabel: $canManageAreas ? 'Bereiche verwalten' : null,
             ),
             new DashboardQuickStartStepView(
                 key: 'staff',
                 title: 'Mitarbeitende erfassen',
                 description: 'Hinterlegen Sie Stammdaten, Vertragsstunden, Qualifikationen und Startkonten.',
                 completed: $hasStaff,
-                routeName: $hasStaff ? 'app_staff_index' : 'app_staff_create',
-                routeParams: ['id' => $facilityId],
-                ctaLabel: $hasStaff ? 'Mitarbeitende oeffnen' : 'Ersten Mitarbeitenden anlegen',
+                routeName: $canAccessStaffStep ? ($hasStaff ? 'app_staff_index' : 'app_staff_create') : null,
+                routeParams: $canAccessStaffStep ? ['id' => $facilityId] : [],
+                ctaLabel: $canAccessStaffStep ? ($hasStaff ? 'Mitarbeitende oeffnen' : 'Ersten Mitarbeitenden anlegen') : null,
             ),
             new DashboardQuickStartStepView(
                 key: 'automation',
                 title: 'Schichttypen & Besetzungsregeln pruefen',
                 description: 'Definieren Sie Besetzungsregeln fuer Live-Warnungen und den Auto-Planer.',
                 completed: $hasStaffingRules,
-                routeName: 'app_automation_index',
-                routeParams: ['facilityId' => $facilityId],
-                ctaLabel: 'Regeln konfigurieren',
+                routeName: $canAccessAutomation ? 'app_automation_index' : null,
+                routeParams: $canAccessAutomation ? ['facilityId' => $facilityId] : [],
+                ctaLabel: $canAccessAutomation ? 'Regeln konfigurieren' : null,
             ),
             new DashboardQuickStartStepView(
                 key: 'schedule',
                 title: 'Erste Kalenderwoche planen',
                 description: 'Tragen Sie erste Dienste oder Abwesenheiten im Wochenplan ein.',
                 completed: $hasPlannedWeek,
-                routeName: 'app_schedule_index',
-                routeParams: ['facilityId' => $facilityId],
-                ctaLabel: 'Wochenplan oeffnen',
+                routeName: $canAccessSchedule ? 'app_schedule_index' : null,
+                routeParams: $canAccessSchedule ? ['facilityId' => $facilityId] : [],
+                ctaLabel: $canAccessSchedule ? 'Wochenplan oeffnen' : null,
             ),
         ];
 
@@ -1157,6 +1166,9 @@ final readonly class BuildFacilityDashboardHandler
 
         foreach ($snapshot->staffMembers as $member) {
             if (!$member->isActive) {
+                continue;
+            }
+            if (!$member->isScheduledInRoster) {
                 continue;
             }
             if ($member->entryDate !== null && $todayIso < $member->entryDate) {

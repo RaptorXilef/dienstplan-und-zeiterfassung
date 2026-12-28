@@ -1000,6 +1000,68 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
         self::assertSame('Berta Pause', $live->onBreakStaff[0]->staffDisplayName);
     }
 
+    public function testTeamTodayExcludesTimeOnlyStaffAndQuickStartGatesMissingPermissions(): void
+    {
+        $facilityId = FacilityId::fromString('01950000-0000-7000-8000-000000000951');
+        $rosterStaffId = StaffId::fromString('01950000-0000-7000-8000-000000000952');
+        $timeOnlyStaffId = StaffId::fromString('01950000-0000-7000-8000-000000000953');
+        $today = new \DateTimeImmutable('2026-06-15 09:00:00'); // Monday
+
+        $facility = $this->createFacilitySummary($facilityId, timeTrackingEnabled: true);
+        $rosterStaff = $this->createStaff($rosterStaffId, 'Anna Dienstplan', null, isScheduledInRoster: true);
+        $timeOnlyStaff = $this->createStaff($timeOnlyStaffId, 'Bruno NurZeit', null, isScheduledInRoster: false);
+
+        // L1: teamToday must exclude time-only staff from totalActiveStaffCount & unplannedCount
+        $snapshotWithStaff = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: $facility->name,
+            facilityType: $facility->type,
+            breakCalculationSetting: $facility->breakCalculationSetting,
+            areas: [],
+            staffMembers: [$rosterStaff, $timeOnlyStaff],
+            weeks: [],
+        );
+
+        $handler = new BuildFacilityDashboardHandler(
+            facilityDirectory: $this->createFacilityDirectory($facility, []),
+            workspaceRepository: $this->createWorkspaceRepository($snapshotWithStaff),
+            timeTrackingDashboardProvider: $this->createSpyTimeTrackingProvider(TimeTrackingDashboardSummary::empty()),
+            absenceRequestsDashboardProvider: $this->createSpyAbsenceRequestsProvider(AbsenceRequestsDashboardSummary::empty()),
+            shiftChangeDashboardProvider: $this->createSpyShiftChangeProvider(ShiftChangeDashboardSummary::empty()),
+            clock: $this->createClock($today),
+        );
+
+        $leadView = $handler->handle(new BuildFacilityDashboardQuery($facilityId, $this->createActor(UserRole::Leitung, $facilityId, null)));
+        self::assertNotNull($leadView->managementSection?->teamToday);
+        self::assertSame(1, $leadView->managementSection->teamToday->totalActiveStaffCount);
+        self::assertSame(1, $leadView->managementSection->teamToday->unplannedCount);
+
+        // M2: ROLE_PLANER on empty facility has neither FacilityManageSettings nor StaffCreate -> CTAs omitted
+        $emptySnapshot = $snapshotWithStaff->withStaffMembers([]);
+        $emptyHandler = new BuildFacilityDashboardHandler(
+            facilityDirectory: $this->createFacilityDirectory($facility, []),
+            workspaceRepository: $this->createWorkspaceRepository($emptySnapshot),
+            timeTrackingDashboardProvider: $this->createSpyTimeTrackingProvider(TimeTrackingDashboardSummary::empty()),
+            absenceRequestsDashboardProvider: $this->createSpyAbsenceRequestsProvider(AbsenceRequestsDashboardSummary::empty()),
+            shiftChangeDashboardProvider: $this->createSpyShiftChangeProvider(ShiftChangeDashboardSummary::empty()),
+            clock: $this->createClock($today),
+        );
+
+        $planerView = $emptyHandler->handle(new BuildFacilityDashboardQuery($facilityId, $this->createActor(UserRole::Planer, $facilityId, null)));
+        self::assertNotNull($planerView->managementSection?->quickStart);
+        $stepsByKey = [];
+        foreach ($planerView->managementSection->quickStart->steps as $step) {
+            $stepsByKey[$step->key] = $step;
+        }
+        self::assertNull($stepsByKey['areas']->routeName);
+        self::assertNull($stepsByKey['areas']->ctaLabel);
+        self::assertNull($stepsByKey['staff']->routeName);
+        self::assertNull($stepsByKey['staff']->ctaLabel);
+        self::assertSame('app_automation_index', $stepsByKey['automation']->routeName);
+        self::assertSame('app_schedule_index', $stepsByKey['schedule']->routeName);
+    }
+
     private function createFacilitySummary(
         FacilityId $facilityId,
         bool $timeTrackingEnabled = false,

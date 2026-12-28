@@ -96,6 +96,7 @@ final class SystemMaintenanceController extends AbstractController
         }
 
         $allUsers = $this->userRepository->findAllOrdered();
+        $passkeyCountsByUserId = $this->passkeyRepository->countGroupedByUserId();
         $totpEnabledUserCount = 0;
         $passkeyUserCount = 0;
         $totalPasskeyCount = 0;
@@ -105,14 +106,14 @@ final class SystemMaintenanceController extends AbstractController
                 ++$totpEnabledUserCount;
             }
 
-            $userPasskeyCount = $this->passkeyRepository->countByUserId($user->getId());
+            $userPasskeyCount = $passkeyCountsByUserId[$user->getIdString()] ?? 0;
             if ($userPasskeyCount > 0) {
                 ++$passkeyUserCount;
                 $totalPasskeyCount += $userPasskeyCount;
             }
         }
 
-        $actorPasskeyCount = $this->passkeyRepository->countByUserId($actor->getId());
+        $actorPasskeyCount = $passkeyCountsByUserId[$actor->getIdString()] ?? 0;
         $retentionPreview = $this->processAccountRetentionHandler->handle(new ProcessAccountRetentionCommand(
             dryRun: true,
             source: 'admin_ui_preview',

@@ -173,6 +173,23 @@ final readonly class ReportingAccessPolicy
         );
     }
 
+    public function canViewDraftWeeklySchedulePdf(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
+            return false;
+        }
+
+        if ($actor->highestRole() === UserRole::Mitarbeiter) {
+            return false;
+        }
+
+        return $actor->hasEffectivePermission(Permission::ScheduleEdit)
+            || $actor->hasEffectivePermission(Permission::ScheduleViewSensitive);
+    }
+
     public function canExportEmployeeTeamWeeklySchedulePdf(
         AuthenticatedActorInterface $actor,
         FacilityId $facilityId,
