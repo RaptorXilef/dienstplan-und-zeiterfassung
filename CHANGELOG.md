@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.15.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.14.0...v0.15.0) (2026-12-28)
+
+### 🚀 Features
+
+* **admin,reporting,ux:** harden phase 26D step-up, dialogs, 3-tab mail, filters & docs ([da484de](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/da484de544d81cde645ce6952793054f345c01a6))
+* **facility,staff:** add time-only profiles, cross-facility links, live presence opt-in, ... ([0b99c8e](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/0b99c8e8f3ec6f0346a944336947a3ac447df18d))
+* **navigation:** implement additive 3-level role sidebar and declutter app shell ([b3180d0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/b3180d03058bce6a2b053dc8c4e192f5da52459c))
+* **reporting:** add all four role cockpits with live presence and O(1) rollups ([93b5dd4](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/93b5dd442bace1187ec71b84cf612c87c0c0d2c1))
+* **time-tracking,reporting,kiosk:** harden kiosk flows, EES safeguards, overview filters, and ... ([24305a8](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/24305a852760f42189a3d03e7340c23324a09246))
+* **ux:** polish nav, terminology, releases, kiosk, calendar, auth, support, deploy (phase 27A) ([9b1b64f](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/9b1b64f301ccecd567a36fc29fcf7fcbf99749b1))
+
+### 🐛 Bug Fixes
+
+* **persistence,automation:** migrate ORM QueryBuilder to SortDirection and ... ([6c9da49](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/6c9da49991589a411d4f18a9e0df10510313ed1a))
+* **schedule,reporting:** enforce A4 landscape schedule print, expose DSGVO-safe ... ([f6b793a](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/f6b793a99e736ed0fe26cc7fa535aec8a307847e))
+* **schedule:** prevent false Fixiert badges, enable cell release, and compact live warnings ([c9ccf27](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/c9ccf2723a6f2617e6f4a8fc010a6fd834a1bf9e))
+
+### ⚡ Performance
+
+* **persistence:** add request-scoped repository memoization and tighten N+1 query budgets ([82ed0d3](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/82ed0d3eb770c2c17169345ed0f0c55356f7f56e))
+
+### ⚙️ Refactoring
+
+* **ui:** consolidate table row dialogs outside <td> and add responsive ... ([5452109](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/5452109410e869c5dac4ed6c58d7de090ed3c30f))
+
+### 📚 Dokumentation
+
+* **roadmap:** add phase 26 (additive role navigation, cockpits, UX) and phase 27 (P3 polish) ([d7d6f15](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/d7d6f1568adcb5515c5635d4269e00ad5ffe630a))
+* **roadmap:** add phase 26 (UX, safety, additive sidebar) and phase 27 (P3 pre-1.0 polish) ([d1b0701](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/d1b07019087f9ea0600f80a0c94b4158268590e7))
+* **roadmap:** add phase 26 project-wide UX and safety refinement plan ([ce4f47e](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/ce4f47ef68c2994fa8b328affbe27e1721ec0343))
+* **roadmap:** add time-only staff profiles and decoupled personal context to phase 26 ([bf8b5ed](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/bf8b5ed72e4730f13a3e1d2cd49823f2df689c98))
+* **roadmap:** split phase 26A into 26A-1/26A-2 and refine employee cockpit and time-only profiles ([92a35f0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/92a35f0415202d88c795934f13758ec132723ef1))
+
 ## [0.14.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.13.0...v0.14.0) (2026-12-27)
 
 ### 🚀 Features
