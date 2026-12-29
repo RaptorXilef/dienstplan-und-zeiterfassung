@@ -55,10 +55,14 @@ final readonly class DailyWorkTimeCalculator
         $effectiveAdditionalBlocks = $entry->effectiveAdditionalBlocks();
         $effectiveBreakCorrection = $entry->effectiveBreakCorrection();
 
-        $workedTime = Minutes::zero();
-        foreach ($entry->allEffectiveBlocks() as $block) {
-            if ($block->isValid()) {
-                $workedTime = $workedTime->add($block->duration());
+        if ($entry->isTrackedWorkTime && $entry->trackedGrossMinutesOverride !== null) {
+            $workedTime = Minutes::fromInt(max(0, $entry->trackedGrossMinutesOverride));
+        } else {
+            $workedTime = Minutes::zero();
+            foreach ($entry->allEffectiveBlocks() as $block) {
+                if ($block->isValid()) {
+                    $workedTime = $workedTime->add($block->duration());
+                }
             }
         }
 
@@ -100,26 +104,35 @@ final readonly class DailyWorkTimeCalculator
             $entry->isTrackedWorkTime,
         );
 
-        $breakResult = $activeBreakCalculator->calculate(
-            firstBlock: $effectiveFirstBlock,
-            secondBlock: $effectiveSecondBlock,
-            isYouth: $isYouth,
-            mode: $breakMode,
-            note: $entry->note,
-            facilityDayInfo: $entry->facilityDayInfo,
-            manualCorrection: $effectiveBreakCorrection,
-            additionalBlocks: $effectiveAdditionalBlocks,
-        );
+        if ($entry->isTrackedWorkTime && $entry->trackedBreakMinutesOverride !== null) {
+            $automaticBreakTime = Minutes::zero();
+            $totalBreakTime = Minutes::zero()->max(
+                Minutes::fromInt(max(0, $entry->trackedBreakMinutesOverride))->add($effectiveBreakCorrection),
+            );
+        } else {
+            $breakResult = $activeBreakCalculator->calculate(
+                firstBlock: $effectiveFirstBlock,
+                secondBlock: $effectiveSecondBlock,
+                isYouth: $isYouth,
+                mode: $breakMode,
+                note: $entry->note,
+                facilityDayInfo: $entry->facilityDayInfo,
+                manualCorrection: $effectiveBreakCorrection,
+                additionalBlocks: $effectiveAdditionalBlocks,
+            );
+            $automaticBreakTime = $breakResult->automaticBreak;
+            $totalBreakTime = $breakResult->totalBreak;
+        }
 
         $netTime = $grossTime
-            ->subtract($breakResult->totalBreak)
+            ->subtract($totalBreakTime)
             ->add($manualCorrection);
 
         return new DailyWorkTimeResult(
             workedTime: $workedTime,
             grossTime: $grossTime,
-            automaticBreakTime: $breakResult->automaticBreak,
-            breakTime: $breakResult->totalBreak,
+            automaticBreakTime: $automaticBreakTime,
+            breakTime: $totalBreakTime,
             manualCorrectionTime: $manualCorrection,
             netTime: $netTime,
             absenceCategory: $absenceCategory,

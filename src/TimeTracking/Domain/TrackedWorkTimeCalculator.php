@@ -57,24 +57,33 @@ final readonly class TrackedWorkTimeCalculator
         }
         $grossMinutesInt = intdiv($grossSeconds, 60);
 
-        $rawStampedBreakInt = $overrideStampedBreakMinutes;
-        if ($rawStampedBreakInt === null) {
-            $rawBreakSeconds = 0;
-            foreach ($breaks as $breakInterval) {
-                if ($breakInterval->isOpen()) {
-                    continue;
-                }
-                $rawBreakSeconds += $breakInterval->durationSeconds();
+        $closedBreaks = [];
+        $rawBreakSeconds = 0;
+        foreach ($breaks as $breakInterval) {
+            if ($breakInterval->isOpen()) {
+                continue;
             }
-            $rawStampedBreakInt = intdiv($rawBreakSeconds, 60);
+            $closedBreaks[] = $breakInterval;
+            $rawBreakSeconds += $breakInterval->durationSeconds();
         }
+
+        $rawStampedBreakInt = $overrideStampedBreakMinutes ?? intdiv($rawBreakSeconds, 60);
         $rawStampedBreakInt = max(0, $rawStampedBreakInt);
 
-        $statutoryBreak = $this->calculateStatutoryBreak($closedSegments, $grossMinutesInt, $isMinor, $breakMode);
+        $statutoryBreak = $this->calculateStatutoryBreak(
+            $closedSegments,
+            $closedBreaks,
+            $grossMinutesInt,
+            $rawStampedBreakInt,
+            $isMinor,
+            $breakMode,
+        );
         $statutoryBreakInt = $statutoryBreak->toInt();
         $requiredStatutoryBreakInt = $this->calculateStatutoryBreak(
             $closedSegments,
+            $closedBreaks,
             $grossMinutesInt,
+            $rawStampedBreakInt,
             $isMinor,
             BreakCalculationMode::FullDeduction,
         )->toInt();
@@ -147,10 +156,13 @@ final readonly class TrackedWorkTimeCalculator
 
     /**
      * @param list<TimeInterval> $closedSegments
+     * @param list<TimeInterval> $closedBreaks
      */
     private function calculateStatutoryBreak(
         array $closedSegments,
+        array $closedBreaks,
         int $grossMinutesInt,
+        int $rawStampedBreakInt,
         bool $isMinor,
         BreakCalculationMode $breakMode,
     ): Minutes {
@@ -160,21 +172,27 @@ final readonly class TrackedWorkTimeCalculator
         }
 
         if ($count === 1) {
-            return $this->breakCalculator->lookupTableBreak(Minutes::fromInt($grossMinutesInt), $isMinor, $breakMode);
+            $workingMinutes = max(0, $grossMinutesInt - $rawStampedBreakInt);
+
+            return $this->breakCalculator->lookupTableBreak(Minutes::fromInt($workingMinutes), $isMinor, $breakMode);
         }
 
-        return $this->calculateTimestampBasedStatutoryBreak($closedSegments, $isMinor, $breakMode);
+        return $this->calculateTimestampBasedStatutoryBreak($closedSegments, $closedBreaks, $rawStampedBreakInt, $isMinor, $breakMode);
     }
 
     /**
      * Computes statutory breaks for all multi-block shifts (daytime and overnight) directly from
-     * exact timestamps so chronological order across midnight and the 870-second (14m 30s) gap
-     * threshold are always preserved without minute truncation.
+     * exact timestamps so chronological order across midnight, net working time (excluding taken breaks),
+     * continuous stretches across uncredited (< 870s) gaps, and the 870-second (14m 30s) gap threshold
+     * are always preserved without minute truncation.
      *
      * @param list<TimeInterval> $closedSegments
+     * @param list<TimeInterval> $closedBreaks
      */
     private function calculateTimestampBasedStatutoryBreak(
         array $closedSegments,
+        array $closedBreaks,
+        int $rawStampedBreakInt,
         bool $isMinor,
         BreakCalculationMode $breakMode,
     ): Minutes {
@@ -188,30 +206,65 @@ final readonly class TrackedWorkTimeCalculator
             ? BreakCalculator::YOUTH_MAX_BREAK_MINUTES
             : BreakCalculator::ADULT_MAX_BREAK_MINUTES;
 
-        $totalWorked = Minutes::zero();
-        $intrinsicBlockBreak = Minutes::zero();
+        /** @var list<int> $segmentWorkSeconds */
+        $segmentWorkSeconds = [];
+        $totalWorkSeconds = 0;
+        $remainingOverrideBreakSeconds = $closedBreaks === [] ? ($rawStampedBreakInt * 60) : 0;
+
         foreach ($sorted as $segment) {
-            $duration = Minutes::fromInt($segment->durationMinutes());
-            $totalWorked = $totalWorked->add($duration);
-            $intrinsicBlockBreak = $intrinsicBlockBreak->add(
-                $this->breakCalculator->lookupTableBreak($duration, $isMinor, $breakMode),
-            );
+            $segDurationSeconds = $segment->durationSeconds();
+            if ($closedBreaks !== []) {
+                $segStart = $segment->startAt->getTimestamp();
+                $segEnd = $segment->endAt !== null ? $segment->endAt->getTimestamp() : $segStart;
+                $overlapBreakSeconds = 0;
+                foreach ($closedBreaks as $breakInterval) {
+                    if ($breakInterval->endAt === null) {
+                        continue;
+                    }
+                    $ovStart = max($segStart, $breakInterval->startAt->getTimestamp());
+                    $ovEnd = min($segEnd, $breakInterval->endAt->getTimestamp());
+                    if ($ovEnd > $ovStart) {
+                        $overlapBreakSeconds += $ovEnd - $ovStart;
+                    }
+                }
+                $workSeconds = max(0, $segDurationSeconds - $overlapBreakSeconds);
+            } elseif ($remainingOverrideBreakSeconds > 0) {
+                $deduct = min($segDurationSeconds, $remainingOverrideBreakSeconds);
+                $workSeconds = $segDurationSeconds - $deduct;
+                $remainingOverrideBreakSeconds -= $deduct;
+            } else {
+                $workSeconds = $segDurationSeconds;
+            }
+
+            $segmentWorkSeconds[] = $workSeconds;
+            $totalWorkSeconds += $workSeconds;
         }
 
+        $intrinsicBlockBreak = Minutes::zero();
         $creditedGapMinutes = Minutes::zero();
         $segmentCount = count($sorted);
+        $currentStretchSeconds = $segmentWorkSeconds[0];
+
         for ($i = 1; $i < $segmentCount; ++$i) {
             $prevEnd = $sorted[$i - 1]->endAt;
-            if ($prevEnd === null) {
-                continue;
-            }
-            $gapSeconds = max(0, $sorted[$i]->startAt->getTimestamp() - $prevEnd->getTimestamp());
+            $gapSeconds = $prevEnd !== null
+                ? max(0, $sorted[$i]->startAt->getTimestamp() - $prevEnd->getTimestamp())
+                : 0;
             if ($this->breakCalculator->isGapCredited($gapSeconds)) {
+                $intrinsicBlockBreak = $intrinsicBlockBreak->add(
+                    $this->breakCalculator->lookupTableBreak(Minutes::fromInt(intdiv($currentStretchSeconds, 60)), $isMinor, $breakMode),
+                );
+                $currentStretchSeconds = $segmentWorkSeconds[$i];
                 $creditedGapMinutes = $creditedGapMinutes->add(Minutes::fromInt(intdiv($gapSeconds, 60)));
+            } else {
+                $currentStretchSeconds += $segmentWorkSeconds[$i];
             }
         }
+        $intrinsicBlockBreak = $intrinsicBlockBreak->add(
+            $this->breakCalculator->lookupTableBreak(Minutes::fromInt(intdiv($currentStretchSeconds, 60)), $isMinor, $breakMode),
+        );
 
-        $dayTableBreak = $this->breakCalculator->lookupTableBreak($totalWorked, $isMinor, $breakMode);
+        $dayTableBreak = $this->breakCalculator->lookupTableBreak(Minutes::fromInt(intdiv($totalWorkSeconds, 60)), $isMinor, $breakMode);
         $gapReducedDayBreak = Minutes::zero()->max($dayTableBreak->subtract($creditedGapMinutes));
 
         return $intrinsicBlockBreak->max($gapReducedDayBreak)->min(new Minutes($maxBreak));

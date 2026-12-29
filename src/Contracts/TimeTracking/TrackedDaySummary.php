@@ -43,7 +43,13 @@ final readonly class TrackedDaySummary
         public bool $continuesFromPreviousDay = false,
         public ?string $overnightSourceDateIso = null,
         public ?string $overnightTargetDateIso = null,
+        public ?int $grossMinutes = null,
     ) {
+    }
+
+    public function resolvedGrossMinutes(): int
+    {
+        return $this->grossMinutes ?? ($this->netMinutes + $this->effectiveBreakMinutes);
     }
 
     /**

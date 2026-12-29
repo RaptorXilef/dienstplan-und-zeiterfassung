@@ -318,12 +318,19 @@ final readonly class LoadEmployeeClockDashboardHandler
 
         $flextimeDailyTargetMinutes = null;
         $flextimeLabel = null;
-        if ($isFlextimeDay) {
+        $isTimeOnlyProfile = $linkedStaffMember !== null && !$linkedStaffMember->isScheduledInRoster;
+        $contractDailyTargetMinutes = null;
+        if ($isFlextimeDay || ($isTimeOnlyProfile && $plannedShift === null)) {
             $activeIsoWeek = IsoWeek::fromDate($activeWorkDate);
             $resolvedWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($linkedStaffMember, $activeIsoWeek->monday());
             $activeDayOfWeek = (int) $activeWorkDate->format('N');
-            $flextimeDailyTargetMinutes = $resolvedWeek->dailyTargetNetMinutes[$activeDayOfWeek] ?? 0;
-            $flextimeLabel = $this->employmentResolver->resolveFlextimeLabelForDay($linkedStaffMember, $activePublishedEntry, $activeWorkDate);
+            $resolvedDailyTarget = $resolvedWeek->dailyTargetNetMinutes[$activeDayOfWeek] ?? 0;
+            if ($isFlextimeDay) {
+                $flextimeDailyTargetMinutes = $resolvedDailyTarget;
+                $flextimeLabel = $this->employmentResolver->resolveFlextimeLabelForDay($linkedStaffMember, $activePublishedEntry, $activeWorkDate);
+            } else {
+                $contractDailyTargetMinutes = $resolvedDailyTarget;
+            }
         }
 
         $isMinor = $linkedStaffMember !== null && $this->employmentResolver->isMinorOnDate($linkedStaffMember, $activeWorkDate);
@@ -422,6 +429,8 @@ final readonly class LoadEmployeeClockDashboardHandler
             isFlextimeDay: $isFlextimeDay,
             flextimeDailyTargetNetMinutes: $flextimeDailyTargetMinutes,
             flextimeLabel: $flextimeLabel,
+            isTimeOnlyProfile: $isTimeOnlyProfile,
+            contractDailyTargetNetMinutes: $contractDailyTargetMinutes,
         );
 
         $sameDayBillingBounds = $isActiveOvernightShift

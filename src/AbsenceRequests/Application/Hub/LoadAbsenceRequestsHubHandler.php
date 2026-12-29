@@ -29,6 +29,7 @@ use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Reporting\StaffBalanceProjectionProviderInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -76,6 +77,7 @@ final readonly class LoadAbsenceRequestsHubHandler
         private AbsenceQuotaEvaluator $quotaEvaluator = new AbsenceQuotaEvaluator(),
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?StaffBalanceProjectionProviderInterface $balanceProjectionProvider = null,
     ) {
     }
 
@@ -182,21 +184,44 @@ final readonly class LoadAbsenceRequestsHubHandler
             $karenzRemaining = max(0, $karenzMax - $karenzUsed);
 
             if ($ownStaff !== null && $primarySnapshot !== null) {
-                $balances = $this->workspaceSupport->calculateStaffBalances($facility, $primarySnapshot, $ownStaff);
-                $ownSummary = new OwnBalanceSummaryView(
-                    staffId: $ownStaff->id->toString(),
-                    staffDisplayName: $ownStaff->displayName,
-                    areaName: $ownAreaName,
-                    remainingLeaveDays: $balances['remainingLeaveDays'],
-                    remainingAzvDays: $balances['remainingAzvDays'],
-                    remainingRegenerationDays: $balances['remainingRegenerationDays'],
-                    overtimeBalanceMinutes: $balances['overtimeBalanceMinutes'],
-                    overtimeBalanceFormatted: $balances['overtimeBalanceFormatted'],
-                    karenzDaysUsed: $karenzUsed,
-                    karenzDaysMax: $karenzMax,
-                    karenzDaysRemaining: $karenzRemaining,
-                    karenzYear: $selectedCapacityYear,
+                $projectedBalance = $this->balanceProjectionProvider?->projectForStaff(
+                    facility: $facility,
+                    staffId: $ownStaff->id,
+                    referenceDate: $today,
+                    preloadedSnapshotsByYear: $snapshotsByYear,
                 );
+                if ($projectedBalance !== null) {
+                    $ownSummary = new OwnBalanceSummaryView(
+                        staffId: $ownStaff->id->toString(),
+                        staffDisplayName: $ownStaff->displayName,
+                        areaName: $ownAreaName,
+                        remainingLeaveDays: $projectedBalance->remainingLeaveDays,
+                        remainingAzvDays: $projectedBalance->remainingAzvDays,
+                        remainingRegenerationDays: $projectedBalance->remainingRegenerationDays,
+                        overtimeBalanceMinutes: $projectedBalance->overtimeBalanceMinutes,
+                        overtimeBalanceFormatted: $projectedBalance->overtimeBalanceFormatted,
+                        karenzDaysUsed: $karenzUsed,
+                        karenzDaysMax: $karenzMax,
+                        karenzDaysRemaining: $karenzRemaining,
+                        karenzYear: $selectedCapacityYear,
+                    );
+                } else {
+                    $balances = $this->workspaceSupport->calculateStaffBalances($facility, $primarySnapshot, $ownStaff);
+                    $ownSummary = new OwnBalanceSummaryView(
+                        staffId: $ownStaff->id->toString(),
+                        staffDisplayName: $ownStaff->displayName,
+                        areaName: $ownAreaName,
+                        remainingLeaveDays: $balances['remainingLeaveDays'],
+                        remainingAzvDays: $balances['remainingAzvDays'],
+                        remainingRegenerationDays: $balances['remainingRegenerationDays'],
+                        overtimeBalanceMinutes: $balances['overtimeBalanceMinutes'],
+                        overtimeBalanceFormatted: $balances['overtimeBalanceFormatted'],
+                        karenzDaysUsed: $karenzUsed,
+                        karenzDaysMax: $karenzMax,
+                        karenzDaysRemaining: $karenzRemaining,
+                        karenzYear: $selectedCapacityYear,
+                    );
+                }
             }
 
             $notices = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);

@@ -291,9 +291,12 @@ final readonly class AnnualWorkspaceProjectionService
             $periodWeekKeys[sprintf('%04d-%02d', $periodWeek->year, $periodWeek->week)] = true;
         }
 
+        $lastWeekSundayIso = $periodWeeks !== [] ? $periodWeeks[count($periodWeeks) - 1]->sunday()->format('Y-m-d') : null;
+
         /** @var array<string, int> $creditMinutesByIsoWeek */
         $creditMinutesByIsoWeek = [];
-        $boundaryCreditMinutes = 0;
+        $openingBoundaryCreditMinutes = 0;
+        $trailingBoundaryCreditMinutes = 0;
         $totalOvertimeCreditMinutes = 0;
         foreach ($sortedCredits as $credit) {
             if (!$credit->isActive()) {
@@ -303,8 +306,10 @@ final readonly class AnnualWorkspaceProjectionService
             $creditWeekKey = sprintf('%04d-%02d', $credit->isoYear(), $credit->isoWeek());
             if (isset($periodWeekKeys[$creditWeekKey])) {
                 $creditMinutesByIsoWeek[$creditWeekKey] = ($creditMinutesByIsoWeek[$creditWeekKey] ?? 0) + $credit->minutes;
+            } elseif ($lastWeekSundayIso !== null && $credit->creditDate > $lastWeekSundayIso) {
+                $trailingBoundaryCreditMinutes += $credit->minutes;
             } else {
-                $boundaryCreditMinutes += $credit->minutes;
+                $openingBoundaryCreditMinutes += $credit->minutes;
             }
         }
 
@@ -315,7 +320,7 @@ final readonly class AnnualWorkspaceProjectionService
             regenerationDays: round($staff->regenerationDays, 2),
         );
 
-        $runningOvertime = $startOvertimeBalance->add(Minutes::fromInt($boundaryCreditMinutes));
+        $runningOvertime = $startOvertimeBalance->add(Minutes::fromInt($openingBoundaryCreditMinutes));
         $runningAccounts = $startAccounts;
         $runningCounters = new AnnualCounters();
         /** @var array<string, float> $customAnnualCounters */
@@ -406,8 +411,7 @@ final readonly class AnnualWorkspaceProjectionService
                         scheduleRecord: $dayRecord,
                         facilityDayNotice: $facilityNotice,
                         isMinor: $dayIsMinor,
-                        breakMode: $breakMode,
-                        breakCalculatorOverride: $resolvedBreakCalculator,
+                        hasWeeklyWorkDaysOverride: $employeeRow?->weeklyWorkDaysOverride !== null,
                     );
                 } else {
                     $appliedTrackedDays[$day] = null;
@@ -453,16 +457,21 @@ final readonly class AnnualWorkspaceProjectionService
                         && !$hasAbsenceOrExemptCode
                         && $hasPlannedBlocks;
 
-                    $unpunchedPastWorkdayFlags[$day] = $isUnpunchedPastRegularShift;
-                    $unpunchedFlextimeCandidateFlags[$day] = $isActiveDay
+                    $isTimeOnlyProfile = !$staff->isScheduledInRoster;
+                    $hasExpectedContractWorkday = ($day <= 5 || $resolvedWeek->dailyTargetNetMinutes[$day] > 0)
+                        && $resolvedWeek->dailyTargetNetMinutes[$day] > 0;
+                    $isUnpunchedExpectedWorkday = $isActiveDay
                         && $shouldUseTrackedForDay
-                        && $isFlextimeDay
-                        && $day <= 5
                         && $isPastDay
                         && $trackedDay === null
                         && !$hasOpenPastPunch
                         && !$hasAbsenceOrExemptCode
-                        && !$hasPlannedBlocks;
+                        && !$hasPlannedBlocks
+                        && ($isTimeOnlyProfile || $isFlextimeDay)
+                        && $hasExpectedContractWorkday;
+
+                    $unpunchedPastWorkdayFlags[$day] = $isUnpunchedPastRegularShift;
+                    $unpunchedFlextimeCandidateFlags[$day] = $isUnpunchedExpectedWorkday;
 
                     $suppressPlannedBlocks = $isWorkLikeUnstamped || $isUnpunchedPastRegularShift;
                     if ($suppressPlannedBlocks) {
@@ -485,6 +494,8 @@ final readonly class AnnualWorkspaceProjectionService
                         $dayRecord,
                         $facilityNotice,
                         suppressPlannedWorkBlocks: $suppressPlannedBlocks,
+                        hasUnpunchedExpectedWorkday: $isUnpunchedExpectedWorkday,
+                        hasWeeklyWorkDaysOverride: $employeeRow?->weeklyWorkDaysOverride !== null,
                     );
                 }
             }
@@ -539,7 +550,7 @@ final readonly class AnnualWorkspaceProjectionService
                     : $resolvedWeek->dailyWeeklyHours[$day];
 
                 $rawNote = $dayRecord?->dayNote;
-                if ($rawNote !== null && trim($rawNote) !== '' && $customCounterTokenMap !== [] && $resolvedWeek->dailyActive[$day]) {
+                if ($rawNote !== null && trim($rawNote) !== '' && $customCounterTokenMap !== [] && $resolvedWeek->dailyActive[$day] && !$resolvedCatalog->isFacilityFreeDay($facilityNotice)) {
                     /** @var array<string, true> $countedDefsForDay */
                     $countedDefsForDay = [];
                     foreach ($resolvedCatalog->splitTokens($rawNote) as $rawToken) {
@@ -631,6 +642,8 @@ final readonly class AnnualWorkspaceProjectionService
             }
         }
 
+        $runningOvertime = $runningOvertime->add(Minutes::fromInt($trailingBoundaryCreditMinutes));
+
         // Project calendar boundary days inside [periodStartIso .. periodEndIso] that belong to an
         // adjacent ISO week-year or adjacent cutoff period (e.g. 2027-01-01 Friday falls in 2026-W53,
         // or 2025-08-01 in a 31.07. Kita-Jahr). Runs for BOTH Schedule and Tracked-Time modes with
@@ -699,7 +712,7 @@ final readonly class AnnualWorkspaceProjectionService
                     $isTrackedTimeEffectiveForDate = $useTrackedTimeGlobally && $isAfterTrackingStart;
                     $shouldUseTrackedForDay = $isTrackedTimeEffectiveForDate || ($timeTrackingEnabled && $isFlextimeDay && $isAfterTrackingStart);
                     $dayIsMinor = $resolvedBoundaryWeek->dailyIsMinor[$boundaryDayOfWeek];
-                    $rawBoundaryTarget = $boundaryDayOfWeek <= 5
+                    $rawBoundaryTarget = ($boundaryDayOfWeek <= 5 || $resolvedBoundaryWeek->dailyTargetNetMinutes[$boundaryDayOfWeek] > 0)
                         ? Minutes::fromInt($resolvedBoundaryWeek->dailyTargetNetMinutes[$boundaryDayOfWeek])
                         : Minutes::zero();
                     $boundaryInfoNote = sprintf('Saldo in %s beruecksichtigt', $boundaryIsoWeek->format());
@@ -732,8 +745,7 @@ final readonly class AnnualWorkspaceProjectionService
                             scheduleRecord: $dayRecord,
                             facilityDayNotice: $facilityNotice,
                             isMinor: $dayIsMinor,
-                            breakMode: $breakMode,
-                            breakCalculatorOverride: $resolvedBreakCalculator,
+                            hasWeeklyWorkDaysOverride: $boundaryRow?->weeklyWorkDaysOverride !== null,
                         );
 
                         $dayResult = $dailyCalculator->calculate(
@@ -934,10 +946,13 @@ final readonly class AnnualWorkspaceProjectionService
         /** @var array<int, int> $rawTargets */
         $rawTargets = [];
 
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= 7; ++$day) {
             $index = $day - 1;
             $isTargetReduction = $weekResult->dailyResults[$index]->absenceCategory === AbsenceCategory::NonWorkingDayTargetReduction;
             if (!$resolvedWeek->dailyActive[$day] || $isTargetReduction) {
+                continue;
+            }
+            if ($day >= 6 && $weekResult->dailyTargets[$index]->isZero()) {
                 continue;
             }
 
@@ -1000,10 +1015,15 @@ final readonly class AnnualWorkspaceProjectionService
         ?DayEntryRecord $record,
         ?string $facilityDayNotice,
         bool $suppressPlannedWorkBlocks = false,
+        bool $hasUnpunchedExpectedWorkday = false,
+        bool $hasWeeklyWorkDaysOverride = false,
     ): DailyShiftEntry {
         $isActiveDay = $resolvedWeek->dailyActive[$dayOfWeek];
         $dayIsMinor = $resolvedWeek->dailyIsMinor[$dayOfWeek];
         $phaseWeeklyHours = $isActiveDay ? $resolvedWeek->dailyContracts[$dayOfWeek]->weeklyHours : 0.0;
+        $phaseWeeklyWorkDays = ($isActiveDay && !$hasWeeklyWorkDaysOverride)
+            ? $resolvedWeek->dailyContracts[$dayOfWeek]->weeklyWorkDays
+            : null;
         $customDailyTarget = (
             $isActiveDay
             && $record?->weeklyHoursOverride === null
@@ -1017,6 +1037,8 @@ final readonly class AnnualWorkspaceProjectionService
                 isInactiveDay: !$isActiveDay,
                 phaseWeeklyHours: $phaseWeeklyHours,
                 customDailyTarget: $customDailyTarget,
+                hasUnstampedScheduledShift: $hasUnpunchedExpectedWorkday,
+                phaseWeeklyWorkDays: $phaseWeeklyWorkDays,
             );
         }
 
@@ -1060,7 +1082,8 @@ final readonly class AnnualWorkspaceProjectionService
             customDailyTarget: $customDailyTarget,
             additionalBlocks: $additionalRanges,
             actualAdditionalBlocks: $actualAdditionalRanges,
-            hasUnstampedScheduledShift: $suppressPlannedWorkBlocks && $hasPlannedBlocks,
+            hasUnstampedScheduledShift: ($suppressPlannedWorkBlocks && $hasPlannedBlocks) || $hasUnpunchedExpectedWorkday,
+            phaseWeeklyWorkDays: $phaseWeeklyWorkDays,
         );
     }
 
@@ -1115,26 +1138,17 @@ final readonly class AnnualWorkspaceProjectionService
         ?DayEntryRecord $scheduleRecord,
         ?string $facilityDayNotice,
         bool $isMinor,
-        BreakCalculationMode $breakMode,
-        ?BreakCalculator $breakCalculatorOverride = null,
+        bool $hasWeeklyWorkDaysOverride = false,
     ): DailyShiftEntry {
         $firstRange = $this->toTimeRange($trackedBlock1);
         $secondRange = $this->toTimeRange($trackedBlock2);
         $additionalRanges = $this->toTimeRanges($trackedAdditionalBlocks);
 
-        $autoBreak = ($breakCalculatorOverride ?? $this->breakCalculator)->calculate(
-            firstBlock: $firstRange,
-            secondBlock: $secondRange,
-            isYouth: $isMinor,
-            mode: $breakMode,
-            note: $scheduleRecord?->dayNote,
-            facilityDayInfo: $facilityDayNotice,
-            additionalBlocks: $additionalRanges,
-        )->automaticBreak->toInt();
-
-        $breakAdjustment = $trackedDay->effectiveBreakMinutes - $autoBreak;
         $isActiveDay = $resolvedWeek->dailyActive[$dayOfWeek];
         $phaseWeeklyHours = $isActiveDay ? $resolvedWeek->dailyContracts[$dayOfWeek]->weeklyHours : 0.0;
+        $phaseWeeklyWorkDays = ($isActiveDay && !$hasWeeklyWorkDaysOverride)
+            ? $resolvedWeek->dailyContracts[$dayOfWeek]->weeklyWorkDays
+            : null;
         $customDailyTarget = (
             $isActiveDay
             && $scheduleRecord?->weeklyHoursOverride === null
@@ -1150,7 +1164,7 @@ final readonly class AnnualWorkspaceProjectionService
             secondBlock: $secondRange,
             note: $scheduleRecord?->dayNote,
             facilityDayInfo: $facilityDayNotice,
-            manualBreakCorrection: Minutes::fromInt($breakAdjustment),
+            manualBreakCorrection: Minutes::zero(),
             manualOvertimeCorrectionDecimalHours: $scheduleRecord->manualOvertimeCorrectionDecimal ?? 0.0,
             manualOvertimeCorrectionTime: Minutes::fromInt($scheduleRecord->manualOvertimeCorrectionMinutes ?? 0),
             overrideWeeklyTargetHours: $scheduleRecord?->weeklyHoursOverride,
@@ -1162,6 +1176,9 @@ final readonly class AnnualWorkspaceProjectionService
             customDailyTarget: $customDailyTarget,
             additionalBlocks: $additionalRanges,
             isTrackedWorkTime: true,
+            trackedGrossMinutesOverride: $trackedDay->resolvedGrossMinutes(),
+            trackedBreakMinutesOverride: $trackedDay->effectiveBreakMinutes,
+            phaseWeeklyWorkDays: $phaseWeeklyWorkDays,
         );
     }
 

@@ -232,7 +232,7 @@ final class ShiftValidatorTest extends TestCase
             employeeName: 'Testperson A',
             days: [
                 new DailyShiftDraft(
-                    firstBlock: ShiftBlockInput::fromStrings('07:30', '13:30'),
+                    firstBlock: ShiftBlockInput::fromStrings('08:00', '13:30'),
                     secondBlock: ShiftBlockInput::fromStrings('14:00', '16:00'),
                     additionalBlocks: [
                         ShiftBlockInput::fromStrings('16:15', '17:30'),
@@ -252,7 +252,7 @@ final class ShiftValidatorTest extends TestCase
             employeeName: 'Testperson A',
             days: [
                 new DailyShiftDraft(
-                    firstBlock: ShiftBlockInput::fromStrings('07:30', '13:30'),
+                    firstBlock: ShiftBlockInput::fromStrings('09:00', '13:30'),
                     secondBlock: ShiftBlockInput::fromStrings('14:00', '16:00'),
                     additionalBlocks: [
                         ShiftBlockInput::fromStrings('15:45', '17:30'),
@@ -280,7 +280,7 @@ final class ShiftValidatorTest extends TestCase
             days: [
                 new DailyShiftDraft(
                     firstBlock: ShiftBlockInput::fromStrings('08:00', '14:00'),
-                    actualFirstBlock: ShiftBlockInput::fromStrings('07:30', '13:30'),
+                    actualFirstBlock: ShiftBlockInput::fromStrings('08:00', '13:30'),
                     actualSecondBlock: ShiftBlockInput::fromStrings('14:00', '16:00'),
                     actualAdditionalBlocks: [
                         ShiftBlockInput::fromStrings('16:15', '17:30'),
@@ -301,7 +301,7 @@ final class ShiftValidatorTest extends TestCase
             days: [
                 new DailyShiftDraft(
                     firstBlock: ShiftBlockInput::fromStrings('08:00', '14:00'),
-                    actualFirstBlock: ShiftBlockInput::fromStrings('07:30', '13:30'),
+                    actualFirstBlock: ShiftBlockInput::fromStrings('09:00', '13:30'),
                     actualSecondBlock: ShiftBlockInput::fromStrings('14:00', '16:00'),
                     actualAdditionalBlocks: [
                         ShiftBlockInput::fromStrings('15:45', '17:30'),

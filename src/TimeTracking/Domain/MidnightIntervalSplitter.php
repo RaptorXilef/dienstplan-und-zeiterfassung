@@ -161,6 +161,7 @@ final readonly class MidnightIntervalSplitter
                     continuesFromPreviousDay: false,
                     overnightSourceDateIso: null,
                     overnightTargetDateIso: null,
+                    grossMinutes: $totalNetMinutes + $totalEffectiveBreakMinutes,
                 ),
             ];
         }
@@ -281,6 +282,7 @@ final readonly class MidnightIntervalSplitter
                 continuesFromPreviousDay: $bucket['continuesFromPreviousDay'] || $i > 0,
                 overnightSourceDateIso: $i > 0 ? $dates[$i - 1] : null,
                 overnightTargetDateIso: $i < $dateCount - 1 ? $dates[$i + 1] : null,
+                grossMinutes: $netByDate[$d] + $effBreakByDate[$d],
             );
         }
 

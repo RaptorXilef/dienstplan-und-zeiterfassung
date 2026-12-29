@@ -127,6 +127,8 @@ final readonly class PreviewWeekScheduleHandler
             snapshotsByYear: $resolved['snapshotsByYear'],
             availableYears: $resolved['availableYears'],
             requestedShowWeekend: $query->requestedShowWeekend,
+            today: $this->clock?->today(),
+            now: $this->clock?->now(),
         );
     }
 }

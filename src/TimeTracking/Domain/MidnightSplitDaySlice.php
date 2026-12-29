@@ -28,6 +28,7 @@ final readonly class MidnightSplitDaySlice
         public bool $continuesFromPreviousDay,
         public ?string $overnightSourceDateIso,
         public ?string $overnightTargetDateIso,
+        public ?int $grossMinutes = null,
     ) {
     }
 }

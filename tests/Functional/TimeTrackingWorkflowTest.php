@@ -231,7 +231,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertFalse($record->wasRetroactivelyEdited());
         self::assertSame(TimeEntryConfirmationStatus::NotModified, $record->getConfirmationStatus());
 
-        // Step 3: Leitung retroactively edits the record (08:00 - 17:30, 30 min break -> gross 570, effective 30 -> net 540, ArbZG warning active)
+        // Step 3: Leitung retroactively edits the record (08:00 - 17:30, 30 min break -> gross 570, effective 30 -> net 540 = 9h00m exact -> ArbZG compliant)
         $this->loginUserWithMfa($leitung);
         $testClock->setNow(new \DateTimeImmutable('2026-06-16 09:00:00', $utc));
         $overviewCrawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking/overview?month=2026-06');
@@ -259,7 +259,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertSame(570, $editedRecord->getGrossMinutes());
         self::assertSame(30, $editedRecord->getEffectiveBreakMinutes());
         self::assertSame(540, $editedRecord->getNetMinutes());
-        self::assertTrue($editedRecord->isStatutoryBreakWarningTriggered());
+        self::assertFalse($editedRecord->isStatutoryBreakWarningTriggered());
 
         /** @var TimeRecordRevisionRepositoryInterface $revisionRepo */
         $revisionRepo = static::getContainer()->get(TimeRecordRevisionRepositoryInterface::class);
@@ -308,7 +308,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertSame(TimeEntryConfirmationStatus::DisputedByEmployee, $disputedRecord->getConfirmationStatus());
         self::assertSame('Ich habe um 17:15 aufgehoert, nicht um 17:30.', $disputedRecord->getEmployeeDisputeNote());
 
-        // Step 7: Leitung sees disputed record in overview and submits 2nd correction (08:00 - 17:15, 45 min break -> net 510)
+        // Step 7: Leitung sees disputed record in overview and submits 2nd correction (08:00 - 17:15, 45 min break -> 510m working time <= 9h -> 30m statutory, 10m grace -> 35m effective -> net 520)
         $this->loginUserWithMfa($leitung);
         $testClock->setNow(new \DateTimeImmutable('2026-06-16 11:00:00', $utc));
         $disputedOverview = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking/overview?month=2026-06&status=disputed');
@@ -352,7 +352,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertNotNull($confirmedRecord);
         self::assertSame(TimeEntryConfirmationStatus::ConfirmedByEmployee, $confirmedRecord->getConfirmationStatus());
         self::assertNotNull($confirmedRecord->getConfirmedAt());
-        self::assertSame(510, $confirmedRecord->getNetMinutes());
+        self::assertSame(520, $confirmedRecord->getNetMinutes());
 
         $finalRevisions = $revisionRepo->findByTimeRecordIds([$record->getId()])[$record->getId()];
         self::assertCount(2, $finalRevisions);

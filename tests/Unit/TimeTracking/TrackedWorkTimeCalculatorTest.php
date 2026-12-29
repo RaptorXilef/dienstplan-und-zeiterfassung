@@ -328,7 +328,7 @@ final class TrackedWorkTimeCalculatorTest extends TestCase
 
         self::assertSame(400, $result->grossMinutes->toInt());
         self::assertSame(19, $result->rawStampedBreakMinutes->toInt());
-        self::assertSame(30, $result->statutoryBreakMinutes->toInt());
+        self::assertSame(20, $result->statutoryBreakMinutes->toInt());
         self::assertSame(19, $result->effectiveBreakMinutes->toInt());
         self::assertSame(0, $result->statutoryBreakTopUpMinutes->toInt());
         self::assertSame(381, $result->netMinutes->toInt());

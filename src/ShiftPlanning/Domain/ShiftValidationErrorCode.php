@@ -13,4 +13,7 @@ enum ShiftValidationErrorCode: string
     case StartEqualsEnd = 'start_equals_end';
     case SecondShiftOverlapsFirst = 'second_shift_overlaps_first';
     case RestPeriodViolation = 'rest_period_violation';
+    case MaxDailyWorkTimeExceeded = 'max_daily_work_time_exceeded';
+    case YouthNightWorkViolation = 'youth_night_work_violation';
+    case YouthWeekendWorkViolation = 'youth_weekend_work_violation';
 }

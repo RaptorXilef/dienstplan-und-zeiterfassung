@@ -13,6 +13,10 @@ final readonly class ShiftValidator
     private const int MINUTES_PER_DAY = 1440;
     private const int ADULT_MIN_REST_MINUTES = 660; // 11h per ArbZG
     private const int YOUTH_MIN_REST_MINUTES = 720; // 12h per JArbSchG
+    private const int ADULT_MAX_DAILY_NET_MINUTES = 600; // 10h per ArbZG Sec. 3
+    private const int YOUTH_MAX_DAILY_NET_MINUTES = 480; // 8h per JArbSchG Sec. 8
+    private const int YOUTH_EARLIEST_START_MINUTES = 360; // 06:00 per JArbSchG Sec. 14
+    private const int YOUTH_LATEST_END_MINUTES = 1200; // 20:00 per JArbSchG Sec. 14
 
     /** @var array<int, string> */
     private const array DAY_SHORT_LABELS = [
@@ -27,11 +31,13 @@ final readonly class ShiftValidator
 
     public function __construct(
         private CrossWeekRestPeriodChecker $crossWeekRestChecker = new CrossWeekRestPeriodChecker(),
+        private BreakCalculator $breakCalculator = new BreakCalculator(),
     ) {
     }
 
     /**
-     * @param list<string> $knownEmployeeNames
+     * @param list<string>          $knownEmployeeNames
+     * @param array<int, bool>|null $dailyIsMinor
      */
     public function validate(
         EmployeeWeekDraft $draft,
@@ -40,6 +46,11 @@ final readonly class ShiftValidator
         ?TimeOfDay $previousWeekLastDayEnd = null,
         ?int $previousWeekLastDayOfWeek = null,
         bool $checkRestPeriods = true,
+        ?int $previousWeekLastDayEndMinutes = null,
+        ?\DateTimeImmutable $weekStartDate = null,
+        ?array $dailyIsMinor = null,
+        BreakCalculationMode $breakMode = BreakCalculationMode::MinuteExact,
+        bool $checkLegalLimits = true,
     ): ShiftValidationResult {
         /** @var list<ShiftValidationError> $errors */
         $errors = [];
@@ -76,7 +87,7 @@ final readonly class ShiftValidator
             );
         }
 
-        /** @var array<int, array{earliestStart: int, latestEnd: int}> $dayBounds */
+        /** @var array<int, array{earliestStart: int, latestEnd: int, validRanges: list<TimeRange>}> $dayBounds */
         $dayBounds = [];
 
         foreach ($draft->days as $index => $day) {
@@ -103,6 +114,18 @@ final readonly class ShiftValidator
             $effectiveBounds = $actualBounds ?? $plannedBounds;
             if ($effectiveBounds !== null) {
                 $dayBounds[$dayOfWeek] = $effectiveBounds;
+
+                if ($checkLegalLimits) {
+                    $dayIsMinor = $dailyIsMinor[$dayOfWeek] ?? $isYouth;
+                    $this->validateDailyLegalLimits(
+                        dayOfWeek: $dayOfWeek,
+                        bounds: $effectiveBounds,
+                        note: $day->note,
+                        isMinor: $dayIsMinor,
+                        breakMode: $breakMode,
+                        errors: $errors,
+                    );
+                }
             }
         }
 
@@ -111,8 +134,11 @@ final readonly class ShiftValidator
                 dayBounds: $dayBounds,
                 dayCount: count($draft->days),
                 isYouth: $isYouth,
+                dailyIsMinor: $dailyIsMinor,
                 previousWeekLastDayEnd: $previousWeekLastDayEnd,
+                previousWeekLastDayEndMinutes: $previousWeekLastDayEndMinutes,
                 previousWeekLastDayOfWeek: $previousWeekLastDayOfWeek,
+                weekStartDate: $weekStartDate,
                 errors: $errors,
             );
         }
@@ -124,7 +150,7 @@ final readonly class ShiftValidator
      * @param list<ShiftBlockInput>      $additionalBlocks
      * @param list<ShiftValidationError> $errors
      *
-     * @return ?array{earliestStart: int, latestEnd: int}
+     * @return ?array{earliestStart: int, latestEnd: int, validRanges: list<TimeRange>}
      */
     private function validateBlockSequence(
         ?ShiftBlockInput $firstBlock,
@@ -205,9 +231,12 @@ final readonly class ShiftValidator
 
         $earliestStart = \PHP_INT_MAX;
         $latestEnd = 0;
+        /** @var list<TimeRange> $validRanges */
+        $validRanges = [];
         foreach ($validBlocks as $block) {
-            $startMin = ($block['range']->start->hour * 60) + $block['range']->start->minute;
-            $endMin = ($block['range']->end->hour * 60) + $block['range']->end->minute;
+            $validRanges[] = $block['range'];
+            $startMin = $block['range']->start->toMinutesSinceMidnight();
+            $endMin = $block['range']->endMinutes();
             if ($startMin < $earliestStart) {
                 $earliestStart = $startMin;
             }
@@ -219,33 +248,125 @@ final readonly class ShiftValidator
         return [
             'earliestStart' => $earliestStart,
             'latestEnd' => $latestEnd,
+            'validRanges' => $validRanges,
         ];
     }
 
     /**
-     * @param array<int, array{earliestStart: int, latestEnd: int}> $dayBounds
-     * @param list<ShiftValidationError>                            $errors
+     * @param array{earliestStart: int, latestEnd: int, validRanges: list<TimeRange>} $bounds
+     * @param list<ShiftValidationError>                                              $errors
+     */
+    private function validateDailyLegalLimits(
+        int $dayOfWeek,
+        array $bounds,
+        ?string $note,
+        bool $isMinor,
+        BreakCalculationMode $breakMode,
+        array &$errors,
+    ): void {
+        $dayLabel = self::DAY_SHORT_LABELS[$dayOfWeek] ?? sprintf('Tag %d', $dayOfWeek);
+        $ranges = $bounds['validRanges'];
+
+        $totalDurationMinutes = 0;
+        foreach ($ranges as $range) {
+            $totalDurationMinutes += $range->duration()->value;
+        }
+
+        $firstRange = $ranges[0] ?? null;
+        $secondRange = $ranges[1] ?? null;
+        $additionalRanges = count($ranges) > 2 ? array_slice($ranges, 2) : [];
+        $breakMinutes = $this->breakCalculator->calculate(
+            firstBlock: $firstRange,
+            secondBlock: $secondRange,
+            isYouth: $isMinor,
+            mode: $breakMode,
+            note: $note,
+            additionalBlocks: $additionalRanges,
+        )->totalBreak->toInt();
+        $netMinutes = max(0, $totalDurationMinutes - $breakMinutes);
+
+        $maxNetMinutes = $isMinor ? self::YOUTH_MAX_DAILY_NET_MINUTES : self::ADULT_MAX_DAILY_NET_MINUTES;
+        if ($netMinutes > $maxNetMinutes) {
+            $maxHours = intdiv($maxNetMinutes, 60);
+            $lawLabel = $isMinor ? 'JArbSchG' : 'ArbZG';
+            $errors[] = new ShiftValidationError(
+                code: ShiftValidationErrorCode::MaxDailyWorkTimeExceeded,
+                message: sprintf(
+                    '%s: Hoechstarbeitszeit ueberschritten (%s h netto statt max. %d Std. nach %s).',
+                    $dayLabel,
+                    Minutes::fromInt($netMinutes)->format(),
+                    $maxHours,
+                    $lawLabel,
+                ),
+                dayOfWeek: $dayOfWeek,
+                blockNumber: 1,
+            );
+        }
+
+        if ($isMinor) {
+            if ($bounds['earliestStart'] < self::YOUTH_EARLIEST_START_MINUTES || $bounds['latestEnd'] > self::YOUTH_LATEST_END_MINUTES) {
+                $errors[] = new ShiftValidationError(
+                    code: ShiftValidationErrorCode::YouthNightWorkViolation,
+                    message: sprintf(
+                        '%s: Nachtruhe fuer Jugendliche verletzt (Einsatz ausserhalb 06:00-20:00 Uhr nach JArbSchG).',
+                        $dayLabel,
+                    ),
+                    dayOfWeek: $dayOfWeek,
+                    blockNumber: 1,
+                );
+            }
+
+            if ($dayOfWeek >= 6) {
+                $errors[] = new ShiftValidationError(
+                    code: ShiftValidationErrorCode::YouthWeekendWorkViolation,
+                    message: sprintf(
+                        '%s: Wochenendarbeit fuer Jugendliche ist nach JArbSchG grundsaetzlich unzulaessig.',
+                        $dayLabel,
+                    ),
+                    dayOfWeek: $dayOfWeek,
+                    blockNumber: 1,
+                );
+            }
+        }
+    }
+
+    /**
+     * @param array<int, array{earliestStart: int, latestEnd: int, validRanges: list<TimeRange>}> $dayBounds
+     * @param array<int, bool>|null                                                               $dailyIsMinor
+     * @param list<ShiftValidationError>                                                          $errors
      */
     private function validateRestPeriods(
         array $dayBounds,
         int $dayCount,
         bool $isYouth,
+        ?array $dailyIsMinor,
         ?TimeOfDay $previousWeekLastDayEnd,
+        ?int $previousWeekLastDayEndMinutes,
         ?int $previousWeekLastDayOfWeek,
+        ?\DateTimeImmutable $weekStartDate,
         array &$errors,
     ): void {
-        $minRestMinutes = $isYouth ? self::YOUTH_MIN_REST_MINUTES : self::ADULT_MIN_REST_MINUTES;
-        $minRestHours = intdiv($minRestMinutes, 60);
-        $lawLabel = $isYouth ? 'JArbSchG' : 'ArbZG';
+        $mondayIsYouth = $dailyIsMinor[1] ?? $isYouth;
 
         $crossWeekViolation = $this->crossWeekRestChecker->evaluate(
             previousWeekLastDayEnd: $previousWeekLastDayEnd,
             previousWeekLastDayOfWeek: $previousWeekLastDayOfWeek,
             mondayEarliestStartMinutes: $dayBounds[1]['earliestStart'] ?? null,
-            isYouth: $isYouth,
+            isYouth: $mondayIsYouth,
+            previousWeekLastDayEndMinutes: $previousWeekLastDayEndMinutes,
+            weekStartDate: $weekStartDate,
         );
         if ($crossWeekViolation !== null) {
             $errors[] = $crossWeekViolation;
+        }
+
+        $mondayLocal = null;
+        if ($weekStartDate !== null) {
+            $tz = new \DateTimeZone('Europe/Berlin');
+            $parsedMonday = \DateTimeImmutable::createFromFormat('!Y-m-d', $weekStartDate->format('Y-m-d'), $tz);
+            if ($parsedMonday !== false) {
+                $mondayLocal = $parsedMonday;
+            }
         }
 
         for ($day = 1; $day < $dayCount; ++$day) {
@@ -254,7 +375,25 @@ final readonly class ShiftValidator
                 continue;
             }
 
-            $restMinutes = (self::MINUTES_PER_DAY - $dayBounds[$day]['latestEnd']) + $dayBounds[$nextDay]['earliestStart'];
+            $restIsYouth = $dailyIsMinor[$nextDay] ?? $isYouth;
+            $minRestMinutes = $restIsYouth ? self::YOUTH_MIN_REST_MINUTES : self::ADULT_MIN_REST_MINUTES;
+            $minRestHours = intdiv($minRestMinutes, 60);
+            $lawLabel = $restIsYouth ? 'JArbSchG' : 'ArbZG';
+
+            if ($mondayLocal !== null) {
+                $prevDayLocal = $mondayLocal->modify(sprintf('+%d days', $day - 1));
+                $nextDayLocal = $mondayLocal->modify(sprintf('+%d days', $nextDay - 1));
+                $prevEndMins = $dayBounds[$day]['latestEnd'];
+                $prevEndAt = $prevEndMins >= self::MINUTES_PER_DAY
+                    ? $prevDayLocal->modify('+1 day')->setTime(0, 0)
+                    : $prevDayLocal->setTime(intdiv($prevEndMins, 60), $prevEndMins % 60);
+                $nextStartMins = $dayBounds[$nextDay]['earliestStart'];
+                $nextStartAt = $nextDayLocal->setTime(intdiv($nextStartMins, 60), $nextStartMins % 60);
+                $restMinutes = intdiv($nextStartAt->getTimestamp() - $prevEndAt->getTimestamp(), 60);
+            } else {
+                $restMinutes = (self::MINUTES_PER_DAY - $dayBounds[$day]['latestEnd']) + $dayBounds[$nextDay]['earliestStart'];
+            }
+
             if ($restMinutes < $minRestMinutes) {
                 $prevLabel = self::DAY_SHORT_LABELS[$day] ?? sprintf('Tag %d', $day);
                 $nextLabel = self::DAY_SHORT_LABELS[$nextDay] ?? sprintf('Tag %d', $nextDay);

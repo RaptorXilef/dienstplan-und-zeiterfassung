@@ -12,9 +12,12 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
+use App\Contracts\TimeTracking\TrackedDaySummary;
+use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\DayEntryRecord;
@@ -52,6 +55,7 @@ use App\ShiftPlanning\Application\View\ScheduleCodeBadgeView;
 use App\ShiftPlanning\Application\View\ShiftBlockView;
 use App\ShiftPlanning\Application\View\ValidationErrorView;
 use App\ShiftPlanning\Application\View\WeekScheduleView;
+use App\ShiftPlanning\Domain\AbsenceCategory;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 use App\ShiftPlanning\Domain\AnnualCounters;
 use App\ShiftPlanning\Domain\AnnualCounterType;
@@ -110,6 +114,7 @@ final readonly class WeekScheduleCalculatorService
         private CrossWeekRestPeriodChecker $crossWeekRestChecker = new CrossWeekRestPeriodChecker(),
         private CoverageSlotDefinitionResolver $coverageSlotResolver = new CoverageSlotDefinitionResolver(),
         private FairnessCounterCalculator $fairnessCalculator = new FairnessCounterCalculator(),
+        private ?TrackedWorkTimeProviderInterface $trackedWorkTimeProvider = null,
     ) {
     }
 
@@ -170,6 +175,8 @@ final readonly class WeekScheduleCalculatorService
         array $availableYears = [],
         bool $requestedShowWeekend = false,
         bool $personalHomeOnly = false,
+        ?\DateTimeImmutable $today = null,
+        ?\DateTimeImmutable $now = null,
     ): WeekScheduleView {
         $detailLevel = $this->policy->resolveDetailLevel($actor, $requestedDetailLevel, $facility->defaultViewDetailLevel);
         $breakMode = $this->mapBreakMode($facility->breakCalculationSetting);
@@ -243,6 +250,43 @@ final readonly class WeekScheduleCalculatorService
             $periodWeeksIncludedKeys[sprintf('%04d-%02d', $periodWeek->year, $periodWeek->week)] = true;
             if ([$periodWeek->year, $periodWeek->week] < [$isoWeek->year, $isoWeek->week]) {
                 $periodWeeksBeforeTarget[] = $periodWeek;
+            }
+        }
+
+        $useTrackedTimeGlobally = $facility->timeTrackingEnabled
+            && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime;
+        $shouldLoadTrackedTime = $facility->timeTrackingEnabled && $this->trackedWorkTimeProvider !== null;
+        $timeTrackingEnabledFromIso = $facility->timeTrackingEnabledFrom?->format('Y-m-d');
+        $todayIso = $today?->format('Y-m-d');
+
+        /** @var array<string, array<string, TrackedDaySummary>> $trackedByStaffAndDate */
+        $trackedByStaffAndDate = [];
+        /** @var array<string, array<string, true>> $openPastPunchDatesByStaff */
+        $openPastPunchDatesByStaff = [];
+        if ($shouldLoadTrackedTime) {
+            $trackedFrom = $activePeriod->startDate;
+            if ($periodWeeksBeforeTarget !== []) {
+                $firstWeekMonday = $periodWeeksBeforeTarget[0]->monday();
+                if ($firstWeekMonday->format('Y-m-d') < $trackedFrom->format('Y-m-d')) {
+                    $trackedFrom = $firstWeekMonday;
+                }
+            } elseif ($isoWeek->monday()->format('Y-m-d') < $trackedFrom->format('Y-m-d')) {
+                $trackedFrom = $isoWeek->monday();
+            }
+            $trackedTo = $isoWeek->sunday();
+
+            $trackedByStaffAndDate = $this->trackedWorkTimeProvider->findConfirmedOrActiveInDateRange(
+                $facility->id,
+                $trackedFrom,
+                $trackedTo,
+            );
+
+            if ($today !== null) {
+                foreach ($this->trackedWorkTimeProvider->findOpenBeforeDateForFacility($facility->id, $today, $now) as $openStaffId => $openDates) {
+                    foreach (array_keys($openDates) as $openDateIso) {
+                        $openPastPunchDatesByStaff[$openStaffId][$openDateIso] = true;
+                    }
+                }
             }
         }
 
@@ -385,6 +429,8 @@ final readonly class WeekScheduleCalculatorService
             $counters = new AnnualCounters();
 
             // Chronological rolling calculation from period start up to target week - 1
+            $staffTrackedDays = $trackedByStaffAndDate[$staffIdString] ?? [];
+            $staffOpenPastPunchDates = $openPastPunchDatesByStaff[$staffIdString] ?? [];
             foreach ($periodWeeksBeforeTarget as $weekIso) {
                 $resolvedPastWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($staff, $weekIso->monday());
                 $weekNotices = $weeksByYearAndNumber[$weekIso->year][$weekIso->week]->facilityDayNotices ?? [];
@@ -394,7 +440,21 @@ final readonly class WeekScheduleCalculatorService
                 $weekResult = $activeBalanceCalculator->calculate(new WeeklyCalculationInput(
                     baseWorkdays: $weekRow->weeklyWorkDaysOverride ?? $resolvedPastWeek->baseWeeklyWorkDays,
                     contractWeeklyHours: $resolvedPastWeek->averageWeeklyHours,
-                    days: $this->buildPersistedDailyEntries($staff, $resolvedPastWeek, $weekRow, $weekNotices, $applyScheduleActualCorrections),
+                    days: $this->buildPersistedDailyEntries(
+                        staff: $staff,
+                        resolvedWeek: $resolvedPastWeek,
+                        isoWeek: $weekIso,
+                        weekRow: $weekRow,
+                        facilityDayNotices: $weekNotices,
+                        applyScheduleActualCorrections: $applyScheduleActualCorrections,
+                        activeAbsenceCatalog: $activeAbsenceCatalog,
+                        trackedDaysByDate: $staffTrackedDays,
+                        openPastPunchDates: $staffOpenPastPunchDates,
+                        useTrackedTimeGlobally: $useTrackedTimeGlobally,
+                        timeTrackingEnabled: $facility->timeTrackingEnabled,
+                        timeTrackingEnabledFromIso: $timeTrackingEnabledFromIso,
+                        todayIso: $todayIso,
+                    ),
                     isYouth: $resolvedPastWeek->anyMinorInWeek,
                     breakMode: $breakMode,
                     previousOvertimeBalance: $overtimeBalance,
@@ -441,7 +501,21 @@ final readonly class WeekScheduleCalculatorService
                 $weeklyWorkDaysOverride = $targetOverrideInput->weeklyWorkDaysOverride;
                 $extraRowVisible = $targetOverrideInput->extraRowVisible;
             } else {
-                $targetData = $this->buildPersistedWeekData($staff, $resolvedTargetWeek, $targetPersistedRow, $targetNotices, $applyScheduleActualCorrections);
+                $targetData = $this->buildPersistedWeekData(
+                    staff: $staff,
+                    resolvedWeek: $resolvedTargetWeek,
+                    isoWeek: $isoWeek,
+                    weekRow: $targetPersistedRow,
+                    facilityDayNotices: $targetNotices,
+                    applyScheduleActualCorrections: $applyScheduleActualCorrections,
+                    activeAbsenceCatalog: $activeAbsenceCatalog,
+                    trackedDaysByDate: $staffTrackedDays,
+                    openPastPunchDates: $staffOpenPastPunchDates,
+                    useTrackedTimeGlobally: $useTrackedTimeGlobally,
+                    timeTrackingEnabled: $facility->timeTrackingEnabled,
+                    timeTrackingEnabledFromIso: $timeTrackingEnabledFromIso,
+                    todayIso: $todayIso,
+                );
                 $weeklyWorkDaysOverride = $targetPersistedRow?->weeklyWorkDaysOverride;
                 $extraRowVisible = $targetPersistedRow->extraRowVisible ?? false;
             }
@@ -460,7 +534,7 @@ final readonly class WeekScheduleCalculatorService
             ));
 
             $previousWeekRowForStaff = $rowsByYearWeekAndStaff[$previousIsoWeek->year][$previousIsoWeek->week][$staffIdString] ?? null;
-            [$prevWeekLastDayEnd, $prevWeekLastDayOfWeek] = $this->extractPreviousWeekLastShiftEnd(
+            [$prevWeekLastDayEndMinutes, $prevWeekLastDayOfWeek] = $this->crossWeekRestChecker->extractPreviousWeekLastShiftEndMinutes(
                 $previousWeekRowForStaff,
                 $applyScheduleActualCorrections,
             );
@@ -469,8 +543,11 @@ final readonly class WeekScheduleCalculatorService
                 draft: new EmployeeWeekDraft($staff->displayName, $targetData['drafts']),
                 knownEmployeeNames: $knownEmployeeNames,
                 isYouth: $resolvedTargetWeek->anyMinorInWeek,
-                previousWeekLastDayEnd: $prevWeekLastDayEnd,
                 previousWeekLastDayOfWeek: $prevWeekLastDayOfWeek,
+                previousWeekLastDayEndMinutes: $prevWeekLastDayEndMinutes,
+                weekStartDate: $isoWeek->monday(),
+                dailyIsMinor: $resolvedTargetWeek->dailyIsMinor,
+                breakMode: $breakMode,
             );
 
             $fairnessBaseEarly = 0;
@@ -550,7 +627,7 @@ final readonly class WeekScheduleCalculatorService
                 includePlanningIntelligence: $includePlanningIntelligence,
                 fairnessBaseEarly: $fairnessBaseEarly,
                 fairnessBaseLate: $fairnessBaseLate,
-                prevWeekLastEndMinutes: $includePlanningIntelligence ? $prevWeekLastDayEnd?->toMinutesSinceMidnight() : null,
+                prevWeekLastEndMinutes: $includePlanningIntelligence ? $prevWeekLastDayEndMinutes : null,
                 prevWeekLastDayOfWeek: $includePlanningIntelligence ? $prevWeekLastDayOfWeek : null,
                 schedulingProfileMeta: $schedulingProfileMeta,
                 previousWeekGhostShifts: $previousWeekGhostShifts,
@@ -630,7 +707,21 @@ final readonly class WeekScheduleCalculatorService
                             applyScheduleActualCorrections: $applyScheduleActualCorrections,
                         );
                     } else {
-                        $targetData = $this->buildPersistedWeekData($proxyStaff, $resolvedSecondedWeek, $targetPersistedRow, $targetNotices, $applyScheduleActualCorrections);
+                        $targetData = $this->buildPersistedWeekData(
+                            staff: $proxyStaff,
+                            resolvedWeek: $resolvedSecondedWeek,
+                            isoWeek: $isoWeek,
+                            weekRow: $targetPersistedRow,
+                            facilityDayNotices: $targetNotices,
+                            applyScheduleActualCorrections: $applyScheduleActualCorrections,
+                            activeAbsenceCatalog: $activeAbsenceCatalog,
+                            trackedDaysByDate: $trackedByStaffAndDate[$staffIdString] ?? [],
+                            openPastPunchDates: $openPastPunchDatesByStaff[$staffIdString] ?? [],
+                            useTrackedTimeGlobally: $useTrackedTimeGlobally,
+                            timeTrackingEnabled: $facility->timeTrackingEnabled,
+                            timeTrackingEnabledFromIso: $timeTrackingEnabledFromIso,
+                            todayIso: $todayIso,
+                        );
                     }
 
                     $secondedBalance = $activeBalanceCalculator->calculate(new WeeklyCalculationInput(
@@ -648,6 +739,9 @@ final readonly class WeekScheduleCalculatorService
                         draft: new EmployeeWeekDraft($proxyStaff->displayName, $targetData['drafts']),
                         knownEmployeeNames: $knownEmployeeNames,
                         isYouth: $resolvedSecondedWeek->anyMinorInWeek,
+                        weekStartDate: $isoWeek->monday(),
+                        dailyIsMinor: $resolvedSecondedWeek->dailyIsMinor,
+                        breakMode: $breakMode,
                     );
 
                     if (
@@ -1108,61 +1202,46 @@ final readonly class WeekScheduleCalculatorService
     }
 
     /**
-     * @param array<int, string> $facilityDayNotices
+     * @param array<int, string>               $facilityDayNotices
+     * @param array<string, TrackedDaySummary> $trackedDaysByDate
+     * @param array<string, true>              $openPastPunchDates
      *
      * @return list<DailyShiftEntry>
      */
     private function buildPersistedDailyEntries(
         StaffMemberRecord $staff,
         ResolvedWeekContract $resolvedWeek,
+        IsoWeek $isoWeek,
         ?EmployeeWeekRecord $weekRow,
         array $facilityDayNotices,
-        bool $applyScheduleActualCorrections = true,
+        bool $applyScheduleActualCorrections,
+        AbsenceCodeCatalog $activeAbsenceCatalog,
+        array $trackedDaysByDate = [],
+        array $openPastPunchDates = [],
+        bool $useTrackedTimeGlobally = false,
+        bool $timeTrackingEnabled = false,
+        ?string $timeTrackingEnabledFromIso = null,
+        ?string $todayIso = null,
     ): array {
         $entries = [];
+        $hasWeeklyWorkDaysOverride = $weekRow?->weeklyWorkDaysOverride !== null;
         for ($day = 1; $day <= 7; ++$day) {
-            $record = $weekRow?->days[$day] ?? null;
-            $isActiveDay = $resolvedWeek->dailyActive[$day];
-            $actualFirst = $applyScheduleActualCorrections ? $this->blockRecordToRange($record?->actualBlock1) : null;
-            $actualSecond = ($applyScheduleActualCorrections && $actualFirst !== null) ? $this->blockRecordToRange($record?->actualBlock2) : null;
-            $additionalRanges = $this->blockRecordsToRanges($record->additionalBlocks ?? []);
-            $actualAdditionalRanges = ($applyScheduleActualCorrections && $actualFirst !== null)
-                ? $this->blockRecordsToRanges($record->actualAdditionalBlocks ?? [])
-                : [];
-            $actualBreak = ($applyScheduleActualCorrections && $actualFirst !== null && $record?->actualBreakCorrectionMinutes !== null)
-                ? Minutes::fromInt($record->actualBreakCorrectionMinutes)
-                : null;
-
-            $isExternal = $isActiveDay && $this->employmentResolver->matchesExternalWorkDay($staff, $record?->dayNote);
-            $externalDuration = ($isExternal && $staff->nonFacilityDayRule?->externalWorkHours !== null)
-                ? Minutes::fromDecimalHours($staff->nonFacilityDayRule->externalWorkHours)
-                : null;
-            $customDailyTarget = (
-                $isActiveDay
-                && $record?->weeklyHoursOverride === null
-                && $resolvedWeek->dailyContracts[$day]->distributionMode === DailyDistributionMode::CustomFixed
-            ) ? Minutes::fromInt($resolvedWeek->dailyTargetNetMinutes[$day]) : null;
-
-            $entries[] = new DailyShiftEntry(
-                firstBlock: $this->blockRecordToRange($record?->block1),
-                secondBlock: $this->blockRecordToRange($record?->block2),
-                note: $record?->dayNote,
-                facilityDayInfo: $facilityDayNotices[$day] ?? null,
-                manualBreakCorrection: Minutes::fromInt($record->manualBreakCorrectionMinutes ?? 0),
-                manualOvertimeCorrectionDecimalHours: $record->manualOvertimeCorrectionDecimal ?? 0.0,
-                manualOvertimeCorrectionTime: Minutes::fromInt($record->manualOvertimeCorrectionMinutes ?? 0),
-                overrideWeeklyTargetHours: $record?->weeklyHoursOverride,
-                actualFirstBlock: $actualFirst,
-                actualSecondBlock: $actualSecond,
-                actualBreakCorrection: $actualBreak,
-                isYouthOverride: $resolvedWeek->dailyIsMinor[$day],
-                isInactiveDay: !$isActiveDay,
-                isExternalWorkDay: $isExternal,
-                externalWorkDayDuration: $externalDuration,
-                phaseWeeklyHours: $isActiveDay ? $resolvedWeek->dailyContracts[$day]->weeklyHours : 0.0,
-                customDailyTarget: $customDailyTarget,
-                additionalBlocks: $additionalRanges,
-                actualAdditionalBlocks: $actualAdditionalRanges,
+            $entries[] = $this->buildSinglePersistedDailyEntry(
+                staff: $staff,
+                resolvedWeek: $resolvedWeek,
+                isoWeek: $isoWeek,
+                day: $day,
+                record: $weekRow?->days[$day] ?? null,
+                facilityDayNotice: $facilityDayNotices[$day] ?? null,
+                applyScheduleActualCorrections: $applyScheduleActualCorrections,
+                activeAbsenceCatalog: $activeAbsenceCatalog,
+                trackedDaysByDate: $trackedDaysByDate,
+                openPastPunchDates: $openPastPunchDates,
+                useTrackedTimeGlobally: $useTrackedTimeGlobally,
+                timeTrackingEnabled: $timeTrackingEnabled,
+                timeTrackingEnabledFromIso: $timeTrackingEnabledFromIso,
+                todayIso: $todayIso,
+                hasWeeklyWorkDaysOverride: $hasWeeklyWorkDaysOverride,
             );
         }
 
@@ -1170,7 +1249,188 @@ final readonly class WeekScheduleCalculatorService
     }
 
     /**
-     * @param array<int, string> $facilityDayNotices
+     * @param array<string, TrackedDaySummary> $trackedDaysByDate
+     * @param array<string, true>              $openPastPunchDates
+     */
+    private function buildSinglePersistedDailyEntry(
+        StaffMemberRecord $staff,
+        ResolvedWeekContract $resolvedWeek,
+        IsoWeek $isoWeek,
+        int $day,
+        ?DayEntryRecord $record,
+        ?string $facilityDayNotice,
+        bool $applyScheduleActualCorrections,
+        AbsenceCodeCatalog $activeAbsenceCatalog,
+        array $trackedDaysByDate,
+        array $openPastPunchDates,
+        bool $useTrackedTimeGlobally,
+        bool $timeTrackingEnabled,
+        ?string $timeTrackingEnabledFromIso,
+        ?string $todayIso,
+        bool $hasWeeklyWorkDaysOverride,
+    ): DailyShiftEntry {
+        $date = $isoWeek->weekday($day);
+        $isoDate = $date->format('Y-m-d');
+        $isActiveDay = $resolvedWeek->dailyActive[$day];
+        $dayIsMinor = $resolvedWeek->dailyIsMinor[$day];
+        $phaseWeeklyHours = $isActiveDay ? $resolvedWeek->dailyContracts[$day]->weeklyHours : 0.0;
+        $phaseWeeklyWorkDays = ($isActiveDay && !$hasWeeklyWorkDaysOverride)
+            ? $resolvedWeek->dailyContracts[$day]->weeklyWorkDays
+            : null;
+        $customDailyTarget = (
+            $isActiveDay
+            && $record?->weeklyHoursOverride === null
+            && $resolvedWeek->dailyContracts[$day]->distributionMode === DailyDistributionMode::CustomFixed
+        ) ? Minutes::fromInt($resolvedWeek->dailyTargetNetMinutes[$day]) : null;
+        $isExternal = $isActiveDay && $this->employmentResolver->matchesExternalWorkDay($staff, $record?->dayNote);
+        $externalDuration = ($isExternal && $staff->nonFacilityDayRule?->externalWorkHours !== null)
+            ? Minutes::fromDecimalHours($staff->nonFacilityDayRule->externalWorkHours)
+            : null;
+
+        $isFlextimeDay = $this->employmentResolver->isFlextimeDayForEmployee($staff, $record, $date);
+        $trackedDay = $trackedDaysByDate[$isoDate] ?? null;
+        $isAfterTrackingStart = $timeTrackingEnabledFromIso === null || $isoDate >= $timeTrackingEnabledFromIso;
+        $isTrackedTimeEffectiveForDate = $useTrackedTimeGlobally && $isAfterTrackingStart;
+        $shouldUseTrackedForDay = $isTrackedTimeEffectiveForDate || ($timeTrackingEnabled && $isFlextimeDay && $isAfterTrackingStart);
+
+        if ($isActiveDay && $shouldUseTrackedForDay && $trackedDay !== null && $this->shouldApplyTrackedDay($record, $facilityDayNotice, $activeAbsenceCatalog, $trackedDay)) {
+            $allTrackedBlocks = $trackedDay->allEffectiveBlocks();
+            $trackedBlock1 = $allTrackedBlocks[0];
+            $trackedBlock2 = $allTrackedBlocks[1] ?? null;
+            $trackedAdditionalBlocks = $trackedDay->additionalBlocks();
+
+            return new DailyShiftEntry(
+                firstBlock: $this->blockRecordToRange($trackedBlock1),
+                secondBlock: $this->blockRecordToRange($trackedBlock2),
+                note: $record?->dayNote,
+                facilityDayInfo: $facilityDayNotice,
+                manualBreakCorrection: Minutes::zero(),
+                manualOvertimeCorrectionDecimalHours: $record->manualOvertimeCorrectionDecimal ?? 0.0,
+                manualOvertimeCorrectionTime: Minutes::fromInt($record->manualOvertimeCorrectionMinutes ?? 0),
+                overrideWeeklyTargetHours: $record?->weeklyHoursOverride,
+                isYouthOverride: $dayIsMinor,
+                isInactiveDay: false,
+                isExternalWorkDay: $isExternal,
+                externalWorkDayDuration: $externalDuration,
+                phaseWeeklyHours: $phaseWeeklyHours,
+                customDailyTarget: $customDailyTarget,
+                additionalBlocks: $this->blockRecordsToRanges($trackedAdditionalBlocks),
+                isTrackedWorkTime: true,
+                trackedGrossMinutesOverride: $trackedDay->resolvedGrossMinutes(),
+                trackedBreakMinutesOverride: $trackedDay->effectiveBreakMinutes,
+                phaseWeeklyWorkDays: $phaseWeeklyWorkDays,
+            );
+        }
+
+        $isWorkLikeUnstamped = $shouldUseTrackedForDay
+            && $record !== null
+            && !$activeAbsenceCatalog->isTrueFullDayAbsence($record->dayNote)
+            && !$activeAbsenceCatalog->isFacilityFreeDay($facilityDayNotice)
+            && (
+                $activeAbsenceCatalog->classify($record->dayNote) === AbsenceCategory::FullPaid
+                || $activeAbsenceCatalog->isWorkLikeInfoNote($record->dayNote)
+                || $this->employmentResolver->matchesExternalWorkDay($staff, $record->dayNote)
+            );
+
+        $isPastDay = $todayIso !== null && $isoDate < $todayIso;
+        $hasOpenPastPunch = isset($openPastPunchDates[$isoDate]);
+        $dayCategory = $activeAbsenceCatalog->classify($record?->dayNote);
+        $hasAbsenceOrExemptCode = $activeAbsenceCatalog->isFacilityFreeDay($facilityDayNotice)
+            || $activeAbsenceCatalog->isTrueFullDayAbsence($record?->dayNote)
+            || (
+                $dayCategory !== null && (
+                    $dayCategory === AbsenceCategory::FullPaid
+                    || $dayCategory->isPartialPaid()
+                    || $dayCategory === AbsenceCategory::NonWorkingDayTargetReduction
+                    || $dayCategory === AbsenceCategory::UnpaidNoTargetReduction
+                )
+            )
+            || $activeAbsenceCatalog->isWorkLikeInfoNote($record?->dayNote)
+            || ($record !== null && $this->employmentResolver->matchesExternalWorkDay($staff, $record->dayNote));
+
+        $hasPlannedBlocks = $record !== null
+            && $day <= 5
+            && (
+                $record->block1 !== null
+                || $record->block2 !== null
+                || $record->additionalBlocks !== []
+            );
+
+        $isUnpunchedPastRegularShift = $isActiveDay
+            && $isTrackedTimeEffectiveForDate
+            && $isPastDay
+            && $trackedDay === null
+            && !$hasOpenPastPunch
+            && !$hasAbsenceOrExemptCode
+            && $hasPlannedBlocks;
+
+        $isTimeOnlyProfile = !$staff->isScheduledInRoster;
+        $hasExpectedContractWorkday = ($day <= 5 || $resolvedWeek->dailyTargetNetMinutes[$day] > 0)
+            && $resolvedWeek->dailyTargetNetMinutes[$day] > 0;
+        $isUnpunchedExpectedWorkday = $isActiveDay
+            && $shouldUseTrackedForDay
+            && $isPastDay
+            && $trackedDay === null
+            && !$hasOpenPastPunch
+            && !$hasAbsenceOrExemptCode
+            && !$hasPlannedBlocks
+            && ($isTimeOnlyProfile || $isFlextimeDay)
+            && $hasExpectedContractWorkday;
+
+        $suppressPlannedBlocks = $isWorkLikeUnstamped || $isUnpunchedPastRegularShift;
+
+        $actualFirst = (!$suppressPlannedBlocks && $applyScheduleActualCorrections) ? $this->blockRecordToRange($record?->actualBlock1) : null;
+        $actualSecond = ($actualFirst !== null) ? $this->blockRecordToRange($record?->actualBlock2) : null;
+        $additionalRanges = $suppressPlannedBlocks ? [] : $this->blockRecordsToRanges($record->additionalBlocks ?? []);
+        $actualAdditionalRanges = ($actualFirst !== null)
+            ? $this->blockRecordsToRanges($record->actualAdditionalBlocks ?? [])
+            : [];
+        $actualBreak = ($actualFirst !== null && $record?->actualBreakCorrectionMinutes !== null)
+            ? Minutes::fromInt($record->actualBreakCorrectionMinutes)
+            : null;
+
+        return new DailyShiftEntry(
+            firstBlock: $suppressPlannedBlocks ? null : $this->blockRecordToRange($record?->block1),
+            secondBlock: $suppressPlannedBlocks ? null : $this->blockRecordToRange($record?->block2),
+            note: $record?->dayNote,
+            facilityDayInfo: $facilityDayNotice,
+            manualBreakCorrection: Minutes::fromInt($record->manualBreakCorrectionMinutes ?? 0),
+            manualOvertimeCorrectionDecimalHours: $record->manualOvertimeCorrectionDecimal ?? 0.0,
+            manualOvertimeCorrectionTime: Minutes::fromInt($record->manualOvertimeCorrectionMinutes ?? 0),
+            overrideWeeklyTargetHours: $record?->weeklyHoursOverride,
+            actualFirstBlock: $actualFirst,
+            actualSecondBlock: $actualSecond,
+            actualBreakCorrection: $actualBreak,
+            isYouthOverride: $dayIsMinor,
+            isInactiveDay: !$isActiveDay,
+            isExternalWorkDay: $isExternal,
+            externalWorkDayDuration: $externalDuration,
+            phaseWeeklyHours: $phaseWeeklyHours,
+            customDailyTarget: $customDailyTarget,
+            additionalBlocks: $additionalRanges,
+            actualAdditionalBlocks: $actualAdditionalRanges,
+            hasUnstampedScheduledShift: ($suppressPlannedBlocks && $hasPlannedBlocks) || $isUnpunchedExpectedWorkday,
+            phaseWeeklyWorkDays: $phaseWeeklyWorkDays,
+        );
+    }
+
+    private function shouldApplyTrackedDay(
+        ?DayEntryRecord $scheduleRecord,
+        ?string $facilityDayNotice,
+        AbsenceCodeCatalog $catalog,
+        TrackedDaySummary $trackedDay,
+    ): bool {
+        if ($catalog->isFacilityFreeDay($facilityDayNotice)) {
+            return $trackedDay->continuesFromPreviousDay;
+        }
+
+        return !$catalog->isTrueFullDayAbsence($scheduleRecord?->dayNote);
+    }
+
+    /**
+     * @param array<int, string>               $facilityDayNotices
+     * @param array<string, TrackedDaySummary> $trackedDaysByDate
+     * @param array<string, true>              $openPastPunchDates
      *
      * @return array{
      *     entries: list<DailyShiftEntry>,
@@ -1203,13 +1463,22 @@ final readonly class WeekScheduleCalculatorService
     private function buildPersistedWeekData(
         StaffMemberRecord $staff,
         ResolvedWeekContract $resolvedWeek,
+        IsoWeek $isoWeek,
         ?EmployeeWeekRecord $weekRow,
         array $facilityDayNotices,
-        bool $applyScheduleActualCorrections = true,
+        bool $applyScheduleActualCorrections,
+        AbsenceCodeCatalog $activeAbsenceCatalog,
+        array $trackedDaysByDate = [],
+        array $openPastPunchDates = [],
+        bool $useTrackedTimeGlobally = false,
+        bool $timeTrackingEnabled = false,
+        ?string $timeTrackingEnabledFromIso = null,
+        ?string $todayIso = null,
     ): array {
         $entries = [];
         $drafts = [];
         $dayStates = [];
+        $hasWeeklyWorkDaysOverride = $weekRow?->weeklyWorkDaysOverride !== null;
 
         for ($day = 1; $day <= 7; ++$day) {
             $record = $weekRow?->days[$day] ?? null;
@@ -1220,40 +1489,25 @@ final readonly class WeekScheduleCalculatorService
             $actualFirstRange = $this->blockRecordToRange($record?->actualBlock1);
             $actualSecondRange = $actualFirstRange !== null ? $this->blockRecordToRange($record?->actualBlock2) : null;
             $actualAdditionalRanges = $actualFirstRange !== null ? $this->blockRecordsToRanges($record->actualAdditionalBlocks ?? []) : [];
-            $actualBreakCorrection = ($actualFirstRange !== null && $record?->actualBreakCorrectionMinutes !== null)
-                ? Minutes::fromInt($record->actualBreakCorrectionMinutes)
-                : null;
 
             $isExternal = $isActiveDay && $this->employmentResolver->matchesExternalWorkDay($staff, $record?->dayNote);
-            $externalDuration = ($isExternal && $staff->nonFacilityDayRule?->externalWorkHours !== null)
-                ? Minutes::fromDecimalHours($staff->nonFacilityDayRule->externalWorkHours)
-                : null;
-            $customDailyTarget = (
-                $isActiveDay
-                && $record?->weeklyHoursOverride === null
-                && $resolvedWeek->dailyContracts[$day]->distributionMode === DailyDistributionMode::CustomFixed
-            ) ? Minutes::fromInt($resolvedWeek->dailyTargetNetMinutes[$day]) : null;
 
-            $entries[] = new DailyShiftEntry(
-                firstBlock: $firstRange,
-                secondBlock: $secondRange,
-                note: $record?->dayNote,
-                facilityDayInfo: $facilityDayNotices[$day] ?? null,
-                manualBreakCorrection: Minutes::fromInt($record->manualBreakCorrectionMinutes ?? 0),
-                manualOvertimeCorrectionDecimalHours: $record->manualOvertimeCorrectionDecimal ?? 0.0,
-                manualOvertimeCorrectionTime: Minutes::fromInt($record->manualOvertimeCorrectionMinutes ?? 0),
-                overrideWeeklyTargetHours: $record?->weeklyHoursOverride,
-                actualFirstBlock: $applyScheduleActualCorrections ? $actualFirstRange : null,
-                actualSecondBlock: $applyScheduleActualCorrections ? $actualSecondRange : null,
-                actualBreakCorrection: $applyScheduleActualCorrections ? $actualBreakCorrection : null,
-                isYouthOverride: $resolvedWeek->dailyIsMinor[$day],
-                isInactiveDay: !$isActiveDay,
-                isExternalWorkDay: $isExternal,
-                externalWorkDayDuration: $externalDuration,
-                phaseWeeklyHours: $isActiveDay ? $resolvedWeek->dailyContracts[$day]->weeklyHours : 0.0,
-                customDailyTarget: $customDailyTarget,
-                additionalBlocks: $additionalRanges,
-                actualAdditionalBlocks: $applyScheduleActualCorrections ? $actualAdditionalRanges : [],
+            $entries[] = $this->buildSinglePersistedDailyEntry(
+                staff: $staff,
+                resolvedWeek: $resolvedWeek,
+                isoWeek: $isoWeek,
+                day: $day,
+                record: $record,
+                facilityDayNotice: $facilityDayNotices[$day] ?? null,
+                applyScheduleActualCorrections: $applyScheduleActualCorrections,
+                activeAbsenceCatalog: $activeAbsenceCatalog,
+                trackedDaysByDate: $trackedDaysByDate,
+                openPastPunchDates: $openPastPunchDates,
+                useTrackedTimeGlobally: $useTrackedTimeGlobally,
+                timeTrackingEnabled: $timeTrackingEnabled,
+                timeTrackingEnabledFromIso: $timeTrackingEnabledFromIso,
+                todayIso: $todayIso,
+                hasWeeklyWorkDaysOverride: $hasWeeklyWorkDaysOverride,
             );
 
             $drafts[] = new DailyShiftDraft(
@@ -1484,6 +1738,9 @@ final readonly class WeekScheduleCalculatorService
                 customDailyTarget: $customDailyTarget,
                 additionalBlocks: $additionalRanges,
                 actualAdditionalBlocks: $applyScheduleActualCorrections ? $actualAdditionalRanges : [],
+                phaseWeeklyWorkDays: ($isActiveDay && $input->weeklyWorkDaysOverride === null)
+                    ? $resolvedWeek->dailyContracts[$day]->weeklyWorkDays
+                    : null,
             );
 
             $drafts[] = new DailyShiftDraft(
@@ -2117,8 +2374,13 @@ final readonly class WeekScheduleCalculatorService
             return null;
         }
 
+        $start = new TimeOfDay($record->startHour, $record->startMinute);
+        if ($record->endHour === 24 && $record->endMinute === 0) {
+            return TimeRange::untilMidnight($start);
+        }
+
         return new TimeRange(
-            start: new TimeOfDay($record->startHour, $record->startMinute),
+            start: $start,
             end: new TimeOfDay($record->endHour, $record->endMinute),
         );
     }
@@ -2132,29 +2394,13 @@ final readonly class WeekScheduleCalculatorService
     {
         $ranges = [];
         foreach ($records as $record) {
-            $ranges[] = new TimeRange(
-                start: new TimeOfDay($record->startHour, $record->startMinute),
-                end: new TimeOfDay($record->endHour, $record->endMinute),
-            );
+            $range = $this->blockRecordToRange($record);
+            if ($range !== null) {
+                $ranges[] = $range;
+            }
         }
 
         return $ranges;
-    }
-
-    /**
-     * Extracts the latest valid shift end time from the previous week (preferring Sunday=7,
-     * then Saturday=6, then Friday=5) so Monday rest-period validation detects Sunday->Monday conflicts.
-     *
-     * @return array{0: ?TimeOfDay, 1: ?int}
-     */
-    private function extractPreviousWeekLastShiftEnd(
-        ?EmployeeWeekRecord $previousWeekRow,
-        bool $applyScheduleActualCorrections,
-    ): array {
-        return $this->crossWeekRestChecker->extractPreviousWeekLastShiftEnd(
-            $previousWeekRow,
-            $applyScheduleActualCorrections,
-        );
     }
 
     /**

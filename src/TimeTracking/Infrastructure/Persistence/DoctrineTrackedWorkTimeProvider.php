@@ -110,6 +110,7 @@ final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeP
                     continuesFromPreviousDay: $slice->continuesFromPreviousDay,
                     overnightSourceDateIso: $slice->overnightSourceDateIso,
                     overnightTargetDateIso: $slice->overnightTargetDateIso,
+                    grossMinutes: $slice->grossMinutes ?? ($slice->netMinutes + $slice->effectiveBreakMinutes),
                 );
 
                 if (isset($byStaffAndDate[$staffIdStr][$slice->dateIso])) {
@@ -248,6 +249,7 @@ final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeP
             continuesFromPreviousDay: $existing->continuesFromPreviousDay || $incoming->continuesFromPreviousDay,
             overnightSourceDateIso: $existing->overnightSourceDateIso ?? $incoming->overnightSourceDateIso,
             overnightTargetDateIso: $existing->overnightTargetDateIso ?? $incoming->overnightTargetDateIso,
+            grossMinutes: $existing->resolvedGrossMinutes() + $incoming->resolvedGrossMinutes(),
         );
     }
 

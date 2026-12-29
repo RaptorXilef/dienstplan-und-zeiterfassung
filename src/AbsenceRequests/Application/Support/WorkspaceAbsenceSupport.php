@@ -401,7 +401,7 @@ final readonly class WorkspaceAbsenceSupport
 
         $overtime = Minutes::fromInt($staff->overtimeCarryoverMinutes);
         $accounts = new RollingAccounts(
-            vacationDays: $staff->annualLeaveDays + $staff->carryoverLeaveDays,
+            vacationDays: round($staff->annualLeaveDays + $staff->additionalLeaveDays + $staff->carryoverLeaveDays, 2),
             azvDays: $staff->azvDays,
             regenerationDays: $staff->regenerationDays,
         );
@@ -475,8 +475,13 @@ final readonly class WorkspaceAbsenceSupport
             return null;
         }
 
+        $start = new TimeOfDay($record->startHour, $record->startMinute);
+        if ($record->endHour === 24 && $record->endMinute === 0) {
+            return TimeRange::untilMidnight($start);
+        }
+
         return new TimeRange(
-            start: new TimeOfDay($record->startHour, $record->startMinute),
+            start: $start,
             end: new TimeOfDay($record->endHour, $record->endMinute),
         );
     }

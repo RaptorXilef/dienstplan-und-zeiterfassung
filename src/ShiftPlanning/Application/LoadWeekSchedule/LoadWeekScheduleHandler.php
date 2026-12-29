@@ -67,6 +67,8 @@ final readonly class LoadWeekScheduleHandler
             availableYears: $resolved['availableYears'],
             requestedShowWeekend: $query->requestedShowWeekend,
             personalHomeOnly: $query->personalHomeOnly,
+            today: $this->clock?->today(),
+            now: $this->clock?->now(),
         );
     }
 }

@@ -142,20 +142,31 @@ final readonly class BreakCalculator
         );
 
         $totalWorked = Minutes::zero();
-        $intrinsicBlockBreak = Minutes::zero();
         foreach ($allBlocks as $block) {
-            $duration = $block->duration();
-            $totalWorked = $totalWorked->add($duration);
-            $intrinsicBlockBreak = $intrinsicBlockBreak->add($this->lookupTableBreak($duration, $isYouth, $mode));
+            $totalWorked = $totalWorked->add($block->duration());
         }
 
+        $intrinsicBlockBreak = Minutes::zero();
         $creditedGapMinutes = Minutes::zero();
         $blockCount = count($allBlocks);
-        for ($i = 1; $i < $blockCount; ++$i) {
-            $gap = $allBlocks[$i - 1]->gapTo($allBlocks[$i]);
-            if ($this->isGapCredited($gap->toSeconds())) {
-                $creditedGapMinutes = $creditedGapMinutes->add($gap);
+        if ($blockCount > 0) {
+            $currentStretchMinutes = $allBlocks[0]->duration()->value;
+            for ($i = 1; $i < $blockCount; ++$i) {
+                $gap = $allBlocks[$i - 1]->gapTo($allBlocks[$i]);
+                $blockMinutes = $allBlocks[$i]->duration()->value;
+                if ($this->isGapCredited($gap->toSeconds())) {
+                    $intrinsicBlockBreak = $intrinsicBlockBreak->add(
+                        $this->lookupTableBreak(Minutes::fromInt($currentStretchMinutes), $isYouth, $mode),
+                    );
+                    $currentStretchMinutes = $blockMinutes;
+                    $creditedGapMinutes = $creditedGapMinutes->add($gap);
+                } else {
+                    $currentStretchMinutes += $blockMinutes;
+                }
             }
+            $intrinsicBlockBreak = $intrinsicBlockBreak->add(
+                $this->lookupTableBreak(Minutes::fromInt($currentStretchMinutes), $isYouth, $mode),
+            );
         }
 
         $dayTableBreak = $this->lookupTableBreak($totalWorked, $isYouth, $mode);

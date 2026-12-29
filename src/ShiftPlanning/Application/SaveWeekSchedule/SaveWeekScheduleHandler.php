@@ -317,6 +317,8 @@ final readonly class SaveWeekScheduleHandler
             snapshotsByYear: $snapshotsByYear,
             availableYears: $resolved['availableYears'],
             requestedShowWeekend: $command->requestedShowWeekend,
+            today: $this->clock?->today(),
+            now: $this->clock?->now(),
         );
 
         return new SaveWeekScheduleResult($view, $isDirty);
@@ -685,6 +687,7 @@ final readonly class SaveWeekScheduleHandler
             draft: new EmployeeWeekDraft($employeeName, $actualDraftDays),
             knownEmployeeNames: [$employeeName],
             checkRestPeriods: false,
+            checkLegalLimits: false,
         );
         if (!$actualValidation->isValid()) {
             throw new ScheduleInputValidationException(sprintf('%s: %s', $employeeName, $actualValidation->errors[0]->message));

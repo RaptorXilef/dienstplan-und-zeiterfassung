@@ -34,6 +34,8 @@ final readonly class LiveDayWorkSummaryCalculator
         bool $isFlextimeDay = false,
         ?int $flextimeDailyTargetNetMinutes = null,
         ?string $flextimeLabel = null,
+        bool $isTimeOnlyProfile = false,
+        ?int $contractDailyTargetNetMinutes = null,
     ): LiveDayWorkSummary {
         [$plannedWindowLabel, $plannedTargetNetMinutes, $plannedGrossMinutes] = $this->resolvePlannedShiftMetrics(
             $plannedShift,
@@ -42,6 +44,8 @@ final readonly class LiveDayWorkSummaryCalculator
             $isFlextimeDay,
             $flextimeDailyTargetNetMinutes,
             $flextimeLabel,
+            $isTimeOnlyProfile,
+            $contractDailyTargetNetMinutes,
         );
 
         $isLiveProjection = $state->status === PunchSessionStatus::Working
@@ -142,6 +146,8 @@ final readonly class LiveDayWorkSummaryCalculator
         bool $isFlextimeDay = false,
         ?int $flextimeDailyTargetNetMinutes = null,
         ?string $flextimeLabel = null,
+        bool $isTimeOnlyProfile = false,
+        ?int $contractDailyTargetNetMinutes = null,
     ): array {
         if ($plannedShift === null) {
             if ($isFlextimeDay) {
@@ -153,6 +159,12 @@ final readonly class LiveDayWorkSummaryCalculator
                     : sprintf('Tages-Soll (Gleitzeit): %s', $formattedTarget);
 
                 return [$label, $targetMinutes, null];
+            }
+
+            if ($isTimeOnlyProfile && $contractDailyTargetNetMinutes !== null && $contractDailyTargetNetMinutes > 0) {
+                $formattedTarget = sprintf('%02d:%02d', intdiv($contractDailyTargetNetMinutes, 60), $contractDailyTargetNetMinutes % 60);
+
+                return [sprintf('Tages-Soll (Vertrag): %s', $formattedTarget), $contractDailyTargetNetMinutes, null];
             }
 
             return [self::NO_PLANNED_SHIFT_LABEL, 0, null];

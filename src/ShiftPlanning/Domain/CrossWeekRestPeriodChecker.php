@@ -33,11 +33,11 @@ final readonly class CrossWeekRestPeriodChecker
 
     /**
      * Extracts the latest valid shift end time from the previous week (preferring Sunday=7,
-     * then Saturday=6, then Friday=5) so Monday rest-period validation detects cross-week conflicts.
+     * then Saturday=6, then Friday=5) as exact minutes since midnight (0..1440, supporting 24:00).
      *
-     * @return array{0: ?TimeOfDay, 1: ?int}
+     * @return array{0: ?int, 1: ?int}
      */
-    public function extractPreviousWeekLastShiftEnd(
+    public function extractPreviousWeekLastShiftEndMinutes(
         ?EmployeeWeekRecord $previousWeekRow,
         bool $applyScheduleActualCorrections,
     ): array {
@@ -56,24 +56,25 @@ final readonly class CrossWeekRestPeriodChecker
                 : $entry->allPlannedBlocks();
 
             $latestMinutes = -1;
-            $latestEnd = null;
             foreach ($blocks as $block) {
-                $range = new TimeRange(
-                    start: new TimeOfDay($block->startHour, $block->startMinute),
-                    end: new TimeOfDay($block->endHour, $block->endMinute),
-                );
+                $start = new TimeOfDay($block->startHour, $block->startMinute);
+                $range = ($block->endHour === 24 && $block->endMinute === 0)
+                    ? TimeRange::untilMidnight($start)
+                    : new TimeRange(
+                        start: $start,
+                        end: new TimeOfDay($block->endHour, $block->endMinute),
+                    );
                 if (!$range->isValid()) {
                     continue;
                 }
-                $endMinutes = $range->end->toMinutesSinceMidnight();
+                $endMinutes = $range->endMinutes();
                 if ($endMinutes > $latestMinutes) {
                     $latestMinutes = $endMinutes;
-                    $latestEnd = $range->end;
                 }
             }
 
-            if ($latestEnd !== null) {
-                return [$latestEnd, $day];
+            if ($latestMinutes >= 0) {
+                return [$latestMinutes, $day];
             }
         }
 
@@ -81,17 +82,49 @@ final readonly class CrossWeekRestPeriodChecker
     }
 
     /**
+     * Extracts the latest valid shift end time from the previous week (preferring Sunday=7,
+     * then Saturday=6, then Friday=5) so Monday rest-period validation detects cross-week conflicts.
+     * Note: 24:00 is represented as 23:59 in TimeOfDay; prefer extractPreviousWeekLastShiftEndMinutes() for exact 1440m.
+     *
+     * @return array{0: ?TimeOfDay, 1: ?int}
+     */
+    public function extractPreviousWeekLastShiftEnd(
+        ?EmployeeWeekRecord $previousWeekRow,
+        bool $applyScheduleActualCorrections,
+    ): array {
+        [$latestMinutes, $day] = $this->extractPreviousWeekLastShiftEndMinutes(
+            $previousWeekRow,
+            $applyScheduleActualCorrections,
+        );
+
+        if ($latestMinutes === null || $day === null) {
+            return [null, null];
+        }
+
+        if ($latestMinutes >= self::MINUTES_PER_DAY) {
+            return [new TimeOfDay(23, 59), $day];
+        }
+
+        return [TimeOfDay::fromMinutesSinceMidnight($latestMinutes), $day];
+    }
+
+    /**
      * Evaluates the rest interval between the last worked day of the previous week and
-     * Monday's earliest shift start in the current week.
+     * Monday's earliest shift start in the current week. When $weekStartDate (Monday) is provided,
+     * elapsed rest is computed DST-aware in Europe/Berlin timezone.
      */
     public function evaluate(
         ?TimeOfDay $previousWeekLastDayEnd,
         ?int $previousWeekLastDayOfWeek,
         ?int $mondayEarliestStartMinutes,
         bool $isYouth,
+        ?int $previousWeekLastDayEndMinutes = null,
+        ?\DateTimeImmutable $weekStartDate = null,
     ): ?ShiftValidationError {
+        $prevEndMinutes = $previousWeekLastDayEndMinutes ?? $previousWeekLastDayEnd?->toMinutesSinceMidnight();
+
         if (
-            $previousWeekLastDayEnd === null
+            $prevEndMinutes === null
             || $previousWeekLastDayOfWeek === null
             || $previousWeekLastDayOfWeek < 1
             || $previousWeekLastDayOfWeek > 7
@@ -104,11 +137,27 @@ final readonly class CrossWeekRestPeriodChecker
         $minRestHours = intdiv($minRestMinutes, 60);
         $lawLabel = $isYouth ? 'JArbSchG' : 'ArbZG';
 
-        $prevEndMinutes = $previousWeekLastDayEnd->toMinutesSinceMidnight();
-        $intermediateDays = 7 - $previousWeekLastDayOfWeek;
-        $restMinutes = (self::MINUTES_PER_DAY - $prevEndMinutes)
-            + ($intermediateDays * self::MINUTES_PER_DAY)
-            + $mondayEarliestStartMinutes;
+        $restMinutes = null;
+        if ($weekStartDate !== null) {
+            $tz = new \DateTimeZone('Europe/Berlin');
+            $mondayLocal = \DateTimeImmutable::createFromFormat('!Y-m-d', $weekStartDate->format('Y-m-d'), $tz);
+            if ($mondayLocal !== false) {
+                $daysBack = 8 - $previousWeekLastDayOfWeek;
+                $prevDayLocal = $mondayLocal->modify(sprintf('-%d days', $daysBack));
+                $prevEndAt = $prevEndMinutes >= self::MINUTES_PER_DAY
+                    ? $prevDayLocal->modify('+1 day')->setTime(0, 0)
+                    : $prevDayLocal->setTime(intdiv($prevEndMinutes, 60), $prevEndMinutes % 60);
+                $mondayStartAt = $mondayLocal->setTime(intdiv($mondayEarliestStartMinutes, 60), $mondayEarliestStartMinutes % 60);
+                $restMinutes = intdiv($mondayStartAt->getTimestamp() - $prevEndAt->getTimestamp(), 60);
+            }
+        }
+
+        if ($restMinutes === null) {
+            $intermediateDays = 7 - $previousWeekLastDayOfWeek;
+            $restMinutes = (self::MINUTES_PER_DAY - $prevEndMinutes)
+                + ($intermediateDays * self::MINUTES_PER_DAY)
+                + $mondayEarliestStartMinutes;
+        }
 
         if ($restMinutes >= $minRestMinutes) {
             return null;

@@ -11,6 +11,7 @@ final readonly class WeeklyBalanceCalculator
 {
     private AbsenceCodeCatalog $catalog;
     private DailyWorkTimeCalculator $dailyCalculator;
+    private BreakCalculator $breakCalculator;
 
     public function __construct(
         ?AbsenceCodeCatalog $catalog = null,
@@ -21,7 +22,8 @@ final readonly class WeeklyBalanceCalculator
             ? new AbsenceCodeCatalog($customCatalog)
             : ($catalog ?? new AbsenceCodeCatalog());
         $this->catalog = $resolvedCatalog;
-        $this->dailyCalculator = $dailyCalculator ?? new DailyWorkTimeCalculator($resolvedCatalog);
+        $this->breakCalculator = new BreakCalculator($resolvedCatalog);
+        $this->dailyCalculator = $dailyCalculator ?? new DailyWorkTimeCalculator($resolvedCatalog, $this->breakCalculator);
     }
 
     public function calculate(
@@ -31,8 +33,11 @@ final readonly class WeeklyBalanceCalculator
         $activeCatalog = $customCatalog !== null
             ? new AbsenceCodeCatalog($customCatalog)
             : $this->catalog;
+        $activeBreakCalculator = $customCatalog !== null
+            ? new BreakCalculator($activeCatalog)
+            : $this->breakCalculator;
         $activeDailyCalculator = $customCatalog !== null
-            ? new DailyWorkTimeCalculator($activeCatalog)
+            ? new DailyWorkTimeCalculator($activeCatalog, $activeBreakCalculator)
             : $this->dailyCalculator;
 
         $isEmptyWeek = true;
@@ -55,14 +60,18 @@ final readonly class WeeklyBalanceCalculator
             }
         }
 
-        $effectiveWorkdays = max(0, $input->baseWorkdays - $targetReductionDays);
+        $effectiveWorkdays = max(0, min($input->baseWorkdays, WeeklyCalculationInput::WORKDAYS_PER_WEEK - $targetReductionDays));
 
         /** @var list<Minutes> $dailyTargets */
         $dailyTargets = [];
         /** @var list<DailyWorkTimeResult> $dailyResults */
         $dailyResults = [];
 
-        $weeklyHoursSum = 0.0;
+        $customTargetMinutesSum = 0;
+        $evenActiveWeekdayCount = 0;
+        $evenWeeklyHoursSum = 0.0;
+        $evenDailyTargetsSum = 0;
+        $evenMaxPhaseHours = 0.0;
         $weeklyActual = Minutes::zero();
 
         $vacationUsed = 0.0;
@@ -77,51 +86,66 @@ final readonly class WeeklyBalanceCalculator
 
         foreach ($input->days as $index => $day) {
             $isWeekendDay = $index >= WeeklyCalculationInput::WORKDAYS_PER_WEEK;
+            $isCustomWeekendTarget = $isWeekendDay
+                && $day->customDailyTarget !== null
+                && $day->customDailyTarget->isPositive();
 
-            if ($day->isInactiveDay || $isWeekendDay) {
-                // Weekend days (Sat/Sun) never inflate a Mo-Fr employee's contract target (Soll = 0);
-                // any net worked hours on Sat/Sun add directly to Ist and build up overtime.
+            if ($day->isInactiveDay || ($isWeekendDay && !$isCustomWeekendTarget)) {
+                // Weekend days (Sat/Sun) never inflate a Mo-Fr employee's contract target (Soll = 0)
+                // unless explicitly configured in a CustomFixed weekday profile.
                 $dailyTarget = Minutes::zero();
+            } elseif ($day->customDailyTarget !== null) {
+                $dailyTarget = $day->customDailyTarget;
+                $customTargetMinutesSum += $dailyTarget->value;
             } else {
                 $dayWeeklyHours = $day->overrideWeeklyTargetHours ?? $day->phaseWeeklyHours ?? $input->contractWeeklyHours;
-                $weeklyHoursSum += $dayWeeklyHours;
-
-                if ($day->customDailyTarget !== null) {
-                    $dailyTarget = $day->customDailyTarget;
-                } else {
-                    $dailyTarget = $effectiveWorkdays > 0
-                        ? Minutes::fromDecimalHours($dayWeeklyHours / $effectiveWorkdays)
-                        : Minutes::zero();
-                }
+                $dayBaseWorkdays = $day->phaseWeeklyWorkDays ?? $input->baseWorkdays;
+                $dayEffectiveWorkdays = max(0, min($dayBaseWorkdays, WeeklyCalculationInput::WORKDAYS_PER_WEEK - $targetReductionDays));
+                $dailyTarget = $dayEffectiveWorkdays > 0
+                    ? Minutes::fromDecimalHours($dayWeeklyHours / $dayEffectiveWorkdays)
+                    : Minutes::zero();
+                ++$evenActiveWeekdayCount;
+                $evenWeeklyHoursSum += $dayWeeklyHours;
+                $evenDailyTargetsSum += $dailyTarget->value;
+                $evenMaxPhaseHours = max($evenMaxPhaseHours, $dayWeeklyHours);
             }
 
             $dailyTargets[] = $dailyTarget;
 
+            $dayIsYouth = $day->isYouthOverride ?? $input->isYouth;
             $dayResult = $activeDailyCalculator->calculate(
                 entry: $day,
                 dailyTarget: $dailyTarget,
-                isYouth: $day->isYouthOverride ?? $input->isYouth,
+                isYouth: $dayIsYouth,
                 breakMode: $input->breakMode,
             );
 
             $dailyResults[] = $dayResult;
             $weeklyActual = $weeklyActual->add($dayResult->netTime);
 
-            if ($day->isInactiveDay || $isWeekendDay) {
+            $isNonTargetWeekend = $isWeekendDay && !$isCustomWeekendTarget;
+            if ($day->isInactiveDay || $isNonTargetWeekend || $activeCatalog->isFacilityFreeDay($day->facilityDayInfo)) {
                 continue;
             }
 
             $accountType = $activeCatalog->rollingAccountType($day->note);
             if ($accountType !== null && $dayResult->absenceCategory !== null) {
+                $effectiveWorkedForDeduction = $this->resolveNetWorkedForFullPaidDeduction(
+                    entry: $day,
+                    dayResult: $dayResult,
+                    isYouth: $dayIsYouth,
+                    breakMode: $input->breakMode,
+                    breakCalculator: $activeBreakCalculator,
+                );
                 $customDeduction = $activeCatalog->rollingAccountDeductionOverride(
                     $day->note,
                     $dailyTarget,
-                    $dayResult->workedTime,
+                    $effectiveWorkedForDeduction,
                 );
                 $deduction = $customDeduction ?? $this->calculateAccountDeduction(
                     $dayResult->absenceCategory,
                     $dailyTarget,
-                    $dayResult->workedTime,
+                    $effectiveWorkedForDeduction,
                 );
 
                 match ($accountType) {
@@ -146,9 +170,23 @@ final readonly class WeeklyBalanceCalculator
             }
         }
 
-        $weeklyTarget = (!$anyActiveDay || $isEmptyWeek)
-            ? Minutes::zero()
-            : Minutes::fromDecimalHours($weeklyHoursSum / WeeklyCalculationInput::WORKDAYS_PER_WEEK);
+        if (!$anyActiveDay || $isEmptyWeek) {
+            $weeklyTarget = Minutes::zero();
+        } else {
+            $evenTargetMinutes = 0;
+            if ($evenActiveWeekdayCount === WeeklyCalculationInput::WORKDAYS_PER_WEEK) {
+                $evenTargetMinutes = Minutes::fromDecimalHours(
+                    $evenWeeklyHoursSum / WeeklyCalculationInput::WORKDAYS_PER_WEEK,
+                )->value;
+            } elseif ($evenActiveWeekdayCount > 0) {
+                $evenTargetMinutes = min(
+                    $evenDailyTargetsSum,
+                    Minutes::fromDecimalHours($evenMaxPhaseHours)->value,
+                );
+            }
+
+            $weeklyTarget = Minutes::fromInt($customTargetMinutesSum + $evenTargetMinutes);
+        }
 
         $overtimeCredit = Minutes::fromInt($input->overtimeCreditMinutes);
         $weeklyDelta = $weeklyActual->subtract($weeklyTarget)->add($overtimeCredit);
@@ -184,6 +222,28 @@ final readonly class WeeklyBalanceCalculator
             weeklyCounters: $weeklyCounters,
             overtimeCredit: $overtimeCredit,
         );
+    }
+
+    private function resolveNetWorkedForFullPaidDeduction(
+        DailyShiftEntry $entry,
+        DailyWorkTimeResult $dayResult,
+        bool $isYouth,
+        BreakCalculationMode $breakMode,
+        BreakCalculator $breakCalculator,
+    ): Minutes {
+        if ($dayResult->absenceCategory !== AbsenceCategory::FullPaid || !$dayResult->workedTime->isPositive()) {
+            return $dayResult->workedTime;
+        }
+
+        if ($entry->isTrackedWorkTime && $entry->trackedBreakMinutesOverride !== null) {
+            return Minutes::zero()->max(
+                $dayResult->workedTime->subtract(Minutes::fromInt(max(0, $entry->trackedBreakMinutesOverride))),
+            );
+        }
+
+        $tableBreak = $breakCalculator->lookupTableBreak($dayResult->workedTime, $isYouth, $breakMode);
+
+        return Minutes::zero()->max($dayResult->workedTime->subtract($tableBreak));
     }
 
     private function calculateAccountDeduction(
