@@ -68,13 +68,37 @@ final readonly class ScheduleViewPolicy
         return $actor->hasEffectivePermission(Permission::ScheduleViewSensitive);
     }
 
-    public function canViewPlanningMetrics(AuthenticatedActorInterface $actor, bool $isOwnRow): bool
-    {
+    public function canViewPlanningMetrics(
+        AuthenticatedActorInterface $actor,
+        bool $isOwnRow,
+        ?StaffMemberRecord $staff = null,
+    ): bool {
         if ($isOwnRow) {
             return true;
         }
 
-        return $actor->hasEffectivePermission(Permission::StaffViewPlanningData);
+        if (!$actor->hasEffectivePermission(Permission::StaffViewPlanningData)) {
+            return false;
+        }
+
+        if ($staff !== null && $actor->highestRole() === UserRole::Planer) {
+            $allowedAreaIds = $actor->getAllowedAreaIds();
+            if ($allowedAreaIds !== []) {
+                if ($staff->areaId === null) {
+                    return false;
+                }
+
+                foreach ($allowedAreaIds as $allowedAreaId) {
+                    if ($allowedAreaId->equals($staff->areaId)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function canViewBalances(AuthenticatedActorInterface $actor, bool $isOwnRow): bool

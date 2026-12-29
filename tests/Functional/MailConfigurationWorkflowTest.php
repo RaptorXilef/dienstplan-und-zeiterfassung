@@ -421,7 +421,7 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
 
         $secretPassword = 'DoNotLeakThisSmtpPassword!9876';
 
-        // Configure SMTP pointing to an unreachable closed port on localhost so test-mail fails fast without external network
+        // SSRF guard (S1-04): loopback host & non-allowlisted SMTP port must be rejected at save time
         $crawler = $this->client->request('GET', '/admin/mail-settings');
         $this->client->submit($crawler->selectButton('E-Mail-Konfiguration speichern')->form([
             'driver' => MailDriverType::Smtp->value,
@@ -430,6 +430,22 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
             'smtp_host' => '127.0.0.1',
             'smtp_port' => '1',
             'smtp_encryption' => 'none',
+            'smtp_username' => 'test@example.org',
+            'smtp_password' => $secretPassword,
+        ]));
+        self::assertResponseRedirects('/admin/mail-settings');
+        $rejectedCrawler = $this->client->followRedirect();
+        self::assertStringContainsString('oeffentlichen SMTP-Hostnamen', $rejectedCrawler->text());
+        self::assertStringContainsString('25, 465, 587 oder 2525', $rejectedCrawler->text());
+
+        // Configure SMTP pointing to a non-existent public domain on allowed port 587 so test-mail fails fast via DNS guard without external network
+        $this->client->submit($rejectedCrawler->selectButton('E-Mail-Konfiguration speichern')->form([
+            'driver' => MailDriverType::Smtp->value,
+            'from_email' => 'test@example.org',
+            'from_name' => 'Test Mailer',
+            'smtp_host' => 'smtp.nonexistent-phase29a.invalid',
+            'smtp_port' => '587',
+            'smtp_encryption' => 'tls',
             'smtp_username' => 'test@example.org',
             'smtp_password' => $secretPassword,
         ]));

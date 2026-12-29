@@ -8,6 +8,7 @@ use App\Contracts\Facility\BrandLogoPlacementOrder;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Identity\KioskSessionKeys;
 use App\Contracts\Security\IdleTimeoutSessionKeys;
+use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\KitaAdditionalRole;
 use App\Contracts\Workspace\KitaRoleAssignmentRecord;
@@ -329,7 +330,7 @@ final class FunctionOverviewWorkflowTest extends DatabaseWebTestCase
             carrierId: $carrierA->getId(),
             regionalFacilityIds: [$facA1->getId(), $facA2->getId()],
         );
-        $carrierUserA = $this->createUser('carrier-fn-a@example.test', 'Carrier Nord', 'Password12345!', UserRole::Carrier, carrierId: $carrierA->getId());
+        $carrierUserA = $this->createUser('carrier-fn-a@example.test', 'Carrier Nord', 'Password12345!', UserRole::Carrier, carrierId: $carrierA->getId(), delegatedPermissions: [Permission::FacilityManageSettings]);
         $carrierUserB = $this->createUser('carrier-fn-b2@example.test', 'Carrier Sued', 'Password12345!', UserRole::Carrier, carrierId: $carrierB->getId());
         $leitungA1 = $this->createUser('leitung-fn-a1@example.test', 'Leitung Nord 1', 'Password12345!', UserRole::Leitung, facilityId: $facA1->getId());
         $admin = $this->createUser('admin-fn@example.test', 'Admin FN', 'Password12345!', UserRole::Admin);

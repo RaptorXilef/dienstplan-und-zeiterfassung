@@ -8,6 +8,7 @@ use App\Contracts\Security\UserRole;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\CreateUser\CreateUserCommand;
 use App\Identity\Application\CreateUser\CreateUserHandler;
+use App\Identity\Application\Security\AuthRateLimiterInterface;
 use App\Identity\Application\SystemOperations\MigrationRunnerInterface;
 use App\Identity\Application\SystemOperations\MigrationStatus;
 use App\Identity\Application\SystemOperations\SetupDetectionResult;
@@ -15,6 +16,7 @@ use App\Identity\Application\SystemOperations\SetupState;
 use App\Identity\Application\SystemOperations\SetupTokenPolicy;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Infrastructure\SystemOperations\SetupStateDetector;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,6 +28,8 @@ use Symfony\Component\Routing\Attribute\Route;
 final class SetupController extends AbstractController
 {
     public const int MIN_SUPERADMIN_PASSWORD_LENGTH = 12;
+    private const string SETUP_TOKEN_RATE_LIMIT_BUCKET = 'setup_token';
+    private const int MAX_SETUP_TOKEN_ATTEMPTS_PER_IP = 5;
 
     public function __construct(
         private readonly SetupStateDetector $setupStateDetector,
@@ -33,6 +37,8 @@ final class SetupController extends AbstractController
         private readonly MigrationRunnerInterface $migrationRunner,
         private readonly CreateUserHandler $createUserHandler,
         private readonly SecurityAuditLogger $auditLogger,
+        private readonly ?AuthRateLimiterInterface $authRateLimiter = null,
+        private readonly ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -70,12 +76,24 @@ final class SetupController extends AbstractController
             throw new AccessDeniedHttpException('Im Produktivbetrieb muss zuerst APP_SETUP_TOKEN (mindestens 16 Zeichen) in .env.prod.local gesetzt werden.');
         }
 
+        $clientIp = $request->getClientIp() ?? 'unknown';
+        $rateLimitResponse = $this->checkSetupRateLimit($clientIp, $detection);
+        if ($rateLimitResponse !== null) {
+            return $rateLimitResponse;
+        }
+
         $submittedToken = $request->request->getString('setup_token');
         if (!$this->setupTokenPolicy->verifySubmittedToken($submittedToken)) {
+            $blockedResponse = $this->recordSetupTokenFailure($clientIp, 'migrate', $detection);
+            if ($blockedResponse !== null) {
+                return $blockedResponse;
+            }
+
             $this->addFlash('error', 'Das angegebene Setup-Token ist ungueltig. Bitte pruefen Sie APP_SETUP_TOKEN.');
 
             return $this->redirectToRoute('app_setup_index');
         }
+        $this->authRateLimiter?->resetIpAction(self::SETUP_TOKEN_RATE_LIMIT_BUCKET, $clientIp);
 
         if ($detection->state === SetupState::DatabaseUnreachable) {
             $this->addFlash('error', 'Die Datenbank ist derzeit nicht erreichbar. Migrationen konnten nicht gestartet werden.');
@@ -117,12 +135,24 @@ final class SetupController extends AbstractController
             throw new AccessDeniedHttpException('Im Produktivbetrieb muss zuerst APP_SETUP_TOKEN (mindestens 16 Zeichen) in .env.prod.local gesetzt werden.');
         }
 
+        $clientIp = $request->getClientIp() ?? 'unknown';
+        $rateLimitResponse = $this->checkSetupRateLimit($clientIp, $detection);
+        if ($rateLimitResponse !== null) {
+            return $rateLimitResponse;
+        }
+
         $submittedToken = $request->request->getString('setup_token');
         if (!$this->setupTokenPolicy->verifySubmittedToken($submittedToken)) {
+            $blockedResponse = $this->recordSetupTokenFailure($clientIp, 'create_superadmin', $detection);
+            if ($blockedResponse !== null) {
+                return $blockedResponse;
+            }
+
             $this->addFlash('error', 'Das angegebene Setup-Token ist ungueltig. Bitte pruefen Sie APP_SETUP_TOKEN.');
 
             return $this->redirectToRoute('app_setup_index');
         }
+        $this->authRateLimiter?->resetIpAction(self::SETUP_TOKEN_RATE_LIMIT_BUCKET, $clientIp);
 
         if ($detection->state !== SetupState::NoSuperAdmin) {
             $this->addFlash('error', 'Bitte fuehren Sie zuerst Schritt 1 (Datenbank-Migrationen) aus.');
@@ -193,6 +223,72 @@ final class SetupController extends AbstractController
 
             return $this->redirectToRoute('app_setup_index');
         }
+    }
+
+    private function checkSetupRateLimit(string $clientIp, SetupDetectionResult $detection): ?Response
+    {
+        if ($this->authRateLimiter === null) {
+            return null;
+        }
+
+        $rateStatus = $this->authRateLimiter->checkIpAction(
+            self::SETUP_TOKEN_RATE_LIMIT_BUCKET,
+            $clientIp,
+            self::MAX_SETUP_TOKEN_ATTEMPTS_PER_IP,
+        );
+        if ($rateStatus->allowed) {
+            return null;
+        }
+
+        return $this->renderSetupRateLimitedResponse($detection, $rateStatus->retryAfterSeconds);
+    }
+
+    private function recordSetupTokenFailure(string $clientIp, string $action, SetupDetectionResult $detection): ?Response
+    {
+        $this->logger?->warning('Invalid setup token submitted.', [
+            'action' => $action,
+            'client_ip_hash' => substr(hash('sha256', $clientIp), 0, 12),
+        ]);
+
+        if ($this->authRateLimiter === null) {
+            return null;
+        }
+
+        $afterFailure = $this->authRateLimiter->recordIpActionFailure(
+            self::SETUP_TOKEN_RATE_LIMIT_BUCKET,
+            $clientIp,
+            self::MAX_SETUP_TOKEN_ATTEMPTS_PER_IP,
+        );
+        if ($afterFailure->allowed) {
+            return null;
+        }
+
+        return $this->renderSetupRateLimitedResponse($detection, $afterFailure->retryAfterSeconds);
+    }
+
+    private function renderSetupRateLimitedResponse(SetupDetectionResult $detection, int $retryAfterSeconds): Response
+    {
+        $this->addFlash('error', 'Zu viele fehlgeschlagene Setup-Versuche. Bitte warten Sie einen Moment und versuchen Sie es erneut.');
+        $migrationStatus = $this->loadMigrationStatusSafely($detection);
+        $tablesReady = $detection->state === SetupState::NoSuperAdmin
+            && ($migrationStatus === null || !$migrationStatus->hasPendingMigrations());
+
+        return $this->render(
+            'identity/setup.html.twig',
+            [
+                'detection' => $detection,
+                'migrationStatus' => $migrationStatus,
+                'tablesReady' => $tablesReady,
+                'isProduction' => $this->setupTokenPolicy->isProduction(),
+                'tokenRequired' => $this->setupTokenPolicy->isTokenRequired(),
+                'setupBlockedByMissingProdToken' => $this->setupTokenPolicy->isSetupBlockedByMissingProdToken(),
+                'minTokenLength' => SetupTokenPolicy::MIN_PROD_TOKEN_LENGTH,
+                'minPasswordLength' => self::MIN_SUPERADMIN_PASSWORD_LENGTH,
+            ],
+            new Response('', Response::HTTP_TOO_MANY_REQUESTS, [
+                'Retry-After' => (string) $retryAfterSeconds,
+            ]),
+        );
     }
 
     private function requireUninitializedState(): SetupDetectionResult

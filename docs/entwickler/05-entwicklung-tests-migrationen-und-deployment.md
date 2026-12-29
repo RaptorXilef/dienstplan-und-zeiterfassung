@@ -299,6 +299,10 @@ Bei jeder Aenderung an Doctrine-Entities unter `src/*/Infrastructure/Persistence
    - Defensive Pruefungen (`$schema->hasTable(...)`, `$schema->getTable(...)->hasColumn(...)`).
 3. Mit `composer db-migrate-dry-run`, `composer check-all` (insbesondere `MigrationsSchemaSyncTest`) und lokal gegen XAMPP MariaDB via `composer db-migrate` verifizieren.
 
+### Aktuelle Sicherheits- & Verschluesselungs-Migration (Phase 29A)
+
+- **`migrations/Version20270107100000.php` (`S1-10`):** Verbreitert `mail_outbox.subject`, `shift_change_proposals.initiator_original_summary` und `shift_change_proposals.partner_original_summary` idempotent auf `LONGTEXT` (MariaDB/MySQL) bzw. `CLOB` (SQLite) inklusive vollstaendiger `down()`-Methode fuer die selektive AES-256-GCM-Feldverschluesselung (`v2:`). Nach dem Einspielen auf bestehenden Datenbanken empfiehlt sich `php bin/console app:security:encrypt-legacy-fields --dry-run` bzw. die Nachverschluesselung ueber CLI oder `/admin/system`.
+
 ---
 
 ## 5. GitHub Actions CI & FTPS-Deployment
@@ -331,6 +335,11 @@ Ausgeloest manuell per `workflow_dispatch` (`release`-Trigger ist derzeit auskom
 3. Installiert Production-Vendor fuer PHP 8.3 ohne Dev-Abhaengigkeiten (`composer install --no-dev --optimize-autoloader --classmap-authoritative --no-interaction --no-scripts`) und `php bin/console assets:install public --env=prod`.
 4. Uebertraegt die Anwendung per **FTPS** (`SamKirkland/FTP-Deploy-Action`, `dangerous-clean-slate: false`) auf den Zielserver. Bestehende `.env.prod.local`, `var/`, `data/` sowie Dev-/Test-/Skript-Dateien (`scripts/`, `docs/`, `.cache/`, `.env.test.local*`, `composer-dependency-analyser.php`, `infection.json5`, `GEMINI.md`, `deptrac.yaml`, `rector.php`, `playwright.config.ts`, `playwright-report/**`, `test-results/**` usw.) bleiben konsequent ausgeschlossen und unberuehrt.
 5. **Post-Deploy-Migration:** Sind die GitHub Secrets `DEPLOY_MIGRATE_URL` und `DEPLOY_TOKEN` gesetzt, ruft der Workflow automatisch `POST /deploy/migrate` mit dem Header `X-Deploy-Token` auf, fuehrt alle ausstehenden Migrationen aus und leert den App-Cache. Als manueller Notfall-Fallback steht zusaetzlich `/deploy` im Browser zur Verfuegung.
+
+### Reverse-Proxy-Konfiguration (`TRUSTED_PROXIES` & `trusted_headers`, Phase 29A `S1-12`)
+
+- `config/packages/framework.yaml` akzeptiert als `trusted_headers` bewusst nur `['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-port']` - **`x-forwarded-host` ist entfernt**, damit Host-Header-Spoofing ausgeschlossen bleibt (massgeblich sind der kanonische `Host`-Header bzw. `DEFAULT_URI`).
+- **Wichtiger Betriebshinweis zu `TRUSTED_PROXIES` (`.env` / `.env.prod.local`):** Trage in `TRUSTED_PROXIES` ausschliesslich die konkreten IP-Adressen oder CIDRs eines vorgeschalteten, Header-bereinigenden Reverse-Proxys ein (kommagetrennt). **Setze niemals `TRUSTED_PROXIES=REMOTE_ADDR`** auf direkt aus dem Internet erreichbarem Shared Webhosting oder VServern ohne sanitizing Reverse-Proxy, da Client-IP-basierte Rate-Limits (`/login`, `/kiosk`, `/setup/*`, `/cron/*`) sonst ueber gefaelschte `X-Forwarded-For`-Header umgangen werden koennen.
 
 ### Commit- & Stilkonventionen
 

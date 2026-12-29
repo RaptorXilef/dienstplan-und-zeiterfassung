@@ -22,7 +22,7 @@ final readonly class NotificationsFieldEncryptionRotationParticipant implements 
             tablesAndColumns: [
                 'user_notifications' => ['title', 'body'],
                 'mail_configurations' => ['custom_cron_secret_encrypted'],
-                'mail_outbox' => ['body_text', 'body_html'],
+                'mail_outbox' => ['subject', 'body_text', 'body_html'],
             ],
             encryptor: $encryptor,
             dryRun: $dryRun,

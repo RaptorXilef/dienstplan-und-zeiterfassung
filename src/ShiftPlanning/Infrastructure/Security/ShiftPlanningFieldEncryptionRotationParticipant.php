@@ -20,7 +20,13 @@ final readonly class ShiftPlanningFieldEncryptionRotationParticipant implements 
     {
         return $this->rotator->rotateTables(
             tablesAndColumns: [
-                'shift_change_proposals' => ['reason', 'decision_reason', 'coverage_warning_summary'],
+                'shift_change_proposals' => [
+                    'initiator_original_summary',
+                    'partner_original_summary',
+                    'reason',
+                    'decision_reason',
+                    'coverage_warning_summary',
+                ],
             ],
             encryptor: $encryptor,
             dryRun: $dryRun,

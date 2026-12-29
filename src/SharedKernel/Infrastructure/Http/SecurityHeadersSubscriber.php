@@ -51,15 +51,19 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
             $response->headers->set($name, $value);
         }
 
+        $pathInfo = $request->getPathInfo();
+        $isKioskSensitivePath = ($pathInfo === '/kiosk' || str_starts_with($pathInfo, '/kiosk/'))
+            && !str_ends_with($pathInfo, '/manifest.webmanifest');
         $isAuthenticated = !$request->attributes->getBoolean('_stateless')
             && $this->security->getUser() !== null;
         $contentDisposition = strtolower((string) $response->headers->get('Content-Disposition', ''));
         $isAttachmentDownload = str_contains($contentDisposition, 'attachment');
         $contentType = strtolower((string) $response->headers->get('Content-Type', ''));
-        $isPrivateCachedImage = str_starts_with($contentType, 'image/')
+        $isPrivateCachedImage = !$isKioskSensitivePath
+            && str_starts_with($contentType, 'image/')
             && str_contains(strtolower((string) $response->headers->get('Cache-Control', '')), 'private');
 
-        if ($this->policy->shouldApplyPrivateNoStoreCache($isAuthenticated, $isAttachmentDownload, $isPrivateCachedImage)) {
+        if ($isKioskSensitivePath || $this->policy->shouldApplyPrivateNoStoreCache($isAuthenticated, $isAttachmentDownload, $isPrivateCachedImage)) {
             $response->headers->set('Cache-Control', 'no-store, private');
             $response->headers->set('Pragma', 'no-cache');
         }

@@ -602,7 +602,7 @@ final readonly class BuildAreaScheduleHandler
         }
 
         $catalog = $catalogOverride ?? $this->catalog;
-        if ($maskSensitive && $catalog->isSensitiveAbsenceNote($rawNote)) {
+        if ($maskSensitive && $catalog->isAbsenceNoteForColleagueMasking($rawNote)) {
             return ReportingAccessPolicy::MASKED_ABSENCE_LABEL;
         }
 

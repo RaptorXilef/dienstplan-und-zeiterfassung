@@ -73,8 +73,8 @@ final readonly class ShiftChangeProposalValidator
                 throw new \InvalidArgumentException('Eine Person kann sich bei einer Krankheitsvertretung nicht selbst vertreten.');
             }
 
-            if (!$input->submittedByPlannerOrManager && !$this->absenceCatalog->isSickLeaveNote($input->partnerExistingDayNote)) {
-                throw new \InvalidArgumentException('Fuer die ausgewaehlte Person liegt an diesem Tag kein Krankheitseintrag im Dienstplan vor.');
+            if (!$input->submittedByPlannerOrManager && !$this->absenceCatalog->isAbsenceNoteForColleagueMasking($input->partnerExistingDayNote)) {
+                throw new \InvalidArgumentException('Fuer die ausgewaehlte Person liegt an diesem Tag kein Abwesenheitseintrag im Dienstplan vor.');
             }
 
             return;

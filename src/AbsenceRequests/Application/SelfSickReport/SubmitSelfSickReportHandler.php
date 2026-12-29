@@ -192,7 +192,7 @@ final readonly class SubmitSelfSickReportHandler
         if ($this->notificationDispatcher !== null) {
             $recipientMap = [];
             if ($this->recipientLookup !== null) {
-                foreach ($this->recipientLookup->findPlannerAndLeitungUserIds($facility->id, $staff->areaId) as $userId) {
+                foreach ($this->recipientLookup->findSensitiveFacilityRecipientIds($facility->id, $staff->areaId) as $userId) {
                     $recipientMap[$userId->toString()] = $userId;
                 }
             }

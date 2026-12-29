@@ -592,6 +592,28 @@ final readonly class AbsenceCodeCatalog
         return 1;
     }
 
+    /** @var list<string> */
+    private const array EXTRA_HEALTH_MASKING_KEYWORDS = [
+        'kind krank',
+        'beschaeftigungsverbot',
+        'mutterschutz',
+        'kur',
+        'reha',
+        'krank',
+    ];
+
+    /** @var list<string> */
+    private const array EXTRA_ABSENCE_MASKING_KEYWORDS = [
+        'kind krank',
+        'beschaeftigungsverbot',
+        'mutterschutz',
+        'elternzeit',
+        'sonderurlaub',
+        'kur',
+        'reha',
+        'krank',
+    ];
+
     public function isSensitiveAbsenceNote(?string $note): bool
     {
         foreach ($this->splitTokens($note) as $token) {
@@ -606,6 +628,75 @@ final readonly class AbsenceCodeCatalog
             $normalized = $this->normalize($token);
             if (isset(self::SENSITIVE_ABSENCE_NOTES[$normalized])) {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Returns true for Art. 9 health/sensitive absence notes (including free-text medical keywords
+     * like Mutterschutz, Beschaeftigungsverbot, Kur, Reha, Kind krank) that must never appear in
+     * external email transport.
+     */
+    public function isSensitiveHealthNote(?string $note): bool
+    {
+        if ($note === null || trim($note) === '') {
+            return false;
+        }
+
+        if ($this->isSensitiveAbsenceNote($note)) {
+            return true;
+        }
+
+        foreach ($this->splitTokens($note) as $token) {
+            $normalized = $this->normalize($token);
+            foreach (self::EXTRA_HEALTH_MASKING_KEYWORDS as $keyword) {
+                if ($normalized === $keyword || preg_match('/(?:^|\b)'.preg_quote($keyword, '/').'(?:\b|$)/', $normalized) === 1) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Returns true for ANY absence or sensitive note that must be uniformly collapsed to neutral
+     * "Abwesend" for colleague or out-of-area viewers (eliminating the "Abwesend = Sick" side-channel).
+     */
+    public function isAbsenceNoteForColleagueMasking(?string $note): bool
+    {
+        if ($note === null || trim($note) === '') {
+            return false;
+        }
+
+        if ($this->isSensitiveAbsenceNote($note)) {
+            return true;
+        }
+
+        $category = $this->classify($note);
+        if (in_array(
+            $category,
+            [
+                AbsenceCategory::FullPaid,
+                AbsenceCategory::PartialQuarter,
+                AbsenceCategory::PartialHalf,
+                AbsenceCategory::PartialThreeQuarters,
+                AbsenceCategory::NonWorkingDayTargetReduction,
+                AbsenceCategory::UnpaidNoTargetReduction,
+            ],
+            true,
+        )) {
+            return true;
+        }
+
+        foreach ($this->splitTokens($note) as $token) {
+            $normalized = $this->normalize($token);
+            foreach (self::EXTRA_ABSENCE_MASKING_KEYWORDS as $keyword) {
+                if ($normalized === $keyword || preg_match('/(?:^|\b)'.preg_quote($keyword, '/').'(?:\b|$)/', $normalized) === 1) {
+                    return true;
+                }
             }
         }
 

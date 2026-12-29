@@ -104,6 +104,7 @@ final readonly class PersonalHomeFacilityGuard
             Permission::AbsenceRequestSubmitOwn,
             Permission::DayEventSubmitOwn,
             Permission::EmployeeViewOwnRecords,
+            Permission::ScheduleViewPublic,
         ], true)) {
             return false;
         }

@@ -1644,7 +1644,7 @@ final readonly class WeekScheduleCalculatorService
         $resolvedAbsenceCatalog = $activeAbsenceCatalog ?? $this->absenceCatalog;
         $isOwnRow = $this->policy->isOwnStaffRow($actor, $staff);
         $canEdit = $this->policy->canEditStaffRow($actor, $staff);
-        $canViewPlanning = $this->policy->canViewPlanningMetrics($actor, $isOwnRow);
+        $canViewPlanning = $this->policy->canViewPlanningMetrics($actor, $isOwnRow, $staff);
         $canViewBalances = $this->policy->canViewBalances($actor, $isOwnRow);
         $canViewSensitive = $this->policy->canViewSensitive($actor);
         $canViewEventPrivateNote = $this->policy->canViewEventPrivateNote($actor, $isOwnRow);
@@ -1666,27 +1666,33 @@ final readonly class WeekScheduleCalculatorService
                 : null;
 
             $visibleNote = $state['dayNote'];
-            if ($maskSensitiveNotes && $resolvedAbsenceCatalog->isSensitiveAbsenceNote($visibleNote)) {
+            $noteWasMasked = false;
+            if ($maskSensitiveNotes && $resolvedAbsenceCatalog->isAbsenceNoteForColleagueMasking($visibleNote)) {
                 $visibleNote = ScheduleViewPolicy::MASKED_ABSENCE_LABEL;
+                $noteWasMasked = true;
             }
 
             /** @var list<ScheduleCodeBadgeView> $cellCodeBadges */
             $cellCodeBadges = [];
             /** @var array<string, true> $seenCellSlugs */
             $seenCellSlugs = [];
-            foreach ($resolvedCodeCatalog->resolveTokensInNote($visibleNote) as $matchedDef) {
-                if ($maskSensitiveNotes && $matchedDef->isSensitive) {
-                    continue;
+            if (!$noteWasMasked) {
+                foreach ($resolvedCodeCatalog->resolveTokensInNote($visibleNote) as $matchedDef) {
+                    if ($maskSensitiveNotes && ($matchedDef->isSensitive || $resolvedAbsenceCatalog->isAbsenceNoteForColleagueMasking($matchedDef->code))) {
+                        continue;
+                    }
+                    $slug = $matchedDef->cssSlug();
+                    if (isset($seenCellSlugs[$slug])) {
+                        continue;
+                    }
+                    $seenCellSlugs[$slug] = true;
+                    $cellCodeBadges[] = ScheduleCodeBadgeView::fromDefinition($matchedDef);
                 }
-                $slug = $matchedDef->cssSlug();
-                if (isset($seenCellSlugs[$slug])) {
-                    continue;
-                }
-                $seenCellSlugs[$slug] = true;
-                $cellCodeBadges[] = ScheduleCodeBadgeView::fromDefinition($matchedDef);
             }
 
-            $colorMatch = $this->resolveKeywordColor($visibleNote, $facility->keywordColorGroups, $resolvedAbsenceCatalog);
+            $colorMatch = $noteWasMasked
+                ? ['key' => null, 'color' => null]
+                : $this->resolveKeywordColor($visibleNote, $facility->keywordColorGroups, $resolvedAbsenceCatalog);
             $overtimeCorrectionMinutes = $state['manualOvertimeCorrectionMinutes'];
             $dateIso = $workdays[$day - 1]->format('Y-m-d');
             $rawBadge = $staffAbsenceBadgesByDate[$dateIso] ?? null;
@@ -1942,7 +1948,7 @@ final readonly class WeekScheduleCalculatorService
             return null;
         }
 
-        if ($maskSensitiveNotes && ($badge->category === ApprovedAbsenceBadge::CATEGORY_SICK || $badge->isSensitive)) {
+        if ($maskSensitiveNotes) {
             return new ApprovedAbsenceBadge(
                 date: $badge->date,
                 staffId: $badge->staffId,
@@ -2278,7 +2284,7 @@ final readonly class WeekScheduleCalculatorService
         $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
         $isOwnRow = $this->policy->isOwnStaffRow($actor, $staff);
         $canEdit = $this->policy->canEditStaffRow($actor, $staff);
-        $canViewPlanning = $this->policy->canViewPlanningMetrics($actor, $isOwnRow);
+        $canViewPlanning = $this->policy->canViewPlanningMetrics($actor, $isOwnRow, $staff);
         $canViewEventPrivateNote = $this->policy->canViewEventPrivateNote($actor, $isOwnRow);
         $maskSensitiveNotes = $this->policy->shouldMaskSensitiveNote($actor, $staff, $isOwnRow);
 
@@ -2304,27 +2310,33 @@ final readonly class WeekScheduleCalculatorService
             }
 
             $visibleNote = $state['dayNote'];
-            if ($maskSensitiveNotes && $activeAbsenceCatalog->isSensitiveAbsenceNote($visibleNote)) {
+            $noteWasMasked = false;
+            if ($maskSensitiveNotes && $activeAbsenceCatalog->isAbsenceNoteForColleagueMasking($visibleNote)) {
                 $visibleNote = ScheduleViewPolicy::MASKED_ABSENCE_LABEL;
+                $noteWasMasked = true;
             }
 
             /** @var list<ScheduleCodeBadgeView> $cellCodeBadges */
             $cellCodeBadges = [];
             /** @var array<string, true> $seenCellSlugs */
             $seenCellSlugs = [];
-            foreach ($scheduleCodeCatalog->resolveTokensInNote($visibleNote) as $matchedDef) {
-                if ($maskSensitiveNotes && $matchedDef->isSensitive) {
-                    continue;
+            if (!$noteWasMasked) {
+                foreach ($scheduleCodeCatalog->resolveTokensInNote($visibleNote) as $matchedDef) {
+                    if ($maskSensitiveNotes && ($matchedDef->isSensitive || $activeAbsenceCatalog->isAbsenceNoteForColleagueMasking($matchedDef->code))) {
+                        continue;
+                    }
+                    $slug = $matchedDef->cssSlug();
+                    if (isset($seenCellSlugs[$slug])) {
+                        continue;
+                    }
+                    $seenCellSlugs[$slug] = true;
+                    $cellCodeBadges[] = ScheduleCodeBadgeView::fromDefinition($matchedDef);
                 }
-                $slug = $matchedDef->cssSlug();
-                if (isset($seenCellSlugs[$slug])) {
-                    continue;
-                }
-                $seenCellSlugs[$slug] = true;
-                $cellCodeBadges[] = ScheduleCodeBadgeView::fromDefinition($matchedDef);
             }
 
-            $colorMatch = $this->resolveKeywordColor($visibleNote, $facility->keywordColorGroups, $activeAbsenceCatalog);
+            $colorMatch = $noteWasMasked
+                ? ['key' => null, 'color' => null]
+                : $this->resolveKeywordColor($visibleNote, $facility->keywordColorGroups, $activeAbsenceCatalog);
             $cellDiffKind = $diffResult?->cellDiffKind($staff->id->toString(), $day);
 
             $dayViews[$day] = new DayScheduleView(

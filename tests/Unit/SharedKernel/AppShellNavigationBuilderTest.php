@@ -763,6 +763,8 @@ final class AppShellNavigationBuilderTest extends TestCase
         $carrierPermissions = [
             Permission::FacilityView,
             Permission::FacilityManageSettings,
+            Permission::FacilityManageMailSettings,
+            Permission::FacilityExportData,
             Permission::AccountManageLeitung,
             Permission::AccountManageFacilityUsers,
         ];

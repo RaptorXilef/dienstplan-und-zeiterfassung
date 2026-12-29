@@ -321,7 +321,11 @@ final class BrandLogoController extends AbstractController
         }
 
         $actor = $this->actorProvider->requireCurrentActor();
-        if ($actor->highestRole() === UserRole::Carrier && $actor->carrierId()?->equals($carrierId) === true) {
+        if (
+            $actor->highestRole() === UserRole::Carrier
+            && $actor->carrierId()?->equals($carrierId) === true
+            && $actor->hasEffectivePermission(Permission::FacilityManageSettings)
+        ) {
             return;
         }
 

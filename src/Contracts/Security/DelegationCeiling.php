@@ -18,7 +18,6 @@ final readonly class DelegationCeiling
                 Permission::StaffCreate,
                 Permission::StaffEdit,
                 Permission::TimeTrackingEditRetroactive,
-                Permission::FacilityExportData,
             ],
             UserRole::Leitung => [
                 Permission::FacilityManageMailSettings,

@@ -23,6 +23,16 @@ interface FacilityNotificationRecipientLookupInterface
     public function findPlannerAndLeitungUserIds(FacilityId $facilityId, ?AreaId $areaId): array;
 
     /**
+     * Returns active facility users authorized to receive sensitive Art. 9 schedule/health
+     * notifications (requires effective Permission::ScheduleViewSensitive; for ROLE_PLANER
+     * additionally scoped to allowedAreaIds empty or containing $areaId). Never includes
+     * out-of-facility global admins.
+     *
+     * @return list<UserId>
+     */
+    public function findSensitiveFacilityRecipientIds(FacilityId $facilityId, ?AreaId $areaId): array;
+
+    /**
      * Returns active ROLE_ADMIN and ROLE_SUPER_ADMIN users who explicitly enabled
      * the routine facility notifications opt-in toggle (default OFF).
      *

@@ -261,13 +261,14 @@ final class LoadWeekScheduleHandlerTest extends TestCase
         self::assertNotNull($ownRow->overtimeBalanceMinutes);
         self::assertSame(30.0, $ownRow->remainingLeaveDays);
 
-        // Foreign row: sick notes masked to "Abwesend", colorHex null, non-sensitive note preserved, balances strictly null
+        // Foreign row: all absence notes uniformly masked to "Abwesend" (prevents S1-03 side-channel), colorHex null, balances strictly null
         self::assertFalse($otherRow->isOwnRow);
         self::assertFalse($otherRow->canEdit);
         self::assertSame('Abwesend', $otherRow->days[1]->dayNote);
         self::assertNull($otherRow->days[1]->colorHex);
         self::assertSame('Abwesend', $otherRow->days[2]->dayNote);
-        self::assertSame('Fortbildung', $otherRow->days[3]->dayNote);
+        self::assertSame('Abwesend', $otherRow->days[3]->dayNote);
+        self::assertNull($otherRow->days[3]->colorHex);
         self::assertSame('08:00', $otherRow->days[4]->block1?->start);
         self::assertSame('16:00', $otherRow->days[4]->block1->end);
         self::assertNull($otherRow->days[4]->totalBreakMinutes);

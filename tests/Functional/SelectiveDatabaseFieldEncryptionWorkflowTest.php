@@ -10,6 +10,8 @@ use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Notifications\MailOutboxPriority;
+use App\Contracts\Notifications\MailScopeType;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
@@ -33,6 +35,7 @@ use App\Identity\Application\SystemOperations\RotateEncryptionKeyHandler;
 use App\Identity\Domain\Security\TotpService;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Infrastructure\Security\OpenSslSecretCipher;
+use App\Notifications\Infrastructure\Persistence\Entity\MailOutboxEntity;
 use App\Notifications\Infrastructure\Persistence\Entity\NotificationEntity;
 use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\Security\FacilityExportMode;
@@ -279,10 +282,10 @@ final class SelectiveDatabaseFieldEncryptionWorkflowTest extends DatabaseWebTest
             initiatorStaffId: $staffId,
             initiatorUserId: $employee->getId(),
             partnerStaffId: null,
-            initiatorOriginalSummary: '08:00-16:00',
+            initiatorOriginalSummary: '08:00-16:00 / KA Geheim',
             initiatorProposedBlock1: new ShiftBlockRecord(9, 0, 17, 0),
             initiatorProposedBlock2: null,
-            partnerOriginalSummary: null,
+            partnerOriginalSummary: 'Krank Partner Geheim',
             partnerProposedBlock1: null,
             partnerProposedBlock2: null,
             reason: 'Tauschgrund Arzt Geheim',
@@ -291,6 +294,24 @@ final class SelectiveDatabaseFieldEncryptionWorkflowTest extends DatabaseWebTest
         );
         $proposal->reject($superAdmin->getId(), $superAdmin->getDisplayName(), $now, 'Ablehnung Diensttausch Geheim');
         $this->entityManager->persist($proposal);
+
+        // S1-10: MailOutboxEntity subject must also be encrypted at rest
+        $outboxId = '019b14f0-0000-7000-8000-000000000050';
+        $outbox = new MailOutboxEntity(
+            id: $outboxId,
+            mailConfigId: '019b14f0-0000-7000-8000-000000000051',
+            scopeType: MailScopeType::Facility,
+            scopeTargetId: $facilityId->toString(),
+            recipientEmail: $employee->getEmail(),
+            recipientName: $employee->getDisplayName(),
+            replyToEmail: null,
+            subject: 'Geheimer Mail-Betreff 29A',
+            bodyText: 'Geheimer Mail-Text 29A',
+            bodyHtml: '<p>Geheimer Mail-HTML 29A</p>',
+            priority: MailOutboxPriority::Normal,
+            now: $now,
+        );
+        $this->entityManager->persist($outbox);
 
         $this->entityManager->flush();
 
@@ -378,12 +399,32 @@ final class SelectiveDatabaseFieldEncryptionWorkflowTest extends DatabaseWebTest
         self::assertStringNotContainsString('Revisionsgrund', (string) $revRow['reason']);
         self::assertStringNotContainsString('checked_out', (string) $revRow['new_snapshot_json']);
 
-        $propRow = $connection->fetchAssociative('SELECT reason, decision_reason, coverage_warning_summary FROM shift_change_proposals WHERE id = ?', [$proposalId]);
+        $propRow = $connection->fetchAssociative('SELECT initiator_original_summary, partner_original_summary, reason, decision_reason, coverage_warning_summary FROM shift_change_proposals WHERE id = ?', [$proposalId]);
         self::assertIsArray($propRow);
+        self::assertStringStartsWith('v2:', (string) $propRow['initiator_original_summary']);
+        self::assertStringStartsWith('v2:', (string) $propRow['partner_original_summary']);
+        self::assertStringNotContainsString('KA Geheim', (string) $propRow['initiator_original_summary']);
+        self::assertStringNotContainsString('Krank Partner Geheim', (string) $propRow['partner_original_summary']);
         self::assertStringStartsWith('v2:', (string) $propRow['reason']);
         self::assertStringStartsWith('v2:', (string) $propRow['decision_reason']);
         self::assertStringStartsWith('v2:', (string) $propRow['coverage_warning_summary']);
         self::assertStringNotContainsString('Tauschgrund', (string) $propRow['reason']);
+
+        $outboxRow = $connection->fetchAssociative('SELECT subject, body_text, body_html FROM mail_outbox WHERE id = ?', [$outboxId]);
+        self::assertIsArray($outboxRow);
+        self::assertStringStartsWith('v2:', (string) $outboxRow['subject']);
+        self::assertStringStartsWith('v2:', (string) $outboxRow['body_text']);
+        self::assertStringStartsWith('v2:', (string) $outboxRow['body_html']);
+        self::assertStringNotContainsString('Geheimer Mail-Betreff 29A', (string) $outboxRow['subject']);
+
+        // Verify ORM hydrates plaintext for S1-10 columns
+        $reloadedProposal = $this->entityManager->find(ShiftChangeProposalEntity::class, $proposalId);
+        self::assertNotNull($reloadedProposal);
+        self::assertSame('08:00-16:00 / KA Geheim', $reloadedProposal->getInitiatorOriginalSummary());
+        self::assertSame('Krank Partner Geheim', $reloadedProposal->getPartnerOriginalSummary());
+        $reloadedOutbox = $this->entityManager->find(MailOutboxEntity::class, $outboxId);
+        self::assertNotNull($reloadedOutbox);
+        self::assertSame('Geheimer Mail-Betreff 29A', $reloadedOutbox->toOutboundEmailMessage()->subject);
 
         $notifRow = $connection->fetchAssociative('SELECT type, is_read, title, body FROM user_notifications WHERE recipient_user_id = ?', [$employee->getIdString()]);
         self::assertIsArray($notifRow);

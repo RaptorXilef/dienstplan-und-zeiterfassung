@@ -662,7 +662,7 @@ final readonly class BuildWeeklySchedulePdfHandler
                 );
                 $badgeLabel = null;
                 if ($absenceBadge !== null) {
-                    $badgeLabel = ($maskSensitive && ($absenceBadge->category === ApprovedAbsenceBadge::CATEGORY_SICK || $absenceBadge->isSensitive))
+                    $badgeLabel = $maskSensitive
                         ? ReportingAccessPolicy::MASKED_ABSENCE_LABEL
                         : $absenceBadge->label;
                 }
@@ -816,7 +816,7 @@ final readonly class BuildWeeklySchedulePdfHandler
 
         $maskedTokens = [];
         foreach ($tokens as $token) {
-            if ($catalog->isSensitiveAbsenceNote($token)) {
+            if ($catalog->isAbsenceNoteForColleagueMasking($token)) {
                 $maskedTokens[] = ReportingAccessPolicy::MASKED_ABSENCE_LABEL;
                 continue;
             }

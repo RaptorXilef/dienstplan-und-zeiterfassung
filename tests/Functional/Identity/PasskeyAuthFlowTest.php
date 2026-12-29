@@ -118,6 +118,7 @@ final class PasskeyAuthFlowTest extends DatabaseWebTestCase
         self::assertNotSame('', $deleteToken);
         $this->client->request('POST', $deleteAction, [
             '_token' => $deleteToken,
+            'current_password' => 'SuperPassword123!',
         ]);
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 

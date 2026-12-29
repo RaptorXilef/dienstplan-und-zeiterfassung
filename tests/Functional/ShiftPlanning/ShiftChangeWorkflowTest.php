@@ -10,6 +10,7 @@ use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\PublishedWeekSnapshot;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffingRuleRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
@@ -209,32 +210,40 @@ final class ShiftChangeWorkflowTest extends DatabaseWebTestCase
         $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
         $snapshot = $workspaceRepo->load($facility->getId(), 2026);
         self::assertNotNull($snapshot);
+        $week6Rows = [
+            new EmployeeWeekRecord($ma1->id, [
+                1 => new DayEntryRecord(1, null, null, 'Krank mit Attest'),
+                2 => new DayEntryRecord(2, null, null, 'Krank'),
+            ]),
+            new EmployeeWeekRecord($ma2->id, [
+                1 => new DayEntryRecord(1, new ShiftBlockRecord(9, 0, 15, 0)),
+                2 => new DayEntryRecord(2, new ShiftBlockRecord(9, 0, 15, 0)),
+            ]),
+        ];
         $workspaceRepo->save($snapshot->withWeeks([
             new WeekScheduleRecord(
                 weekNumber: 6,
-                employeeRows: [
-                    new EmployeeWeekRecord($ma1->id, [
-                        1 => new DayEntryRecord(1, null, null, 'Krank mit Attest'),
-                        2 => new DayEntryRecord(2, null, null, 'Krank'),
-                    ]),
-                    new EmployeeWeekRecord($ma2->id, [
-                        1 => new DayEntryRecord(1, new ShiftBlockRecord(9, 0, 15, 0)),
-                        2 => new DayEntryRecord(2, new ShiftBlockRecord(9, 0, 15, 0)),
-                    ]),
-                ],
+                employeeRows: $week6Rows,
+                publishedAt: new \DateTimeImmutable('2026-01-30 12:00:00', new \DateTimeZone('UTC')),
+                publishedByUserId: '0195b6a0-0000-7000-8000-000000000099',
+                publishedSnapshot: new PublishedWeekSnapshot(
+                    facilityDayNotices: [],
+                    employeeRows: $week6Rows,
+                ),
             ),
         ]));
 
         $userMa2 = $this->createUser('ma2-cov@example.test', 'MA Helfer', 'PasswordCov1!', UserRole::Mitarbeiter, $facility->getId(), $ma2->id);
         $leitung = $this->createUser('leitung-cov@example.test', 'Leitung Cov', 'PasswordLeit1!', UserRole::Leitung, $facility->getId());
 
-        // Privacy check: ROLE_MITARBEITER must NOT see "Krank mit Attest", only neutral "Abwesend (Vertretung benoetigt)"
+        // Privacy check: ROLE_MITARBEITER must NOT see "Krank mit Attest" or sick-only hints, only neutral "Abwesend"
         $this->client->loginUser($userMa2);
         $ma2Crawler = $this->client->request('GET', sprintf('/facilities/%s/schedule/changes?date=2026-02-02', $facility->getIdString()));
         self::assertResponseIsSuccessful();
         $html = (string) $this->client->getResponse()->getContent();
         self::assertStringNotContainsString('Krank mit Attest', $html);
-        self::assertStringContainsString('Abwesend (Vertretung benoetigt)', $html);
+        self::assertStringNotContainsString('Abwesend (Vertretung benoetigt)', $html);
+        self::assertStringContainsString('Abwesend', $html);
 
         // MA2 submits SickCoverage / ShiftExtension 07:30-16:00 for 2026-02-02
         $covForm = $ma2Crawler->selectButton('Vertretung / Verlaengerung melden')->form([

@@ -257,7 +257,13 @@ final class ScheduleController extends AbstractController
             if (
                 $rawView !== 'personal'
                 || $actor->getLinkedStaffId() === null
-                || !$this->personalHomeFacilityGuard->isPersonalHomeFacility($actor, $parsedFacilityId, $facility?->carrierId)
+                || !$this->personalHomeFacilityGuard->canPerformOwnSelfService(
+                    actor: $actor,
+                    facilityId: $parsedFacilityId,
+                    permission: Permission::ScheduleViewPublic,
+                    facilityCarrierId: $facility?->carrierId,
+                    targetStaffId: $actor->getLinkedStaffId(),
+                )
             ) {
                 throw $this->createAccessDeniedException('Kein Zugriff auf diesen Wochenplan.');
             }
@@ -279,7 +285,7 @@ final class ScheduleController extends AbstractController
         $printLayout = ($viewMode === 'simple' && !$isEmployeeViewer && $rawLayout === 'detail') ? 'detail' : 'compact';
         $compactNames = $request->query->getBoolean('compact', false);
 
-        if ($viewMode === 'simple' && $areaId !== null && $actor->highestRole() === UserRole::Planer) {
+        if ($areaId !== null && $actor->highestRole() === UserRole::Planer) {
             $allowedAreaIds = $actor->getAllowedAreaIds();
             if ($allowedAreaIds !== []) {
                 $isAllowed = false;
@@ -383,7 +389,25 @@ final class ScheduleController extends AbstractController
                     }
                 }
             } else {
+                $allowedAreaIds = $actor->highestRole() === UserRole::Planer ? $actor->getAllowedAreaIds() : [];
+                $isAreaRestrictedPlaner = $allowedAreaIds !== [];
+                $allowedPersonalRows = [];
                 foreach ($schedule->rows as $candidateRow) {
+                    if ($isAreaRestrictedPlaner && !$candidateRow->isOwnRow) {
+                        $inAllowedArea = false;
+                        if ($candidateRow->areaId !== null) {
+                            foreach ($allowedAreaIds as $allowedAreaId) {
+                                if ($allowedAreaId->toString() === $candidateRow->areaId) {
+                                    $inAllowedArea = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!$inAllowedArea) {
+                            continue;
+                        }
+                    }
+                    $allowedPersonalRows[] = $candidateRow;
                     $selectableStaff[] = [
                         'id' => $candidateRow->staffId,
                         'displayName' => $candidateRow->displayName,
@@ -400,17 +424,21 @@ final class ScheduleController extends AbstractController
                 }
 
                 if ($requestedStaffRaw !== '') {
-                    foreach ($schedule->rows as $candidateRow) {
+                    foreach ($allowedPersonalRows as $candidateRow) {
                         if ($candidateRow->staffId === $requestedStaffRaw) {
                             $personalRow = $candidateRow;
                             break;
                         }
                     }
+
+                    if ($personalRow === null && $isAreaRestrictedPlaner) {
+                        throw $this->createAccessDeniedException('Kein Zugriff auf die ausgewaehlte Person.');
+                    }
                 }
 
                 if ($personalRow === null && $linkedStaffId !== null) {
                     $linkedStr = $linkedStaffId->toString();
-                    foreach ($schedule->rows as $candidateRow) {
+                    foreach ($allowedPersonalRows as $candidateRow) {
                         if ($candidateRow->staffId === $linkedStr) {
                             $personalRow = $candidateRow;
                             break;
@@ -419,7 +447,7 @@ final class ScheduleController extends AbstractController
                 }
 
                 if ($personalRow === null) {
-                    foreach ($schedule->rows as $candidateRow) {
+                    foreach ($allowedPersonalRows as $candidateRow) {
                         if ($candidateRow->isActive) {
                             $personalRow = $candidateRow;
                             break;
@@ -427,8 +455,8 @@ final class ScheduleController extends AbstractController
                     }
                 }
 
-                if ($personalRow === null && $schedule->rows !== []) {
-                    $personalRow = $schedule->rows[0];
+                if ($personalRow === null && $allowedPersonalRows !== []) {
+                    $personalRow = $allowedPersonalRows[0];
                 }
             }
         }

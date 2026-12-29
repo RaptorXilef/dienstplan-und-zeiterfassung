@@ -113,6 +113,33 @@ final readonly class CacheAuthRateLimiter implements AuthRateLimiterInterface
         $this->cachePool->deleteItem($this->buildMfaKey($userId, self::normalizeIp($clientIp)));
     }
 
+    public function checkIpAction(string $bucket, string $clientIp, int $maxAttempts): AuthRateLimitStatus
+    {
+        $now = $this->clock->now()->getTimestamp();
+
+        return $this->checkBucket(
+            $this->buildIpActionKey($bucket, self::normalizeIp($clientIp)),
+            max(1, $maxAttempts),
+            $now,
+        );
+    }
+
+    public function recordIpActionFailure(string $bucket, string $clientIp, int $maxAttempts): AuthRateLimitStatus
+    {
+        $now = $this->clock->now()->getTimestamp();
+
+        return $this->recordBucketFailure(
+            $this->buildIpActionKey($bucket, self::normalizeIp($clientIp)),
+            max(1, $maxAttempts),
+            $now,
+        );
+    }
+
+    public function resetIpAction(string $bucket, string $clientIp): void
+    {
+        $this->cachePool->deleteItem($this->buildIpActionKey($bucket, self::normalizeIp($clientIp)));
+    }
+
     private function checkBucket(string $cacheKey, int $maxAttempts, int $now): AuthRateLimitStatus
     {
         $item = $this->cachePool->getItem($cacheKey);
@@ -159,6 +186,11 @@ final readonly class CacheAuthRateLimiter implements AuthRateLimiterInterface
     private function buildMfaKey(UserId $userId, string $normalizedIp): string
     {
         return 'auth_mfa_'.hash('sha256', $userId->toString().'|'.$normalizedIp);
+    }
+
+    private function buildIpActionKey(string $bucket, string $normalizedIp): string
+    {
+        return 'auth_ip_action_'.hash('sha256', strtolower(trim($bucket)).'|'.$normalizedIp);
     }
 
     private static function normalizeEmail(string $rawEmail): string

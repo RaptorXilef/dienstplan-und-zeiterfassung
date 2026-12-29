@@ -213,7 +213,8 @@ final class DayDetailsAndCompositeNotesTest extends DatabaseWebTestCase
         self::assertStringContainsString('W1 | Urlaub', $timesheetHtml);
         self::assertStringContainsString('Springer Mitte | Krank', $timesheetHtml);
 
-        // Uninvolved ROLE_MITARBEITER sees "Springer Mitte | Krank" masked completely to "Abwesend" (no context leak!)
+        // Uninvolved ROLE_MITARBEITER sees ALL colleague absences ("Springer Mitte | Krank" AND "W1 | Urlaub")
+        // uniformly masked to "Abwesend" (prevents S1-03 "Abwesend = Sick" side-channel!)
         $this->loginUserWithMfa($colleague);
         $this->client->request('GET', $weekUrl);
         self::assertResponseIsSuccessful();
@@ -221,7 +222,7 @@ final class DayDetailsAndCompositeNotesTest extends DatabaseWebTestCase
         self::assertStringContainsString('Abwesend', $colleagueWeekHtml);
         self::assertStringNotContainsString('Springer Mitte | Krank', $colleagueWeekHtml);
         self::assertStringNotContainsString('Springer Mitte', $colleagueWeekHtml);
-        self::assertStringContainsString('W1 | Urlaub', $colleagueWeekHtml);
+        self::assertStringNotContainsString('W1 | Urlaub', $colleagueWeekHtml);
 
         // Area schedule also masks composite sick note cleanly
         $this->client->request('GET', sprintf('/facilities/%s/reports/areas/2026/10', $facility->getIdString()));

@@ -1259,26 +1259,31 @@ final readonly class AppShellNavigationBuilder
         $moreItems = [];
         if ($activeCarrierId !== null) {
             $carrierIdString = $activeCarrierId->toString();
+            $canManageCarrierSettings = $canManageCarriers || $actor->hasEffectivePermission(Permission::FacilityManageSettings);
+            $canManageCarrierMail = $canManageCarriers || $actor->hasEffectivePermission(Permission::FacilityManageMailSettings);
+            $canManageCarrierExport = $canManageCarriers || $actor->hasEffectivePermission(Permission::FacilityExportData);
 
-            $moreItems[] = new NavItem(
-                key: 'carrier_branding',
-                label: 'Logo & Branding',
-                href: $this->urlGenerator->generate('app_carrier_branding_index', [
-                    'id' => $carrierIdString,
-                ]),
-                icon: 'image',
-                isActive: str_starts_with($route, 'app_carrier_branding') || str_starts_with($route, 'app_carrier_logo'),
-            );
+            if ($canManageCarrierSettings) {
+                $moreItems[] = new NavItem(
+                    key: 'carrier_branding',
+                    label: 'Logo & Branding',
+                    href: $this->urlGenerator->generate('app_carrier_branding_index', [
+                        'id' => $carrierIdString,
+                    ]),
+                    icon: 'image',
+                    isActive: str_starts_with($route, 'app_carrier_branding') || str_starts_with($route, 'app_carrier_logo'),
+                );
 
-            $moreItems[] = new NavItem(
-                key: 'carrier_terminology',
-                label: 'Bezeichnungen',
-                href: $this->urlGenerator->generate('app_carrier_terminology_index', [
-                    'id' => $carrierIdString,
-                ]),
-                icon: 'sliders',
-                isActive: str_starts_with($route, 'app_carrier_terminology'),
-            );
+                $moreItems[] = new NavItem(
+                    key: 'carrier_terminology',
+                    label: 'Bezeichnungen',
+                    href: $this->urlGenerator->generate('app_carrier_terminology_index', [
+                        'id' => $carrierIdString,
+                    ]),
+                    icon: 'sliders',
+                    isActive: str_starts_with($route, 'app_carrier_terminology'),
+                );
+            }
 
             $moreItems[] = new NavItem(
                 key: 'carrier_schedule_codes',
@@ -1300,25 +1305,29 @@ final readonly class AppShellNavigationBuilder
                 isActive: str_starts_with($route, 'app_carrier_ees_settings'),
             );
 
-            $moreItems[] = new NavItem(
-                key: 'carrier_mail',
-                label: $terms->orgSingular.'-E-Mail',
-                href: $this->urlGenerator->generate('app_carrier_mail_settings_index', [
-                    'carrierId' => $carrierIdString,
-                ]),
-                icon: 'mail',
-                isActive: str_starts_with($route, 'app_carrier_mail_settings'),
-            );
+            if ($canManageCarrierMail) {
+                $moreItems[] = new NavItem(
+                    key: 'carrier_mail',
+                    label: $terms->orgSingular.'-E-Mail',
+                    href: $this->urlGenerator->generate('app_carrier_mail_settings_index', [
+                        'carrierId' => $carrierIdString,
+                    ]),
+                    icon: 'mail',
+                    isActive: str_starts_with($route, 'app_carrier_mail_settings'),
+                );
+            }
 
-            $moreItems[] = new NavItem(
-                key: 'carrier_export_password',
-                label: $terms->orgSingular.'-Export-Passwort',
-                href: $this->urlGenerator->generate('app_carrier_export_password_index', [
-                    'id' => $carrierIdString,
-                ]),
-                icon: 'key',
-                isActive: str_starts_with($route, 'app_carrier_export_password'),
-            );
+            if ($canManageCarrierExport) {
+                $moreItems[] = new NavItem(
+                    key: 'carrier_export_password',
+                    label: $terms->orgSingular.'-Export-Passwort',
+                    href: $this->urlGenerator->generate('app_carrier_export_password_index', [
+                        'id' => $carrierIdString,
+                    ]),
+                    icon: 'key',
+                    isActive: str_starts_with($route, 'app_carrier_export_password'),
+                );
+            }
         }
 
         return $this->finalizeGroup(

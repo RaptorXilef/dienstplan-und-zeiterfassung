@@ -115,10 +115,27 @@ final class ShiftChangeProposalValidatorTest extends TestCase
         $this->addToAssertionCount(8);
     }
 
-    public function testRejectsEmployeeSickCoverageWhenColleagueIsNotSick(): void
+    public function testValidatesEmployeeCoverageForAnyColleagueAbsenceWithoutSickOracle(): void
+    {
+        foreach (['Urlaub', 'U', 'AZV', 'RT', 'Frei', 'Fortbildung'] as $absenceCode) {
+            $this->validator->validate(new ShiftChangeProposalValidationInput(
+                type: ShiftChangeProposalType::SickCoverage,
+                workDate: new \DateTimeImmutable('2026-02-03', new \DateTimeZone('UTC')),
+                initiatorStaffId: $this->ma2,
+                partnerStaffId: $this->ma1,
+                initiatorBlock1: new TimeRange(new TimeOfDay(9, 0), new TimeOfDay(17, 30)),
+                partnerExistingDayNote: $absenceCode,
+                submittedByPlannerOrManager: false,
+            ));
+        }
+
+        $this->addToAssertionCount(6);
+    }
+
+    public function testRejectsEmployeeSickCoverageWhenColleagueHasNoAbsenceWithoutConfirmingSickness(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('kein Krankheitseintrag');
+        $this->expectExceptionMessage('kein Abwesenheitseintrag');
 
         $this->validator->validate(new ShiftChangeProposalValidationInput(
             type: ShiftChangeProposalType::SickCoverage,
@@ -126,7 +143,7 @@ final class ShiftChangeProposalValidatorTest extends TestCase
             initiatorStaffId: $this->ma2,
             partnerStaffId: $this->ma1,
             initiatorBlock1: new TimeRange(new TimeOfDay(9, 0), new TimeOfDay(17, 30)),
-            partnerExistingDayNote: 'Urlaub',
+            partnerExistingDayNote: 'Team-Meeting',
             submittedByPlannerOrManager: false,
         ));
     }

@@ -47,8 +47,6 @@ use App\ShiftPlanning\Infrastructure\Persistence\Entity\ShiftChangeProposalEntit
 
 final readonly class ShiftChangeProposalService
 {
-    public const string MASKED_SICK_COVERAGE_LABEL = 'Abwesend (Vertretung benoetigt)';
-
     public function __construct(
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
@@ -116,25 +114,36 @@ final readonly class ShiftChangeProposalService
         $linkedStaffName = $linkedStaffId !== null ? ($staffById[$linkedStaffId->toString()]->displayName ?? null) : null;
 
         $isEmployeeViewer = $personalHomeOnly || $actor->highestRole() === UserRole::Mitarbeiter;
+        $isAreaRestrictedPlaner = !$personalHomeOnly && $actor->highestRole() === UserRole::Planer && $actor->getAllowedAreaIds() !== [];
         $staffOptions = [];
         foreach ($snapshot->staffMembers as $member) {
             if (!$member->isActive || !$member->isScheduledInRoster) {
                 continue;
             }
             $isOwn = $this->policy->isOwnStaffRow($actor, $member);
+            $canEdit = !$personalHomeOnly && $this->policy->canEditStaffRow($actor, $member);
             if ($isEmployeeViewer && !$facility->employeesCanViewTeamSchedule && !$isOwn) {
                 continue;
             }
-            $dayEntry = $this->findDayEntry($snapshot, $member->id, $defaultDate);
-            $isSick = $dayEntry !== null && $this->absenceCatalog->isSickLeaveNote($dayEntry->dayNote);
+            if ($isAreaRestrictedPlaner && !$isOwn && !$canEdit) {
+                continue;
+            }
+            $dayEntry = $this->findDayEntry($snapshot, $member->id, $defaultDate, publishedOnly: $isEmployeeViewer);
             $maskSensitive = $personalHomeOnly ? !$isOwn : $this->policy->shouldMaskSensitiveNote($actor, $member, $isOwn);
+            $isSick = !$maskSensitive && $dayEntry !== null && $this->absenceCatalog->isSickLeaveNote($dayEntry->dayNote);
             $statusHint = null;
-            if ($isSick) {
-                $statusHint = $maskSensitive
-                    ? self::MASKED_SICK_COVERAGE_LABEL
-                    : ($dayEntry->dayNote ?? 'Krank');
-            } elseif ($dayEntry !== null && $dayEntry->block1 !== null) {
-                $statusHint = $this->formatDaySummary($dayEntry, $maskSensitive);
+            if ($maskSensitive) {
+                if ($dayEntry !== null && $this->absenceCatalog->isAbsenceNoteForColleagueMasking($dayEntry->dayNote)) {
+                    $statusHint = ScheduleViewPolicy::MASKED_ABSENCE_LABEL;
+                } elseif ($dayEntry !== null && $dayEntry->block1 !== null) {
+                    $statusHint = $this->formatDaySummary($dayEntry, true);
+                }
+            } else {
+                if ($isSick) {
+                    $statusHint = $dayEntry->dayNote ?? 'Krank';
+                } elseif ($dayEntry !== null && $dayEntry->block1 !== null) {
+                    $statusHint = $this->formatDaySummary($dayEntry, false);
+                }
             }
 
             $staffOptions[] = [
@@ -142,7 +151,7 @@ final readonly class ShiftChangeProposalService
                 'displayName' => ($isEmployeeViewer && !$isOwn) ? $member->publicScheduleName() : $member->displayName,
                 'areaName' => $member->areaId !== null ? ($areaNamesById[$member->areaId->toString()] ?? null) : null,
                 'isOwn' => $isOwn,
-                'canEdit' => !$personalHomeOnly && $this->policy->canEditStaffRow($actor, $member),
+                'canEdit' => $canEdit,
                 'statusHint' => $statusHint,
                 'isSickOnSelectedDate' => $isSick,
             ];
@@ -294,8 +303,9 @@ final readonly class ShiftChangeProposalService
         }
         $effectivePartnerDate = $partnerWorkDate ?? $workDate;
 
-        $partnerEntry = $partnerStaff !== null ? $this->findDayEntry($snapshot, $partnerStaff->id, $effectivePartnerDate) : null;
-        $initiatorEntry = $this->findDayEntry($snapshot, $initiatorStaff->id, $workDate);
+        $readPublishedOnly = $command->personalHomeOnly || $command->actor->highestRole() === UserRole::Mitarbeiter;
+        $partnerEntry = $partnerStaff !== null ? $this->findDayEntry($snapshot, $partnerStaff->id, $effectivePartnerDate, publishedOnly: $readPublishedOnly) : null;
+        $initiatorEntry = $this->findDayEntry($snapshot, $initiatorStaff->id, $workDate, publishedOnly: $readPublishedOnly);
 
         $initiatorOriginalDurationMinutes = $this->calculateEntryNetMinutes($facility, $initiatorStaff, $initiatorEntry);
         $partnerOriginalDurationMinutes = $partnerStaff !== null
@@ -737,13 +747,21 @@ final readonly class ShiftChangeProposalService
         bool $canManage,
     ): ShiftChangeProposalView {
         $isoWeek = IsoWeek::fromDate($proposal->getWorkDate());
+        $maskInitiatorSensitive = $initiatorStaff !== null
+            ? $this->policy->shouldMaskSensitiveNote($actor, $initiatorStaff, $isInitiator)
+            : !$this->policy->canViewSensitive($actor);
         $maskPartnerSensitive = $partnerStaff !== null
             ? $this->policy->shouldMaskSensitiveNote($actor, $partnerStaff, $isPartner)
             : !$this->policy->canViewSensitive($actor);
 
+        $initiatorOriginalSummary = $proposal->getInitiatorOriginalSummary();
+        if ($maskInitiatorSensitive && $this->containsAbsenceOrSensitiveNote($initiatorOriginalSummary)) {
+            $initiatorOriginalSummary = ScheduleViewPolicy::MASKED_ABSENCE_LABEL;
+        }
+
         $partnerOriginalSummary = $proposal->getPartnerOriginalSummary();
-        if ($maskPartnerSensitive && $partnerOriginalSummary !== null && $this->containsSensitiveNote($partnerOriginalSummary)) {
-            $partnerOriginalSummary = self::MASKED_SICK_COVERAGE_LABEL;
+        if ($maskPartnerSensitive && $partnerOriginalSummary !== null && $this->containsAbsenceOrSensitiveNote($partnerOriginalSummary)) {
+            $partnerOriginalSummary = ScheduleViewPolicy::MASKED_ABSENCE_LABEL;
         }
 
         $canPartnerAccept = $proposal->getType() === ShiftChangeProposalType::ShiftSwap
@@ -774,7 +792,7 @@ final readonly class ShiftChangeProposalService
             initiatorName: $initiatorName,
             partnerStaffId: $proposal->getPartnerStaffIdString(),
             partnerName: $partnerName,
-            initiatorOriginalSummary: $proposal->getInitiatorOriginalSummary(),
+            initiatorOriginalSummary: $initiatorOriginalSummary,
             initiatorProposedSummary: $this->formatProposedBlocks(
                 $proposal->getInitiatorProposedBlock1(),
                 $proposal->getInitiatorProposedBlock2(),
@@ -835,13 +853,20 @@ final readonly class ShiftChangeProposalService
                 ? sprintf('%s / %s', $dateLabel, $partnerDateLabel)
                 : $dateLabel;
             $adjustmentTag = $proposal->hasTimeAdjustmentRequested() ? ' inkl. Zeitanpassung' : '';
+            $safeInitSummaryForPartner = $this->containsAbsenceOrSensitiveNote($proposal->getInitiatorOriginalSummary())
+                ? ScheduleViewPolicy::MASKED_ABSENCE_LABEL
+                : $proposal->getInitiatorOriginalSummary();
+            $safePartnerSummary = $proposal->getPartnerOriginalSummary() ?? 'Kein Dienst';
+            if ($this->containsSensitiveNote($safePartnerSummary)) {
+                $safePartnerSummary = ScheduleViewPolicy::MASKED_ABSENCE_LABEL;
+            }
             $adjustmentHint = $proposal->hasTimeAdjustmentRequested()
                 ? sprintf(
                     ' (Zeitanpassung: %s %s -> %s, Sie %s -> %s)',
                     $initiatorStaff->publicScheduleName(),
-                    $proposal->getInitiatorOriginalSummary(),
+                    $safeInitSummaryForPartner,
                     $initiatorNew,
-                    $proposal->getPartnerOriginalSummary() ?? 'Kein Dienst',
+                    $safePartnerSummary,
                     $partnerNew,
                 )
                 : '';
@@ -1042,12 +1067,15 @@ final readonly class ShiftChangeProposalService
             $title = $approved
                 ? sprintf('%s genehmigt (%s)', $proposal->getType()->label(), $dateLabel)
                 : sprintf('%s abgelehnt (%s)', $proposal->getType()->label(), $dateLabel);
+            $safeOriginalSummary = ($proposal->getType() === ShiftChangeProposalType::SickCoverage || $this->containsSensitiveNote($proposal->getInitiatorOriginalSummary()))
+                ? ScheduleViewPolicy::MASKED_ABSENCE_LABEL
+                : $proposal->getInitiatorOriginalSummary();
             $body = sprintf(
                 '%s hat Ihre %s fuer %s (%s -> %s) %s.%s',
                 $deciderName,
                 $proposal->getType()->label(),
                 $dateLabel,
-                $proposal->getInitiatorOriginalSummary(),
+                $safeOriginalSummary,
                 $initiatorNew,
                 $approved ? 'genehmigt' : 'abgelehnt',
                 $reasonSuffix,
@@ -1071,12 +1099,27 @@ final readonly class ShiftChangeProposalService
 
     private function containsSensitiveNote(string $summary): bool
     {
-        if ($this->absenceCatalog->isSensitiveAbsenceNote($summary)) {
+        if ($this->absenceCatalog->isSensitiveHealthNote($summary)) {
             return true;
         }
 
         foreach (explode('/', $summary) as $part) {
-            if ($this->absenceCatalog->isSensitiveAbsenceNote(trim($part))) {
+            if ($this->absenceCatalog->isSensitiveHealthNote(trim($part))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function containsAbsenceOrSensitiveNote(string $summary): bool
+    {
+        if ($this->absenceCatalog->isAbsenceNoteForColleagueMasking($summary)) {
+            return true;
+        }
+
+        foreach (explode('/', $summary) as $part) {
+            if ($this->absenceCatalog->isAbsenceNoteForColleagueMasking(trim($part))) {
                 return true;
             }
         }
@@ -1140,8 +1183,12 @@ final readonly class ShiftChangeProposalService
         return null;
     }
 
-    private function findDayEntry(WorkspaceSnapshot $snapshot, StaffId $staffId, \DateTimeImmutable $workDate): ?DayEntryRecord
-    {
+    private function findDayEntry(
+        WorkspaceSnapshot $snapshot,
+        StaffId $staffId,
+        \DateTimeImmutable $workDate,
+        bool $publishedOnly = false,
+    ): ?DayEntryRecord {
         $isoWeek = IsoWeek::fromDate($workDate);
         if ($isoWeek->year !== $snapshot->planningYear) {
             return null;
@@ -1152,7 +1199,13 @@ final readonly class ShiftChangeProposalService
             if ($week->weekNumber !== $isoWeek->week) {
                 continue;
             }
-            foreach ($week->employeeRows as $row) {
+
+            $effectiveWeek = $publishedOnly ? $week->publishedAsWeekRecord() : $week;
+            if ($effectiveWeek === null) {
+                return null;
+            }
+
+            foreach ($effectiveWeek->employeeRows as $row) {
                 if ($row->staffId->equals($staffId)) {
                     return $row->days[$dayOfWeek] ?? null;
                 }
@@ -1176,8 +1229,8 @@ final readonly class ShiftChangeProposalService
             $parts[] = $this->formatBlock($entry->block2);
         }
         if ($entry->dayNote !== null && trim($entry->dayNote) !== '') {
-            if ($maskSensitive && $this->absenceCatalog->isSensitiveAbsenceNote($entry->dayNote)) {
-                $parts[] = self::MASKED_SICK_COVERAGE_LABEL;
+            if ($maskSensitive && $this->absenceCatalog->isAbsenceNoteForColleagueMasking($entry->dayNote)) {
+                $parts[] = ScheduleViewPolicy::MASKED_ABSENCE_LABEL;
             } else {
                 $parts[] = $entry->dayNote;
             }

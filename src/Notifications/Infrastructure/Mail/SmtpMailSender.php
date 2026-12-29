@@ -6,10 +6,13 @@ namespace App\Notifications\Infrastructure\Mail;
 
 use App\Contracts\Notifications\MailDriverType;
 use App\Contracts\Notifications\OutboundEmailMessage;
+use App\Notifications\Domain\Mail\HostDnsResolverInterface;
 use App\Notifications\Domain\Mail\MailConfigurationSnapshot;
+use App\Notifications\Domain\Mail\MailConfigurationValidator;
 use App\Notifications\Domain\Mail\MailSecretCredentials;
 use App\Notifications\Domain\Mail\MailTransportSettings;
 use App\Notifications\Domain\Mail\SecretSanitizer;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Mailer\Transport\Smtp\Auth\XOAuth2Authenticator;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
@@ -22,6 +25,9 @@ final readonly class SmtpMailSender implements MailDriverSenderInterface
         private OAuth2AccessTokenFetcher $tokenFetcher,
         private HtmlEmailSanitizer $htmlSanitizer,
         private SecretSanitizer $sanitizer,
+        private MailConfigurationValidator $validator = new MailConfigurationValidator(),
+        private HostDnsResolverInterface $dnsResolver = new NativeHostDnsResolver(),
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -38,6 +44,12 @@ final readonly class SmtpMailSender implements MailDriverSenderInterface
         $host = trim((string) $config->settings->smtpHost);
         $port = $config->settings->smtpPort ?? 587;
         $encryption = $config->settings->smtpEncryption;
+
+        if (!$this->validator->isAllowedSmtpPort($port)) {
+            throw new \RuntimeException('Der konfigurierte SMTP-Port ist aus Sicherheitsgruenden nicht zulaessig (erlaubt: 25, 465, 587, 2525).');
+        }
+
+        $this->validator->assertHostResolvesToPublicIpsOnly($host, $this->dnsResolver);
 
         $implicitTls = $encryption === MailTransportSettings::ENCRYPTION_SSL;
         $authenticators = $config->driver === MailDriverType::SmtpOauth2
@@ -91,8 +103,13 @@ final readonly class SmtpMailSender implements MailDriverSenderInterface
             $transport->send($email);
         } catch (\Throwable $exception) {
             $safeMessage = $this->sanitizer->sanitizeErrorMessage($exception->getMessage(), $secretsToScrub);
+            $this->logger?->warning('SMTP outbound delivery failed.', [
+                'host' => $host,
+                'port' => $port,
+                'error' => $safeMessage,
+            ]);
 
-            throw new \RuntimeException(sprintf('SMTP-Versand fehlgeschlagen: %s', $safeMessage), 0, $exception);
+            throw new \RuntimeException('Verbindung zum Mail-Server konnte nicht hergestellt werden. Bitte pruefen Sie Hostname, Port, Verschluesselung, Zugangsdaten und Netzwerkfreigaben.', 0, $exception);
         }
     }
 

@@ -172,12 +172,28 @@ async function handlePasskeyRegistration(button: HTMLButtonElement, statusBox: H
 
   const labelInput = document.querySelector<HTMLInputElement>('[data-passkey-label-input]');
   const label = labelInput?.value.trim() || 'Passkey';
+  const passwordInput = document.querySelector<HTMLInputElement>('[data-passkey-current-password-input]');
+  let optionsPayload: Record<string, string> | undefined;
+
+  if (passwordInput) {
+    const currentPassword = passwordInput.value;
+    if (currentPassword === '') {
+      setStatus(statusBox, 'Bitte geben Sie Ihr aktuelles Passwort zur Bestaetigung ein.', true);
+      passwordInput.focus();
+      return;
+    }
+    optionsPayload = { current_password: currentPassword };
+  }
 
   button.disabled = true;
   setStatus(statusBox, 'Bitte bestaetigen Sie den neuen Passkey auf Ihrem Geraet...', false);
 
   try {
-    const optionsResult = await postJson<CreationOptionsJson & PasskeyApiResponse>(optionsUrl, csrfToken);
+    const optionsResult = await postJson<CreationOptionsJson & PasskeyApiResponse>(
+      optionsUrl,
+      csrfToken,
+      optionsPayload
+    );
     if (!optionsResult.ok) {
       setStatus(statusBox, optionsResult.data.error ?? 'Optionen konnten nicht geladen werden.', true);
       return;

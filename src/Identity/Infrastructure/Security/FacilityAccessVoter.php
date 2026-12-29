@@ -96,7 +96,24 @@ final class FacilityAccessVoter extends Voter
             return $this->canSubmitOwnDayEvent($actor, $subject);
         }
 
+        if ($permission === Permission::FacilityExportData) {
+            return $this->canExportFacilityData($actor);
+        }
+
         return $actor->hasEffectivePermission($permission);
+    }
+
+    private function canExportFacilityData(AuthenticatedActorInterface $actor): bool
+    {
+        if (!$actor->hasEffectivePermission(Permission::FacilityExportData)) {
+            return false;
+        }
+
+        if ($actor->highestRole() === UserRole::Planer && $actor->getAllowedAreaIds() !== []) {
+            return false;
+        }
+
+        return true;
     }
 
     private function isWithinTenantScope(AuthenticatedActorInterface $actor, FacilityAccessSubject $subject): bool
@@ -142,6 +159,12 @@ final class FacilityAccessVoter extends Voter
         Permission $permission,
         FacilityAccessSubject $subject,
     ): bool {
+        // Facility-wide ScheduleViewPublic (team schedule) is NEVER granted via personal-home fallback;
+        // strictly-own ?view=personal access is explicitly enforced in ScheduleController / ReportingAccessPolicy.
+        if ($permission === Permission::ScheduleViewPublic) {
+            return false;
+        }
+
         $guard = new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory);
 
         return $guard->canPerformOwnSelfService(

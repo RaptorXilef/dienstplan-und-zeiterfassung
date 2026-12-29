@@ -7,6 +7,7 @@ namespace App\Reporting\Application\Security;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Identity\StaffHomeFacilityLookupInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\DelegationCeiling;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
@@ -33,8 +34,12 @@ final readonly class ReportingAccessPolicy
         FacilityId $facilityId,
         ?CarrierId $facilityCarrierId = null,
     ): bool {
-        return (new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory))
-            ->isPersonalHomeFacility($actor, $facilityId, $facilityCarrierId);
+        return $this->personalHomeGuard()->isPersonalHomeFacility($actor, $facilityId, $facilityCarrierId);
+    }
+
+    private function personalHomeGuard(): PersonalHomeFacilityGuard
+    {
+        return new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory);
     }
 
     public function canAccessFacility(
@@ -222,16 +227,30 @@ final readonly class ReportingAccessPolicy
                 return false;
             }
 
-            return $this->canAccessFacility($actor, $facilityId, $facilityCarrierId)
-                || $this->canAccessPersonalHomeFacility($actor, $facilityId, $facilityCarrierId);
+            if ($this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
+                return $actor->hasEffectivePermission(Permission::ScheduleViewPublic);
+            }
+
+            return $this->personalHomeGuard()->canPerformOwnSelfService(
+                actor: $actor,
+                facilityId: $facilityId,
+                permission: Permission::ScheduleViewPublic,
+                facilityCarrierId: $facilityCarrierId,
+                targetStaffId: $targetStaffId,
+            );
         }
 
         if ($this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
             return true;
         }
 
-        return $this->canAccessPersonalHomeFacility($actor, $facilityId, $facilityCarrierId)
-            && $this->isOwnStaff($actor, $targetStaffId);
+        return $this->personalHomeGuard()->canPerformOwnSelfService(
+            actor: $actor,
+            facilityId: $facilityId,
+            permission: Permission::ScheduleViewPublic,
+            facilityCarrierId: $facilityCarrierId,
+            targetStaffId: $targetStaffId,
+        );
     }
 
     public function canViewFacilityFunctions(
@@ -369,8 +388,13 @@ final readonly class ReportingAccessPolicy
         ?CarrierId $facilityCarrierId = null,
     ): bool {
         if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
-            return $this->canAccessPersonalHomeFacility($actor, $facilityId, $facilityCarrierId)
-                && $this->isOwnStaff($actor, $staff->id);
+            return $this->personalHomeGuard()->canPerformOwnSelfService(
+                actor: $actor,
+                facilityId: $facilityId,
+                permission: Permission::EmployeeViewOwnRecords,
+                facilityCarrierId: $facilityCarrierId,
+                targetStaffId: $staff->id,
+            );
         }
 
         if ($actor->hasEffectivePermission(Permission::ScheduleViewSensitive)) {
@@ -378,8 +402,10 @@ final readonly class ReportingAccessPolicy
         }
 
         return match ($actor->highestRole()) {
-            UserRole::Mitarbeiter => $this->isOwnStaff($actor, $staff->id),
-            UserRole::Planer => $this->isAreaAllowedForPlaner($actor, $staff->areaId),
+            UserRole::Mitarbeiter => $this->isOwnStaff($actor, $staff->id)
+                && $actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords),
+            UserRole::Planer => $this->isAreaAllowedForPlaner($actor, $staff->areaId)
+                || ($this->isOwnStaff($actor, $staff->id) && $actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords)),
             default => false,
         };
     }
@@ -391,8 +417,13 @@ final readonly class ReportingAccessPolicy
         ?CarrierId $facilityCarrierId = null,
     ): bool {
         if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
-            return $this->canAccessPersonalHomeFacility($actor, $facilityId, $facilityCarrierId)
-                && $this->isOwnStaff($actor, $staff->id);
+            return $this->personalHomeGuard()->canPerformOwnSelfService(
+                actor: $actor,
+                facilityId: $facilityId,
+                permission: Permission::EmployeeViewOwnRecords,
+                facilityCarrierId: $facilityCarrierId,
+                targetStaffId: $staff->id,
+            );
         }
 
         if ($actor->hasEffectivePermission(Permission::ScheduleViewSensitive)) {
@@ -400,7 +431,8 @@ final readonly class ReportingAccessPolicy
         }
 
         if ($this->isOwnStaff($actor, $staff->id)) {
-            return true;
+            return $actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords)
+                || !DelegationCeiling::isAllowedForRole($actor->highestRole(), Permission::EmployeeViewOwnRecords);
         }
 
         return match ($actor->highestRole()) {

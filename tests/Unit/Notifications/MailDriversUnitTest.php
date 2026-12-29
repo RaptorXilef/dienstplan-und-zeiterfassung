@@ -8,6 +8,7 @@ use App\Contracts\Notifications\MailDriverType;
 use App\Contracts\Notifications\MailScopeType;
 use App\Contracts\Notifications\MailTriggerSettings;
 use App\Contracts\Notifications\OutboundEmailMessage;
+use App\Notifications\Domain\Mail\HostDnsResolverInterface;
 use App\Notifications\Domain\Mail\MailConfigurationSnapshot;
 use App\Notifications\Domain\Mail\MailConfigurationValidator;
 use App\Notifications\Domain\Mail\MailSecretCredentials;
@@ -48,7 +49,7 @@ final class MailDriversUnitTest extends TestCase
         });
 
         $sanitizer = new SecretSanitizer();
-        $tokenFetcher = new OAuth2AccessTokenFetcher($httpClient, new MailConfigurationValidator(), $sanitizer);
+        $tokenFetcher = new OAuth2AccessTokenFetcher($httpClient, new MailConfigurationValidator(), $sanitizer, self::publicStubDnsResolver());
         $sender = new MicrosoftGraphMailSender($httpClient, $tokenFetcher, new HtmlEmailSanitizer(), $sanitizer);
 
         $config = new MailConfigurationSnapshot(
@@ -247,7 +248,7 @@ final class MailDriversUnitTest extends TestCase
             ], JSON_THROW_ON_ERROR), ['http_code' => 400]);
         });
 
-        $fetcher = new OAuth2AccessTokenFetcher($httpClient, new MailConfigurationValidator(), new SecretSanitizer());
+        $fetcher = new OAuth2AccessTokenFetcher($httpClient, new MailConfigurationValidator(), new SecretSanitizer(), self::publicStubDnsResolver());
 
         $token = $fetcher->fetchAccessToken(
             tokenUrl: 'https://oauth2.googleapis.com/token',
@@ -289,5 +290,15 @@ final class MailDriversUnitTest extends TestCase
         } catch (\RuntimeException $exception) {
             self::assertStringContainsString('Sicherheitsgruenden abgelehnt', $exception->getMessage());
         }
+    }
+
+    private static function publicStubDnsResolver(): HostDnsResolverInterface
+    {
+        return new class implements HostDnsResolverInterface {
+            public function resolveIps(string $host): array
+            {
+                return ['93.184.216.34'];
+            }
+        };
     }
 }

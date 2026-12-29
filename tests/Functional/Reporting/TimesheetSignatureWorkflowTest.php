@@ -8,6 +8,7 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Identity\KioskSessionKeys;
+use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
@@ -217,7 +218,7 @@ final class TimesheetSignatureWorkflowTest extends DatabaseWebTestCase
         $leitung = $this->createUser('ees-leitung@example.test', 'Lukas Leitung', 'Password123!', UserRole::Leitung, facilityId: $facility->getId(), linkedStaffId: $otherStaffId);
         $assignedRegional = $this->createUser('ees-reg-yes@example.test', 'Regina Regional', 'Password123!', UserRole::RegionalLead, carrierId: $carrier->getId(), regionalFacilityIds: [$facility->getId()]);
         $unassignedRegional = $this->createUser('ees-reg-no@example.test', 'Ralf Fremdregion', 'Password123!', UserRole::RegionalLead, carrierId: $carrier->getId(), regionalFacilityIds: [$otherFacility->getId()]);
-        $ownCarrierUser = $this->createUser('ees-carrier@example.test', 'Carsten Traeger', 'Password123!', UserRole::Carrier, carrierId: $carrier->getId());
+        $ownCarrierUser = $this->createUser('ees-carrier@example.test', 'Carsten Traeger', 'Password123!', UserRole::Carrier, carrierId: $carrier->getId(), delegatedPermissions: [Permission::FacilityManageSettings]);
         $foreignCarrierUser = $this->createUser('ees-foreign-carrier@example.test', 'Frieda Fremdtraeger', 'Password123!', UserRole::Carrier, carrierId: $foreignCarrier->getId());
         $admin = $this->createUser('ees-admin@example.test', 'Ada Admin', 'Password123!', UserRole::Admin);
         $this->enrollTotpForUser($admin);

@@ -23,6 +23,7 @@ use App\Identity\Application\Port\SecretCipherInterface;
 use App\Identity\Application\Port\SystemSecuritySettingsRepositoryInterface;
 use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Application\SystemOperations\StepUpProofStoreInterface;
 use App\Identity\Domain\Kiosk\KioskPinPolicy;
 use App\Identity\Domain\Security\MfaEnforcementPolicy;
 use App\Identity\Domain\Security\PasskeyVerificationException;
@@ -62,6 +63,9 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 final class AccountSecurityController extends AbstractController
 {
     public const string PASSKEY_CSRF_TOKEN_ID = 'identity_passkey_manage';
+    public const string CREDENTIAL_MUTATION_STEP_UP_ACTION = 'account.credential_mutation';
+    private const string PASSKEY_REG_REAUTH_SESSION_KEY = '_identity_passkey_reg_reauth';
+    private const int PASSKEY_REG_REAUTH_TTL_SECONDS = 120;
 
     public function __construct(
         private readonly UserRepositoryInterface $userRepository,
@@ -87,6 +91,7 @@ final class AccountSecurityController extends AbstractController
         private readonly PostLoginStartPageResolverInterface $startPageResolver,
         private readonly PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private readonly IdleTimeoutClockInterface $idleTimeoutClock,
+        private readonly ?StepUpProofStoreInterface $stepUpProofStore = null,
         private readonly MfaEnforcementPolicy $mfaEnforcementPolicy = new MfaEnforcementPolicy(),
         private readonly KioskPinPolicy $kioskPinPolicy = new KioskPinPolicy(),
     ) {
@@ -388,6 +393,31 @@ final class AccountSecurityController extends AbstractController
         $this->assertValidHeaderCsrf($request, self::PASSKEY_CSRF_TOKEN_ID);
 
         $existing = $this->passkeyRepository->findByUserId($user->getId());
+        $isInitialMandatoryMfaSetup = $this->mfaEnforcementPolicy->isMfaMandatory($user->highestRole())
+            && !$user->isTotpEnabled()
+            && $existing === [];
+
+        if (!$isInitialMandatoryMfaSetup) {
+            $rawBody = trim($request->getContent());
+            $payload = $rawBody !== '' ? $this->decodeJsonBody($request) : [];
+            $currentPassword = is_string($payload['current_password'] ?? null) ? $payload['current_password'] : null;
+            $stepUpProof = is_string($payload['step_up_proof'] ?? null) ? $payload['step_up_proof'] : null;
+
+            if (!$this->isCredentialMutationReauthenticated($user, $currentPassword, $stepUpProof)) {
+                return new JsonResponse(
+                    ['error' => 'Bitte bestaetigen Sie Ihre Identitaet mit Ihrem aktuellen Passwort, bevor Sie einen neuen Passkey registrieren.'],
+                    Response::HTTP_FORBIDDEN,
+                );
+            }
+        }
+
+        if ($request->hasSession()) {
+            $request->getSession()->set(self::PASSKEY_REG_REAUTH_SESSION_KEY, [
+                'user_id' => $user->getIdString(),
+                'expires_at' => $this->clock->now()->getTimestamp() + self::PASSKEY_REG_REAUTH_TTL_SECONDS,
+            ]);
+        }
+
         $options = $this->passkeyService->createRegistrationOptions($user, $existing, $request);
 
         return new JsonResponse($options, Response::HTTP_OK);
@@ -398,6 +428,18 @@ final class AccountSecurityController extends AbstractController
     {
         $user = $this->requireAuthenticatedUser();
         $this->assertValidHeaderCsrf($request, self::PASSKEY_CSRF_TOKEN_ID);
+
+        $existingCount = $this->passkeyRepository->countByUserId($user->getId());
+        $isInitialMandatoryMfaSetup = $this->mfaEnforcementPolicy->isMfaMandatory($user->highestRole())
+            && !$user->isTotpEnabled()
+            && $existingCount === 0;
+
+        if (!$this->consumePasskeyRegistrationReauth($user, $request) && !$isInitialMandatoryMfaSetup) {
+            return new JsonResponse(
+                ['error' => 'Die Passkey-Registrierung ist abgelaufen oder nicht bestaetigt. Bitte starten Sie den Vorgang erneut.'],
+                Response::HTTP_FORBIDDEN,
+            );
+        }
 
         $payload = $this->decodeJsonBody($request);
         $label = is_string($payload['label'] ?? null) ? $payload['label'] : 'Passkey';
@@ -427,6 +469,14 @@ final class AccountSecurityController extends AbstractController
     {
         $user = $this->requireAuthenticatedUser();
         $this->assertValidCsrfToken('identity_security_passkey_delete_'.$id, $request->request->getString('_token'));
+
+        $currentPassword = $request->request->getString('current_password');
+        $stepUpProof = $request->request->getString('step_up_proof');
+        if (!$this->isCredentialMutationReauthenticated($user, $currentPassword, $stepUpProof)) {
+            $this->addFlash('error', 'Das eingegebene aktuelle Passwort ist nicht korrekt. Der Passkey wurde nicht entfernt.');
+
+            return $this->redirectToRoute('identity_security_index');
+        }
 
         $passkey = $this->passkeyRepository->findById($id);
         if ($passkey === null || !$passkey->getUserId()->equals($user->getId())) {
@@ -655,6 +705,16 @@ final class AccountSecurityController extends AbstractController
     {
         $user = $this->requireAuthenticatedUser();
         $this->assertValidCsrfToken('identity_security_kiosk_pin_save', $request->request->getString('_token'));
+
+        if ($user->hasKioskPin()) {
+            $currentPassword = $request->request->getString('current_password');
+            $stepUpProof = $request->request->getString('step_up_proof');
+            if (!$this->isCredentialMutationReauthenticated($user, $currentPassword, $stepUpProof)) {
+                $this->addFlash('error', 'Das eingegebene aktuelle Passwort ist nicht korrekt. Die bestehende Kiosk-PIN wurde nicht geaendert.');
+
+                return $this->redirectToRoute('identity_security_index');
+            }
+        }
 
         $pin = $request->request->getString('kiosk_pin');
         $pinConfirm = $request->request->getString('kiosk_pin_confirm');
@@ -1142,6 +1202,48 @@ final class AccountSecurityController extends AbstractController
         if ($request->hasSession()) {
             $request->getSession()->migrate(true);
         }
+    }
+
+    private function isCredentialMutationReauthenticated(
+        UserEntity $user,
+        ?string $currentPassword,
+        ?string $stepUpProof = null,
+    ): bool {
+        if ($currentPassword !== null && $currentPassword !== '' && $this->passwordHasher->isPasswordValid($user, $currentPassword)) {
+            return true;
+        }
+
+        return $stepUpProof !== null
+        && trim($stepUpProof) !== ''
+        && $this->stepUpProofStore?->consumeValidActionProof(
+            $user->getId(),
+            self::CREDENTIAL_MUTATION_STEP_UP_ACTION,
+            $stepUpProof,
+        ) === true;
+    }
+
+    private function consumePasskeyRegistrationReauth(UserEntity $user, Request $request): bool
+    {
+        if (!$request->hasSession()) {
+            return false;
+        }
+
+        $raw = $request->getSession()->remove(self::PASSKEY_REG_REAUTH_SESSION_KEY);
+        if (!is_array($raw)) {
+            return false;
+        }
+
+        $storedUserId = $raw['user_id'] ?? null;
+        $expiresAt = $raw['expires_at'] ?? null;
+        if (!is_string($storedUserId) || !is_int($expiresAt)) {
+            return false;
+        }
+
+        if ($expiresAt < $this->clock->now()->getTimestamp()) {
+            return false;
+        }
+
+        return hash_equals($storedUserId, $user->getIdString());
     }
 
     private function requireAuthenticatedUser(): UserEntity

@@ -70,7 +70,7 @@ final readonly class NotificationEmailBridge
             }
 
             $resolvedActionUrl = $this->resolveActionUrl($item->actionUrl);
-            $subject = sprintf('[Dienstplan] %s', $item->title);
+            $subject = $this->resolveEmailSubject($item);
             $textBody = $this->buildTextBody($recipient->displayName, $item, $resolvedActionUrl);
             $htmlBody = $this->buildHtmlBody($recipient->displayName, $item, $resolvedActionUrl);
 
@@ -104,8 +104,60 @@ final readonly class NotificationEmailBridge
         }
     }
 
+    private function resolveEmailSubject(NotificationDispatchItem $item): string
+    {
+        return match ($item->type) {
+            NotificationType::SickReportSubmitted => '[Dienstplan] Neue Meldung in Ihrer Einrichtung',
+            NotificationType::SickCertificateRequested => '[Dienstplan] Neuer Hinweis zu einer Meldung',
+            default => sprintf('[Dienstplan] %s', $item->title),
+        };
+    }
+
+    /**
+     * Returns neutral Art. 9 DSGVO-safe title + body for health-related notification types so
+     * external email servers never receive employee sick codes, medical wording, or AU details.
+     *
+     * @return ?array{title: string, body: string}
+     */
+    private function neutralHealthEmailCopy(NotificationType $type): ?array
+    {
+        return match ($type) {
+            NotificationType::SickReportSubmitted => [
+                'title' => 'Neue Meldung in Ihrer Einrichtung',
+                'body' => 'In Ihrer Einrichtung liegt eine neue Meldung vor. Bitte pruefen Sie die Details nach der Anmeldung im Portal.',
+            ],
+            NotificationType::SickCertificateRequested => [
+                'title' => 'Neuer Hinweis zu einer Meldung',
+                'body' => 'Zu einer Ihrer Meldungen liegt ein neuer Hinweis vor. Bitte pruefen Sie die Details nach der Anmeldung im Portal.',
+            ],
+            default => null,
+        };
+    }
+
     private function buildTextBody(string $displayName, NotificationDispatchItem $item, ?string $actionUrl): string
     {
+        $neutralCopy = $this->neutralHealthEmailCopy($item->type);
+        if ($neutralCopy !== null) {
+            $lines = [
+                sprintf('Hallo %s,', $displayName),
+                '',
+                $neutralCopy['body'],
+            ];
+
+            if ($actionUrl !== null) {
+                $lines[] = '';
+                $lines[] = 'Direkt in der Anwendung oeffnen:';
+                $lines[] = $actionUrl;
+            }
+
+            $lines[] = '';
+            $lines[] = '--';
+            $lines[] = 'Diese E-Mail wurde automatisch von Dienstplan & Zeiterfassung versendet.';
+            $lines[] = 'Ihre persoenlichen E-Mail-Einstellungen koennen Sie jederzeit unter Mein Konto > Sicherheit anpassen.';
+
+            return implode("\n", $lines);
+        }
+
         if ($item->emailTextBody !== null) {
             $base = $item->emailTextBody;
             if ($actionUrl !== null && !str_contains($base, $actionUrl)) {
@@ -147,6 +199,21 @@ final readonly class NotificationEmailBridge
             } else {
                 $actionHtml = sprintf('<p>Direkt in der Anwendung: <code>%s</code></p>', $escapedUrl);
             }
+        }
+
+        $neutralCopy = $this->neutralHealthEmailCopy($item->type);
+        if ($neutralCopy !== null) {
+            $escapedName = $this->escapeHtml($displayName);
+            $escapedTitle = $this->escapeHtml($neutralCopy['title']);
+            $escapedBody = nl2br($this->escapeHtml($neutralCopy['body']), false);
+
+            return sprintf(
+                '<h2>%s</h2><p>Hallo %s,</p><p>%s</p>%s<hr><p>Diese E-Mail wurde automatisch von Dienstplan &amp; Zeiterfassung versendet. Ihre E-Mail-Einstellungen koennen Sie unter Mein Konto &gt; Sicherheit anpassen.</p>',
+                $escapedTitle,
+                $escapedName,
+                $escapedBody,
+                $actionHtml,
+            );
         }
 
         if ($item->emailHtmlBody !== null) {

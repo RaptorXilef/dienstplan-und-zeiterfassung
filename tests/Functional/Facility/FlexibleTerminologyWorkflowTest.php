@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Facility;
 
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\TerminologyCatalogInterface;
+use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
@@ -357,6 +358,7 @@ final class FlexibleTerminologyWorkflowTest extends DatabaseWebTestCase
             plainPassword: 'CarrierAlphaPassword123!',
             role: UserRole::Carrier,
             carrierId: $carrierA->getId(),
+            delegatedPermissions: [Permission::FacilityManageSettings],
         );
         $this->loginUserWithMfa($carrierUserA);
 

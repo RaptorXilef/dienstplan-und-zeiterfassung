@@ -500,7 +500,8 @@ final class MailSettingsController extends AbstractController
         if (!$actor->isSystemAdmin()) {
             $isOwnCarrier = $actor->highestRole() === UserRole::Carrier
                 && $actor->carrierId() !== null
-                && $actor->carrierId()->equals($carrierId);
+                && $actor->carrierId()->equals($carrierId)
+                && $actor->hasEffectivePermission(Permission::FacilityManageMailSettings);
 
             if (!$isOwnCarrier) {
                 throw $this->createAccessDeniedException('Kein Zugriff auf die E-Mail-Einstellungen dieses Traegers.');

@@ -9,6 +9,7 @@ use App\Contracts\Facility\FacilityType;
 use App\Contracts\Identity\KioskSessionKeys;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\IdleTimeoutSessionKeys;
+use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Facility\Application\ManageAreas\CreateAreaCommand;
 use App\Facility\Application\ManageAreas\CreateAreaHandler;
@@ -63,6 +64,7 @@ final class BrandLogoWorkflowTest extends DatabaseWebTestCase
             plainPassword: 'Password12345!',
             role: UserRole::Carrier,
             carrierId: $carrierA->getId(),
+            delegatedPermissions: [Permission::FacilityManageSettings],
         );
         $carrierUserB = $this->createUser(
             email: 'carrier-b-logo@example.test',

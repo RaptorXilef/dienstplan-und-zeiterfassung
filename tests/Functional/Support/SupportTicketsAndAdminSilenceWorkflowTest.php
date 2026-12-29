@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Support;
 
+use App\AbsenceRequests\Application\RemoteWork\SubmitRemoteWorkRequestCommand;
+use App\AbsenceRequests\Application\RemoteWork\SubmitRemoteWorkRequestHandler;
 use App\AbsenceRequests\Application\SelfSickReport\SubmitSelfSickReportCommand;
 use App\AbsenceRequests\Application\SelfSickReport\SubmitSelfSickReportHandler;
 use App\AbsenceRequests\Application\SubmitAbsenceRequest\SubmitAbsenceRequestCommand;
@@ -161,6 +163,7 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
         $this->client->submit($secForm);
         self::assertResponseRedirects('/account/security');
 
+        // Art. 9 DSGVO (S1-01): Even with opt-in ON, out-of-facility global Admins NEVER receive sick reports!
         $sickHandler->handle(new SubmitSelfSickReportCommand(
             facilityId: $facility->getId(),
             sickLeaveType: SickLeaveType::KrankMitAttest,
@@ -168,10 +171,23 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
             endDateIso: '2026-06-15',
             actor: $employee,
         ));
+        self::assertCount(0, $notificationRepository->findForUser($admin->getId()));
+        self::assertSame(0, $this->countOutboxForRecipient($admin->getEmail()));
 
-        self::assertCount(1, $notificationRepository->findForUser($admin->getId()));
+        // Routine non-health facility notification (remote-work request) DOES reach opt-in Admin, still NOT SuperAdmin!
+        /** @var SubmitRemoteWorkRequestHandler $remoteWorkHandler */
+        $remoteWorkHandler = static::getContainer()->get(SubmitRemoteWorkRequestHandler::class);
+        $remoteWorkHandler->handle(new SubmitRemoteWorkRequestCommand(
+            facilityId: $facility->getId(),
+            reason: 'Homeoffice Routine-Antrag',
+            actor: $employee,
+        ));
+
+        /** @var NotificationRepositoryInterface $freshNotificationRepo */
+        $freshNotificationRepo = static::getContainer()->get(NotificationRepositoryInterface::class);
+        self::assertCount(1, $freshNotificationRepo->findForUser($admin->getId()));
         self::assertSame(1, $this->countOutboxForRecipient($admin->getEmail()));
-        self::assertCount(0, $notificationRepository->findForUser($superAdmin->getId()));
+        self::assertCount(0, $freshNotificationRepo->findForUser($superAdmin->getId()));
         self::assertSame(0, $this->countOutboxForRecipient($superAdmin->getEmail()));
 
         // 4. Emergency Fallback STILL reaches SuperAdmin even though SuperAdmin routine opt-in is OFF!

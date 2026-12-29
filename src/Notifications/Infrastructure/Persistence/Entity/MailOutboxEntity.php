@@ -44,7 +44,8 @@ class MailOutboxEntity
     #[ORM\Column(name: 'reply_to_email', type: Types::STRING, length: 180, nullable: true)]
     private ?string $replyToEmail;
 
-    #[ORM\Column(name: 'subject', type: Types::STRING, length: 255)]
+    #[ORM\Column(name: 'subject', type: Types::TEXT)]
+    #[EncryptedField]
     private string $subject;
 
     #[ORM\Column(name: 'body_text', type: Types::TEXT, nullable: true)]

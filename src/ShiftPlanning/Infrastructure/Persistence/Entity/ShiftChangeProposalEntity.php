@@ -53,7 +53,8 @@ class ShiftChangeProposalEntity
     #[ORM\Column(name: 'partner_staff_id', type: Types::STRING, length: 36, nullable: true)]
     private ?string $partnerStaffId;
 
-    #[ORM\Column(name: 'initiator_original_summary', type: Types::STRING, length: 160)]
+    #[ORM\Column(name: 'initiator_original_summary', type: Types::TEXT)]
+    #[EncryptedField]
     private string $initiatorOriginalSummary;
 
     /** @var ShiftBlockJson */
@@ -64,7 +65,8 @@ class ShiftChangeProposalEntity
     #[ORM\Column(name: 'initiator_proposed_block2_json', type: Types::JSON, nullable: true)]
     private ?array $initiatorProposedBlock2Json;
 
-    #[ORM\Column(name: 'partner_original_summary', type: Types::STRING, length: 160, nullable: true)]
+    #[ORM\Column(name: 'partner_original_summary', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $partnerOriginalSummary;
 
     /** @var ?ShiftBlockJson */

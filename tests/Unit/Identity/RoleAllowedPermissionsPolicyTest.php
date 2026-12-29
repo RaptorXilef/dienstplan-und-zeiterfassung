@@ -83,7 +83,7 @@ final class RoleAllowedPermissionsPolicyTest extends TestCase
         self::assertTrue($policy->isAllowedForRole(UserRole::Planer, Permission::StaffCreate));
         self::assertTrue($policy->isAllowedForRole(UserRole::Planer, Permission::StaffEdit));
         self::assertTrue($policy->isAllowedForRole(UserRole::Planer, Permission::TimeTrackingEditRetroactive));
-        self::assertTrue($policy->isAllowedForRole(UserRole::Planer, Permission::FacilityExportData));
+        self::assertFalse($policy->isAllowedForRole(UserRole::Planer, Permission::FacilityExportData));
 
         self::assertFalse($policy->isAllowedForRole(UserRole::Planer, Permission::StaffDelete));
         self::assertFalse($policy->isAllowedForRole(UserRole::Planer, Permission::FacilityManageSettings));

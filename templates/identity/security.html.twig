@@ -428,6 +428,26 @@
                                 >
                             </div>
                         </div>
+                        {% if not setupRequired %}
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="passkey-current-password">Aktuelles Passwort zur Bestaetigung</label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Schuetzt Ihr Konto vor unbefugtem Hinzufuegen weiterer Passkeys.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="passkey-current-password"
+                                        type="password"
+                                        autocomplete="current-password"
+                                        data-passkey-current-password-input
+                                    >
+                                </div>
+                            </div>
+                        {% endif %}
                         <div class="form-actions">
                             <button
                                 type="button"
@@ -499,13 +519,23 @@
                                 <p>
                                     Soll der Passkey <strong data-dialog-text="label">-</strong> dauerhaft aus Ihrem Konto entfernt werden?
                                 </p>
-                                <div class="form-actions">
-                                    <form method="post" action="">
-                                        <input type="hidden" name="_token" value="">
+                                <form method="post" action="" class="form-stack">
+                                    <input type="hidden" name="_token" value="">
+                                    <div class="form-field">
+                                        <label for="delete-passkey-current-password">Aktuelles Passwort zur Bestaetigung</label>
+                                        <input
+                                            id="delete-passkey-current-password"
+                                            name="current_password"
+                                            type="password"
+                                            autocomplete="current-password"
+                                            required
+                                        >
+                                    </div>
+                                    <div class="form-actions">
                                         <button type="submit" class="btn btn-danger">Passkey entfernen</button>
-                                    </form>
-                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                </div>
+                                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                    </div>
+                                </form>
                             </dialog>
                         {% endif %}
                     </div>
@@ -859,6 +889,27 @@
                         <form method="post" action="{{ path('identity_security_kiosk_pin_save') }}" class="form-stack" data-track-unsaved>
                             <input type="hidden" name="_token" value="{{ csrf_token('identity_security_kiosk_pin_save') }}">
                             <div class="settings-list">
+                                {% if hasKioskPin %}
+                                    <div class="setting-row">
+                                        <div class="setting-row-meta">
+                                            <div class="setting-row-title">
+                                                <label for="security-kiosk-pin-current-password">Aktuelles Passwort zur Bestaetigung</label>
+                                            </div>
+                                            <p class="setting-effect">
+                                                <strong>Auswirkung:</strong> Erforderlich, um eine bestehende Kiosk-PIN zu ueberschreiben.
+                                            </p>
+                                        </div>
+                                        <div class="setting-row-control">
+                                            <input
+                                                id="security-kiosk-pin-current-password"
+                                                name="current_password"
+                                                type="password"
+                                                autocomplete="current-password"
+                                                required
+                                            >
+                                        </div>
+                                    </div>
+                                {% endif %}
                                 <div class="setting-row">
                                     <div class="setting-row-meta">
                                         <div class="setting-row-title">

@@ -965,7 +965,10 @@ final readonly class PublishedScheduleEmailContentBuilder
         }
 
         if ($entry->dayNote !== null && trim($entry->dayNote) !== '') {
-            $parts[] = trim($entry->dayNote);
+            $trimmedNote = trim($entry->dayNote);
+            $parts[] = $this->absenceCatalog->isSensitiveHealthNote($trimmedNote)
+                ? self::MASKED_COLLEAGUE_ABSENCE_LABEL
+                : $trimmedNote;
         }
 
         $eventParts = [];

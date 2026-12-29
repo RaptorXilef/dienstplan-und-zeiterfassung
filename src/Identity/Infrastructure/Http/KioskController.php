@@ -72,6 +72,9 @@ final class KioskController extends AbstractController
     ) {
     }
 
+    private const string KIOSK_ENTRY_RATE_LIMIT_BUCKET = 'kiosk_entry_code';
+    private const int MAX_KIOSK_CODE_ATTEMPTS_PER_IP = 10;
+
     #[Route('/kiosk', name: 'app_kiosk_entry', methods: ['GET', 'POST'])]
     public function entry(Request $request): Response
     {
@@ -85,12 +88,54 @@ final class KioskController extends AbstractController
                 return $this->redirectToRoute('app_kiosk_entry', [], Response::HTTP_SEE_OTHER);
             }
 
+            $clientIp = $request->getClientIp() ?? 'unknown';
+            $rateStatus = $this->authRateLimiter->checkIpAction(
+                self::KIOSK_ENTRY_RATE_LIMIT_BUCKET,
+                $clientIp,
+                self::MAX_KIOSK_CODE_ATTEMPTS_PER_IP,
+            );
             $enteredCode = strtolower(trim($request->request->getString('kiosk_code')));
+
+            if (!$rateStatus->allowed) {
+                return $this->render(
+                    'identity/kiosk_entry.html.twig',
+                    [
+                        'enrolledFacilities' => $enrolledFacilities,
+                        'enteredCode' => $enteredCode,
+                        'errorMessage' => 'Zu viele fehlgeschlagene Versuche. Bitte warten Sie einen Moment und versuchen Sie es erneut.',
+                    ],
+                    new Response('', Response::HTTP_TOO_MANY_REQUESTS, [
+                        'Retry-After' => (string) $rateStatus->retryAfterSeconds,
+                    ]),
+                );
+            }
+
             if ($enteredCode !== '') {
                 $matched = $this->facilityDirectory->findByKioskCode($enteredCode);
                 if ($matched !== null && $matched->timeTrackingEnabled) {
+                    $this->authRateLimiter->resetIpAction(self::KIOSK_ENTRY_RATE_LIMIT_BUCKET, $clientIp);
+
                     return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $matched->id->toString()]);
                 }
+            }
+
+            $afterFailure = $this->authRateLimiter->recordIpActionFailure(
+                self::KIOSK_ENTRY_RATE_LIMIT_BUCKET,
+                $clientIp,
+                self::MAX_KIOSK_CODE_ATTEMPTS_PER_IP,
+            );
+            if (!$afterFailure->allowed) {
+                return $this->render(
+                    'identity/kiosk_entry.html.twig',
+                    [
+                        'enrolledFacilities' => $enrolledFacilities,
+                        'enteredCode' => $enteredCode,
+                        'errorMessage' => 'Zu viele fehlgeschlagene Versuche. Bitte warten Sie einen Moment und versuchen Sie es erneut.',
+                    ],
+                    new Response('', Response::HTTP_TOO_MANY_REQUESTS, [
+                        'Retry-After' => (string) $afterFailure->retryAfterSeconds,
+                    ]),
+                );
             }
 
             return $this->render('identity/kiosk_entry.html.twig', [
@@ -706,7 +751,8 @@ JS;
         $response = new BinaryFileResponse($resolved['path']);
         $response->headers->set('Content-Type', $resolved['mimeType']);
         $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('Cache-Control', 'private, max-age=3600');
+        $response->headers->set('Cache-Control', 'no-store, private');
+        $response->headers->set('Pragma', 'no-cache');
 
         return $response;
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Identity\Infrastructure\Persistence;
 
 use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
+use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\SharedKernel\Domain\AreaId;
@@ -86,6 +87,58 @@ final readonly class DoctrineFacilityNotificationRecipientLookup implements Faci
 
         foreach ($this->findOptInAdminUserIds() as $adminUserId) {
             $recipients[$adminUserId->toString()] = $adminUserId;
+        }
+
+        return array_values($recipients);
+    }
+
+    public function findSensitiveFacilityRecipientIds(FacilityId $facilityId, ?AreaId $areaId): array
+    {
+        /** @var array<string, UserId> $recipients */
+        $recipients = [];
+
+        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+
+        foreach ($this->userRepository->findByFacilityId($facilityId) as $user) {
+            if (!$user->isEffectivelyActive($now)) {
+                continue;
+            }
+
+            if (!$user->hasEffectivePermission(Permission::ScheduleViewSensitive)) {
+                continue;
+            }
+
+            $highestRole = $user->highestRole();
+            if ($highestRole === UserRole::Leitung) {
+                $userId = $user->getId();
+                $recipients[$userId->toString()] = $userId;
+
+                continue;
+            }
+
+            if ($highestRole !== UserRole::Planer) {
+                continue;
+            }
+
+            $allowedAreaIds = $user->getAllowedAreaIds();
+            if ($allowedAreaIds === []) {
+                $userId = $user->getId();
+                $recipients[$userId->toString()] = $userId;
+
+                continue;
+            }
+
+            if ($areaId === null) {
+                continue;
+            }
+
+            foreach ($allowedAreaIds as $allowedAreaId) {
+                if ($allowedAreaId->equals($areaId)) {
+                    $userId = $user->getId();
+                    $recipients[$userId->toString()] = $userId;
+                    break;
+                }
+            }
         }
 
         return array_values($recipients);

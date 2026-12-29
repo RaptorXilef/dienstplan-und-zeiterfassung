@@ -79,9 +79,10 @@ Fuer Konten mit der Rolle **Superadmin** (`ROLE_SUPER_ADMIN`) oder **System-Admi
 
 ### Passkeys (Windows Hello, Touch ID, Face ID, Sicherheitsschluessel)
 
-1. Oeffne `/account/security` und klicke im Bereich **"Passkeys"** auf **"Passkey hinzufuegen"**.
-2. Vergib einen sprechenden Namen (z. B. `Dienst-Laptop Windows Hello` oder `YubiKey Buero`) und bestaetige am Geraet.
-3. Ein registrierter Passkey kann anschliessend doppelt genutzt werden:
+1. Oeffne `/account/security` und klicke im Bereich **"Passkeys"** auf **"Neuen Passkey registrieren"**.
+2. Vergib einen sprechenden Namen (z. B. `Dienst-Laptop Windows Hello` oder `YubiKey Buero`). Ausserhalb der verpflichtenden MFA-Ersteinrichtung bestaetigst du aus Sicherheitsgruenden zusaetzlich dein **aktuelles Passwort** (oder einen frischen Step-Up-Nachweis bei passwortlosen Konten), bevor du den Passkey am Geraet anlegst.
+3. Auch das **Entfernen eines bestehenden Passkeys** verlangt im Bestaetigungsdialog dein **aktuelles Passwort** (bzw. einen frischen Step-Up-Nachweis).
+4. Ein registrierter Passkey kann anschliessend doppelt genutzt werden:
    - **Passwortloser Direkt-Login:** Klicke auf `/login` auf **"Mit Passkey anmelden"**.
    - **Zweiter Faktor / Step-Up:** Nutze den Passkey auf `/mfa/verify` oder bei kritischen Superadmin-Aktionen unter `/admin/system`.
 
@@ -283,7 +284,7 @@ Unter `/account/security` (Seitentitel **"Mein Konto, Einstellungen & Sicherheit
     - Das Profilbild erscheint unter anderem auf deiner Karte im Einrichtungs-Kiosk (`/kiosk/{facilityId}`), im Profilmenue der Topbar und in der Kontouebersicht. Ein Klick auf **"Profilbild entfernen"** oeffnet zunaechst einen Bestaetigungsdialog (`<dialog class="app-dialog">`, Hinweis auf den Rueckfall auf deine Initialen), bevor das Bild dauerhaft geloescht wird.
   - **Kiosk-PIN & gemerkte Geraete:**
     - Lege eine **4- bis 12-stellige Ziffern-PIN** fest (mit `(i)`-Kita-Beispiel fuer das Stempel-Tablet im Flur und klarem `"Auswirkung:"`-Hinweis), um dich am gemeinsam genutzten Einrichtungs-Tablet schnell zum Stempeln anzumelden (siehe [Kapitel 05 - Stempeluhr & Kiosk](05-stempeluhr-kiosk-und-antraege.md)).
-    - Du kannst deine PIN hier jederzeit aendern. **"Kiosk-PIN loeschen & alle Geraete widerrufen"** oeffnet zunaechst einen Bestaetigungsdialog (`#dialog-confirm-delete-kiosk-pin`), der die Anzahl der betroffenen gemerkten Kiosk-Geraete anzeigt; erst **"Kiosk-PIN verbindlich loeschen"** fuehrt den Widerruf aus.
+    - Du kannst deine PIN hier jederzeit aendern. Sobald bereits eine Kiosk-PIN hinterlegt ist, verlangt das Ueberschreiben aus Sicherheitsgruenden zusaetzlich dein **aktuelles Passwort** (bzw. einen frischen Step-Up-Nachweis). **"Kiosk-PIN loeschen & alle Geraete widerrufen"** oeffnet zunaechst einen Bestaetigungsdialog (`#dialog-confirm-delete-kiosk-pin`), der die Anzahl der betroffenen gemerkten Kiosk-Geraete anzeigt; erst **"Kiosk-PIN verbindlich loeschen"** fuehrt den Widerruf aus.
   - **Startseite nach dem Login (`POST /account/security/start-page`):**
     - Waehle hier aus (mit `(i)`-Kita-Beispiel fuer Leitungen vs. Team-Mitarbeitende), welche Seite unmittelbar nach deinem Login (oder beim Aufruf von `/`) geoeffnet wird - entweder **Rollen-Standard** oder eine der fuer dein Konto aktuell berechtigten Zielseiten (z. B. `Traeger-Verwaltung`, `Einrichtungen`, `Einrichtungs-Dashboard / Mein Tag`, `Wochenplan`, `Freigabe-Uebersicht`, `Stempeluhr`, `Antraege & Freie Zeitraeume`, `Mein Kalender (Jahr / Monat)` fuer verknuepfte Mitarbeiterkonten oder `Berichte & Zeiterfassung`).
     - Nicht berechtigte Ziele werden serverseitig gar nicht erst angeboten und bei manipulierten Anfragen abgewiesen. Aendern sich spaeter Rechte oder Einrichtungseinstellungen, greift beim naechsten Login automatisch wieder der Rollen-Standard (Zero-403-Garantie). Waehrend einer verpflichtenden MFA-Ersteinrichtung (`setupRequired = true`) bleibt diese Einstellung ausgeblendet.

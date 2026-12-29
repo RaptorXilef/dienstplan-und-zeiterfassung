@@ -14,6 +14,8 @@ final readonly class MailConfigurationValidator
     public const int MAX_RATE_LIMIT_PER_RUN = 500;
     public const int MAX_RATE_LIMIT_PER_HOUR = 100000;
     public const int MAX_RATE_LIMIT_PER_DAY = 500000;
+    /** @var list<int> */
+    public const array ALLOWED_SMTP_PORTS = [25, 465, 587, 2525];
     private const array ALLOWED_ENCRYPTIONS = [
         MailTransportSettings::ENCRYPTION_TLS,
         MailTransportSettings::ENCRYPTION_SSL,
@@ -150,17 +152,127 @@ final readonly class MailConfigurationValidator
         }
 
         $host = strtolower(trim((string) ($parts['host'] ?? ''), '[]'));
-        if ($host === '' || $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+
+        return $this->isSafePublicHost($host);
+    }
+
+    public function isAllowedSmtpPort(?int $port): bool
+    {
+        return $port !== null && in_array($port, self::ALLOWED_SMTP_PORTS, true);
+    }
+
+    public function isSafePublicHost(string $host): bool
+    {
+        $trimmed = strtolower(trim($host, " \t\n\r\0\x0B[]"));
+        $normalized = rtrim($trimmed, '.');
+
+        if (
+            $normalized === ''
+            || mb_strlen($normalized) > 255
+            || preg_match('/\s/', $normalized) === 1
+            || $this->containsControlChars($normalized)
+        ) {
             return false;
         }
 
-        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
-            if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-                return false;
-            }
+        if (
+            $normalized === 'localhost'
+            || str_ends_with($normalized, '.localhost')
+            || str_ends_with($normalized, '.local')
+            || str_ends_with($normalized, '.internal')
+            || str_ends_with($normalized, '.home.arpa')
+            || str_ends_with($normalized, '.lan')
+        ) {
+            return false;
         }
 
-        return str_contains($host, '.');
+        if (filter_var($normalized, FILTER_VALIDATE_IP) !== false) {
+            return $this->isPublicIp($normalized);
+        }
+
+        return preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/', $normalized) === 1;
+    }
+
+    public function isPublicIp(string $ip): bool
+    {
+        $normalized = trim($ip, " \t\n\r\0\x0B[]");
+        if (filter_var($normalized, FILTER_VALIDATE_IP) === false) {
+            return false;
+        }
+
+        if (filter_var($normalized, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
+            $binary = @inet_pton($normalized);
+            if (!is_string($binary) || strlen($binary) !== 16) {
+                return false;
+            }
+
+            // IPv4-mapped IPv6 address (::ffff:a.b.c.d) -> validate embedded IPv4
+            if (str_starts_with($binary, "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff")) {
+                $mappedIpv4 = @inet_ntop(substr($binary, 12, 4));
+
+                return is_string($mappedIpv4) && $this->isPublicIp($mappedIpv4);
+            }
+
+            // :: (unspecified) and ::1 (loopback)
+            if ($binary === str_repeat("\x00", 16) || $binary === str_repeat("\x00", 15)."\x01") {
+                return false;
+            }
+
+            $firstByte = ord($binary[0]);
+            $secondByte = ord($binary[1]);
+
+            // fc00::/7 (unique local), fe80::/10 (link-local), ff00::/8 (multicast)
+            if (($firstByte & 0xFE) === 0xFC || ($firstByte === 0xFE && ($secondByte & 0xC0) === 0x80) || $firstByte === 0xFF) {
+                return false;
+            }
+
+            return filter_var($normalized, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        }
+
+        if (filter_var($normalized, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+            return false;
+        }
+
+        $long = ip2long($normalized);
+        if ($long === false) {
+            return false;
+        }
+
+        // Explicitly block CGNAT 100.64.0.0/10, 0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, multicast/reserved 224.0.0.0/3
+        if (
+            ($long & 0xFFC00000) === 0x64400000
+            || ($long & 0xFF000000) === 0x00000000
+            || ($long & 0xFF000000) === 0x7F000000
+            || ($long & 0xFFFF0000) === 0xA9FE0000
+            || ($long & 0xE0000000) === 0xE0000000
+        ) {
+            return false;
+        }
+
+        return true;
+    }
+
+    public function assertHostResolvesToPublicIpsOnly(string $host, HostDnsResolverInterface $dnsResolver): void
+    {
+        if (!$this->isSafePublicHost($host)) {
+            throw new \RuntimeException('Der konfigurierte Ziel-Host wurde aus Sicherheitsgruenden abgelehnt (nur oeffentliche Ziele erlaubt).');
+        }
+
+        $normalized = rtrim(strtolower(trim($host, " \t\n\r\0\x0B[]")), '.');
+        if (filter_var($normalized, FILTER_VALIDATE_IP) !== false) {
+            return;
+        }
+
+        $resolvedIps = $dnsResolver->resolveIps($normalized);
+        if ($resolvedIps === []) {
+            throw new \RuntimeException('Der konfigurierte Ziel-Host konnte nicht aufgeloest werden.');
+        }
+
+        foreach ($resolvedIps as $ip) {
+            if (!$this->isPublicIp($ip)) {
+                throw new \RuntimeException('Der konfigurierte Ziel-Host loest auf eine nicht oeffentliche IP-Adresse auf und wurde aus Sicherheitsgruenden abgelehnt.');
+            }
+        }
     }
 
     /**
@@ -277,12 +389,12 @@ final readonly class MailConfigurationValidator
         array &$errors,
     ): void {
         $host = trim((string) $settings->smtpHost);
-        if ($host === '' || mb_strlen($host) > 255 || preg_match('/\s/', $host) === 1 || $this->containsControlChars($host)) {
-            $errors[] = 'Bitte geben Sie einen gueltigen SMTP-Hostnamen an.';
+        if (!$this->isSafePublicHost($host)) {
+            $errors[] = 'Bitte geben Sie einen gueltigen oeffentlichen SMTP-Hostnamen an (keine localhost-, internen oder privaten IP-Adressen).';
         }
 
-        if ($settings->smtpPort === null || $settings->smtpPort < 1 || $settings->smtpPort > 65535) {
-            $errors[] = 'Bitte geben Sie einen gueltigen SMTP-Port (1 bis 65535) an.';
+        if (!$this->isAllowedSmtpPort($settings->smtpPort)) {
+            $errors[] = 'Bitte geben Sie einen zulaessigen SMTP-Port (25, 465, 587 oder 2525) an.';
         }
 
         if (!in_array($settings->smtpEncryption, self::ALLOWED_ENCRYPTIONS, true)) {

@@ -66,6 +66,7 @@ final readonly class ResendApiMailSender implements MailDriverSenderInterface
                 ],
                 'json' => $payload,
                 'timeout' => self::TIMEOUT_SECONDS,
+                'max_redirects' => 0,
             ]);
 
             $statusCode = $response->getStatusCode();
