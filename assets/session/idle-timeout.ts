@@ -82,6 +82,52 @@ export function computeRemainingSeconds(expiresAtMs: number, nowMs: number, cloc
   return Math.max(0, Math.ceil((expiresAtMs - (nowMs + clockOffsetMs)) / 1000));
 }
 
+export function resolveDynamicWarningCap(timeoutSeconds: number): number {
+  const safeTimeout = Math.max(1, Math.floor(timeoutSeconds));
+  const tierCap = safeTimeout <= 90 ? 10 : safeTimeout <= 180 ? 20 : safeTimeout <= 600 ? 30 : 60;
+  const strictHalfCap = Math.max(5, Math.floor((safeTimeout - 1) / 2));
+
+  return Math.min(tierCap, strictHalfCap);
+}
+
+export function resolveIdleWarningSeconds(
+  timeoutSeconds: number,
+  configuredWarningSeconds: number,
+  isKiosk = false
+): number {
+  const safeTimeout = Math.max(1, Math.floor(timeoutSeconds));
+  const bounded = Math.max(5, Math.min(300, Math.floor(configuredWarningSeconds)));
+  const halfCap = Math.max(5, Math.floor(safeTimeout / 2));
+  const dynamicCap = resolveDynamicWarningCap(safeTimeout);
+  const effectiveCap = isKiosk ? Math.min(dynamicCap, 30) : dynamicCap;
+
+  return Math.min(bounded, halfCap, effectiveCap);
+}
+
+export function stripTimeoutQueryParam(url: string): string {
+  const trimmed = url.trim();
+  if (trimmed === '') {
+    return trimmed;
+  }
+
+  const hashIndex = trimmed.indexOf('#');
+  const withoutHash = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;
+  const hashPart = hashIndex >= 0 ? trimmed.slice(hashIndex) : '';
+  const queryIndex = withoutHash.indexOf('?');
+  if (queryIndex < 0) {
+    return trimmed;
+  }
+
+  const basePath = withoutHash.slice(0, queryIndex);
+  const params = new URLSearchParams(withoutHash.slice(queryIndex + 1));
+  if (params.get('reason') === 'timeout') {
+    params.delete('reason');
+  }
+  const remainingQuery = params.toString();
+
+  return `${basePath}${remainingQuery !== '' ? `?${remainingQuery}` : ''}${hashPart}`;
+}
+
 export function computeIdleWarningState(remainingSeconds: number, warningSeconds: number): IdleWarningState {
   const clamped = Math.max(0, Math.floor(remainingSeconds));
   return {
@@ -188,18 +234,22 @@ export function initIdleTimeout(): void {
     initialServerNowMs + initialTimeoutSeconds * 1000
   );
 
+  const isKioskScope = scope === 'kiosk';
   let clockOffsetMs = computeClockOffsetMs(initialServerNowMs, Date.now());
   let expiresAtMs = initialExpiresAtMs;
   let timeoutSeconds = initialTimeoutSeconds;
-  let warningSeconds = initialWarningSeconds;
+  let warningSeconds = resolveIdleWarningSeconds(initialTimeoutSeconds, initialWarningSeconds, isKioskScope);
   let hasPendingActivity = false;
   let lastKeepaliveSentAt = Date.now();
   let keepaliveInFlight = false;
   let resyncInFlight = false;
   let expiryCheckInFlight = false;
   let redirected = false;
+  let manualLogoutInProgress = false;
   let keepaliveTimerId: number | null = null;
   let resyncDebounceTimerId: number | null = null;
+  let tickIntervalId: number | null = null;
+  let resyncAbortController: AbortController | null = null;
 
   const tabId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   const channelScope = facilityId ? `${scope}-${facilityId}` : scope;
@@ -268,7 +318,7 @@ export function initIdleTimeout(): void {
     clockOffsetMs = computeClockOffsetMs(payload.serverNowMs, Date.now());
     expiresAtMs = payload.expiresAtMs;
     timeoutSeconds = payload.timeoutSeconds;
-    warningSeconds = payload.warningSeconds;
+    warningSeconds = resolveIdleWarningSeconds(payload.timeoutSeconds, payload.warningSeconds, isKioskScope);
   };
 
   const renderUi = (): void => {
@@ -343,6 +393,10 @@ export function initIdleTimeout(): void {
         payload = null;
       }
 
+      if (redirected || manualLogoutInProgress) {
+        return;
+      }
+
       if (response.status === 401) {
         const redirectTarget =
           isIdleStatusPayload(payload) && !payload.authenticated ? payload.redirectUrl : defaultRedirectUrl;
@@ -374,7 +428,7 @@ export function initIdleTimeout(): void {
   };
 
   const resyncFromServer = async (isExpiryVerification: boolean): Promise<void> => {
-    if (redirected) {
+    if (redirected || manualLogoutInProgress) {
       return;
     }
 
@@ -390,6 +444,12 @@ export function initIdleTimeout(): void {
       resyncInFlight = true;
     }
 
+    if (resyncAbortController !== null) {
+      resyncAbortController.abort();
+    }
+    const controller = new AbortController();
+    resyncAbortController = controller;
+
     try {
       const response = await fetch(statusUrl, {
         method: 'GET',
@@ -398,13 +458,22 @@ export function initIdleTimeout(): void {
         headers: {
           Accept: 'application/json',
         },
+        signal: controller.signal,
       });
+
+      if (redirected || manualLogoutInProgress || controller.signal.aborted) {
+        return;
+      }
 
       let payload: unknown = null;
       try {
         payload = await response.json();
       } catch {
         payload = null;
+      }
+
+      if (redirected || manualLogoutInProgress || controller.signal.aborted) {
+        return;
       }
 
       if (response.status === 401) {
@@ -429,11 +498,17 @@ export function initIdleTimeout(): void {
       } else if (isExpiryVerification) {
         redirectToTimeout(defaultRedirectUrl, true);
       }
-    } catch {
+    } catch (error: unknown) {
+      if ((error instanceof DOMException && error.name === 'AbortError') || redirected || manualLogoutInProgress) {
+        return;
+      }
       if (isExpiryVerification) {
         redirectToTimeout(defaultRedirectUrl, false);
       }
     } finally {
+      if (resyncAbortController === controller) {
+        resyncAbortController = null;
+      }
       if (isExpiryVerification) {
         expiryCheckInFlight = false;
       } else {
@@ -494,7 +569,7 @@ export function initIdleTimeout(): void {
       clockOffsetMs = merged.clockOffsetMs ?? clockOffsetMs;
       expiresAtMs = merged.expiresAtMs;
       timeoutSeconds = merged.timeoutSeconds ?? timeoutSeconds;
-      warningSeconds = merged.warningSeconds ?? warningSeconds;
+      warningSeconds = resolveIdleWarningSeconds(timeoutSeconds, merged.warningSeconds ?? warningSeconds, isKioskScope);
       hasPendingActivity = false;
       lastKeepaliveSentAt = nowMs;
       renderUi();
@@ -531,11 +606,36 @@ export function initIdleTimeout(): void {
   }
 
   for (const logoutForm of document.querySelectorAll<HTMLFormElement>('[data-idle-logout-form]')) {
-    logoutForm.addEventListener('submit', () => {
+    logoutForm.addEventListener('submit', (event: SubmitEvent) => {
+      if (manualLogoutInProgress) {
+        event.preventDefault();
+        return;
+      }
+
+      manualLogoutInProgress = true;
+      redirected = true;
+
+      if (keepaliveTimerId !== null) {
+        window.clearTimeout(keepaliveTimerId);
+        keepaliveTimerId = null;
+      }
+      if (resyncDebounceTimerId !== null) {
+        window.clearTimeout(resyncDebounceTimerId);
+        resyncDebounceTimerId = null;
+      }
+      if (tickIntervalId !== null) {
+        window.clearInterval(tickIntervalId);
+        tickIntervalId = null;
+      }
+      if (resyncAbortController !== null) {
+        resyncAbortController.abort();
+        resyncAbortController = null;
+      }
+
       broadcastMessage({
         type: 'logout',
         tabId,
-        redirectUrl: defaultRedirectUrl,
+        redirectUrl: stripTimeoutQueryParam(defaultRedirectUrl),
         sentAt: Date.now(),
       });
     });
@@ -562,8 +662,8 @@ export function initIdleTimeout(): void {
 
   renderUi();
 
-  window.setInterval(() => {
-    if (redirected) {
+  tickIntervalId = window.setInterval(() => {
+    if (redirected || manualLogoutInProgress) {
       return;
     }
 

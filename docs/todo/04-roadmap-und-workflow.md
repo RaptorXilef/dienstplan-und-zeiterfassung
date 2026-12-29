@@ -20,6 +20,7 @@ Abgeschlossene Phasen sind unveraendert im Archiv abgelegt (ueber `.antigravityi
 - **Phase 26** (`docs/todo/archiv/phase-26.md`, **`[x]` abgeschlossen**): Additive Rollen-Navigation, 4 Rollen-Cockpits & projektweiter UX-/Schutznetz-Feinschliff (26A-1, 26A-2, 26B, 26C, 26D erledigt; bereit zur Archivierung vor Phase 27).
 - **Phase 27** (`docs/todo/archiv/phase-27.md`, **`[x]` abgeschlossen**): Alle 16 [P3]-Feinschliff-Punkte (27A und 27B) umgesetzt.
 - **Phase 28** (`docs/todo/archiv/phase-28.md`, **`[x]` abgeschlossen**): Finales Pre-1.0-Hardening (28A Kiosk-/RBAC-/N+1-Bugs, 28B Wochenplan-Kontrast & WCAG 1.4.11/1.4.3, 28C-1 Sicherheit/RBAC/Crypto, 28C-2 Rechenkerne, EES-Integritaet, `2027-01-01`-Saldo & Concurrency) vollstaendig erledigt - bereit fuer finales NEON Delta-Verify, `composer check-release`, manuelle QA und Tag `v1.0.0`.
+- **Phase 29** (`docs/todo/phasen/phase-29.md`, **`[x]` abgeschlossen**): Paranoia-Audit Vollbehebung (29A-29F: alle 62 Funde aus Etappe 1-4 plus 3 Live-Kiosk-Funde `K-01`..`K-03` behoben) - bereit zur Archivierung von `docs/todo/phasen/phase-29.md`, `composer check-release`, Tagging von `v1.0.0-rc.1` sowie abschliessenden Praxis-/Browser-/Kiosk-Abnahmetests.
 - **Optionale Ideen / Merkblatt:** [09-optionale-ideen.md](09-optionale-ideen.md)
 
 ### Spaetere optionale Ausbaustufen (Backlog)

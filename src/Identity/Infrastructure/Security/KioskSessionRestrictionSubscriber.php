@@ -19,10 +19,14 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Security\Core\Exception\InvalidCsrfTokenException;
+use Symfony\Component\Security\Core\Exception\LogoutException;
 
 final readonly class KioskSessionRestrictionSubscriber implements EventSubscriberInterface
 {
@@ -53,7 +57,15 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
             return;
         }
 
-        if (!$event->getThrowable() instanceof AccessDeniedException) {
+        $throwable = $event->getThrowable();
+        $request = $event->getRequest();
+        $path = $request->getPathInfo();
+
+        if ($this->handleKioskLogoutException($event, $request, $path, $throwable)) {
+            return;
+        }
+
+        if (!$throwable instanceof AccessDeniedException) {
             return;
         }
 
@@ -61,8 +73,6 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
             return;
         }
 
-        $request = $event->getRequest();
-        $path = $request->getPathInfo();
         if (preg_match('#^/kiosk/([0-9a-f-]+)/(?:punch|pin-setup|logout|session/idle-status|session/keepalive)$#i', $path, $matches) !== 1) {
             return;
         }
@@ -89,7 +99,94 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
             'facilityId' => $parsedFacilityId->toString(),
         ]);
 
-        $event->setResponse(new RedirectResponse($kioskLoginUrl, Response::HTTP_SEE_OTHER));
+        $response = new RedirectResponse($kioskLoginUrl, Response::HTTP_SEE_OTHER);
+        $response->headers->set('Cache-Control', 'no-store, private');
+        $event->setResponse($response);
+    }
+
+    private function handleKioskLogoutException(
+        ExceptionEvent $event,
+        Request $request,
+        string $path,
+        \Throwable $throwable,
+    ): bool {
+        if (!$request->isMethod('POST')) {
+            return false;
+        }
+
+        if (
+            !$throwable instanceof InvalidCsrfTokenException
+            && !$throwable instanceof LogoutException
+            && !$throwable instanceof AccessDeniedException
+            && !$throwable instanceof AccessDeniedHttpException
+            && !$throwable instanceof BadRequestHttpException
+        ) {
+            return false;
+        }
+
+        $facilityId = $this->resolveKioskLogoutFacilityId($request, $path);
+        if ($facilityId === null) {
+            return false;
+        }
+
+        $this->tokenStorage->setToken(null);
+        if ($request->hasSession()) {
+            try {
+                $session = $request->getSession();
+                if ($session->isStarted() || $request->hasPreviousSession()) {
+                    if (!$session->isStarted()) {
+                        $session->start();
+                    }
+                    $session->invalidate();
+                }
+            } catch (\RuntimeException) {
+                // Ignore session cleanup errors during forced kiosk logout recovery
+            }
+        }
+
+        $kioskLoginUrl = $this->urlGenerator->generate('app_kiosk_login', [
+            'facilityId' => $facilityId->toString(),
+        ]);
+        $response = new RedirectResponse($kioskLoginUrl, Response::HTTP_SEE_OTHER);
+        $response->headers->set('Cache-Control', 'no-store, private');
+        $event->setResponse($response);
+
+        return true;
+    }
+
+    private function resolveKioskLogoutFacilityId(Request $request, string $path): ?FacilityId
+    {
+        if (preg_match('#^/kiosk/([0-9a-f-]+)/logout$#i', $path, $matches) === 1) {
+            try {
+                return FacilityId::fromString($matches[1]);
+            } catch (\InvalidArgumentException) {
+                return null;
+            }
+        }
+
+        if ($path !== '/logout' || !$request->hasSession()) {
+            return null;
+        }
+
+        try {
+            $session = $request->getSession();
+            if (!$request->hasPreviousSession() && !$session->isStarted()) {
+                return null;
+            }
+
+            $rawFacilityId = $session->get(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID);
+            if (!is_string($rawFacilityId) || trim($rawFacilityId) === '') {
+                $rawFacilityId = $session->get(KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID);
+            }
+
+            if (!is_string($rawFacilityId) || trim($rawFacilityId) === '') {
+                return null;
+            }
+
+            return FacilityId::fromString(trim($rawFacilityId));
+        } catch (\InvalidArgumentException|\RuntimeException) {
+            return null;
+        }
     }
 
     public function onKernelRequest(RequestEvent $event): void

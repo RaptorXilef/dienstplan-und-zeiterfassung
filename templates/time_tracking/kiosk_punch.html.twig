@@ -315,7 +315,7 @@
                 {% endif %}
                 <form method="post" action="{{ path('app_kiosk_logout', {facilityId: dashboard.facilityId}) }}" data-idle-logout-form>
                     <input type="hidden" name="_token" value="{{ csrf_token(logoutCsrfTokenId) }}">
-                    <button type="submit" class="btn btn-secondary touch-action">
+                    <button type="submit" class="btn btn-kiosk-logout touch-action">
                         Fertig / Abmelden (zurueck zur Auswahl)
                     </button>
                 </form>

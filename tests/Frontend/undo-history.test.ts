@@ -1,10 +1,23 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { clearPersistedUndoHistory, UndoHistory, type UndoHistoryStorage } from '../../assets/schedule/undo-history.ts';
+import {
+  buildUndoStorageKey,
+  clearPersistedUndoHistoriesForWeek,
+  clearPersistedUndoHistory,
+  UndoHistory,
+  type UndoHistoryStorage,
+} from '../../assets/schedule/undo-history.ts';
 
 function createMemoryStorage(): UndoHistoryStorage {
   const store = new Map<string, string>();
   return {
+    get length(): number {
+      return store.size;
+    },
+    key(index: number): string | null {
+      const keys = Array.from(store.keys());
+      return keys[index] ?? null;
+    },
     getItem(key: string): string | null {
       return store.get(key) ?? null;
     },
@@ -90,5 +103,55 @@ describe('UndoHistory 100-step ring buffer', () => {
     assert.deepEqual(restored.counts(), { undo: 0, redo: 0 });
     assert.equal(restored.canUndo(), false);
     assert.equal(restored.canRedo(), false);
+  });
+
+  it('scopes storage keys by user & area and invalidates stale storage on server revision mismatch (S4-08)', () => {
+    const storage = createMemoryStorage();
+    const keyAreaA = buildUndoStorageKey('user1', 'fac-1', 2026, 24, 'area-a');
+    const keyAreaB = buildUndoStorageKey('user1', 'fac-1', 2026, 24, 'area-b');
+    const keyOtherWeek = buildUndoStorageKey('user1', 'fac-1', 2026, 25, 'area-a');
+    assert.equal(keyAreaA, 'schedule_undo_v2:user1:fac-1:2026:24:area:area-a');
+    assert.notEqual(keyAreaA, keyAreaB);
+
+    // Save undo stack under revision rev-1
+    const first = new UndoHistory<{ shift: string }>(
+      { shift: '08:00-16:00' },
+      { maxSteps: 100, storageKey: keyAreaA, storage, expectedRevision: 'rev-1' }
+    );
+    first.push({ shift: '09:00-17:00' });
+
+    // Matching revision restores cleanly
+    const sameRev = new UndoHistory<{ shift: string }>(
+      { shift: '08:00-16:00' },
+      { maxSteps: 100, storageKey: keyAreaA, storage, expectedRevision: 'rev-1' }
+    );
+    assert.equal(sameRev.canUndo(), true);
+
+    // Rebase revision on save -> persisted revision updates so reload matches new revision
+    sameRev.setRevision('rev-2');
+    const afterSaveReload = new UndoHistory<{ shift: string }>(
+      { shift: '09:00-17:00' },
+      { maxSteps: 100, storageKey: keyAreaA, storage, expectedRevision: 'rev-2' }
+    );
+    assert.equal(afterSaveReload.canUndo(), true);
+
+    // Stale server revision -> purges stale sessionStorage and boots cleanly from fresh initialSnapshot
+    const staleRev = new UndoHistory<{ shift: string }>(
+      { shift: '07:00-15:00' },
+      { maxSteps: 100, storageKey: keyAreaA, storage, expectedRevision: 'rev-3' }
+    );
+    assert.equal(staleRev.canUndo(), false);
+    assert.equal(storage.getItem(keyAreaA), null);
+
+    // Publish week purge removes legacy + all area v2 keys for that week without touching other weeks
+    storage.setItem('schedule_undo:fac-1:2026:24', '{}');
+    storage.setItem(keyAreaA, '{}');
+    storage.setItem(keyAreaB, '{}');
+    storage.setItem(keyOtherWeek, '{}');
+    clearPersistedUndoHistoriesForWeek('fac-1', 2026, 24, storage);
+    assert.equal(storage.getItem('schedule_undo:fac-1:2026:24'), null);
+    assert.equal(storage.getItem(keyAreaA), null);
+    assert.equal(storage.getItem(keyAreaB), null);
+    assert.equal(storage.getItem(keyOtherWeek), '{}');
   });
 });

@@ -4,15 +4,37 @@ export interface UnsavedDialogCopy {
   message: string;
   saveLabel: string;
   discardLabel: string;
+  allowSaveAndProceed: boolean;
 }
 
-export function resolveUnsavedDialogCopy(context: UnsavedDialogContext): UnsavedDialogCopy {
+export function resolveUnsavedDialogCopy(context: UnsavedDialogContext, dirtyFormCount = 1): UnsavedDialogCopy {
+  if (dirtyFormCount > 1) {
+    if (context === 'signature') {
+      return {
+        message:
+          'Sie haben sowohl dienstliche als auch persoenliche Bemerkungen geaendert. Bitte speichern Sie beide Bereiche einzeln, bevor Sie unterschreiben, damit keine Eingabe verloren geht.',
+        saveLabel: '',
+        discardLabel: 'Ohne Bemerkungen unterschreiben',
+        allowSaveAndProceed: false,
+      };
+    }
+
+    return {
+      message:
+        'Sie haben sowohl dienstliche als auch persoenliche Bemerkungen geaendert. Bitte speichern Sie beide Bereiche einzeln, bevor Sie die Seite verlassen, damit keine Eingabe verloren geht.',
+      saveLabel: '',
+      discardLabel: 'Ohne Speichern verlassen',
+      allowSaveAndProceed: false,
+    };
+  }
+
   if (context === 'signature') {
     return {
       message:
         'Sie haben ungespeicherte Bemerkungen. Wenn Sie jetzt unterschreiben, gilt Ihre Unterschrift nur fuer den bereits gespeicherten Monatsstand (die neuen Bemerkungen gehen verloren).',
       saveLabel: 'Bemerkungen zuerst speichern',
       discardLabel: 'Ohne Bemerkungen unterschreiben',
+      allowSaveAndProceed: true,
     };
   }
 
@@ -21,6 +43,7 @@ export function resolveUnsavedDialogCopy(context: UnsavedDialogContext): Unsaved
       'Sie haben Aenderungen an den Bemerkungen vorgenommen, die noch nicht gespeichert wurden. Moechten Sie vor dem Verlassen der Seite speichern?',
     saveLabel: 'Speichern & Seite verlassen',
     discardLabel: 'Ohne Speichern verlassen',
+    allowSaveAndProceed: true,
   };
 }
 
@@ -145,12 +168,14 @@ export function initTimesheetRemarksGuard(): void {
   let pendingDirtyForm: HTMLFormElement | null = null;
   let pendingSelectReset: (() => void) | null = null;
 
-  const applyDialogCopy = (context: UnsavedDialogContext): void => {
-    const copy = resolveUnsavedDialogCopy(context);
+  const applyDialogCopy = (context: UnsavedDialogContext, dirtyFormCount = 1): void => {
+    const copy = resolveUnsavedDialogCopy(context, dirtyFormCount);
     if (messageEl) {
       messageEl.textContent = copy.message;
     }
     if (saveAndLeaveBtn) {
+      saveAndLeaveBtn.hidden = !copy.allowSaveAndProceed;
+      saveAndLeaveBtn.disabled = !copy.allowSaveAndProceed;
       saveAndLeaveBtn.textContent = copy.saveLabel;
     }
     if (confirmLeaveBtn) {
@@ -158,39 +183,41 @@ export function initTimesheetRemarksGuard(): void {
     }
   };
 
-  const findFirstDirtyForm = (): HTMLFormElement | null => {
+  const findDirtyForms = (): HTMLFormElement[] => {
+    const dirty: HTMLFormElement[] = [];
     for (const form of remarkForms) {
       const inputs = inputsByForm.get(form) ?? [];
       for (const input of inputs) {
         if (input.value !== (initialValues.get(input) ?? '')) {
-          return form;
+          dirty.push(form);
+          break;
         }
       }
     }
 
-    return null;
+    return dirty;
   };
 
-  const isDirty = (): boolean => !allowImmediateNavigation && findFirstDirtyForm() !== null;
+  const isDirty = (): boolean => !allowImmediateNavigation && findDirtyForms().length > 0;
 
-  const openLeaveDialog = (targetUrl: string, dirtyForm: HTMLFormElement, onCancel?: () => void): void => {
+  const openLeaveDialog = (targetUrl: string, dirtyForms: HTMLFormElement[], onCancel?: () => void): void => {
     pendingTargetUrl = targetUrl;
     pendingSignatureForm = null;
-    pendingDirtyForm = dirtyForm;
+    pendingDirtyForm = dirtyForms.length === 1 ? (dirtyForms[0] ?? null) : null;
     pendingSelectReset = onCancel ?? null;
-    applyDialogCopy('navigation');
+    applyDialogCopy('navigation', dirtyForms.length);
 
     if (!dialog.open) {
       dialog.showModal();
     }
   };
 
-  const openSignatureDialog = (sigForm: HTMLFormElement, dirtyForm: HTMLFormElement): void => {
+  const openSignatureDialog = (sigForm: HTMLFormElement, dirtyForms: HTMLFormElement[]): void => {
     pendingTargetUrl = null;
     pendingSignatureForm = sigForm;
-    pendingDirtyForm = dirtyForm;
+    pendingDirtyForm = dirtyForms.length === 1 ? (dirtyForms[0] ?? null) : null;
     pendingSelectReset = null;
-    applyDialogCopy('signature');
+    applyDialogCopy('signature', dirtyForms.length);
 
     if (!dialog.open) {
       dialog.showModal();
@@ -205,7 +232,7 @@ export function initTimesheetRemarksGuard(): void {
     pendingSignatureForm = null;
     pendingDirtyForm = null;
     pendingSelectReset = null;
-    applyDialogCopy('navigation');
+    applyDialogCopy('navigation', 1);
   };
 
   for (const form of remarkForms) {
@@ -219,17 +246,19 @@ export function initTimesheetRemarksGuard(): void {
     sigForm.addEventListener(
       'submit',
       (event: SubmitEvent) => {
-        const dirtyForm = !allowImmediateNavigation && !bypassSignatureIntercept ? findFirstDirtyForm() : null;
-        if (!shouldInterceptSignatureSubmit(dirtyForm !== null, allowImmediateNavigation || bypassSignatureIntercept)) {
+        const dirtyForms = !allowImmediateNavigation && !bypassSignatureIntercept ? findDirtyForms() : [];
+        if (
+          !shouldInterceptSignatureSubmit(dirtyForms.length > 0, allowImmediateNavigation || bypassSignatureIntercept)
+        ) {
           return;
         }
-        if (dirtyForm === null) {
+        if (dirtyForms.length === 0) {
           return;
         }
 
         event.preventDefault();
         event.stopImmediatePropagation();
-        openSignatureDialog(sigForm, dirtyForm);
+        openSignatureDialog(sigForm, dirtyForms);
       },
       true
     );
@@ -264,8 +293,8 @@ export function initTimesheetRemarksGuard(): void {
         return;
       }
 
-      const dirtyForm = !allowImmediateNavigation ? findFirstDirtyForm() : null;
-      if (dirtyForm === null) {
+      const dirtyForms = !allowImmediateNavigation ? findDirtyForms() : [];
+      if (dirtyForms.length === 0) {
         return;
       }
 
@@ -290,7 +319,7 @@ export function initTimesheetRemarksGuard(): void {
       }
 
       event.preventDefault();
-      openLeaveDialog(relativeTarget, dirtyForm);
+      openLeaveDialog(relativeTarget, dirtyForms);
     },
     true
   );
@@ -306,8 +335,8 @@ export function initTimesheetRemarksGuard(): void {
     select.addEventListener(
       'change',
       (event: Event) => {
-        const dirtyForm = !allowImmediateNavigation ? findFirstDirtyForm() : null;
-        if (dirtyForm === null) {
+        const dirtyForms = !allowImmediateNavigation ? findDirtyForms() : [];
+        if (dirtyForms.length === 0) {
           previousValue = select.value;
           return;
         }
@@ -321,7 +350,7 @@ export function initTimesheetRemarksGuard(): void {
         event.stopImmediatePropagation();
 
         const valueToRestore = previousValue;
-        openLeaveDialog(relativeTarget, dirtyForm, () => {
+        openLeaveDialog(relativeTarget, dirtyForms, () => {
           select.value = valueToRestore;
         });
       },
@@ -348,8 +377,8 @@ export function initTimesheetRemarksGuard(): void {
     }
 
     navForm.addEventListener('submit', (event: SubmitEvent) => {
-      const dirtyForm = !allowImmediateNavigation ? findFirstDirtyForm() : null;
-      if (dirtyForm === null) {
+      const dirtyForms = !allowImmediateNavigation ? findDirtyForms() : [];
+      if (dirtyForms.length === 0) {
         return;
       }
 
@@ -374,7 +403,7 @@ export function initTimesheetRemarksGuard(): void {
       lastChangedSelect = null;
       openLeaveDialog(
         relativeTarget,
-        dirtyForm,
+        dirtyForms,
         changedSelect !== null
           ? () => {
               changedSelect.value = restoreValue;

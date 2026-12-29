@@ -480,7 +480,8 @@ final class CriticalKernelMutationHardeningTest extends TestCase
 
         self::assertSame(100, IdleTimeoutPolicy::clampTimeout(50, 100, 80));
         self::assertSame(100, IdleTimeoutPolicy::clampTimeout(100, 100, 100));
-        self::assertSame(45, IdleTimeoutPolicy::resolveEffectiveWarning(45, 600, IdleTimeoutPolicy::defaultSettings()));
+        self::assertSame(30, IdleTimeoutPolicy::resolveEffectiveWarning(45, 600, IdleTimeoutPolicy::defaultSettings()));
+        self::assertSame(45, IdleTimeoutPolicy::resolveEffectiveWarning(45, 900, IdleTimeoutPolicy::defaultSettings()));
 
         // AccountLifecyclePolicy boundary checks
         $lifecycle = new AccountLifecyclePolicy();

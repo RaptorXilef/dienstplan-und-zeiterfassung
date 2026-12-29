@@ -151,6 +151,7 @@ final class SessionIdleTimeoutController extends AbstractController
             $user->getIdleWarningSeconds(),
             $effectiveTimeout,
             $settings,
+            isKiosk: true,
         );
 
         $nowTimestamp = $this->idleTimeoutClock->nowTimestamp();
@@ -215,6 +216,7 @@ final class SessionIdleTimeoutController extends AbstractController
             $user->getIdleWarningSeconds(),
             $effectiveTimeout,
             $settings,
+            isKiosk: true,
         );
 
         $nowTimestamp = $this->idleTimeoutClock->nowTimestamp();

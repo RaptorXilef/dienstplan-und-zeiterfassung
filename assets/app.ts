@@ -51,7 +51,7 @@ import { initInfoPopovers } from './ui/info-popover.ts';
 import { initSecondsPreviews } from './ui/seconds-preview.ts';
 import { initSectionTabs } from './ui/section-tabs.ts';
 import { initStaffWizard } from './ui/staff-wizard.ts';
-import { initTableRowDialogs } from './ui/table-row-dialogs.ts';
+import { initTableRowDialogs, validateExternalDialogForms } from './ui/table-row-dialogs.ts';
 import { initThemeSwitcher } from './ui/theme-switcher.ts';
 import { initUnsavedChangesGuard } from './ui/unsaved-changes.ts';
 import { initFacilityExportForm } from './workspace/facility-export.ts';
@@ -67,6 +67,9 @@ function initDialogs(): void {
     trigger.addEventListener('click', () => {
       const dialog = document.getElementById(targetId);
       if (dialog instanceof HTMLDialogElement && !dialog.open) {
+        if (!validateExternalDialogForms(dialog)) {
+          return;
+        }
         dialog.showModal();
       }
     });
@@ -159,9 +162,30 @@ function initDeployConfirmDialog(): void {
   });
 }
 
+function initInvalidDetailsAutoOpen(): void {
+  document.addEventListener(
+    'invalid',
+    (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) {
+        return;
+      }
+      let ancestor = target.parentElement;
+      while (ancestor) {
+        if (ancestor instanceof HTMLDetailsElement && !ancestor.open) {
+          ancestor.open = true;
+        }
+        ancestor = ancestor.parentElement;
+      }
+    },
+    true
+  );
+}
+
 function initWorkspace(): void {
   const root = document.documentElement;
   root.dataset.appReady = 'true';
+  initInvalidDetailsAutoOpen();
   initDialogs();
   initTableRowDialogs();
   initDeployConfirmDialog();

@@ -143,14 +143,34 @@ final class IdleTimeoutPolicy
         );
     }
 
+    public static function resolveDynamicWarningCap(int $effectiveTimeoutSeconds): int
+    {
+        $tierCap = match (true) {
+            $effectiveTimeoutSeconds <= 90 => 10,
+            $effectiveTimeoutSeconds <= 180 => 20,
+            $effectiveTimeoutSeconds <= 600 => 30,
+            default => 60,
+        };
+
+        $strictHalfCap = max(self::WARNING_MIN_SECONDS, intdiv($effectiveTimeoutSeconds - 1, 2));
+
+        return min($tierCap, $strictHalfCap);
+    }
+
     public static function resolveEffectiveWarning(
         ?int $userWarningSeconds,
         int $effectiveTimeoutSeconds,
         IdleTimeoutSettingsDto $settings,
+        bool $isKiosk = false,
     ): int {
-        return self::clampWarning(
-            $userWarningSeconds ?? $settings->warningDefaultSeconds,
-            $effectiveTimeoutSeconds,
+        $requestedWarning = $isKiosk
+            ? $settings->warningDefaultSeconds
+            : ($userWarningSeconds ?? $settings->warningDefaultSeconds);
+        $dynamicCap = self::resolveDynamicWarningCap($effectiveTimeoutSeconds);
+
+        return min(
+            self::clampWarning($requestedWarning, $effectiveTimeoutSeconds),
+            $dynamicCap,
         );
     }
 }

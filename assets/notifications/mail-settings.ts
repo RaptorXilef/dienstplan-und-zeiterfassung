@@ -158,37 +158,6 @@ function serializeMailFormState(form: HTMLFormElement): string {
 }
 
 export function initMailSettingsForm(form: HTMLFormElement): void {
-  const driverSelect = form.querySelector<HTMLSelectElement>('[data-mail-driver-select]');
-  if (driverSelect) {
-    const descriptionEl = form.querySelector<HTMLElement>('[data-mail-driver-description]');
-    const sections = Array.from(form.querySelectorAll<HTMLElement>('[data-driver-section]'));
-
-    const syncDriverFields = (): void => {
-      const activeDriver = driverSelect.value;
-
-      for (const section of sections) {
-        const supportedDrivers = (section.dataset.driverSection ?? '')
-          .split(/\s+/)
-          .map((entry) => entry.trim())
-          .filter((entry) => entry !== '');
-
-        const isVisible = supportedDrivers.includes(activeDriver);
-        section.hidden = !isVisible;
-      }
-
-      if (descriptionEl) {
-        const selectedOption = driverSelect.selectedOptions[0];
-        const description = selectedOption?.dataset.driverDescription;
-        if (description) {
-          descriptionEl.textContent = description;
-        }
-      }
-    };
-
-    driverSelect.addEventListener('change', syncDriverFields);
-    syncDriverFields();
-  }
-
   const customCronCheckbox = form.querySelector<HTMLInputElement>('#mail-custom-cron-enabled');
   const customCronSecretRow = form.querySelector<HTMLElement>('[data-mail-custom-cron-secret-row]');
   const generateBtn = form.querySelector<HTMLButtonElement>('[data-mail-generate-cron-secret]');
@@ -211,6 +180,45 @@ export function initMailSettingsForm(form: HTMLFormElement): void {
       generateBtn.disabled = !enabled;
     }
   };
+
+  const driverSelect = form.querySelector<HTMLSelectElement>('[data-mail-driver-select]');
+  if (driverSelect) {
+    const descriptionEl = form.querySelector<HTMLElement>('[data-mail-driver-description]');
+    const sections = Array.from(form.querySelectorAll<HTMLElement>('[data-driver-section]'));
+
+    const syncDriverFields = (): void => {
+      const activeDriver = driverSelect.value;
+
+      for (const section of sections) {
+        const supportedDrivers = (section.dataset.driverSection ?? '')
+          .split(/\s+/)
+          .map((entry) => entry.trim())
+          .filter((entry) => entry !== '');
+
+        const isVisible = supportedDrivers.includes(activeDriver);
+        section.hidden = !isVisible;
+        const controls = section.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+          'input, select, textarea'
+        );
+        for (const control of controls) {
+          control.disabled = !isVisible;
+        }
+      }
+
+      syncCustomCronFields();
+
+      if (descriptionEl) {
+        const selectedOption = driverSelect.selectedOptions[0];
+        const description = selectedOption?.dataset.driverDescription;
+        if (description) {
+          descriptionEl.textContent = description;
+        }
+      }
+    };
+
+    driverSelect.addEventListener('change', syncDriverFields);
+    syncDriverFields();
+  }
 
   if (customCronCheckbox && customCronSecretRow) {
     customCronCheckbox.addEventListener('change', syncCustomCronFields);
@@ -251,6 +259,7 @@ export function initMailSettingsForm(form: HTMLFormElement): void {
 
     testConfirmSendBtn?.addEventListener('click', () => {
       allowDirtyTestSubmit = true;
+      testForm.dataset.bypassUnsavedSubmit = '1';
       if (testUnsavedDialog?.open) {
         testUnsavedDialog.close();
       }

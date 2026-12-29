@@ -63,6 +63,7 @@ function wireDynamicList(
     if (row) {
       row.remove();
       onChange?.();
+      list.dispatchEvent(new Event('change', { bubbles: true }));
     }
   });
 
@@ -88,6 +89,7 @@ function wireDynamicList(
 
     list.append(fragment);
     onChange?.();
+    list.dispatchEvent(new Event('change', { bubbles: true }));
   });
 }
 
@@ -168,6 +170,7 @@ export function initStaffForm(root: HTMLElement): void {
     applyButton.addEventListener('click', () => {
       recalculate();
       targetLeaveInput.value = lastSuggested.toFixed(2);
+      targetLeaveInput.dispatchEvent(new Event('change', { bubbles: true }));
     });
   }
 

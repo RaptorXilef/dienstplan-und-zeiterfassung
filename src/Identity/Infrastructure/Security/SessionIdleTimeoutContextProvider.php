@@ -62,6 +62,7 @@ final readonly class SessionIdleTimeoutContextProvider implements IdleTimeoutCon
                     $user->getIdleWarningSeconds(),
                     $timeoutSeconds,
                     $settings,
+                    isKiosk: true,
                 );
 
                 $storedExpiresAt = $session->get(IdleTimeoutSessionKeys::KIOSK_EXPIRES_AT);

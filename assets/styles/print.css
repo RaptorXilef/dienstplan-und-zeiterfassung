@@ -903,7 +903,6 @@
     }
   }
 
-  .report-area-group,
   .report-week-block,
   .timesheet-closing-box,
   .timesheet-signatures,
@@ -1321,7 +1320,6 @@
   }
 
   .schedule-simple-area-group {
-    break-inside: avoid;
     margin-top: 0.35rem;
   }
 
@@ -1331,6 +1329,8 @@
     background-color: #ffffff;
     color: #000000;
     font-size: 9pt;
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
   .schedule-simple-table-wrap {
@@ -1509,7 +1509,6 @@
 
   .function-overview-group {
     gap: 0.35rem;
-    break-inside: avoid;
   }
 
   .function-overview-heading {

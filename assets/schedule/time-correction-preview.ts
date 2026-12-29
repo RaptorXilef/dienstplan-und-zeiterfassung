@@ -1,3 +1,4 @@
+import { parseJsonResponse, SessionExpiredError } from '../ui/json-response.ts';
 import { normalizeTimeInput } from './time-input.ts';
 
 interface DayPreviewWorkBlock {
@@ -228,10 +229,11 @@ export function initTimeCorrectionPreview(): void {
       signal: activeController.signal,
     })
       .then(async (response): Promise<unknown> => {
+        const parsed = await parseJsonResponse<unknown>(response);
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }
-        return response.json();
+        return parsed;
       })
       .then((payload: unknown) => {
         if (!isDayPreviewPayload(payload)) {
@@ -258,7 +260,10 @@ export function initTimeCorrectionPreview(): void {
         }
         setStatusModifier('no_record');
         badgeEl.textContent = 'Hinweis';
-        summaryEl.textContent = 'Stempeldaten fuer diesen Tag konnten nicht geladen werden.';
+        summaryEl.textContent =
+          error instanceof SessionExpiredError
+            ? error.message
+            : 'Stempeldaten fuer diesen Tag konnten nicht geladen werden.';
         detailsEl.replaceChildren();
         if (applyBtn) {
           applyBtn.hidden = true;

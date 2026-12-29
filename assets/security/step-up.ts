@@ -56,6 +56,15 @@ async function handleStepUpPasskey(
     }
 
     const opts = optionsResult.data;
+    if (!opts.challenge) {
+      setStepUpStatus(
+        statusBox,
+        'Ungueltige Step-Up-Optionen vom Server erhalten. Bitte laden Sie die Seite neu.',
+        'error'
+      );
+      return;
+    }
+
     const publicKey: PublicKeyCredentialRequestOptions = {
       challenge: base64UrlToUint8Array(opts.challenge),
       ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}),

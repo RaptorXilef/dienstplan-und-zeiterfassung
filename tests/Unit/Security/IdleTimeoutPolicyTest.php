@@ -97,30 +97,55 @@ final class IdleTimeoutPolicyTest extends TestCase
         self::assertSame(60, IdleTimeoutPolicy::resolveEffectiveKioskTimeout(null, $tightSettings));
     }
 
-    public function testWarningLeadTimeClampsToAtMostHalfOfEffectiveTimeout(): void
+    public function testWarningLeadTimeClampsToAtMostHalfOfEffectiveTimeoutAndDynamicTiers(): void
     {
         $defaults = IdleTimeoutPolicy::defaultSettings();
 
-        // 30s timeout with 30s warning -> clamped to 15s
+        // clampWarning() preserves direct half-timeout clamping semantics
         self::assertSame(15, IdleTimeoutPolicy::clampWarning(30, 30));
-        self::assertSame(15, IdleTimeoutPolicy::resolveEffectiveWarning(30, 30, $defaults));
-
-        // 60s timeout with 30s warning -> 30s
         self::assertSame(30, IdleTimeoutPolicy::clampWarning(30, 60));
-        self::assertSame(30, IdleTimeoutPolicy::resolveEffectiveWarning(30, 60, $defaults));
-
-        // 900s timeout with 30s warning -> 30s
         self::assertSame(30, IdleTimeoutPolicy::clampWarning(30, 900));
-        self::assertSame(30, IdleTimeoutPolicy::resolveEffectiveWarning(30, 900, $defaults));
-
-        // 30s timeout with 10s warning -> stays 10s
         self::assertSame(10, IdleTimeoutPolicy::clampWarning(10, 30));
-
-        // 45s timeout with 30s warning -> intdiv(45, 2) = 22s
         self::assertSame(22, IdleTimeoutPolicy::clampWarning(30, 45));
-
-        // Very large warning (300s) with 120s timeout -> 60s
         self::assertSame(60, IdleTimeoutPolicy::clampWarning(300, 120));
+
+        // resolveDynamicWarningCap() exact boundary table (kills all <= / -1 / min / max mutants)
+        self::assertSame(5, IdleTimeoutPolicy::resolveDynamicWarningCap(10));
+        self::assertSame(5, IdleTimeoutPolicy::resolveDynamicWarningCap(11));
+        self::assertSame(5, IdleTimeoutPolicy::resolveDynamicWarningCap(12));
+        self::assertSame(6, IdleTimeoutPolicy::resolveDynamicWarningCap(13));
+        self::assertSame(7, IdleTimeoutPolicy::resolveDynamicWarningCap(15));
+        self::assertSame(9, IdleTimeoutPolicy::resolveDynamicWarningCap(20));
+        self::assertSame(10, IdleTimeoutPolicy::resolveDynamicWarningCap(21));
+        self::assertSame(10, IdleTimeoutPolicy::resolveDynamicWarningCap(30));
+        self::assertSame(10, IdleTimeoutPolicy::resolveDynamicWarningCap(45));
+        self::assertSame(10, IdleTimeoutPolicy::resolveDynamicWarningCap(60));
+        self::assertSame(10, IdleTimeoutPolicy::resolveDynamicWarningCap(90));
+        self::assertSame(20, IdleTimeoutPolicy::resolveDynamicWarningCap(91));
+        self::assertSame(20, IdleTimeoutPolicy::resolveDynamicWarningCap(120));
+        self::assertSame(20, IdleTimeoutPolicy::resolveDynamicWarningCap(180));
+        self::assertSame(30, IdleTimeoutPolicy::resolveDynamicWarningCap(181));
+        self::assertSame(30, IdleTimeoutPolicy::resolveDynamicWarningCap(300));
+        self::assertSame(30, IdleTimeoutPolicy::resolveDynamicWarningCap(600));
+        self::assertSame(60, IdleTimeoutPolicy::resolveDynamicWarningCap(601));
+        self::assertSame(60, IdleTimeoutPolicy::resolveDynamicWarningCap(900));
+
+        // resolveEffectiveWarning() applies dynamic cap cleanly (60s kiosk timeout -> 10s warning!)
+        self::assertSame(10, IdleTimeoutPolicy::resolveEffectiveWarning(30, 30, $defaults));
+        self::assertSame(10, IdleTimeoutPolicy::resolveEffectiveWarning(30, 60, $defaults));
+        self::assertSame(10, IdleTimeoutPolicy::resolveEffectiveWarning(null, 60, $defaults, isKiosk: true));
+        self::assertSame(10, IdleTimeoutPolicy::resolveEffectiveWarning(60, 60, $defaults, isKiosk: true));
+        self::assertSame(20, IdleTimeoutPolicy::resolveEffectiveWarning(30, 120, $defaults));
+        self::assertSame(30, IdleTimeoutPolicy::resolveEffectiveWarning(30, 300, $defaults));
+        self::assertSame(30, IdleTimeoutPolicy::resolveEffectiveWarning(30, 900, $defaults));
+        self::assertSame(45, IdleTimeoutPolicy::resolveEffectiveWarning(45, 900, $defaults));
+        self::assertSame(60, IdleTimeoutPolicy::resolveEffectiveWarning(120, 900, $defaults));
+
+        // Shared kiosk ignores personal desktop warning preferences (both smaller and larger)
+        self::assertSame(10, IdleTimeoutPolicy::resolveEffectiveWarning(5, 60, $defaults, isKiosk: true));
+        self::assertSame(5, IdleTimeoutPolicy::resolveEffectiveWarning(5, 60, $defaults, isKiosk: false));
+        self::assertSame(30, IdleTimeoutPolicy::resolveEffectiveWarning(60, 900, $defaults, isKiosk: true));
+        self::assertSame(60, IdleTimeoutPolicy::resolveEffectiveWarning(60, 900, $defaults, isKiosk: false));
     }
 
     public function testUserPreferenceValidationAcceptsNullAndInBoundsAndRejectsOutOfBounds(): void

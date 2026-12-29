@@ -16,7 +16,10 @@ import {
   isIdleSyncMessage,
   mergeIncomingActivitySync,
   parsePositiveInt,
+  resolveDynamicWarningCap,
+  resolveIdleWarningSeconds,
   resolveTimeoutRedirectUrl,
+  stripTimeoutQueryParam,
 } from '../../assets/session/idle-timeout.ts';
 
 describe('idle-timeout pure logic', () => {
@@ -268,6 +271,50 @@ describe('idle-timeout pure logic', () => {
       assert.equal(resolveTimeoutRedirectUrl('', '/login?reason=timeout'), '/login?reason=timeout');
       assert.equal(resolveTimeoutRedirectUrl('   ', '/login?reason=timeout'), '/login?reason=timeout');
       assert.equal(resolveTimeoutRedirectUrl(undefined, '/login?reason=timeout'), '/login?reason=timeout');
+    });
+  });
+
+  describe('resolveDynamicWarningCap and resolveIdleWarningSeconds (K-03)', () => {
+    it('scales dynamic warning cap across all timeout tiers so 60s kiosk timeout warns at 10s', () => {
+      assert.equal(resolveDynamicWarningCap(30), 10);
+      assert.equal(resolveDynamicWarningCap(45), 10);
+      assert.equal(resolveDynamicWarningCap(60), 10);
+      assert.equal(resolveDynamicWarningCap(90), 10);
+      assert.equal(resolveDynamicWarningCap(91), 20);
+      assert.equal(resolveDynamicWarningCap(120), 20);
+      assert.equal(resolveDynamicWarningCap(180), 20);
+      assert.equal(resolveDynamicWarningCap(181), 30);
+      assert.equal(resolveDynamicWarningCap(300), 30);
+      assert.equal(resolveDynamicWarningCap(600), 30);
+      assert.equal(resolveDynamicWarningCap(601), 60);
+      assert.equal(resolveDynamicWarningCap(900), 60);
+    });
+
+    it('resolves warning seconds cleanly for kiosk and normal sessions', () => {
+      // 60s kiosk timeout with 30s default -> 10s warning (dialog opens at 50s)
+      assert.equal(resolveIdleWarningSeconds(60, 30, true), 10);
+      assert.equal(resolveIdleWarningSeconds(60, 30, false), 10);
+      assert.equal(resolveIdleWarningSeconds(45, 30, true), 10);
+      assert.equal(resolveIdleWarningSeconds(90, 30, true), 10);
+      assert.equal(resolveIdleWarningSeconds(120, 30, true), 20);
+      assert.equal(resolveIdleWarningSeconds(180, 30, false), 20);
+      assert.equal(resolveIdleWarningSeconds(300, 30, false), 30);
+      assert.equal(resolveIdleWarningSeconds(600, 30, false), 30);
+      // Normal 900s session honors configured 30s or 45s up to 60s cap; kiosk caps at 30s
+      assert.equal(resolveIdleWarningSeconds(900, 30, false), 30);
+      assert.equal(resolveIdleWarningSeconds(900, 45, false), 45);
+      assert.equal(resolveIdleWarningSeconds(900, 120, false), 60);
+      assert.equal(resolveIdleWarningSeconds(900, 60, true), 30);
+    });
+  });
+
+  describe('stripTimeoutQueryParam (K-02)', () => {
+    it('strips reason=timeout for manual logout broadcasts without breaking other query params or hashes', () => {
+      assert.equal(stripTimeoutQueryParam('/kiosk/fac-1?reason=timeout'), '/kiosk/fac-1');
+      assert.equal(stripTimeoutQueryParam('/login?reason=timeout'), '/login');
+      assert.equal(stripTimeoutQueryParam('/kiosk/fac-1?foo=1&reason=timeout#top'), '/kiosk/fac-1?foo=1#top');
+      assert.equal(stripTimeoutQueryParam('/kiosk/fac-1?reason=other'), '/kiosk/fac-1?reason=other');
+      assert.equal(stripTimeoutQueryParam('/kiosk/fac-1'), '/kiosk/fac-1');
     });
   });
 });

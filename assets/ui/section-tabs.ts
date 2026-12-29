@@ -230,6 +230,13 @@ export function initSectionTabs(): void {
         if (!(target instanceof HTMLElement)) {
           return;
         }
+        let ancestor = target.parentElement;
+        while (ancestor) {
+          if (ancestor instanceof HTMLDetailsElement && !ancestor.open) {
+            ancestor.open = true;
+          }
+          ancestor = ancestor.parentElement;
+        }
         const owner = entries.find((entry) => entry.panel.contains(target));
         if (owner?.panel.hidden) {
           activate(owner, { syncHash: true, focusTab: false });

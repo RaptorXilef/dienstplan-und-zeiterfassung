@@ -10,7 +10,14 @@ export function initCutoffControls(): void {
       if (!modeSelect || !overrideContainer) {
         return;
       }
-      overrideContainer.hidden = modeSelect.value !== 'override';
+      const isOverride = modeSelect.value === 'override';
+      overrideContainer.hidden = !isOverride;
+      const controls = overrideContainer.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+        'input, select, textarea'
+      );
+      for (const control of controls) {
+        control.disabled = !isOverride;
+      }
     };
 
     if (modeSelect) {
@@ -35,6 +42,7 @@ export function initCutoffControls(): void {
           modeSelect.value = 'override';
           syncVisibility();
         }
+        (dayInput ?? monthSelect ?? modeSelect)?.dispatchEvent(new Event('change', { bubbles: true }));
       });
     }
   }
@@ -43,6 +51,31 @@ export function initCutoffControls(): void {
 }
 
 function initFacilitySettingsProgressiveDisclosure(): void {
+  const syncRetentionCallbacks: Array<() => void> = [];
+
+  const unlimitedCheckboxes = document.querySelectorAll<HTMLInputElement>('[data-kiosk-retention-unlimited]');
+  for (const checkbox of unlimitedCheckboxes) {
+    const wrapper = checkbox.closest<HTMLElement>('[data-kiosk-retention-group]');
+    const daysWrap = wrapper?.querySelector<HTMLElement>('[data-kiosk-retention-days-wrap]') ?? null;
+    const daysInput = daysWrap?.querySelector<HTMLInputElement>('input') ?? null;
+
+    if (!daysWrap) {
+      continue;
+    }
+
+    const syncRetention = (): void => {
+      const unlimited = checkbox.checked;
+      daysWrap.hidden = unlimited;
+      if (daysInput) {
+        daysInput.disabled = unlimited || checkbox.disabled;
+      }
+    };
+
+    syncRetentionCallbacks.push(syncRetention);
+    checkbox.addEventListener('change', syncRetention);
+    syncRetention();
+  }
+
   const masterToggles = document.querySelectorAll<HTMLInputElement>('[data-time-tracking-master-toggle]');
   for (const toggle of masterToggles) {
     const scope = toggle.closest('form') ?? document;
@@ -59,39 +92,34 @@ function initFacilitySettingsProgressiveDisclosure(): void {
           'input, select, textarea'
         );
         for (const control of controls) {
-          if (control.required && !enabled) {
-            control.dataset.wasRequired = '1';
-            control.required = false;
-          } else if (enabled && control.dataset.wasRequired === '1') {
-            control.required = true;
+          if (!enabled) {
+            if (control.required) {
+              control.dataset.wasRequired = '1';
+              control.required = false;
+            }
+            if (control.disabled) {
+              control.dataset.wasDisabled = '1';
+            } else {
+              control.disabled = true;
+            }
+          } else {
+            if (control.dataset.wasRequired === '1') {
+              control.required = true;
+            }
+            if (control.dataset.wasDisabled === '1') {
+              delete control.dataset.wasDisabled;
+            } else {
+              control.disabled = false;
+            }
           }
         }
+      }
+      for (const syncRetention of syncRetentionCallbacks) {
+        syncRetention();
       }
     };
 
     toggle.addEventListener('change', syncMaster);
     syncMaster();
-  }
-
-  const unlimitedCheckboxes = document.querySelectorAll<HTMLInputElement>('[data-kiosk-retention-unlimited]');
-  for (const checkbox of unlimitedCheckboxes) {
-    const wrapper = checkbox.closest<HTMLElement>('[data-kiosk-retention-group]');
-    const daysWrap = wrapper?.querySelector<HTMLElement>('[data-kiosk-retention-days-wrap]') ?? null;
-    const daysInput = daysWrap?.querySelector<HTMLInputElement>('input') ?? null;
-
-    if (!daysWrap) {
-      continue;
-    }
-
-    const syncRetention = (): void => {
-      const unlimited = checkbox.checked;
-      daysWrap.hidden = unlimited;
-      if (daysInput) {
-        daysInput.disabled = unlimited;
-      }
-    };
-
-    checkbox.addEventListener('change', syncRetention);
-    syncRetention();
   }
 }

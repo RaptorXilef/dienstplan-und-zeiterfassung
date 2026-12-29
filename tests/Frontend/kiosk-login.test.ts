@@ -4,6 +4,7 @@ import {
   resolveKioskPinInputMode,
   shouldDisableNewPinFields,
   shouldFocusKioskPinInput,
+  shouldHideKioskKeypad,
   shouldShowKioskPwaHelpTrigger,
 } from '../../assets/identity/kiosk-login.ts';
 
@@ -18,6 +19,11 @@ describe('kiosk-login pure logic', () => {
     assert.equal(shouldFocusKioskPinInput(false, true), true);
     assert.equal(shouldDisableNewPinFields(true), true);
     assert.equal(shouldDisableNewPinFields(false), false);
+  });
+
+  it('hides the on-screen numeric keypad when manual keyboard mode is toggled on and restores it when toggled off (K-01)', () => {
+    assert.equal(shouldHideKioskKeypad(false), false);
+    assert.equal(shouldHideKioskKeypad(true), true);
   });
 
   it('shows PWA help trigger in header only when not in standalone mode and no native install prompt is active', () => {

@@ -133,7 +133,7 @@ final readonly class ActiveAccountEnforcementSubscriber implements EventSubscrib
             || $path === '/cron'
             || str_starts_with($path, '/cron/')
             || $path === '/kiosk'
-            || preg_match('#^/kiosk/[0-9a-f-]+(?:/(?:pin-login|password-login|forget-card|manifest\.webmanifest|sw\.js|avatar/[0-9a-f-]+))?$#i', $path) === 1
+            || preg_match('#^/kiosk/[0-9a-f-]+(?:/(?:pin-login|password-login|forget-card|logout|manifest\.webmanifest|sw\.js|avatar/[0-9a-f-]+))?$#i', $path) === 1
             || $path === '/favicon.ico'
             || str_starts_with($path, '/_profiler')
             || str_starts_with($path, '/_wdt')

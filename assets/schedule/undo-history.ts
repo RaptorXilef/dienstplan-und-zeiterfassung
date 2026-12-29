@@ -1,10 +1,13 @@
 export interface UndoHistoryStorage {
+  readonly length?: number;
+  key?(index: number): string | null;
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
 }
 
 interface PersistedHistoryPayload<T> {
+  revision?: string;
   past: T[];
   present: T | null;
   future: T[];
@@ -14,6 +17,20 @@ export interface UndoHistoryOptions {
   maxSteps?: number;
   storageKey?: string;
   storage?: UndoHistoryStorage | null;
+  expectedRevision?: string;
+}
+
+export function buildUndoStorageKey(
+  userKey: string,
+  facilityId: string,
+  year: number | string,
+  week: number | string,
+  areaId: string | null | undefined = 'all'
+): string {
+  const safeUser = userKey.trim() || 'anon';
+  const safeFac = facilityId.trim() || 'fac';
+  const safeArea = (areaId ?? '').trim() || 'all';
+  return `schedule_undo_v2:${safeUser}:${safeFac}:${String(year)}:${String(week)}:area:${safeArea}`;
 }
 
 /**
@@ -26,6 +43,7 @@ export class UndoHistory<T> {
   private readonly maxSteps: number;
   private readonly storageKey: string | null;
   private readonly storage: UndoHistoryStorage | null;
+  private revision: string | undefined;
   private past: T[] = [];
   private present: T | null = null;
   private presentSerialized: string | null = null;
@@ -35,10 +53,18 @@ export class UndoHistory<T> {
     this.maxSteps = Math.max(1, options.maxSteps ?? 100);
     this.storageKey = options.storageKey ?? null;
     this.storage = options.storage ?? null;
+    this.revision = options.expectedRevision;
 
     if (!this.restoreFromStorage() && initialSnapshot !== null) {
       this.present = this.clone(initialSnapshot);
       this.presentSerialized = JSON.stringify(initialSnapshot);
+    }
+  }
+
+  public setRevision(nextRevision: string | undefined): void {
+    this.revision = nextRevision;
+    if (this.past.length > 0 || this.future.length > 0) {
+      this.persistToStorage();
     }
   }
 
@@ -142,6 +168,7 @@ export class UndoHistory<T> {
     }
     try {
       const payload: PersistedHistoryPayload<T> = {
+        ...(this.revision !== undefined ? { revision: this.revision } : {}),
         past: this.past,
         present: this.present,
         future: this.future,
@@ -163,6 +190,11 @@ export class UndoHistory<T> {
       }
       const parsed = JSON.parse(raw) as Partial<PersistedHistoryPayload<T>>;
       if (!Array.isArray(parsed.past) || !Array.isArray(parsed.future) || parsed.present === undefined) {
+        this.removeFromStorage();
+        return false;
+      }
+      if (this.revision !== undefined && parsed.revision !== this.revision) {
+        this.removeFromStorage();
         return false;
       }
       this.past = parsed.past.slice(-this.maxSteps);
@@ -171,6 +203,7 @@ export class UndoHistory<T> {
       this.presentSerialized = this.present !== null ? JSON.stringify(this.present) : null;
       return true;
     } catch {
+      this.removeFromStorage();
       return false;
     }
   }
@@ -195,5 +228,43 @@ export function clearPersistedUndoHistory(storageKey: string, storage: UndoHisto
     storage.removeItem(storageKey);
   } catch {
     // Ignore private-browsing errors
+  }
+}
+
+export function clearPersistedUndoHistoriesForWeek(
+  facilityId: string,
+  year: number | string,
+  week: number | string,
+  storage: UndoHistoryStorage | null
+): void {
+  if (!storage) {
+    return;
+  }
+  const safeFac = facilityId.trim();
+  const safeYear = String(year).trim();
+  const safeWeek = String(week).trim();
+  if (safeFac === '' || safeYear === '' || safeWeek === '') {
+    return;
+  }
+
+  const legacyKey = `schedule_undo:${safeFac}:${safeYear}:${safeWeek}`;
+  const v2Needle = `:${safeFac}:${safeYear}:${safeWeek}:area:`;
+  clearPersistedUndoHistory(legacyKey, storage);
+
+  try {
+    if (typeof storage.length === 'number' && typeof storage.key === 'function') {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < storage.length; i += 1) {
+        const key = storage.key(i);
+        if (key !== null && (key === legacyKey || (key.startsWith('schedule_undo_v2:') && key.includes(v2Needle)))) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        clearPersistedUndoHistory(key, storage);
+      }
+    }
+  } catch {
+    // Ignore private-browsing storage enumeration errors
   }
 }

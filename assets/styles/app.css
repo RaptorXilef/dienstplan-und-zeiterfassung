@@ -851,6 +851,24 @@
     }
   }
 
+  .btn-kiosk-logout {
+    min-height: 2.75rem;
+    background-color: var(--status-danger-bg);
+    color: var(--status-danger-text);
+    border-color: var(--status-danger);
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--status-danger) 18%, var(--surface-card));
+      border-color: var(--status-danger-text);
+      color: var(--status-danger-text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--status-danger);
+      outline-offset: 2px;
+    }
+  }
+
   .flash {
     padding: 0.75rem 1rem;
     border-radius: var(--radius-md);
@@ -2552,6 +2570,10 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.6rem;
+
+    &[hidden] {
+      display: none;
+    }
   }
 
   .kiosk-key {

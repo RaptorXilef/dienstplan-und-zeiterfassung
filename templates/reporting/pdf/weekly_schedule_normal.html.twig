@@ -47,7 +47,7 @@
   {% for group in report.areaGroups %}
     <div class="pdf-area-group">
       <h2 class="pdf-section-title">{{ group.areaName }}</h2>
-      <table class="pdf-data-table pdf-table-weekly">
+      <table class="pdf-data-table pdf-table-weekly{% if report.weekdays|length > 5 %} pdf-table-weekly-7d{% endif %}">
         <thead>
           <tr>
             <th class="col-wk-name">Mitarbeiter/in</th>

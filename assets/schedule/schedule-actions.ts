@@ -1,6 +1,6 @@
-import { buildLocalDraftStorageKey, clearLocalDraft } from './local-draft-recovery.ts';
+import { clearLocalDraftsForWeek } from './local-draft-recovery.ts';
 import { normalizeTimeInput } from './time-input.ts';
-import { clearPersistedUndoHistory } from './undo-history.ts';
+import { clearPersistedUndoHistoriesForWeek } from './undo-history.ts';
 
 interface SelectedShift {
   staffId: string;
@@ -183,9 +183,9 @@ function initSchedulePublishDialog(root: HTMLElement): void {
       const week = root.dataset.week ?? '';
       const userKey = root.dataset.userKey ?? '';
       if (facilityId !== '' && year !== '' && week !== '') {
-        clearPersistedUndoHistory(`schedule_undo:${facilityId}:${year}:${week}`, window.sessionStorage);
+        clearPersistedUndoHistoriesForWeek(facilityId, year, week, window.sessionStorage);
         if (userKey !== '') {
-          clearLocalDraft(window.localStorage, buildLocalDraftStorageKey(userKey, facilityId, year, week));
+          clearLocalDraftsForWeek(window.localStorage, userKey, facilityId, year, week);
         }
       }
     });

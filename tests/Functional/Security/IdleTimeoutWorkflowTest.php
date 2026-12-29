@@ -251,15 +251,15 @@ final class IdleTimeoutWorkflowTest extends DatabaseWebTestCase
         $this->client->followRedirect();
         self::assertSelectorTextContains('.flash-success', 'effektiv: 120 Sekunden');
 
-        // Reflected immediately in /session/idle-status
+        // Reflected immediately in /session/idle-status (120s timeout -> dynamic warning cap 20s)
         $this->client->request('GET', '/session/idle-status', server: ['HTTP_ACCEPT' => 'application/json']);
         self::assertResponseStatusCodeSame(200);
         /** @var array<string, mixed> $userStatus */
         $userStatus = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         self::assertSame(120, $userStatus['timeoutSeconds']);
-        self::assertSame(25, $userStatus['warningSeconds']);
+        self::assertSame(20, $userStatus['warningSeconds']);
 
-        // 3. SuperAdmin tightens max down to 40s -> previously saved 120s clamps at runtime to 40s and warning 25s clamps to 20s (half of 40s)!
+        // 3. SuperAdmin tightens max down to 40s -> previously saved 120s clamps at runtime to 40s and warning 25s caps dynamically to 10s!
         $this->loginUserWithMfa($superAdmin);
         $crawler = $this->client->request('GET', '/admin/security-settings');
         $tightForm = $crawler->selectButton('Sicherheitsrichtlinie speichern')->form([
@@ -278,7 +278,7 @@ final class IdleTimeoutWorkflowTest extends DatabaseWebTestCase
         /** @var array<string, mixed> $clampedStatus */
         $clampedStatus = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         self::assertSame(40, $clampedStatus['timeoutSeconds']);
-        self::assertSame(20, $clampedStatus['warningSeconds']);
+        self::assertSame(10, $clampedStatus['warningSeconds']);
     }
 
     public function testKioskIdleTimeoutOverrideHardFirewallAndTimeoutRedirect(): void
@@ -382,14 +382,14 @@ final class IdleTimeoutWorkflowTest extends DatabaseWebTestCase
         $punchCrawler = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
 
-        // 1. Verify Kiosk scope, override timeout (50s -> warning clamped to 25s), and ZERO external <a href> links
+        // 1. Verify Kiosk scope, override timeout (50s -> dynamic warning 10s), and ZERO external <a href> links
         $dialog = $punchCrawler->filter('#idle-timeout-warning-dialog[data-idle-timeout-root]');
         self::assertCount(1, $dialog);
         self::assertSame('kiosk', $dialog->attr('data-idle-scope'));
         self::assertSame($kioskStatusUrl, $dialog->attr('data-idle-status-url'));
         self::assertSame($kioskKeepaliveUrl, $dialog->attr('data-idle-keepalive-url'));
         self::assertSame('50', $dialog->attr('data-idle-timeout-seconds'));
-        self::assertSame('25', $dialog->attr('data-idle-warning-seconds'));
+        self::assertSame('10', $dialog->attr('data-idle-warning-seconds'));
         $kioskKeepaliveCsrf = (string) $dialog->attr('data-idle-keepalive-csrf');
         self::assertNotSame('', $kioskKeepaliveCsrf);
 
@@ -427,7 +427,7 @@ final class IdleTimeoutWorkflowTest extends DatabaseWebTestCase
         $kStatus = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         self::assertTrue($kStatus['authenticated'] ?? null);
         self::assertSame(50, $kStatus['timeoutSeconds']);
-        self::assertSame(25, $kStatus['warningSeconds']);
+        self::assertSame(10, $kStatus['warningSeconds']);
         self::assertSame(30, $kStatus['remainingSeconds']);
 
         // Invalid CSRF on kiosk keepalive -> 403

@@ -273,13 +273,32 @@ function renderSummary(root: HTMLElement, summaryContainer: HTMLElement): void {
   summaryContainer.replaceChildren(fragment);
 }
 
+function setContainerDisabled(container: HTMLElement, disabled: boolean): void {
+  const controls = container.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+    'input, select, textarea'
+  );
+  for (const control of controls) {
+    if (disabled) {
+      if (control.disabled) {
+        control.dataset.wizardWasDisabled = '1';
+      } else {
+        control.disabled = true;
+      }
+    } else if (control.dataset.wizardWasDisabled === '1') {
+      delete control.dataset.wizardWasDisabled;
+    } else {
+      control.disabled = false;
+    }
+  }
+}
+
 function validateStep(panel: HTMLElement): { valid: boolean; firstInvalid: HTMLElement | null; message: string } {
   const controls = panel.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
     'input, select, textarea'
   );
 
   for (const control of controls) {
-    if (control.disabled || control.type === 'hidden') {
+    if (control.disabled || control.type === 'hidden' || control.closest('[hidden]') !== null) {
       continue;
     }
     if (!control.checkValidity()) {
@@ -468,9 +487,11 @@ function initCreateWizard(root: HTMLElement): void {
     if (mode === 'expert') {
       if (phasesPanel) {
         phasesPanel.hidden = false;
+        setContainerDisabled(phasesPanel, false);
       }
       if (kitaRolesPanel) {
         kitaRolesPanel.hidden = false;
+        setContainerDisabled(kitaRolesPanel, false);
       }
       if (balancesPanel) {
         balancesPanel.hidden = false;
@@ -483,7 +504,9 @@ function initCreateWizard(root: HTMLElement): void {
 
     const evenChoice = getSelectedRadioValue(root, 'even-hours');
     if (phasesPanel) {
-      phasesPanel.hidden = evenChoice !== 'no';
+      const hidePhases = evenChoice !== 'no';
+      phasesPanel.hidden = hidePhases;
+      setContainerDisabled(phasesPanel, hidePhases);
     }
 
     const nfChoice = getSelectedRadioValue(root, 'non-facility');
@@ -508,12 +531,22 @@ function initCreateWizard(root: HTMLElement): void {
 
     const kitaChoice = getSelectedRadioValue(root, 'kita-roles');
     if (kitaRolesPanel) {
-      kitaRolesPanel.hidden = kitaChoice !== 'yes';
+      const hideKitaRoles = kitaChoice !== 'yes';
+      kitaRolesPanel.hidden = hideKitaRoles;
+      setContainerDisabled(kitaRolesPanel, hideKitaRoles);
     }
 
     const balancesChoice = getSelectedRadioValue(root, 'start-balances');
     if (balancesPanel) {
-      balancesPanel.hidden = balancesChoice !== 'yes';
+      const hideBalances = balancesChoice !== 'yes';
+      balancesPanel.hidden = hideBalances;
+      if (hideBalances) {
+        for (const requiredInput of balancesPanel.querySelectorAll<HTMLInputElement>('input[required]')) {
+          if (requiredInput.value.trim() === '' || !requiredInput.checkValidity()) {
+            requiredInput.value = '0';
+          }
+        }
+      }
     }
   };
 
@@ -690,6 +723,10 @@ function initCreateWizard(root: HTMLElement): void {
         return;
       }
       openEnclosingDetails(target);
+      const hiddenSubpanel = target.closest<HTMLElement>('.wizard-subpanel[hidden]');
+      if (hiddenSubpanel) {
+        hiddenSubpanel.hidden = false;
+      }
       const ownerPanel = stepPanels.find((panel) => panel.contains(target));
       if (ownerPanel && mode === 'guided') {
         const ownerStep = Number.parseInt(ownerPanel.dataset.wizardStep ?? '1', 10);

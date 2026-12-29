@@ -104,7 +104,7 @@ final readonly class PasswordChangeEnforcementSubscriber implements EventSubscri
     private function isPublicKioskPath(string $path): bool
     {
         return $path === '/kiosk'
-            || preg_match('#^/kiosk/[0-9a-f-]+(?:/(?:pin-login|password-login|forget-card|manifest\.webmanifest|sw\.js|avatar/[0-9a-f-]+))?$#i', $path) === 1;
+            || preg_match('#^/kiosk/[0-9a-f-]+(?:/(?:pin-login|password-login|forget-card|logout|manifest\.webmanifest|sw\.js|avatar/[0-9a-f-]+))?$#i', $path) === 1;
     }
 
     private function isKioskPunchOnlyAllowedPath(Request $request, string $path): bool

@@ -108,7 +108,7 @@ import type {
   WeekCoverageReportDto,
   WeekScheduleDto,
 } from './types.ts';
-import { UndoHistory } from './undo-history.ts';
+import { buildUndoStorageKey, UndoHistory } from './undo-history.ts';
 
 function normalizeKeyword(value: string): string {
   return value
@@ -738,7 +738,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const localDraftUserKey = root.dataset.userKey ?? '';
   const localDraftKey =
     canEditAny && localDraftUserKey !== '' && facilityId !== '' && yearStr !== '' && weekStr !== ''
-      ? buildLocalDraftStorageKey(localDraftUserKey, facilityId, yearStr, weekStr)
+      ? buildLocalDraftStorageKey(localDraftUserKey, facilityId, yearStr, weekStr, selectedAreaId)
       : '';
   const localDraftStatusEl = root.querySelector<HTMLElement>('[data-local-draft-status]');
   const offlinePillEl = root.querySelector<HTMLElement>('[data-offline-pill]');
@@ -786,6 +786,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
   let hasUnsavedEdits = false;
   let previewTimerId: number | null = null;
+  let previewAbortController: AbortController | null = null;
   let previewRequestCounter = 0;
   let pendingNavigationAction: (() => void) | null = null;
   let isWeekendVisible = root.dataset.showWeekend === '1';
@@ -1972,11 +1973,28 @@ export function initScheduleMatrix(root: HTMLElement): void {
     refreshLivePlanningIntelligence();
   }
 
+  function cancelPendingPreview(): void {
+    if (previewTimerId !== null) {
+      window.clearTimeout(previewTimerId);
+      previewTimerId = null;
+    }
+    if (previewAbortController !== null) {
+      previewAbortController.abort();
+      previewAbortController = null;
+    }
+    previewRequestCounter += 1;
+  }
+
   async function runPreview(): Promise<void> {
     if (previewUrl === '') {
       return;
     }
 
+    if (previewAbortController !== null) {
+      previewAbortController.abort();
+    }
+    const controller = new AbortController();
+    previewAbortController = controller;
     const requestId = ++previewRequestCounter;
     setStatus('previewing', 'Berechne...');
 
@@ -1989,13 +2007,17 @@ export function initScheduleMatrix(root: HTMLElement): void {
           'X-CSRF-Token': csrfToken,
         },
         body: JSON.stringify(collectPayload()),
+        signal: controller.signal,
       });
 
-      if (requestId !== previewRequestCounter) {
+      if (requestId !== previewRequestCounter || controller.signal.aborted) {
         return;
       }
 
       const data: unknown = await parseJsonResponse<unknown>(response);
+      if (requestId !== previewRequestCounter || controller.signal.aborted) {
+        return;
+      }
       if (!response.ok) {
         const errorMessage =
           typeof data === 'object' &&
@@ -2013,6 +2035,9 @@ export function initScheduleMatrix(root: HTMLElement): void {
       applyScheduleResponse(typed.schedule);
       setStatus(hasUnsavedEdits ? 'unsaved' : 'idle', hasUnsavedEdits ? 'Ungespeichert' : 'Bereit');
     } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        return;
+      }
       if (requestId === previewRequestCounter) {
         if (error instanceof SessionExpiredError) {
           setStatus('error', 'Sitzung abgelaufen');
@@ -2020,6 +2045,10 @@ export function initScheduleMatrix(root: HTMLElement): void {
           return;
         }
         setStatus('error', 'Verbindungsfehler');
+      }
+    } finally {
+      if (previewAbortController === controller) {
+        previewAbortController = null;
       }
     }
   }
@@ -2148,6 +2177,8 @@ export function initScheduleMatrix(root: HTMLElement): void {
       return;
     }
 
+    cancelPendingPreview();
+
     if (liveRecalcAbortController !== null) {
       liveRecalcAbortController.abort();
     }
@@ -2246,10 +2277,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
 
     if (liveAutoModeEnabled && allowLiveRecalc && liveRecalculateUrl !== '') {
-      if (previewTimerId !== null) {
-        window.clearTimeout(previewTimerId);
-        previewTimerId = null;
-      }
+      cancelPendingPreview();
       liveRecalcScheduler.schedule();
       return;
     }
@@ -2270,10 +2298,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
 
     cancelPendingLiveRecalc();
-    if (previewTimerId !== null) {
-      window.clearTimeout(previewTimerId);
-      previewTimerId = null;
-    }
+    cancelPendingPreview();
 
     saveButton.disabled = true;
     setStatus('saving', 'Speichere...');
@@ -2316,6 +2341,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
       if (currentServerRevision !== '') {
         root.dataset.serverRevision = currentServerRevision;
       }
+      undoHistory.setRevision(currentServerRevision);
       resetLocalDraftBaselineAndClear();
       setStatus('saved', 'Gespeichert');
 
@@ -2365,10 +2391,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
 
     cancelPendingLiveRecalc();
-    if (previewTimerId !== null) {
-      window.clearTimeout(previewTimerId);
-      previewTimerId = null;
-    }
+    cancelPendingPreview();
 
     const nextSeed = nextRerollSeed(currentVariationSeed, replaceAutoGenerated);
     const protection = collectCellProtectionSnapshot();
@@ -2456,10 +2479,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
 
     cancelPendingLiveRecalc();
-    if (previewTimerId !== null) {
-      window.clearTimeout(previewTimerId);
-      previewTimerId = null;
-    }
+    cancelPendingPreview();
 
     setAutomationButtonsDisabled(true);
     setStatus('saving', 'Verwerfe Auto-Dienste...');
@@ -2503,23 +2523,21 @@ export function initScheduleMatrix(root: HTMLElement): void {
         if (row?.dataset.canEdit !== '1') {
           continue;
         }
-        const startInput = cell.querySelector<HTMLInputElement>('[data-field="block1Start"]');
-        const endInput = cell.querySelector<HTMLInputElement>('[data-field="block1End"]');
-        const noteInput = cell.querySelector<HTMLInputElement>('[data-field="dayNote"]');
-        if (startInput) {
-          startInput.value = '';
-        }
-        if (endInput) {
-          endInput.value = '';
-        }
-        if (noteInput) {
-          noteInput.value = '';
-          applyNoteTint(noteInput, null, null);
-        }
-        cell.dataset.block2Start = '';
-        cell.dataset.block2End = '';
-        cell.dataset.additionalBlocks = '[]';
-        applyCellFlextimeBadge(cell, false, '');
+        writeCellDetailState(
+          cell,
+          {
+            ...readCellDetailState(cell),
+            block1Start: '',
+            block1End: '',
+            block2Start: '',
+            block2End: '',
+            additionalBlocks: [],
+            dayNote: '',
+            isFlextimeDay: false,
+            flextimeLabel: '',
+          },
+          keywordGroups
+        );
         setCellAutoGenerated(cell, false);
         clearedDomCount += 1;
       }
@@ -2531,6 +2549,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
       if (currentServerRevision !== '') {
         root.dataset.serverRevision = currentServerRevision;
       }
+      undoHistory.setRevision(currentServerRevision);
 
       if (hasUnsavedEdits) {
         syncAutomationToolbar();
@@ -2718,15 +2737,18 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
   }
 
-  // 100-step Undo/Redo history (cleared cleanly on publish in schedule-actions.ts)
+  // 100-step Undo/Redo history (area- & revision-scoped; cleared cleanly on publish in schedule-actions.ts)
   const undoStorageKey =
-    facilityId !== '' && yearStr !== '' && weekStr !== '' ? `schedule_undo:${facilityId}:${yearStr}:${weekStr}` : '';
+    facilityId !== '' && yearStr !== '' && weekStr !== ''
+      ? buildUndoStorageKey(localDraftUserKey, facilityId, yearStr, weekStr, selectedAreaId)
+      : '';
   const initialServerPayload = collectPayload();
   let localDraftBaselineFingerprint = buildCanonicalDraftFingerprint(extractLocalDraftRows(initialServerPayload));
   const undoHistory = new UndoHistory<ScheduleRequestPayload>(initialServerPayload, {
     maxSteps: 100,
     storageKey: undoStorageKey !== '' ? undoStorageKey : undefined,
     storage: window.sessionStorage,
+    expectedRevision: currentServerRevision,
   });
 
   function updateLocalDraftStatusBadge(savedAtLabel: string | null): void {
@@ -2765,12 +2787,15 @@ export function initScheduleMatrix(root: HTMLElement): void {
     if (localDraftKey === '') {
       return;
     }
+    const payload = collectPayload();
     const result = saveLocalDraft(
       window.localStorage,
       localDraftKey,
-      extractLocalDraftRows(collectPayload()),
+      extractLocalDraftRows(payload),
       localDraftBaselineFingerprint,
-      currentServerRevision
+      currentServerRevision,
+      new Date(),
+      payload.rows.map((row) => row.staffId)
     );
     if (result.saved) {
       updateLocalDraftStatusBadge(result.savedAtLabel);
@@ -2855,7 +2880,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
       for (const [dayKey, dayPayload] of Object.entries(rowPayload.days)) {
         const cell = rowElement.querySelector<HTMLElement>(`[data-day-cell][data-day="${CSS.escape(dayKey)}"]`);
-        if (!cell) {
+        if (!cell || cell.dataset.cellLocked === '1') {
           continue;
         }
         const detailState: DayDetailState = {
@@ -2917,6 +2942,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     syncUndoRedoButtons();
     refreshLivePlanningIntelligence();
     cancelPendingLiveRecalc();
+    cancelPendingPreview();
     markEditedAndSchedulePreview(false);
   }
 
@@ -4301,7 +4327,11 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
       if (restoreBtn) {
         restoreBtn.addEventListener('click', () => {
-          const merged = applyLocalDraftToPayload(collectPayload(), recoverable.draft.rows);
+          const merged = applyLocalDraftToPayload(
+            collectPayload(),
+            recoverable.draft.rows,
+            recoverable.draft.coveredStaffIds
+          );
           applySnapshotToDom(merged);
           pushUndoSnapshot();
           localDraftBannerEl.hidden = true;
@@ -4638,23 +4668,21 @@ export function initScheduleMatrix(root: HTMLElement): void {
         if (!hasCellShiftContent(cell)) {
           return;
         }
-        const startInput = cell.querySelector<HTMLInputElement>('[data-field="block1Start"]');
-        const endInput = cell.querySelector<HTMLInputElement>('[data-field="block1End"]');
-        const noteInput = cell.querySelector<HTMLInputElement>('[data-field="dayNote"]');
-        if (startInput) {
-          startInput.value = '';
-        }
-        if (endInput) {
-          endInput.value = '';
-        }
-        if (noteInput) {
-          noteInput.value = '';
-          applyNoteTint(noteInput, null, null);
-        }
-        cell.dataset.block2Start = '';
-        cell.dataset.block2End = '';
-        cell.dataset.additionalBlocks = '[]';
-        applyCellFlextimeBadge(cell, false, '');
+        writeCellDetailState(
+          cell,
+          {
+            ...readCellDetailState(cell),
+            block1Start: '',
+            block1End: '',
+            block2Start: '',
+            block2End: '',
+            additionalBlocks: [],
+            dayNote: '',
+            isFlextimeDay: false,
+            flextimeLabel: '',
+          },
+          keywordGroups
+        );
         setCellPlanningStatus(cell, 'auto');
         if (row) {
           updateLiveRowProgressFromDom(row);

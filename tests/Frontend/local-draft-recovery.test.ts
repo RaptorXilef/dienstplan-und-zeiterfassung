@@ -5,6 +5,7 @@ import {
   buildCanonicalDraftFingerprint,
   buildLocalDraftStorageKey,
   clearLocalDraft,
+  clearLocalDraftsForWeek,
   extractLocalDraftRows,
   formatDraftTimeHhMm,
   type LocalDraftStorage,
@@ -16,6 +17,15 @@ import type { ScheduleRequestPayload } from '../../assets/schedule/types.ts';
 
 class InMemoryStorage implements LocalDraftStorage {
   readonly store = new Map<string, string>();
+
+  get length(): number {
+    return this.store.size;
+  }
+
+  key(index: number): string | null {
+    const keys = Array.from(this.store.keys());
+    return keys[index] ?? null;
+  }
 
   getItem(key: string): string | null {
     return this.store.get(key) ?? null;
@@ -105,16 +115,92 @@ function makePayload(
 }
 
 describe('local-draft-recovery pure engine', () => {
-  it('builds strictly scoped storage keys without PII', () => {
+  it('builds strictly scoped storage keys including area isolation without PII (S4-01)', () => {
     const keyA = buildLocalDraftStorageKey('u123456789ab', 'fac-1', 2026, 12);
+    const keyArea1 = buildLocalDraftStorageKey('u123456789ab', 'fac-1', 2026, 12, 'area-eg');
+    const keyArea2 = buildLocalDraftStorageKey('u123456789ab', 'fac-1', 2026, 12, 'area-og');
     const keyB = buildLocalDraftStorageKey('u999999999cd', 'fac-1', 2026, 12);
     const keyC = buildLocalDraftStorageKey('u123456789ab', 'fac-2', 2026, 12);
     const keyD = buildLocalDraftStorageKey('u123456789ab', 'fac-1', 2026, 13);
 
-    assert.equal(keyA, 'schedule_autodraft_v1:u123456789ab:fac-1:2026:12');
+    assert.equal(keyA, 'schedule_autodraft_v1:u123456789ab:fac-1:2026:12:area:all');
+    assert.equal(keyArea1, 'schedule_autodraft_v1:u123456789ab:fac-1:2026:12:area:area-eg');
+    assert.notEqual(keyA, keyArea1);
+    assert.notEqual(keyArea1, keyArea2);
     assert.notEqual(keyA, keyB);
     assert.notEqual(keyA, keyC);
     assert.notEqual(keyA, keyD);
+  });
+
+  it('preserves rows outside coveredStaffIds and never blanks missing rows in legacy drafts (S4-01)', () => {
+    const rowA = makePayload('08:00', '16:00', 'Notiz A').rows[0];
+    const rowB = makePayload('09:00', '17:00', 'Notiz B').rows[0];
+    assert.ok(rowA);
+    assert.ok(rowB);
+
+    const baseTwoStaff: ScheduleRequestPayload = {
+      selectedAreaId: null,
+      detailLevel: 3,
+      rows: [
+        rowA,
+        {
+          ...rowB,
+          staffId: '01950000-0000-7000-8000-000000000002',
+        },
+      ],
+    };
+
+    // Draft captured while filtered to area with only staff-1 (changed Monday to 07:00-15:00)
+    const areaDraftRows = extractLocalDraftRows(makePayload('07:00', '15:00'));
+
+    // With coveredStaffIds = [staff-1]: staff-1 updates, staff-2 stays completely untouched
+    const mergedScoped = applyLocalDraftToPayload(baseTwoStaff, areaDraftRows, [
+      '01950000-0000-7000-8000-000000000001',
+    ]);
+    assert.equal(mergedScoped.rows[0]?.days['1']?.block1Start, '07:00');
+    assert.equal(mergedScoped.rows[1]?.days['1']?.block1Start, '09:00');
+    assert.equal(mergedScoped.rows[1]?.days['1']?.block1End, '17:00');
+
+    // Legacy draft without coveredStaffIds: missing staff-2 must NEVER be blanked
+    const mergedLegacy = applyLocalDraftToPayload(baseTwoStaff, areaDraftRows);
+    assert.equal(mergedLegacy.rows[0]?.days['1']?.block1Start, '07:00');
+    assert.equal(mergedLegacy.rows[1]?.days['1']?.block1Start, '09:00');
+    assert.equal(mergedLegacy.rows[1]?.days['1']?.block1End, '17:00');
+
+    // Within a covered staff member, an erased shift restores as empty
+    const erasedAreaDraft = extractLocalDraftRows(makePayload(null, null));
+    const mergedErased = applyLocalDraftToPayload(baseTwoStaff, erasedAreaDraft, [
+      '01950000-0000-7000-8000-000000000001',
+    ]);
+    assert.equal(mergedErased.rows[0]?.days['1']?.block1Start, null);
+    assert.equal(mergedErased.rows[1]?.days['1']?.block1Start, '09:00');
+  });
+
+  it('persists coveredStaffIds and clears all area drafts plus legacy key for a published week (S4-01)', () => {
+    const storage = new InMemoryStorage();
+    const keyAll = buildLocalDraftStorageKey('user1', 'fac1', 2026, 10, 'all');
+    const keyEg = buildLocalDraftStorageKey('user1', 'fac1', 2026, 10, 'area-eg');
+    const legacyKey = 'schedule_autodraft_v1:user1:fac1:2026:10';
+    const otherWeekKey = buildLocalDraftStorageKey('user1', 'fac1', 2026, 11, 'area-eg');
+
+    const baselineFp = buildCanonicalDraftFingerprint(extractLocalDraftRows(makePayload('08:00', '16:00')));
+    const editedRows = extractLocalDraftRows(makePayload('07:30', '15:30'));
+
+    saveLocalDraft(storage, keyEg, editedRows, baselineFp, 'rev-1', new Date(2026, 2, 10, 8, 30, 0), [
+      '01950000-0000-7000-8000-000000000001',
+    ]);
+    const loaded = loadRecoverableLocalDraft(storage, keyEg, baselineFp, 'rev-1');
+    assert.deepEqual(loaded?.draft.coveredStaffIds, ['01950000-0000-7000-8000-000000000001']);
+
+    storage.setItem(keyAll, '{"version":1}');
+    storage.setItem(legacyKey, '{"version":1}');
+    storage.setItem(otherWeekKey, '{"version":1}');
+
+    clearLocalDraftsForWeek(storage, 'user1', 'fac1', 2026, 10);
+    assert.equal(storage.getItem(keyAll), null);
+    assert.equal(storage.getItem(keyEg), null);
+    assert.equal(storage.getItem(legacyKey), null);
+    assert.equal(storage.getItem(otherWeekKey), '{"version":1}');
   });
 
   it('persists DSGVO-minimal payload with zero notes, remarks, or PII and skips unchanged baseline', () => {

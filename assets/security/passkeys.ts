@@ -1,3 +1,5 @@
+import { parseJsonResponse, SessionExpiredError } from '../ui/json-response.ts';
+
 interface PublicKeyCredentialDescriptorJson {
   type: PublicKeyCredentialType;
   id: string;
@@ -104,14 +106,9 @@ export async function postJson<T>(
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
 
-  let data: unknown = {};
-  try {
-    data = await response.json();
-  } catch {
-    data = {};
-  }
+  const data = await parseJsonResponse<T>(response);
 
-  return { ok: response.ok, status: response.status, data: data as T };
+  return { ok: response.ok, status: response.status, data };
 }
 
 async function refreshLoginCsrfTokens(refreshUrl: string, button: HTMLButtonElement): Promise<string | null> {
@@ -150,8 +147,16 @@ async function refreshLoginCsrfTokens(refreshUrl: string, button: HTMLButtonElem
 }
 
 export function extractErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof SessionExpiredError) {
+    return error.message;
+  }
+
   if (error instanceof DOMException && error.name === 'NotAllowedError') {
     return 'Der Passkey-Vorgang wurde abgebrochen oder ist abgelaufen.';
+  }
+
+  if (error instanceof TypeError) {
+    return fallback;
   }
 
   if (error instanceof Error && error.message.trim() !== '') {
@@ -200,6 +205,11 @@ async function handlePasskeyRegistration(button: HTMLButtonElement, statusBox: H
     }
 
     const opts = optionsResult.data;
+    if (!opts.rp || !opts.user?.id || !opts.challenge) {
+      setStatus(statusBox, 'Ungueltige Passkey-Optionen vom Server erhalten. Bitte laden Sie die Seite neu.', true);
+      return;
+    }
+
     const publicKey: PublicKeyCredentialCreationOptions = {
       rp: opts.rp,
       user: {
@@ -294,6 +304,11 @@ async function handlePasskeyAssertion(button: HTMLButtonElement, statusBox: HTML
     }
 
     const opts = optionsResult.data;
+    if (!opts.challenge) {
+      setStatus(statusBox, 'Ungueltige Anmelde-Optionen vom Server erhalten. Bitte laden Sie die Seite neu.', true);
+      return;
+    }
+
     const publicKey: PublicKeyCredentialRequestOptions = {
       challenge: base64UrlToUint8Array(opts.challenge),
       ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}),

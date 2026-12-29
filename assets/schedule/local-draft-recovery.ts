@@ -2,6 +2,8 @@ import type { CellPlanningStatus } from './planning-tools.ts';
 import type { ScheduleRequestPayload } from './types.ts';
 
 export interface LocalDraftStorage {
+  readonly length?: number;
+  key?(index: number): string | null;
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
@@ -28,6 +30,7 @@ interface LocalDraftPayloadV1 {
   savedAtIso: string;
   serverRevision: string;
   rows: LocalDraftRowsMap;
+  coveredStaffIds?: string[];
 }
 
 export interface LocalDraftSaveResult {
@@ -48,11 +51,48 @@ export function buildLocalDraftStorageKey(
   userKey: string,
   facilityId: string,
   year: number | string,
-  week: number | string
+  week: number | string,
+  areaId: string | null | undefined = 'all'
 ): string {
   const safeUser = userKey.trim() || 'anon';
   const safeFac = facilityId.trim() || 'fac';
-  return `schedule_autodraft_v1:${safeUser}:${safeFac}:${String(year)}:${String(week)}`;
+  const safeArea = (areaId ?? '').trim() || 'all';
+  return `schedule_autodraft_v1:${safeUser}:${safeFac}:${String(year)}:${String(week)}:area:${safeArea}`;
+}
+
+export function clearLocalDraftsForWeek(
+  storage: LocalDraftStorage | null | undefined,
+  userKey: string,
+  facilityId: string,
+  year: number | string,
+  week: number | string
+): void {
+  if (!storage) {
+    return;
+  }
+  const safeUser = userKey.trim() || 'anon';
+  const safeFac = facilityId.trim() || 'fac';
+  const legacyKey = `schedule_autodraft_v1:${safeUser}:${safeFac}:${String(year)}:${String(week)}`;
+  const areaPrefix = `${legacyKey}:area:`;
+
+  clearLocalDraft(storage, legacyKey);
+
+  try {
+    if (typeof storage.length === 'number' && typeof storage.key === 'function') {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < storage.length; i += 1) {
+        const key = storage.key(i);
+        if (key !== null && (key === legacyKey || key.startsWith(areaPrefix))) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        clearLocalDraft(storage, key);
+      }
+    }
+  } catch {
+    // Ignore storage enumeration errors in restricted browsing modes
+  }
 }
 
 export function resolveNextServerRevision(currentRevision: string, incomingRevision: string | undefined): string {
@@ -208,7 +248,8 @@ export function saveLocalDraft(
   rows: LocalDraftRowsMap,
   baselineFingerprint: string,
   serverRevision: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  coveredStaffIds?: readonly string[]
 ): LocalDraftSaveResult {
   if (!storage || key === '') {
     return { saved: false, cleared: false, savedAtLabel: null };
@@ -220,11 +261,17 @@ export function saveLocalDraft(
     return { saved: false, cleared: true, savedAtLabel: null };
   }
 
+  const normalizedCoveredIds =
+    coveredStaffIds !== undefined
+      ? Array.from(new Set(coveredStaffIds.map((id) => id.trim()).filter((id) => id !== '')))
+      : [];
+
   const payload: LocalDraftPayloadV1 = {
     version: 1,
     savedAtIso: now.toISOString(),
     serverRevision,
     rows,
+    ...(normalizedCoveredIds.length > 0 ? { coveredStaffIds: normalizedCoveredIds } : {}),
   };
 
   try {
@@ -352,6 +399,16 @@ export function loadRecoverableLocalDraft(
     const serverRevision = typeof rec.serverRevision === 'string' ? rec.serverRevision : '';
     const hasServerConflict =
       serverRevision !== '' && currentServerRevision !== '' && serverRevision !== currentServerRevision;
+    const coveredStaffIds = Array.isArray(rec.coveredStaffIds)
+      ? Array.from(
+          new Set(
+            rec.coveredStaffIds
+              .filter((item): item is string => typeof item === 'string')
+              .map((item) => item.trim())
+              .filter((item) => item !== '')
+          )
+        )
+      : undefined;
 
     return {
       draft: {
@@ -359,6 +416,7 @@ export function loadRecoverableLocalDraft(
         savedAtIso: rec.savedAtIso,
         serverRevision,
         rows,
+        ...(coveredStaffIds && coveredStaffIds.length > 0 ? { coveredStaffIds } : {}),
       },
       savedAtLabel: formatDraftTimeHhMm(rec.savedAtIso),
       hasServerConflict,
@@ -371,21 +429,40 @@ export function loadRecoverableLocalDraft(
 
 /**
  * Merges DSGVO-minimal draft entries onto a fresh base ScheduleRequestPayload,
- * preserving all server-side notes, remarks, actuals, and day events.
+ * preserving all server-side notes, remarks, actuals, day events, and rows outside
+ * the draft's covered area scope.
  */
 export function applyLocalDraftToPayload(
   basePayload: ScheduleRequestPayload,
-  draftRows: LocalDraftRowsMap
+  draftRows: LocalDraftRowsMap,
+  coveredStaffIds?: readonly string[]
 ): ScheduleRequestPayload {
+  const normalizedCovered =
+    coveredStaffIds !== undefined ? coveredStaffIds.map((id) => id.trim()).filter((id) => id !== '') : [];
+  const coveredSet = normalizedCovered.length > 0 ? new Set(normalizedCovered) : null;
+
   return {
     ...basePayload,
     rows: basePayload.rows.map((row) => {
+      if (coveredSet !== null && !coveredSet.has(row.staffId)) {
+        return row;
+      }
+
       const staffDraft = draftRows[row.staffId];
+      if (coveredSet === null && !staffDraft) {
+        return row;
+      }
+
       const nextDays: ScheduleRequestPayload['rows'][number]['days'] = {};
 
       for (const [dayKey, dayPayload] of Object.entries(row.days)) {
         const draftDay = staffDraft?.[dayKey];
         if (!draftDay) {
+          if (coveredSet === null) {
+            nextDays[dayKey] = dayPayload;
+            continue;
+          }
+
           nextDays[dayKey] = {
             ...dayPayload,
             block1Start: null,

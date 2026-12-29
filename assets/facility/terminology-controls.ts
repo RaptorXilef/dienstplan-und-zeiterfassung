@@ -100,6 +100,7 @@ export function initTerminologyControls(): void {
         unitPluralInput.value = values.unitPlural;
       }
       syncPreview();
+      (allInputs[0] ?? group).dispatchEvent(new Event('change', { bubbles: true }));
     };
 
     for (const input of allInputs) {

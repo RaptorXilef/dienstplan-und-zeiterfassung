@@ -165,6 +165,10 @@ export function shouldFocusKioskPinInput(isFinePointer: boolean, manualKeyboardE
   return isFinePointer || manualKeyboardEnabled;
 }
 
+export function shouldHideKioskKeypad(manualKeyboardEnabled: boolean): boolean {
+  return manualKeyboardEnabled;
+}
+
 export function shouldDisableNewPinFields(useExistingPinChecked: boolean): boolean {
   return useExistingPinChecked;
 }
@@ -231,6 +235,7 @@ export function initKioskLoginUi(): void {
   const dialogInitials = pinDialog.querySelector<HTMLElement>('[data-kiosk-dialog-initials]');
   const userIdInput = pinDialog.querySelector<HTMLInputElement>('[data-kiosk-pin-user-id]');
   const pinInput = pinDialog.querySelector<HTMLInputElement>('[data-kiosk-pin-input]');
+  const keypad = pinDialog.querySelector<HTMLElement>('[data-kiosk-keypad]');
   const toggleKeyboardButton = pinDialog.querySelector<HTMLButtonElement>('[data-kiosk-toggle-keyboard]');
   const deviceOptions = pinDialog.querySelector<HTMLDetailsElement>('[data-kiosk-device-options]');
   const openForgetButton = pinDialog.querySelector<HTMLButtonElement>('[data-kiosk-open-forget]');
@@ -256,6 +261,9 @@ export function initKioskLoginUi(): void {
     const mode = resolveKioskPinInputMode(isFinePointer, manualKeyboardEnabled);
     if (pinInput) {
       pinInput.setAttribute('inputmode', mode);
+    }
+    if (keypad) {
+      keypad.hidden = shouldHideKioskKeypad(manualKeyboardEnabled);
     }
     if (toggleKeyboardButton) {
       toggleKeyboardButton.textContent = manualKeyboardEnabled ? 'Ziffernfeld nutzen' : 'Tastatur nutzen';

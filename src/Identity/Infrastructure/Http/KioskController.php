@@ -688,29 +688,43 @@ JS;
         }
 
         if ($request->hasSession()) {
-            $session = $request->getSession();
-            if ($request->hasPreviousSession() && !$session->isStarted()) {
-                $session->start();
-            }
+            try {
+                $session = $request->getSession();
+                if ($request->hasPreviousSession() && !$session->isStarted()) {
+                    $session->start();
+                }
 
-            if (
-                $wasAuthenticated
-                || $session->has(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID)
-                || $session->has(KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID)
-            ) {
-                $session->invalidate();
+                if (
+                    $session->isStarted()
+                    && (
+                        $wasAuthenticated
+                        || $session->has(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID)
+                        || $session->has(KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID)
+                    )
+                ) {
+                    $session->invalidate();
+                }
+            } catch (\RuntimeException) {
+                // Ignore already-terminated or missing session storage during logout
             }
         }
 
-        if ($wasAuthenticated && !$hasValidCsrf) {
-            $this->addFlash('warning', self::KIOSK_SESSION_REFRESHED_NOTICE);
+        if ($wasAuthenticated && !$hasValidCsrf && $request->hasSession()) {
+            try {
+                $this->addFlash('warning', self::KIOSK_SESSION_REFRESHED_NOTICE);
+            } catch (\LogicException) {
+                // Ignore flash write failure when session storage is unavailable
+            }
         }
 
-        return $this->redirectToRoute(
+        $response = $this->redirectToRoute(
             'app_kiosk_login',
             ['facilityId' => $facility->id->toString()],
             Response::HTTP_SEE_OTHER,
         );
+        $response->headers->set('Cache-Control', 'no-store, private');
+
+        return $response;
     }
 
     #[Route('/kiosk/{facilityId}/avatar/{userId}', name: 'app_kiosk_avatar', methods: ['GET'], stateless: true)]

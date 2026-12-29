@@ -1,3 +1,4 @@
+import { parseJsonResponse, SessionExpiredError } from '../ui/json-response.ts';
 import {
   canAssignTemplateToStaff,
   type EmployeeCardMeta,
@@ -388,26 +389,38 @@ export function initRuleStudio(): void {
   const postJson = async <TResponse extends { ok?: boolean; error?: string }>(
     url: string,
     body: Record<string, unknown>
-  ): Promise<{ ok: boolean; status: number; data: TResponse }> => {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
-      body: JSON.stringify(body),
-    });
-
-    let data: TResponse;
+  ): Promise<{ ok: boolean; status: number; sessionExpired?: boolean; data: TResponse }> => {
     try {
-      data = (await response.json()) as TResponse;
-    } catch {
-      data = { error: 'Antwort vom Server konnte nicht gelesen werden.' } as TResponse;
-    }
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify(body),
+      });
 
-    return { ok: response.ok && data.ok === true, status: response.status, data };
+      const data = await parseJsonResponse<TResponse>(response);
+      return { ok: response.ok && data.ok === true, status: response.status, data };
+    } catch (error: unknown) {
+      if (error instanceof SessionExpiredError) {
+        return {
+          ok: false,
+          status: 401,
+          sessionExpired: true,
+          data: { error: error.message } as TResponse,
+        };
+      }
+      return {
+        ok: false,
+        status: 0,
+        data: { error: 'Verbindungsfehler bei der Kommunikation mit dem Server.' } as TResponse,
+      };
+    }
   };
+
+  const pendingAssignmentKeys = new Set<string>();
 
   const assignTemplate = async (staffId: string, templateId: string): Promise<void> => {
     const card = root.querySelector<HTMLElement>(`[data-studio-staff-card][data-staff-id="${CSS.escape(staffId)}"]`);
@@ -422,15 +435,25 @@ export function initRuleStudio(): void {
       return;
     }
 
-    const tpl = getTemplateById(templateId);
-    const result = await postJson<AssignApiResponse>(assignUrl, { staffId, templateId });
-    if (!result.ok) {
-      showToast(result.data.error ?? 'Regelvorlage konnte nicht zugewiesen werden.', 'error');
+    const opKey = `assign:${staffId}:${templateId}`;
+    if (pendingAssignmentKeys.has(opKey)) {
       return;
     }
+    pendingAssignmentKeys.add(opKey);
 
-    renderStaffCardRules(card, result.data);
-    showToast(`Vorlage "${tpl?.name ?? ''}" wurde ${card.dataset.staffName ?? ''} zugewiesen.`, 'success');
+    try {
+      const tpl = getTemplateById(templateId);
+      const result = await postJson<AssignApiResponse>(assignUrl, { staffId, templateId });
+      if (!result.ok) {
+        showToast(result.data.error ?? 'Regelvorlage konnte nicht zugewiesen werden.', 'error');
+        return;
+      }
+
+      renderStaffCardRules(card, result.data);
+      showToast(`Vorlage "${tpl?.name ?? ''}" wurde ${card.dataset.staffName ?? ''} zugewiesen.`, 'success');
+    } finally {
+      pendingAssignmentKeys.delete(opKey);
+    }
   };
 
   const unassignTemplate = async (staffId: string, templateId: string): Promise<void> => {
@@ -440,18 +463,28 @@ export function initRuleStudio(): void {
       return;
     }
 
-    const tpl = getTemplateById(templateId);
-    const result = await postJson<AssignApiResponse>(unassignUrl, { staffId, templateId });
-    if (!result.ok) {
-      showToast(result.data.error ?? 'Regelvorlage konnte nicht entfernt werden.', 'error');
+    const opKey = `unassign:${staffId}:${templateId}`;
+    if (pendingAssignmentKeys.has(opKey)) {
       return;
     }
+    pendingAssignmentKeys.add(opKey);
 
-    renderStaffCardRules(card, result.data);
-    showToast(
-      `Vorlage "${tpl?.name ?? ''}" wurde von ${card.dataset.staffName ?? ''} entfernt (Einzelregeln blieben unveraendert).`,
-      'success'
-    );
+    try {
+      const tpl = getTemplateById(templateId);
+      const result = await postJson<AssignApiResponse>(unassignUrl, { staffId, templateId });
+      if (!result.ok) {
+        showToast(result.data.error ?? 'Regelvorlage konnte nicht entfernt werden.', 'error');
+        return;
+      }
+
+      renderStaffCardRules(card, result.data);
+      showToast(
+        `Vorlage "${tpl?.name ?? ''}" wurde von ${card.dataset.staffName ?? ''} entfernt (Einzelregeln blieben unveraendert).`,
+        'success'
+      );
+    } finally {
+      pendingAssignmentKeys.delete(opKey);
+    }
   };
 
   const setDropTargetsHighlighted = (active: boolean): void => {
@@ -1078,36 +1111,50 @@ export function initRuleStudio(): void {
         return;
       }
 
+      const submitBtn = templateForm.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (submitBtn?.disabled) {
+        return;
+      }
+
       void (async () => {
-        const result = await postJson<SaveTemplateApiResponse>(saveTemplateUrl, {
-          id,
-          name,
-          priority: draft.priority,
-          description,
-          blockedWeekdays: draft.blockedWeekdays,
-          excludedShiftTypeIds: draft.excludedShiftTypeIds,
-          preferredShiftTypeIds: draft.preferredShiftTypeIds,
-          preferredWeekdays: draft.preferredWeekdays,
-          earliestStartTime: draft.earliestStartTime,
-          latestEndTime: draft.latestEndTime,
-          maxShiftTypeId: draft.maxShiftTypeId,
-          maxShiftCount: draft.maxShiftCount,
-          maxShiftPeriod: draft.maxShiftPeriod,
-          allowSecondaryAreas: draft.allowSecondaryAreas,
-        });
-
-        if (!result.ok || !result.data.templates) {
-          if (templateErrorEl) {
-            templateErrorEl.textContent = result.data.error ?? 'Regelvorlage konnte nicht gespeichert werden.';
-            templateErrorEl.hidden = false;
-          }
-          return;
+        if (submitBtn) {
+          submitBtn.disabled = true;
         }
+        try {
+          const result = await postJson<SaveTemplateApiResponse>(saveTemplateUrl, {
+            id,
+            name,
+            priority: draft.priority,
+            description,
+            blockedWeekdays: draft.blockedWeekdays,
+            excludedShiftTypeIds: draft.excludedShiftTypeIds,
+            preferredShiftTypeIds: draft.preferredShiftTypeIds,
+            preferredWeekdays: draft.preferredWeekdays,
+            earliestStartTime: draft.earliestStartTime,
+            latestEndTime: draft.latestEndTime,
+            maxShiftTypeId: draft.maxShiftTypeId,
+            maxShiftCount: draft.maxShiftCount,
+            maxShiftPeriod: draft.maxShiftPeriod,
+            allowSecondaryAreas: draft.allowSecondaryAreas,
+          });
 
-        templates = result.data.templates;
-        renderPalette();
-        templateDialog.close();
-        showToast(`Regelvorlage "${result.data.template?.name ?? name}" gespeichert.`, 'success');
+          if (!result.ok || !result.data.templates) {
+            if (templateErrorEl) {
+              templateErrorEl.textContent = result.data.error ?? 'Regelvorlage konnte nicht gespeichert werden.';
+              templateErrorEl.hidden = false;
+            }
+            return;
+          }
+
+          templates = result.data.templates;
+          renderPalette();
+          templateDialog.close();
+          showToast(`Regelvorlage "${result.data.template?.name ?? name}" gespeichert.`, 'success');
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+          }
+        }
       })();
     });
   }
@@ -1116,39 +1163,44 @@ export function initRuleStudio(): void {
   if (deleteTemplateConfirmBtn && deleteTemplateDialog instanceof HTMLDialogElement) {
     deleteTemplateConfirmBtn.addEventListener('click', () => {
       const targetId = pendingDeleteTemplateId;
-      if (!targetId) {
+      if (!targetId || deleteTemplateConfirmBtn.disabled) {
         return;
       }
 
       void (async () => {
-        const result = await postJson<DeleteTemplateApiResponse>(deleteTemplateUrl, { id: targetId });
-        if (!result.ok || !result.data.templates) {
-          showToast(result.data.error ?? 'Regelvorlage konnte nicht geloescht werden.', 'error');
-          return;
-        }
-
-        templates = result.data.templates;
-        if (activeStampTemplateId === targetId) {
-          activeStampTemplateId = null;
-        }
-        renderPalette();
-
-        // Remove deleted chip from any staff card cleanly in the DOM
-        for (const chip of root.querySelectorAll<HTMLElement>(
-          `[data-assigned-template-chip][data-template-id="${CSS.escape(targetId)}"]`
-        )) {
-          const card = chip.closest<HTMLElement>('[data-studio-staff-card]');
-          chip.remove();
-          if (card) {
-            const nextIds = getAssignedIdsForCard(card).filter((item) => item !== targetId);
-            card.dataset.assignedTemplateIds = nextIds.join(',');
+        deleteTemplateConfirmBtn.disabled = true;
+        try {
+          const result = await postJson<DeleteTemplateApiResponse>(deleteTemplateUrl, { id: targetId });
+          if (!result.ok || !result.data.templates) {
+            showToast(result.data.error ?? 'Regelvorlage konnte nicht geloescht werden.', 'error');
+            return;
           }
-        }
 
-        deleteTemplateDialog.close();
-        pendingDeleteTemplateId = null;
-        showToast('Regelvorlage wurde geloescht.', 'success');
-        applyFilters();
+          templates = result.data.templates;
+          if (activeStampTemplateId === targetId) {
+            activeStampTemplateId = null;
+          }
+          renderPalette();
+
+          // Remove deleted chip from any staff card cleanly in the DOM
+          for (const chip of root.querySelectorAll<HTMLElement>(
+            `[data-assigned-template-chip][data-template-id="${CSS.escape(targetId)}"]`
+          )) {
+            const card = chip.closest<HTMLElement>('[data-studio-staff-card]');
+            chip.remove();
+            if (card) {
+              const nextIds = getAssignedIdsForCard(card).filter((item) => item !== targetId);
+              card.dataset.assignedTemplateIds = nextIds.join(',');
+            }
+          }
+
+          deleteTemplateDialog.close();
+          pendingDeleteTemplateId = null;
+          showToast('Regelvorlage wurde geloescht.', 'success');
+          applyFilters();
+        } finally {
+          deleteTemplateConfirmBtn.disabled = false;
+        }
       })();
     });
   }

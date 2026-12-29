@@ -40,6 +40,71 @@ test.describe('Kiosk PIN punch UI and hard firewall', () => {
     const checkInBtn = page.locator('.kiosk-punch-actions button').first();
     await expect(checkInBtn).toBeVisible();
 
+    // K-02: Subtle red logout button meets >= 44px touch target & redirects cleanly back to /kiosk/{id}
+    const logoutBtn = page.locator('form[data-idle-logout-form] button.btn-kiosk-logout');
+    await expect(logoutBtn).toBeVisible();
+    const logoutBox = await logoutBtn.boundingBox();
+    expect(logoutBox).not.toBeNull();
+    expect(logoutBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    // K-03: 60s default kiosk timeout uses 10s warning lead time
+    const idleDialog = page.locator('#idle-timeout-warning-dialog[data-idle-timeout-root]');
+    await expect(idleDialog).toHaveAttribute('data-idle-timeout-seconds', '60');
+    await expect(idleDialog).toHaveAttribute('data-idle-warning-seconds', '10');
+
+    await Promise.all([
+      page.waitForURL((url) => url.pathname.endsWith(`/kiosk/${fixture.facilityId}`)),
+      logoutBtn.click(),
+    ]);
+
+    // K-01: Keyboard toggle inside PIN modal hides [data-kiosk-keypad] cleanly and restores it on toggle back
+    const firstCard = page.locator('[data-kiosk-card-trigger]').first();
+    await expect(firstCard).toBeVisible();
+    await firstCard.click();
+
+    const pinDialog = page.locator('#kiosk-pin-dialog');
+    await expect(pinDialog).toBeVisible();
+    const keypad = pinDialog.locator('[data-kiosk-keypad]');
+    const toggleKeyboardBtn = pinDialog.locator('[data-kiosk-toggle-keyboard]');
+    const pinInput = pinDialog.locator('[data-kiosk-pin-input]');
+
+    await expect(keypad).toBeVisible();
+    await expect(toggleKeyboardBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await toggleKeyboardBtn.click();
+    await expect(keypad).toBeHidden();
+    await expect(toggleKeyboardBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(pinInput).toHaveAttribute('inputmode', 'numeric');
+
+    await toggleKeyboardBtn.click();
+    await expect(keypad).toBeVisible();
+    await expect(toggleKeyboardBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await pinDialog.locator('[data-dialog-close]').click();
+    await expect(pinDialog).toBeHidden();
+
+    await guard.assertZeroErrors();
+  });
+
+  test('opens Kiosk 60s idle warning dialog only at 10s remaining (not 30s) (K-03)', async ({ page }) => {
+    const fixture = loadFixture();
+    const guard = await attachZeroErrorGuards(page);
+
+    await page.clock.install();
+    await enrollAndLoginKioskPin(page, fixture);
+
+    const idleDialog = page.locator('#idle-timeout-warning-dialog[data-idle-timeout-root]');
+    await expect(idleDialog).toHaveAttribute('data-idle-timeout-seconds', '60');
+    await expect(idleDialog).toHaveAttribute('data-idle-warning-seconds', '10');
+
+    // At 49s elapsed (11s remaining), dialog must STILL be hidden
+    await page.clock.fastForward(49_000);
+    await expect(idleDialog).toBeHidden();
+
+    // At 50s elapsed (10s remaining), dialog MUST open visibly
+    await page.clock.fastForward(1_000);
+    await expect(idleDialog).toBeVisible();
+
     await guard.assertZeroErrors();
   });
 });

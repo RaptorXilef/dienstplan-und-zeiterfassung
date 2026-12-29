@@ -645,27 +645,51 @@ p {
 }
 
 .col-wk-name {
-  width: 14%;
+  width: 13.5%;
 }
 
 .col-wk-day {
-  width: 11%;
+  width: auto;
 }
 
 .col-wk-metric {
-  width: 6.5%;
+  width: 5.5%;
 }
 
 .col-wk-hours {
-  width: 8.5%;
-}
-
-.col-wk-accounts {
   width: 8%;
 }
 
+.col-wk-accounts {
+  width: 7.5%;
+}
+
 .col-wk-counters {
-  width: 8.5%;
+  width: 8%;
+}
+
+.pdf-table-weekly-7d .col-wk-name {
+  width: 11.5%;
+}
+
+.pdf-table-weekly-7d .col-wk-day {
+  width: auto;
+}
+
+.pdf-table-weekly-7d .col-wk-metric {
+  width: 5%;
+}
+
+.pdf-table-weekly-7d .col-wk-hours {
+  width: 7%;
+}
+
+.pdf-table-weekly-7d .col-wk-accounts {
+  width: 7%;
+}
+
+.pdf-table-weekly-7d .col-wk-counters {
+  width: 7.5%;
 }
 
 .pdf-weekly-simple-heading {

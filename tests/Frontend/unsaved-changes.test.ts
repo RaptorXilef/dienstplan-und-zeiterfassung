@@ -99,5 +99,21 @@ describe('automation unsaved-changes dirty tracker', () => {
       bypass: true,
       resetAfterTick: true,
     });
+
+    // Explicit confirmed bypass (e.g. mail test submit after in-app confirmation dialog) bypasses even on untracked POST form (S4-09)
+    assert.deepEqual(evaluateSubmitBypass('POST', false, false, true, true), {
+      bypass: true,
+      resetAfterTick: true,
+    });
+
+    // Explicit bypass still respects canceled submits and GET forms
+    assert.deepEqual(evaluateSubmitBypass('POST', true, false, false, true), {
+      bypass: false,
+      resetAfterTick: false,
+    });
+    assert.deepEqual(evaluateSubmitBypass('GET', false, false, false, true), {
+      bypass: false,
+      resetAfterTick: false,
+    });
   });
 });

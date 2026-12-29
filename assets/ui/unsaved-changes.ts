@@ -94,9 +94,18 @@ export function evaluateSubmitBypass(
   formMethod: string,
   defaultPrevented: boolean,
   isTrackedForm: boolean,
-  hasOtherDirtyTrackedForms: boolean
+  hasOtherDirtyTrackedForms: boolean,
+  explicitBypass = false
 ): SubmitBypassDecision {
-  if (defaultPrevented || !isTrackedForm || !shouldBypassBeforeUnloadForSubmit(formMethod)) {
+  if (defaultPrevented || !shouldBypassBeforeUnloadForSubmit(formMethod)) {
+    return { bypass: false, resetAfterTick: false };
+  }
+
+  if (explicitBypass) {
+    return { bypass: true, resetAfterTick: true };
+  }
+
+  if (!isTrackedForm) {
     return { bypass: false, resetAfterTick: false };
   }
 
@@ -170,11 +179,17 @@ export function initUnsavedChangesGuard(): void {
         return id !== undefined && id !== submittedFormId && tracker.isDirty(id);
       });
 
+      const explicitBypass = submittedForm?.dataset.bypassUnsavedSubmit === '1';
+      if (submittedForm && explicitBypass) {
+        delete submittedForm.dataset.bypassUnsavedSubmit;
+      }
+
       const decision = evaluateSubmitBypass(
         submittedForm?.method ?? 'get',
         event.defaultPrevented,
         isTrackedForm,
-        hasOtherDirtyTrackedForms
+        hasOtherDirtyTrackedForms,
+        explicitBypass
       );
 
       if (!decision.bypass) {

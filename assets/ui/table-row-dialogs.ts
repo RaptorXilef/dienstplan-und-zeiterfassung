@@ -441,6 +441,28 @@ function focusFirstEditableField(dialog: HTMLDialogElement): void {
   }
 }
 
+export function validateExternalDialogForms(dialog: HTMLDialogElement): boolean {
+  const formIds = new Set<string>();
+  const submitControls = dialog.querySelectorAll<HTMLElement>(
+    'button[type="submit"][form], input[type="submit"][form]'
+  );
+  for (const control of submitControls) {
+    const formId = (control.getAttribute('form') ?? '').trim();
+    if (formId !== '') {
+      formIds.add(formId);
+    }
+  }
+
+  for (const formId of formIds) {
+    const form = document.getElementById(formId);
+    if (form instanceof HTMLFormElement && !form.reportValidity()) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 export function initTableRowDialogs(): void {
   const triggers = document.querySelectorAll<HTMLElement>('[data-row-dialog-target]');
   if (triggers.length === 0) {
@@ -464,6 +486,10 @@ export function initTableRowDialogs(): void {
 
       const adapter = createDomDialogAdapter(dialog);
       applyRowDialogPayload(adapter, payload);
+
+      if (!validateExternalDialogForms(dialog)) {
+        return;
+      }
 
       lastOpenerByDialog.set(dialog, trigger);
       if (!boundCloseDialogs.has(dialog)) {
