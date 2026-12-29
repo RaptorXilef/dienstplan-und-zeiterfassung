@@ -276,23 +276,21 @@ final readonly class BuildEmployeeTimesheetHandler
             ? OvertimeCalculationSource::TrackedTime
             : OvertimeCalculationSource::Schedule;
 
-        // Compute carryover from the start of the active annual period up to the end of (month - 1)
+        // Compute carryover from the start of the active annual period (including any leading days
+        // of the period's first ISO week before periodStartIso, e.g. 2025-12-29..31 in 2026-W01 or
+        // 2030-07-29..31 in 2030-W31) up to the end of (month - 1).
         $periodStartIso = $period->startIso();
+        $periodEndIso = $period->endIso();
         $monthStartIso = $firstDayOfMonth->format('Y-m-d');
         $nextMonthStartIso = $firstDayOfNextMonth->format('Y-m-d');
         $carryoverMinutes = $employee->staff->overtimeCarryoverMinutes;
 
-        if ($monthStartIso > $periodStartIso) {
-            foreach ($employee->daysByIsoDate as $isoDate => $projectedDay) {
-                if ($isoDate < $periodStartIso) {
-                    continue;
-                }
-                if ($isoDate >= $monthStartIso) {
-                    break;
-                }
-
-                $carryoverMinutes += $projectedDay->dailyDelta->toInt();
+        foreach ($employee->daysByIsoDate as $isoDate => $projectedDay) {
+            if ($isoDate >= $monthStartIso) {
+                break;
             }
+
+            $carryoverMinutes += $projectedDay->dailyDelta->toInt();
         }
 
         $displayTimezone = new \DateTimeZone('Europe/Berlin');
@@ -588,6 +586,25 @@ final readonly class BuildEmployeeTimesheetHandler
                 continuesNextDay: $projected !== null && $projected->continuesNextDay,
                 continuesFromPreviousDay: $projected !== null && $projected->continuesFromPreviousDay,
             );
+        }
+
+        // On the final month of the annual period (e.g. Dec 2026 or Jul 2031 for a 31.07. cutoff),
+        // fold any trailing days of the period's last ISO week after periodEndIso (e.g. 2027-01-01
+        // in 2026-W53) so closingOvertime matches AnnualSummary::endOvertimeBalance identically.
+        if ($nextMonthStartIso > $periodEndIso) {
+            foreach ($employee->daysByIsoDate as $isoDate => $projectedDay) {
+                if ($isoDate <= $periodEndIso) {
+                    continue;
+                }
+
+                $tailDelta = $projectedDay->dailyDelta->toInt();
+                if ($tailDelta !== 0) {
+                    $runningMinutes += $tailDelta;
+                    if ($isCompletedMonth) {
+                        $latestVisibleRunningMinutes = $runningMinutes;
+                    }
+                }
+            }
         }
 
         $closingOvertime = Minutes::fromInt($runningMinutes);

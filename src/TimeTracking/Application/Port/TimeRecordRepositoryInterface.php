@@ -65,9 +65,10 @@ interface TimeRecordRepositoryInterface
     /**
      * @return list<TimeRecordEntity>
      */
-    public function findCheckedOutByFacilityForYear(
+    public function findCheckedOutByFacilityInDateRange(
         FacilityId $facilityId,
-        int $year,
+        \DateTimeImmutable $fromDate,
+        \DateTimeImmutable $toDate,
     ): array;
 
     /**

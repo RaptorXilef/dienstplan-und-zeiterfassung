@@ -167,14 +167,24 @@ final readonly class AnnualWorkspaceProjectionService
         $trackedByStaffAndDate = [];
         $shouldLoadTrackedTime = $useTrackedTime || $timeTrackingEnabled;
         if ($shouldLoadTrackedTime && $this->trackedWorkTimeProvider !== null) {
-            foreach ($period->involvedCalendarYears() as $calendarYear) {
-                $yearTracked = $this->trackedWorkTimeProvider->findConfirmedOrActiveForYear($primarySnapshot->facilityId, $calendarYear);
-                foreach ($yearTracked as $staffIdKey => $daysMap) {
-                    foreach ($daysMap as $isoDate => $summary) {
-                        $trackedByStaffAndDate[$staffIdKey][$isoDate] = $summary;
-                    }
+            $trackedFrom = $period->startDate;
+            $trackedTo = $period->endDate;
+            if ($periodWeeks !== []) {
+                $firstWeekMonday = $periodWeeks[0]->monday();
+                $lastWeekSunday = $periodWeeks[count($periodWeeks) - 1]->sunday();
+                if ($firstWeekMonday->format('Y-m-d') < $trackedFrom->format('Y-m-d')) {
+                    $trackedFrom = $firstWeekMonday;
+                }
+                if ($lastWeekSunday->format('Y-m-d') > $trackedTo->format('Y-m-d')) {
+                    $trackedTo = $lastWeekSunday;
                 }
             }
+
+            $trackedByStaffAndDate = $this->trackedWorkTimeProvider->findConfirmedOrActiveInDateRange(
+                $primarySnapshot->facilityId,
+                $trackedFrom,
+                $trackedTo,
+            );
         }
 
         /** @var array<string, EmployeeAnnualProjection> $employeesByStaffId */

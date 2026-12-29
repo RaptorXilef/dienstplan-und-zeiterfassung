@@ -488,4 +488,87 @@ final class TrackedWorkTimeCalculatorTest extends TestCase
         ];
         self::assertSame(45, $calculator->calculate($adultIntrinsicCapSegments, [], isMinor: false, breakMode: BreakCalculationMode::MinuteExact)->statutoryBreakMinutes->toInt());
     }
+
+    public function testOvernightSplitShiftWithIndividuallyDaytimeValidBlocksDoesNotFabricateFakeGap(): void
+    {
+        $calculator = new TrackedWorkTimeCalculator();
+        $tz = new \DateTimeZone('UTC');
+
+        // Regression (28C-Delta Finding 1):
+        // Block 1 (20:00-23:55 = 235m) and Block 2 (00:05-04:00 = 235m) each satisfy end > start within
+        // their own calendar day, yet span midnight with only a 10-minute (600s < 870s) uncredited gap.
+        // Total worked = 470m (> 6h) -> MUST require 30m statutory break in both modes, NEVER 0m!
+        $shortGapOvernight = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-05-10 20:00:00', $tz),
+                new \DateTimeImmutable('2026-05-10 23:55:00', $tz),
+            ),
+            new TimeInterval(
+                new \DateTimeImmutable('2026-05-11 00:05:00', $tz),
+                new \DateTimeImmutable('2026-05-11 04:00:00', $tz),
+            ),
+        ];
+
+        $fullResult = $calculator->calculate($shortGapOvernight, [], isMinor: false, breakMode: BreakCalculationMode::FullDeduction);
+        $rampResult = $calculator->calculate($shortGapOvernight, [], isMinor: false, breakMode: BreakCalculationMode::MinuteExact);
+
+        self::assertSame(470, $fullResult->grossMinutes->toInt());
+        self::assertSame(30, $fullResult->statutoryBreakMinutes->toInt());
+        self::assertTrue($fullResult->statutoryBreakWarningTriggered);
+        self::assertSame(30, $rampResult->statutoryBreakMinutes->toInt());
+        self::assertTrue($rampResult->statutoryBreakWarningTriggered);
+
+        // Same blocks with a 30-minute credited gap across midnight (23:55 -> 00:25) -> 0m remaining statutory break
+        $creditedGapOvernight = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-05-11 00:25:00', $tz),
+                new \DateTimeImmutable('2026-05-11 04:20:00', $tz),
+            ),
+            new TimeInterval(
+                new \DateTimeImmutable('2026-05-10 20:00:00', $tz),
+                new \DateTimeImmutable('2026-05-10 23:55:00', $tz),
+            ),
+        ];
+        $creditedResult = $calculator->calculate($creditedGapOvernight, [], isMinor: false, breakMode: BreakCalculationMode::MinuteExact);
+        self::assertSame(0, $creditedResult->statutoryBreakMinutes->toInt());
+        self::assertFalse($creditedResult->statutoryBreakWarningTriggered);
+    }
+
+    public function testDaytimeSplitShiftPreservesExact870SecondGapThreshold(): void
+    {
+        $calculator = new TrackedWorkTimeCalculator();
+        $tz = new \DateTimeZone('UTC');
+
+        // 08:00:00-14:00:00 (360m) + 14m 29s (869s < 870s) + 14:14:29-18:14:29 (240m) = 600m -> 45m (gap NOT credited)
+        $gap869 = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-05-10 08:00:00', $tz),
+                new \DateTimeImmutable('2026-05-10 14:00:00', $tz),
+            ),
+            new TimeInterval(
+                new \DateTimeImmutable('2026-05-10 14:14:29', $tz),
+                new \DateTimeImmutable('2026-05-10 18:14:29', $tz),
+            ),
+        ];
+
+        // 08:00:00-14:00:00 (360m) + 14m 30s (870s >= 870s) + 14:14:30-18:14:30 (240m) = 600m -> 45m - 14m = 31m
+        $gap870 = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-05-10 08:00:00', $tz),
+                new \DateTimeImmutable('2026-05-10 14:00:00', $tz),
+            ),
+            new TimeInterval(
+                new \DateTimeImmutable('2026-05-10 14:14:30', $tz),
+                new \DateTimeImmutable('2026-05-10 18:14:30', $tz),
+            ),
+        ];
+
+        $res869 = $calculator->calculate($gap869, [], isMinor: false, breakMode: BreakCalculationMode::MinuteExact);
+        $res870 = $calculator->calculate($gap870, [], isMinor: false, breakMode: BreakCalculationMode::MinuteExact);
+
+        self::assertSame(45, $res869->statutoryBreakMinutes->toInt());
+        self::assertSame(31, $res870->statutoryBreakMinutes->toInt());
+        self::assertSame(45, $calculator->calculate($gap869, [], isMinor: false, breakMode: BreakCalculationMode::FullDeduction)->statutoryBreakMinutes->toInt());
+        self::assertSame(31, $calculator->calculate($gap870, [], isMinor: false, breakMode: BreakCalculationMode::FullDeduction)->statutoryBreakMinutes->toInt());
+    }
 }

@@ -600,7 +600,7 @@ Idempotent (`hasTable`/`hasColumn`-Guards, inkl. vollstaendigem `down()`) fuer *
 
 ### Cross-Slice-Aenderungserkennung & `SecurityAuditAction`-Events
 
-- **Deptrac-konformer Contract (`src/Contracts/Reporting/TimesheetSignatureChangeNotifierInterface.php`):** Gebunden auf `DoctrineTimesheetSignatureChangeNotifier` (`config/services.yaml`). Protokolliert bei vorhandener aktiver Signatur `timesheet.modified_after_signature` aus folgenden 12 Handlern (in Phase 28C-2 `M-01` um Krankmeldungen, Attestanforderung, Abwesenheits-Ruecknahme und `facilityDayNotices` vervollstaendigt):
+- **Deptrac-konformer Contract (`src/Contracts/Reporting/TimesheetSignatureChangeNotifierInterface.php`):** Gebunden auf `DoctrineTimesheetSignatureChangeNotifier` (`config/services.yaml`). Protokolliert bei vorhandener aktiver Signatur `timesheet.modified_after_signature` aus folgenden 14 Handlern (in Phase 28C-2 `M-01` & 28C-Delta um Krankmeldungen, Attestanforderung, Abwesenheits-Ruecknahme, `facilityDayNotices` sowie Wochenplan-Freigaben vervollstaendigt):
   - `DecideAbsenceRequestHandler` (`absence_requests.absence_approved`)
   - `DecideTimeCorrectionRequestHandler` (`absence_requests.time_correction_approved`)
   - `RecordSickLeaveRangeHandler` (`absence_requests.record_sick_leave`)
@@ -608,6 +608,8 @@ Idempotent (`hasTable`/`hasColumn`-Guards, inkl. vollstaendigem `down()`) fuer *
   - `RequestSickCertificateHandler` (`absence_requests.request_sick_certificate`)
   - `DecideAbsenceCancellationHandler` (`absence_requests.approve_cancellation`)
   - `SaveWeekScheduleHandler` (`shift_planning.save_week_schedule`, inkl. `facilityDayNotices`-Aenderungen mit `facility_day_notice_changed: true`)
+  - `PublishWeekScheduleHandler` (`shift_planning.publish_week_schedule`, bei Freigabe geaenderter Entwuerfe/Tageshinweise)
+  - `PublishMultipleWeeksHandler` (`shift_planning.publish_multiple_weeks`, bei Sammel-Freigabe geaenderter Entwuerfe/Tageshinweise)
   - `GrantOvertimeCreditHandler` (`time_tracking.overtime_credit_granted`)
   - `RevokeOvertimeCreditHandler` (`time_tracking.overtime_credit_revoked`)
   - `RetroactivelyEditTimeRecordHandler` (`time_tracking.retroactive_edit`)
@@ -1002,6 +1004,7 @@ Phase 28C-2 schliesst die verbleibenden Pre-1.0-Deep-Audit-Befunde aus Rechenker
   - `RequestSickCertificateHandler` (`source: 'absence_requests.request_sick_certificate'`, wenn `convertKarenzToCertificateInWorkspace() > 0`)
   - `DecideAbsenceCancellationHandler` (`source: 'absence_requests.approve_cancellation'`, bei Genehmigung und `revertRequestFromWorkspace() > 0`)
   - `SaveWeekScheduleHandler::notifyChangedMonthsAfterScheduleSave()` meldet zusaetzlich Aenderungen an einrichtungsweiten Tageshinweisen (`facilityDayNotices`, z. B. `Feiertag` / `Konzeptionstag`) fuer alle aktiven und betroffenen Mitarbeitenden der jeweiligen Monate mit `metadata['facility_day_notice_changed'] = true` (dedupliziert pro `(staffId, YYYY-MM)`).
+  - `PublishWeekScheduleHandler` (`source: 'shift_planning.publish_week_schedule'`) und `PublishMultipleWeeksHandler` (`source: 'shift_planning.publish_multiple_weeks'`) melden in Phase 28C-Delta zusaetzlich jede Freigabe eines geaenderten Entwurfs (Zeilen- oder `facilityDayNotices`-Diff gegen den bisherigen freigegebenen Stand), sodass auch das spaetere Freigeben eines vorab gespeicherten Entwurfs ueber einen bereits signierten Monat lueckenlos protokolliert wird.
 
 ### Integritaets- & Nebenlaeufigkeitsschutz (`H-05`)
 

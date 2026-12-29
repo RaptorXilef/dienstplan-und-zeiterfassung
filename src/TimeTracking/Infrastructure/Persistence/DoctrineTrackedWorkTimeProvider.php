@@ -26,11 +26,14 @@ final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeP
     ) {
     }
 
-    public function findConfirmedOrActiveForYear(FacilityId $facilityId, int $year): array
-    {
-        $records = $this->timeRecordRepository->findCheckedOutByFacilityForYear($facilityId, $year);
-        $yearStartIso = sprintf('%04d-01-01', $year);
-        $yearEndIso = sprintf('%04d-12-31', $year);
+    public function findConfirmedOrActiveInDateRange(
+        FacilityId $facilityId,
+        \DateTimeImmutable $fromDate,
+        \DateTimeImmutable $toDate,
+    ): array {
+        $records = $this->timeRecordRepository->findCheckedOutByFacilityInDateRange($facilityId, $fromDate, $toDate);
+        $rangeStartIso = $fromDate->format('Y-m-d');
+        $rangeEndIso = $toDate->format('Y-m-d');
 
         /** @var array<string, array<string, TrackedDaySummary>> $byStaffAndDate */
         $byStaffAndDate = [];
@@ -68,7 +71,7 @@ final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeP
 
             $staffIdStr = $record->getStaffIdString();
             foreach ($slices as $slice) {
-                if ($slice->dateIso < $yearStartIso || $slice->dateIso > $yearEndIso) {
+                if ($slice->dateIso < $rangeStartIso || $slice->dateIso > $rangeEndIso) {
                     continue;
                 }
                 if ($slice->workBlocks === []) {

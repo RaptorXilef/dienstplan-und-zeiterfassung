@@ -418,8 +418,11 @@ final class OvernightShiftAndMidnightSplitUnitTest extends TestCase
                 return [];
             }
 
-            public function findCheckedOutByFacilityForYear(FacilityId $facilityId, int $year): array
-            {
+            public function findCheckedOutByFacilityInDateRange(
+                FacilityId $facilityId,
+                \DateTimeImmutable $fromDate,
+                \DateTimeImmutable $toDate,
+            ): array {
                 return $this->records;
             }
 
@@ -439,7 +442,11 @@ final class OvernightShiftAndMidnightSplitUnitTest extends TestCase
         };
 
         $provider = new DoctrineTrackedWorkTimeProvider($stubRepo);
-        $byStaffAndDate = $provider->findConfirmedOrActiveForYear($facilityId, 2026);
+        $byStaffAndDate = $provider->findConfirmedOrActiveInDateRange(
+            $facilityId,
+            new \DateTimeImmutable('2026-01-01 00:00:00'),
+            new \DateTimeImmutable('2026-12-31 00:00:00'),
+        );
         $staffKey = $staffId->toString();
 
         self::assertArrayHasKey('2026-12-17', $byStaffAndDate[$staffKey]);

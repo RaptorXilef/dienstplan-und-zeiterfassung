@@ -9,6 +9,7 @@ import {
   formatDraftTimeHhMm,
   type LocalDraftStorage,
   loadRecoverableLocalDraft,
+  resolveNextServerRevision,
   saveLocalDraft,
 } from '../../assets/schedule/local-draft-recovery.ts';
 import type { ScheduleRequestPayload } from '../../assets/schedule/types.ts';
@@ -205,5 +206,27 @@ describe('local-draft-recovery pure engine', () => {
     assert.equal(mem.getItem(key), null);
 
     assert.equal(formatDraftTimeHhMm('invalid-date'), '--:--');
+  });
+
+  it('synchronizes serverRevision after discard-auto even when hasUnsavedEdits is true (H-05)', () => {
+    const storage = new InMemoryStorage();
+    const key = buildLocalDraftStorageKey('user1', 'fac1', 2026, 20);
+    const baselineFp = buildCanonicalDraftFingerprint(extractLocalDraftRows(makePayload('08:00', '16:00')));
+    const manualEdits = extractLocalDraftRows(makePayload('07:30', '16:00'));
+
+    // Server had rev-A; planner has unsaved manual edits and clicks discard-auto -> server persists rev-B
+    let currentServerRevision = 'rev-A';
+    currentServerRevision = resolveNextServerRevision(currentServerRevision, 'rev-B');
+    assert.equal(currentServerRevision, 'rev-B');
+
+    // Empty or undefined incoming revisions must preserve current revision
+    assert.equal(resolveNextServerRevision('rev-B', undefined), 'rev-B');
+    assert.equal(resolveNextServerRevision('rev-B', '   '), 'rev-B');
+
+    // Saving local draft with the synchronized rev-B produces zero false server conflict
+    saveLocalDraft(storage, key, manualEdits, baselineFp, currentServerRevision);
+    const recovered = loadRecoverableLocalDraft(storage, key, baselineFp, 'rev-B');
+    assert.notEqual(recovered, null);
+    assert.equal(recovered?.hasServerConflict, false);
   });
 });

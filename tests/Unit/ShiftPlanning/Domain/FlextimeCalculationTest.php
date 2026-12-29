@@ -257,8 +257,11 @@ final class FlextimeCalculationTest extends TestCase
             {
             }
 
-            public function findConfirmedOrActiveForYear(FacilityId $facilityId, int $year): array
-            {
+            public function findConfirmedOrActiveInDateRange(
+                FacilityId $facilityId,
+                \DateTimeImmutable $fromDate,
+                \DateTimeImmutable $toDate,
+            ): array {
                 return $this->map;
             }
 

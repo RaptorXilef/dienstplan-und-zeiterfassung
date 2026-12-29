@@ -213,14 +213,15 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
         return $records;
     }
 
-    public function findCheckedOutByFacilityForYear(
+    public function findCheckedOutByFacilityInDateRange(
         FacilityId $facilityId,
-        int $year,
+        \DateTimeImmutable $fromDate,
+        \DateTimeImmutable $toDate,
     ): array {
-        // Include (year - 1)-12-31 so New Year's Eve overnight shifts (e.g. 31.12. 20:00 -> 01.01. 04:30)
-        // accurately contribute their 00:00-04:30 spillover slice to YYYY-01-01.
-        $fromDate = new \DateTimeImmutable(sprintf('%04d-12-31 00:00:00', $year - 1));
-        $toDate = new \DateTimeImmutable(sprintf('%04d-12-31 00:00:00', $year));
+        // Include ($fromDate - 1 day) so overnight shifts starting on the preceding evening
+        // (e.g. 31.12. 20:00 -> 01.01. 04:30) contribute their 00:00-04:30 spillover slice to $fromDate.
+        $queryFrom = $fromDate->setTime(0, 0, 0)->modify('-1 day');
+        $queryTo = $toDate->setTime(0, 0, 0);
 
         /** @var list<TimeRecordEntity> $records */
         $records = $this->em()->createQueryBuilder()
@@ -232,8 +233,8 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
             ->andWhere('r.workDate <= :toDate')
             ->setParameter('facilityId', $facilityId->toString())
             ->setParameter('status', PunchSessionStatus::CheckedOut)
-            ->setParameter('fromDate', $fromDate, Types::DATE_IMMUTABLE)
-            ->setParameter('toDate', $toDate, Types::DATE_IMMUTABLE)
+            ->setParameter('fromDate', $queryFrom, Types::DATE_IMMUTABLE)
+            ->setParameter('toDate', $queryTo, Types::DATE_IMMUTABLE)
             ->orderBy('r.workDate', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();

@@ -49,6 +49,7 @@ import {
   clearLocalDraft,
   extractLocalDraftRows,
   loadRecoverableLocalDraft,
+  resolveNextServerRevision,
   saveLocalDraft,
 } from './local-draft-recovery.ts';
 import {
@@ -2311,8 +2312,8 @@ export function initScheduleMatrix(root: HTMLElement): void {
       const typed = data as SaveApiResponse;
       applyScheduleResponse(typed.schedule);
       hasUnsavedEdits = false;
-      if (typed.schedule.serverRevision !== undefined && typed.schedule.serverRevision !== '') {
-        currentServerRevision = typed.schedule.serverRevision;
+      currentServerRevision = resolveNextServerRevision(currentServerRevision, typed.schedule.serverRevision);
+      if (currentServerRevision !== '') {
         root.dataset.serverRevision = currentServerRevision;
       }
       resetLocalDraftBaselineAndClear();
@@ -2526,16 +2527,17 @@ export function initScheduleMatrix(root: HTMLElement): void {
       currentVariationSeed = 0;
       pushUndoSnapshot();
 
+      currentServerRevision = resolveNextServerRevision(currentServerRevision, typed.schedule.serverRevision);
+      if (currentServerRevision !== '') {
+        root.dataset.serverRevision = currentServerRevision;
+      }
+
       if (hasUnsavedEdits) {
         syncAutomationToolbar();
         scheduleLocalDraftAutoSave();
         void runPreview();
       } else {
         applyScheduleResponse(typed.schedule);
-        if (typed.schedule.serverRevision !== undefined && typed.schedule.serverRevision !== '') {
-          currentServerRevision = typed.schedule.serverRevision;
-          root.dataset.serverRevision = currentServerRevision;
-        }
         resetLocalDraftBaselineAndClear();
         setStatus('idle', 'Bereit');
       }

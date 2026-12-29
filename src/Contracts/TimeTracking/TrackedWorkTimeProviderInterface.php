@@ -9,12 +9,17 @@ use App\SharedKernel\Domain\FacilityId;
 interface TrackedWorkTimeProviderInterface
 {
     /**
-     * Returns checked-out tracked day summaries for a facility and calendar year,
+     * Returns checked-out tracked day summaries for a facility within an inclusive date range
+     * (including overnight spillover slices from the preceding evening),
      * keyed by staffId string -> ISO date string (YYYY-MM-DD).
      *
      * @return array<string, array<string, TrackedDaySummary>>
      */
-    public function findConfirmedOrActiveForYear(FacilityId $facilityId, int $year): array;
+    public function findConfirmedOrActiveInDateRange(
+        FacilityId $facilityId,
+        \DateTimeImmutable $fromDate,
+        \DateTimeImmutable $toDate,
+    ): array;
 
     /**
      * Returns open (unclosed) past punch sessions strictly before $beforeDate,

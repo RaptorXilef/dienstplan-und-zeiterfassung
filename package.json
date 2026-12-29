@@ -17,7 +17,11 @@
     "chk:unused": "knip",
     "chk:frontend": "php scripts/check-all.php --only=frontend",
     "prepare": "husky",
-    "release": "release-it"
+    "release": "release-it",
+    "release-pre-dry": "release-it major --preRelease=rc --preReleaseBase=1 --dry-run",
+    "release-pre": "release-it major --preRelease=rc --preReleaseBase=1",
+    "release-pre2": "release-it --preRelease",
+    "release-major": "release-it major --git.tagExclude='*[-]*'"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

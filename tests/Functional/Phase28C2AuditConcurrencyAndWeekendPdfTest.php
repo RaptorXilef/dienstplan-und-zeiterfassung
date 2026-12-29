@@ -51,6 +51,8 @@ use App\Reporting\Domain\TimesheetSignatureStatus;
 use App\Reporting\Infrastructure\Persistence\Entity\TimesheetSignatureEntity;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
+use App\ShiftPlanning\Application\PublishMultipleWeeks\PublishMultipleWeeksCommand;
+use App\ShiftPlanning\Application\PublishMultipleWeeks\PublishMultipleWeeksHandler;
 use App\ShiftPlanning\Application\PublishWeekSchedule\PublishWeekScheduleCommand;
 use App\ShiftPlanning\Application\PublishWeekSchedule\PublishWeekScheduleHandler;
 use App\ShiftPlanning\Application\SaveWeekSchedule\DayScheduleInput;
@@ -666,5 +668,112 @@ final class Phase28C2AuditConcurrencyAndWeekendPdfTest extends DatabaseWebTestCa
         self::assertStringContainsString('Urlaub', $row->days[6]->absenceBadgeLabel);
         self::assertNotNull($row->days[7]->absenceBadgeLabel);
         self::assertStringContainsString('Urlaub', $row->days[7]->absenceBadgeLabel);
+    }
+
+    public function testPublishingPreExistingDraftOverSignedMonthEmitsEesAuditEntries(): void
+    {
+        $berlin = new \DateTimeZone('Europe/Berlin');
+        /** @var MutableClock $clock */
+        $clock = static::getContainer()->get(MutableClock::class);
+        $clock->setNow(new \DateTimeImmutable('2026-12-10 09:00:00', $berlin));
+
+        $facility = $this->createFacility('Kita Publish EES Audit', planningYear: 2026);
+        $staffId = StaffId::fromString('019c28c2-0000-7000-8000-000000000005');
+        $week45 = IsoWeek::fromDate(new \DateTimeImmutable('2026-11-04', $berlin));
+        $week46 = IsoWeek::fromDate(new \DateTimeImmutable('2026-11-11', $berlin));
+
+        // Seed 2 already-published weeks with pre-existing UNPUBLISHED draft edits BEFORE employee signs!
+        $publishedAt = new \DateTimeImmutable('2026-11-01 08:00:00', new \DateTimeZone('UTC'));
+        $week45Published = (new WeekScheduleRecord(
+            weekNumber: $week45->week,
+            employeeRows: [
+                new EmployeeWeekRecord($staffId, [
+                    1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 16, 30)),
+                ]),
+            ],
+        ))->markPublished($publishedAt, 'initial-pub')->withDraftContent(
+            facilityDayNotices: [],
+            employeeRows: [
+                new EmployeeWeekRecord($staffId, [
+                    1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 17, 0)),
+                ]),
+            ],
+        );
+
+        $week46Published = (new WeekScheduleRecord(
+            weekNumber: $week46->week,
+            employeeRows: [
+                new EmployeeWeekRecord($staffId, [
+                    2 => new DayEntryRecord(2, new ShiftBlockRecord(8, 0, 16, 30)),
+                ]),
+            ],
+        ))->markPublished($publishedAt, 'initial-pub')->withDraftContent(
+            facilityDayNotices: [4 => 'Konzeptionstag'],
+            employeeRows: [
+                new EmployeeWeekRecord($staffId, [
+                    2 => new DayEntryRecord(2, new ShiftBlockRecord(8, 0, 16, 30)),
+                ]),
+            ],
+        );
+
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
+        $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+        $workspaceRepo->save(new WorkspaceSnapshot(
+            facilityId: $facility->getId(),
+            planningYear: 2026,
+            facilityName: $facility->getName(),
+            facilityType: $facility->getType(),
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [
+                new StaffMemberRecord($staffId, 'Paula Publish', 'PN-PUB', null, false, 5, 40.0, 30.0, 0.0, 0, 0.0, 0.0, 0, true),
+            ],
+            weeks: [$week45Published, $week46Published],
+        ));
+
+        $employee = $this->createUser('pub-emp@example.test', 'Paula Publish', 'Password123!', UserRole::Mitarbeiter, facilityId: $facility->getId(), linkedStaffId: $staffId);
+        $leitung = $this->createUser('pub-leitung@example.test', 'Leitung Publish', 'Password123!', UserRole::Leitung, facilityId: $facility->getId());
+
+        // Employee signs November 2026 (hashes the currently published snapshot!)
+        /** @var SignTimesheetHandler $signHandler */
+        $signHandler = static::getContainer()->get(SignTimesheetHandler::class);
+        $signHandler->handle(new SignTimesheetCommand(
+            facilityId: $facility->getId(),
+            staffId: $staffId,
+            year: 2026,
+            month: 11,
+            actor: $employee,
+            signatureMode: TimesheetSignatureMode::TypedName,
+            confirmAccuracy: true,
+            typedName: 'Paula Publish',
+        ));
+
+        // 1. Single-week publish releases week 45's pre-existing draft -> must emit timesheet.modified_after_signature!
+        /** @var PublishWeekScheduleHandler $publishSingle */
+        $publishSingle = static::getContainer()->get(PublishWeekScheduleHandler::class);
+        $publishSingle->handle(new PublishWeekScheduleCommand($facility->getId(), 2026, $week45->week, $leitung));
+
+        // 2. Multi-week publish releases week 46's pre-existing facilityDayNotice draft -> must also emit audit entry!
+        /** @var PublishMultipleWeeksHandler $publishMulti */
+        $publishMulti = static::getContainer()->get(PublishMultipleWeeksHandler::class);
+        $publishMulti->handle(new PublishMultipleWeeksCommand(
+            facilityId: $facility->getId(),
+            weekKeys: [$week46->format()],
+            actor: $leitung,
+        ));
+
+        /** @var SecurityAuditLogRepositoryInterface $auditRepo */
+        $auditRepo = static::getContainer()->get(SecurityAuditLogRepositoryInterface::class);
+        $auditSources = [];
+        foreach ($auditRepo->findLatest(100) as $log) {
+            if ($log->getAction() === SecurityAuditAction::TimesheetModifiedAfterSignature->value) {
+                $meta = $log->getMetadata();
+                if (isset($meta['source']) && is_string($meta['source'])) {
+                    $auditSources[] = $meta['source'];
+                }
+            }
+        }
+
+        self::assertContains('shift_planning.publish_week_schedule', $auditSources);
+        self::assertContains('shift_planning.publish_multiple_weeks', $auditSources);
     }
 }

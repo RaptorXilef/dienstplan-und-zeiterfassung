@@ -368,6 +368,242 @@ final class Phase28C2SaldoAndBoundaryTest extends TestCase
         self::assertSame(75, $emp->endOvertimeBalance->toInt());
     }
 
+    public function testTrackedPunchOn2027JanuaryFirstIsCountedIn2026W53AndNotDoubleCountedIn2027(): void
+    {
+        $facilityId = FacilityId::fromString('0195c200-0000-7000-8000-000000000005');
+        $staffId = StaffId::fromString('0195c200-0000-7000-8000-000000000105');
+        $publishedAt = new \DateTimeImmutable('2026-12-20 08:00:00', new \DateTimeZone('UTC'));
+
+        // 2026-W53: Mon 2026-12-28 .. Thu 2026-12-31 + Fri 2027-01-01 (Neujahr / Feiertag)
+        // Employee punches 8h net Mon-Thu AND works a New Year's Eve overnight spillover 00:00-04:30 (270m) on 2027-01-01.
+        // Because 2027-01-01 is Feiertag (target 480m), tracked work on Feiertag yields net = max(worked, target) or 270m worked;
+        // here we test without Feiertag on 2027-01-01 (regular workday) so 2026-W53 clearly depends on loading 2027-01-01 tracked time!
+        $snapshot2026 = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Silvester Spillover',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [$this->createStaff($staffId, 'Sven Silvester')],
+            weeks: [
+                (new WeekScheduleRecord(
+                    weekNumber: 53,
+                    employeeRows: [
+                        new EmployeeWeekRecord($staffId, [
+                            1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 16, 30)),
+                            2 => new DayEntryRecord(2, new ShiftBlockRecord(8, 0, 16, 30)),
+                            3 => new DayEntryRecord(3, new ShiftBlockRecord(8, 0, 16, 30)),
+                            4 => new DayEntryRecord(4, new ShiftBlockRecord(8, 0, 16, 30)),
+                            5 => new DayEntryRecord(5, new ShiftBlockRecord(0, 0, 4, 30)),
+                        ]),
+                    ],
+                ))->markPublished($publishedAt, 'tester'),
+            ],
+        );
+
+        // 2026 tracked records: Mon-Thu 8h each (1920m); 2027 tracked record: 2027-01-01 00:00-04:30 (270m spillover)
+        // Total 2026-W53 net = 1920 + 270 = 2190m vs 2400m target => -210m (-03:30) instead of -480m (-08:00)!
+        $tracked2026 = [
+            '2026-12-28' => $this->createTrackedDay('2026-12-28', $staffId, 8, 0, 16, 30, 30, 480),
+            '2026-12-29' => $this->createTrackedDay('2026-12-29', $staffId, 8, 0, 16, 30, 30, 480),
+            '2026-12-30' => $this->createTrackedDay('2026-12-30', $staffId, 8, 0, 16, 30, 30, 480),
+            '2026-12-31' => $this->createTrackedDay('2026-12-31', $staffId, 8, 0, 16, 30, 30, 480),
+        ];
+        $tracked2027 = [
+            '2027-01-01' => new TrackedDaySummary(
+                date: '2027-01-01',
+                staffId: $staffId,
+                checkInHour: 0,
+                checkInMinute: 0,
+                checkOutHour: 4,
+                checkOutMinute: 30,
+                recordedBreakMinutes: 0,
+                effectiveBreakMinutes: 0,
+                netMinutes: 270,
+                wasRetroactivelyEdited: false,
+                confirmationStatus: 'auto_confirmed',
+                continuesFromPreviousDay: true,
+            ),
+        ];
+
+        $trackedProvider = $this->createTrackedProvider([
+            2026 => [$staffId->toString() => $tracked2026],
+            2027 => [$staffId->toString() => $tracked2027],
+        ]);
+        $projectionService = new AnnualWorkspaceProjectionService(trackedWorkTimeProvider: $trackedProvider);
+
+        $annual2026 = $projectionService->projectPeriod(
+            period: AnnualCutoffDate::calendarYear()->resolvePeriodByEndYear(2026),
+            primarySnapshot: $snapshot2026,
+            snapshotsByYear: [2026 => $snapshot2026],
+            useTrackedTime: true,
+            publishedOnly: true,
+            timeTrackingEnabled: true,
+            today: new \DateTimeImmutable('2027-02-05', new \DateTimeZone('UTC')),
+        )->findEmployee($staffId);
+
+        self::assertNotNull($annual2026);
+        self::assertSame(2190, $annual2026->totalNetTime->toInt());
+        self::assertSame(2400, $annual2026->totalTargetTime->toInt());
+        self::assertSame(-210, $annual2026->endOvertimeBalance->toInt());
+        self::assertTrue($annual2026->daysByIsoDate['2027-01-01']->trackedTimeUsed);
+        self::assertSame(270, $annual2026->daysByIsoDate['2027-01-01']->netTime->toInt());
+
+        // Rollover into 2027 carries -210m; January 2027 shows 2027-01-01 with dailyDelta = 0 (zero double-counting!)
+        $snapshot2027 = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2027,
+            facilityName: 'Kita Silvester Spillover',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [$this->createStaff($staffId, 'Sven Silvester', overtimeCarryoverMinutes: -210)],
+            weeks: [],
+        );
+        $repo = $this->createInMemoryRepo([2026 => $snapshot2026, 2027 => $snapshot2027]);
+        $handler = new BuildEmployeeTimesheetHandler(
+            $this->createDirectory($facilityId, 'Kita Silvester Spillover', 2027, timeTrackingEnabled: true),
+            $repo,
+            $this->fixedClock('2027-02-05'),
+            $projectionService,
+            trackedWorkTimeProvider: $trackedProvider,
+        );
+
+        $dec2026 = $handler->handle(new BuildEmployeeTimesheetQuery($facilityId, $staffId, 2026, 12, $this->createActor($facilityId)));
+        self::assertSame(-210, $dec2026->closingOvertimeMinutes);
+        self::assertSame($annual2026->endOvertimeBalance->toInt(), $dec2026->closingOvertimeMinutes);
+
+        $jan2027 = $handler->handle(new BuildEmployeeTimesheetQuery($facilityId, $staffId, 2027, 1, $this->createActor($facilityId)));
+        self::assertSame('2027-01-01', $jan2027->days[0]->isoDate);
+        self::assertSame('00:00', $jan2027->days[0]->block1Start);
+        self::assertSame('04:30', $jan2027->days[0]->block1End);
+        self::assertSame(0, $jan2027->days[0]->dailyDeltaMinutes);
+        self::assertStringContainsString('Saldo in 2026-W53 beruecksichtigt', $jan2027->days[0]->remark);
+        self::assertSame(-210, $jan2027->closingOvertimeMinutes);
+    }
+
+    public function testPeriodEndTimesheetClosingMatchesAnnualSummaryWithBoundaryIsoWeekDeltas(): void
+    {
+        $facilityId = FacilityId::fromString('0195c200-0000-7000-8000-000000000006');
+        $staffId = StaffId::fromString('0195c200-0000-7000-8000-000000000106');
+        $publishedAt = new \DateTimeImmutable('2026-01-01 08:00:00', new \DateTimeZone('UTC'));
+        $actor = $this->createActor($facilityId);
+
+        // Part A: Calendar year 2026 (31.12. cutoff) with non-zero deltas on BOTH:
+        // - 2025-12-30 (Tuesday of 2026-W01, < 2026-01-01): +30m (08:00-17:00 => 510m net vs 480m)
+        // - 2027-01-01 (Friday of 2026-W53, > 2026-12-31): +45m (08:00-17:30 => 525m net vs 480m)
+        $snapshot2026 = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Randtage 2026',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [$this->createStaff($staffId, 'Ralf Randtag')],
+            weeks: [
+                (new WeekScheduleRecord(1, [], [
+                    new EmployeeWeekRecord($staffId, [
+                        1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 16, 30)),
+                        2 => new DayEntryRecord(2, new ShiftBlockRecord(8, 0, 17, 0)), // 2025-12-30: +30m
+                        3 => new DayEntryRecord(3, new ShiftBlockRecord(8, 0, 16, 30)),
+                        4 => new DayEntryRecord(4, new ShiftBlockRecord(8, 0, 16, 30)),
+                        5 => new DayEntryRecord(5, new ShiftBlockRecord(8, 0, 16, 30)),
+                    ]),
+                ]))->markPublished($publishedAt, 'tester'),
+                (new WeekScheduleRecord(53, [], [
+                    new EmployeeWeekRecord($staffId, [
+                        1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 16, 30)),
+                        2 => new DayEntryRecord(2, new ShiftBlockRecord(8, 0, 16, 30)),
+                        3 => new DayEntryRecord(3, new ShiftBlockRecord(8, 0, 16, 30)),
+                        4 => new DayEntryRecord(4, new ShiftBlockRecord(8, 0, 16, 30)),
+                        5 => new DayEntryRecord(5, new ShiftBlockRecord(8, 0, 17, 30)), // 2027-01-01: +45m
+                    ]),
+                ]))->markPublished($publishedAt, 'tester'),
+            ],
+        );
+
+        $projectionService = new AnnualWorkspaceProjectionService();
+        $annual2026 = $projectionService->projectPeriod(
+            period: AnnualCutoffDate::calendarYear()->resolvePeriodByEndYear(2026),
+            primarySnapshot: $snapshot2026,
+            snapshotsByYear: [2026 => $snapshot2026],
+            publishedOnly: true,
+        )->findEmployee($staffId);
+        self::assertNotNull($annual2026);
+        self::assertSame(75, $annual2026->endOvertimeBalance->toInt());
+
+        $handler2026 = new BuildEmployeeTimesheetHandler(
+            $this->createDirectory($facilityId, 'Kita Randtage 2026', 2026),
+            $this->createInMemoryRepo([2026 => $snapshot2026]),
+            $this->fixedClock('2027-02-05'),
+            $projectionService,
+        );
+        $jan2026 = $handler2026->handle(new BuildEmployeeTimesheetQuery($facilityId, $staffId, 2026, 1, $actor));
+        $dec2026 = $handler2026->handle(new BuildEmployeeTimesheetQuery($facilityId, $staffId, 2026, 12, $actor));
+        self::assertSame(30, $jan2026->carryoverFromPreviousMonthMinutes);
+        self::assertSame(75, $dec2026->closingOvertimeMinutes);
+        self::assertSame($annual2026->endOvertimeBalance->toInt(), $dec2026->closingOvertimeMinutes);
+
+        // Part B: Kita-Jahr 2030/2031 (31.07. cutoff, 53 weeks) with non-zero delta on 2030-07-29 (Mon of 2030-W31, < 2030-08-01)
+        $cutoff = AnnualCutoffDate::fromMonthDay(7, 31);
+        $periodKita = $cutoff->resolvePeriodByEndYear(2031);
+        $snapshot2030 = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2030,
+            facilityName: 'Kita 31.07.',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [$this->createStaff($staffId, 'Ralf Randtag')],
+            weeks: [
+                (new WeekScheduleRecord(31, [], [
+                    new EmployeeWeekRecord($staffId, [
+                        1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 17, 0)), // 2030-07-29: +30m
+                        2 => new DayEntryRecord(2, new ShiftBlockRecord(8, 0, 16, 30)),
+                        3 => new DayEntryRecord(3, new ShiftBlockRecord(8, 0, 16, 30)),
+                        4 => new DayEntryRecord(4, new ShiftBlockRecord(8, 0, 16, 30)),
+                        5 => new DayEntryRecord(5, new ShiftBlockRecord(8, 0, 16, 30)),
+                    ]),
+                ]))->markPublished($publishedAt, 'tester'),
+            ],
+        );
+        $snapshot2031 = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2031,
+            facilityName: 'Kita 31.07.',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [$this->createStaff($staffId, 'Ralf Randtag')],
+            weeks: [
+                (new WeekScheduleRecord(31, [], [
+                    new EmployeeWeekRecord($staffId, [
+                        1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 17, 30)), // 2031-07-28: +45m
+                        2 => new DayEntryRecord(2, new ShiftBlockRecord(8, 0, 16, 30)),
+                        3 => new DayEntryRecord(3, new ShiftBlockRecord(8, 0, 16, 30)),
+                        4 => new DayEntryRecord(4, new ShiftBlockRecord(8, 0, 16, 30)),
+                        5 => new DayEntryRecord(5, new ShiftBlockRecord(8, 0, 16, 30)),
+                    ]),
+                ]))->markPublished($publishedAt, 'tester'),
+            ],
+        );
+
+        $annualKita = $projectionService->projectPeriod(
+            period: $periodKita,
+            primarySnapshot: $snapshot2031,
+            snapshotsByYear: [2030 => $snapshot2030, 2031 => $snapshot2031],
+            publishedOnly: true,
+        )->findEmployee($staffId);
+        self::assertNotNull($annualKita);
+        self::assertSame(75, $annualKita->endOvertimeBalance->toInt());
+
+        $handlerKita = new BuildEmployeeTimesheetHandler(
+            $this->createDirectory($facilityId, 'Kita 31.07.', 2031, cutoffDate: $cutoff),
+            $this->createInMemoryRepo([2030 => $snapshot2030, 2031 => $snapshot2031]),
+            $this->fixedClock('2031-09-05'),
+            $projectionService,
+        );
+        $jul2031 = $handlerKita->handle(new BuildEmployeeTimesheetQuery($facilityId, $staffId, 2031, 7, $actor));
+        self::assertSame(75, $jul2031->closingOvertimeMinutes);
+        self::assertSame($annualKita->endOvertimeBalance->toInt(), $jul2031->closingOvertimeMinutes);
+    }
+
     private function createStaff(
         StaffId $id,
         string $name,
@@ -431,9 +667,26 @@ final class Phase28C2SaldoAndBoundaryTest extends TestCase
             {
             }
 
-            public function findConfirmedOrActiveForYear(FacilityId $facilityId, int $year): array
-            {
-                return $this->byYear[$year] ?? [];
+            public function findConfirmedOrActiveInDateRange(
+                FacilityId $facilityId,
+                \DateTimeImmutable $fromDate,
+                \DateTimeImmutable $toDate,
+            ): array {
+                $fromIso = $fromDate->format('Y-m-d');
+                $toIso = $toDate->format('Y-m-d');
+                /** @var array<string, array<string, TrackedDaySummary>> $merged */
+                $merged = [];
+                foreach ($this->byYear as $staffMap) {
+                    foreach ($staffMap as $staffKey => $daysMap) {
+                        foreach ($daysMap as $isoDate => $summary) {
+                            if ($isoDate >= $fromIso && $isoDate <= $toIso) {
+                                $merged[$staffKey][$isoDate] = $summary;
+                            }
+                        }
+                    }
+                }
+
+                return $merged;
             }
 
             public function findOpenBeforeDateForFacility(
@@ -470,6 +723,7 @@ final class Phase28C2SaldoAndBoundaryTest extends TestCase
         string $name,
         int $year,
         bool $timeTrackingEnabled = false,
+        ?AnnualCutoffDate $cutoffDate = null,
     ): FacilityDirectoryInterface {
         $summary = new FacilitySummary(
             id: $facilityId,
@@ -478,6 +732,7 @@ final class Phase28C2SaldoAndBoundaryTest extends TestCase
             planningYear: $year,
             breakCalculationSetting: BreakCalculationSetting::MinuteExact,
             timeTrackingEnabled: $timeTrackingEnabled,
+            annualSummaryCutoffDate: $cutoffDate ?? AnnualCutoffDate::calendarYear(),
         );
 
         return new readonly class($summary) implements FacilityDirectoryInterface {

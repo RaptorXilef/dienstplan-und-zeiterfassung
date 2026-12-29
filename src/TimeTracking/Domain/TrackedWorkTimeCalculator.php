@@ -160,45 +160,16 @@ final readonly class TrackedWorkTimeCalculator
         }
 
         if ($count === 1) {
-            $range = $closedSegments[0]->toTimeRange();
-
-            return $range !== null
-                ? $this->breakCalculator->calculate($range, null, $isMinor, $breakMode)->automaticBreak
-                : $this->breakCalculator->lookupTableBreak(Minutes::fromInt($grossMinutesInt), $isMinor, $breakMode);
-        }
-
-        $firstRange = $closedSegments[0]->toTimeRange();
-        $secondRange = $closedSegments[1]->toTimeRange();
-
-        if ($firstRange !== null && $secondRange !== null) {
-            $extraRanges = [];
-            $allValid = true;
-            for ($i = 2; $i < $count; ++$i) {
-                $extraRange = $closedSegments[$i]->toTimeRange();
-                if ($extraRange === null) {
-                    $allValid = false;
-                    break;
-                }
-                $extraRanges[] = $extraRange;
-            }
-
-            if ($allValid) {
-                return $this->breakCalculator->calculate(
-                    firstBlock: $firstRange,
-                    secondBlock: $secondRange,
-                    isYouth: $isMinor,
-                    mode: $breakMode,
-                    additionalBlocks: $extraRanges,
-                )->automaticBreak;
-            }
+            return $this->breakCalculator->lookupTableBreak(Minutes::fromInt($grossMinutesInt), $isMinor, $breakMode);
         }
 
         return $this->calculateTimestampBasedStatutoryBreak($closedSegments, $isMinor, $breakMode);
     }
 
     /**
-     * Fallback for multi-block shifts crossing midnight (e.g. 20:00-23:00 + 23:30-04:30)
-     * so legally valid gaps between blocks are credited identically to daytime split shifts.
+     * Computes statutory breaks for all multi-block shifts (daytime and overnight) directly from
+     * exact timestamps so chronological order across midnight and the 870-second (14m 30s) gap
+     * threshold are always preserved without minute truncation.
      *
      * @param list<TimeInterval> $closedSegments
      */

@@ -55,6 +55,14 @@ export function buildLocalDraftStorageKey(
   return `schedule_autodraft_v1:${safeUser}:${safeFac}:${String(year)}:${String(week)}`;
 }
 
+export function resolveNextServerRevision(currentRevision: string, incomingRevision: string | undefined): string {
+  if (incomingRevision === undefined) {
+    return currentRevision;
+  }
+  const trimmed = incomingRevision.trim();
+  return trimmed !== '' ? trimmed : currentRevision;
+}
+
 function normalizeTimeValue(raw: unknown): string | null {
   if (typeof raw !== 'string') {
     return null;

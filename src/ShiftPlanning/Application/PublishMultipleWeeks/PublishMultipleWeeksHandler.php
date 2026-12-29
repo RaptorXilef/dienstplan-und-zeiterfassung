@@ -9,15 +9,20 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Notifications\ReportingNotificationDispatcherInterface;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
+use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\PublishedWeekSnapshot;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
+use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
 use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
@@ -41,6 +46,7 @@ final readonly class PublishMultipleWeeksHandler
         private PublishedScheduleEmailContentBuilder $emailContentBuilder = new PublishedScheduleEmailContentBuilder(),
         private WeekDraftDiffEvaluator $diffEvaluator = new WeekDraftDiffEvaluator(),
         private ?ClockInterface $clock = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
     ) {
     }
 
@@ -83,6 +89,7 @@ final readonly class PublishMultipleWeeksHandler
          * @var list<array{
          *     isoWeek: IsoWeek,
          *     snapshot: WorkspaceSnapshot,
+         *     previousPublishedSnapshot: ?PublishedWeekSnapshot,
          *     publishedWeek: WeekScheduleRecord,
          *     rowsByStaffId: array<string, EmployeeWeekRecord>,
          *     isDiffRepublish: bool,
@@ -153,6 +160,7 @@ final readonly class PublishMultipleWeeksHandler
                 $publishedPayloads[] = [
                     'isoWeek' => $isoWeek,
                     'snapshot' => $snapshot,
+                    'previousPublishedSnapshot' => $previousPublishedSnapshot,
                     'publishedWeek' => $publishedWeek,
                     'rowsByStaffId' => $rowsByStaffId,
                     'isDiffRepublish' => $isDiffRepublish,
@@ -175,6 +183,22 @@ final readonly class PublishMultipleWeeksHandler
                 notificationsCreated: 0,
                 emailsDelivered: 0,
             );
+        }
+
+        if ($this->signatureChangeNotifier !== null) {
+            /** @var array<string, true> $notifiedPairs */
+            $notifiedPairs = [];
+            foreach ($publishedPayloads as $payload) {
+                $this->notifyChangedMonthsAfterPublish(
+                    facilityId: $facility->id,
+                    isoWeek: $payload['isoWeek'],
+                    previousPublishedSnapshot: $payload['previousPublishedSnapshot'],
+                    publishedWeek: $payload['publishedWeek'],
+                    staffMembers: $payload['snapshot']->staffMembers,
+                    actor: $command->actor,
+                    notifiedPairs: $notifiedPairs,
+                );
+            }
         }
 
         $areas = $this->facilityDirectory->findAreasByFacilityId($command->facilityId);
@@ -396,6 +420,144 @@ final readonly class PublishMultipleWeeksHandler
             notificationsCreated: $report->notificationsCreated,
             emailsDelivered: $report->emailsDelivered,
         );
+    }
+
+    /**
+     * @param list<StaffMemberRecord> $staffMembers
+     * @param array<string, true>     $notifiedPairs
+     */
+    private function notifyChangedMonthsAfterPublish(
+        FacilityId $facilityId,
+        IsoWeek $isoWeek,
+        ?PublishedWeekSnapshot $previousPublishedSnapshot,
+        WeekScheduleRecord $publishedWeek,
+        array $staffMembers,
+        AuthenticatedActorInterface $actor,
+        array &$notifiedPairs,
+    ): void {
+        if ($this->signatureChangeNotifier === null) {
+            return;
+        }
+
+        $allDays = $isoWeek->allDays();
+        /** @var array<string, EmployeeWeekRecord> $previousRowsByStaffId */
+        $previousRowsByStaffId = [];
+        if ($previousPublishedSnapshot !== null) {
+            foreach ($previousPublishedSnapshot->employeeRows as $row) {
+                $previousRowsByStaffId[$row->staffId->toString()] = $row;
+            }
+        }
+
+        /** @var array<string, EmployeeWeekRecord> $publishedRowsByStaffId */
+        $publishedRowsByStaffId = [];
+        foreach ($publishedWeek->employeeRows as $row) {
+            $publishedRowsByStaffId[$row->staffId->toString()] = $row;
+        }
+
+        $allStaffIds = array_unique(array_merge(
+            array_keys($previousRowsByStaffId),
+            array_keys($publishedRowsByStaffId),
+        ));
+
+        foreach ($allStaffIds as $staffIdString) {
+            $oldRow = $previousRowsByStaffId[$staffIdString] ?? null;
+            $newRow = $publishedRowsByStaffId[$staffIdString] ?? null;
+            if (serialize($oldRow) === serialize($newRow)) {
+                continue;
+            }
+
+            $overrideChanged = $oldRow?->weeklyWorkDaysOverride !== $newRow?->weeklyWorkDaysOverride;
+            /** @var array<string, array{0: int, 1: int}> $affectedMonths */
+            $affectedMonths = [];
+            foreach ($allDays as $dayDate) {
+                $dayOfWeek = (int) $dayDate->format('N');
+                $oldDay = $oldRow?->days[$dayOfWeek] ?? null;
+                $newDay = $newRow?->days[$dayOfWeek] ?? null;
+                if ($overrideChanged || serialize($oldDay) !== serialize($newDay)) {
+                    $y = (int) $dayDate->format('Y');
+                    $m = (int) $dayDate->format('n');
+                    $affectedMonths[sprintf('%04d-%02d', $y, $m)] = [$y, $m];
+                }
+            }
+
+            if ($affectedMonths === []) {
+                continue;
+            }
+
+            $staffId = StaffId::fromString($staffIdString);
+            foreach ($affectedMonths as $ymKey => [$year, $month]) {
+                $pairKey = $staffIdString.':'.$ymKey;
+                if (isset($notifiedPairs[$pairKey])) {
+                    continue;
+                }
+                $notifiedPairs[$pairKey] = true;
+
+                $this->signatureChangeNotifier->notifyMonthDataChanged(
+                    facilityId: $facilityId,
+                    staffId: $staffId,
+                    year: $year,
+                    month: $month,
+                    source: 'shift_planning.publish_multiple_weeks',
+                    actor: $actor,
+                    metadata: [
+                        'iso_year' => $isoWeek->year,
+                        'iso_week' => $isoWeek->week,
+                    ],
+                );
+            }
+        }
+
+        $previousNotices = $previousPublishedSnapshot->facilityDayNotices ?? [];
+        $publishedNotices = $publishedWeek->facilityDayNotices;
+        if ($previousNotices !== $publishedNotices) {
+            /** @var array<string, array{0: int, 1: int}> $noticeChangedMonths */
+            $noticeChangedMonths = [];
+            foreach ($allDays as $dayDate) {
+                $dayOfWeek = (int) $dayDate->format('N');
+                if (($previousNotices[$dayOfWeek] ?? null) !== ($publishedNotices[$dayOfWeek] ?? null)) {
+                    $y = (int) $dayDate->format('Y');
+                    $m = (int) $dayDate->format('n');
+                    $noticeChangedMonths[sprintf('%04d-%02d', $y, $m)] = [$y, $m];
+                }
+            }
+
+            if ($noticeChangedMonths !== []) {
+                /** @var array<string, StaffId> $staffToNotify */
+                $staffToNotify = [];
+                foreach ($staffMembers as $member) {
+                    if ($member->isActive) {
+                        $staffToNotify[$member->id->toString()] = $member->id;
+                    }
+                }
+                foreach ($allStaffIds as $staffIdString) {
+                    $staffToNotify[$staffIdString] ??= StaffId::fromString($staffIdString);
+                }
+
+                foreach ($staffToNotify as $staffIdString => $staffId) {
+                    foreach ($noticeChangedMonths as $ymKey => [$year, $month]) {
+                        $pairKey = $staffIdString.':'.$ymKey;
+                        if (isset($notifiedPairs[$pairKey])) {
+                            continue;
+                        }
+                        $notifiedPairs[$pairKey] = true;
+
+                        $this->signatureChangeNotifier->notifyMonthDataChanged(
+                            facilityId: $facilityId,
+                            staffId: $staffId,
+                            year: $year,
+                            month: $month,
+                            source: 'shift_planning.publish_multiple_weeks',
+                            actor: $actor,
+                            metadata: [
+                                'iso_year' => $isoWeek->year,
+                                'iso_week' => $isoWeek->week,
+                                'facility_day_notice_changed' => true,
+                            ],
+                        );
+                    }
+                }
+            }
+        }
     }
 
     /**
