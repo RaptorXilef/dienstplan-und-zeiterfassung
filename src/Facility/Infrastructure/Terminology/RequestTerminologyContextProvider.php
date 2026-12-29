@@ -12,10 +12,15 @@ use App\Contracts\Facility\TerminologyContextProviderInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
+use Doctrine\ORM\Events;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Service\ResetInterface;
 
-final class RequestTerminologyContextProvider implements TerminologyContextProviderInterface
+#[AsDoctrineListener(event: Events::onClear)]
+#[AsDoctrineListener(event: Events::postFlush)]
+final class RequestTerminologyContextProvider implements TerminologyContextProviderInterface, ResetInterface
 {
     private const array FACILITY_ID_FROM_ID_ROUTES = [
         'app_facility_settings',
@@ -52,6 +57,25 @@ final class RequestTerminologyContextProvider implements TerminologyContextProvi
         private readonly FacilityDirectoryInterface $facilityDirectory,
         private readonly CarrierDirectoryInterface $carrierDirectory,
     ) {
+    }
+
+    public function reset(): void
+    {
+        $this->cachedRequestObjectId = null;
+        $this->resolvedCurrent = null;
+        $this->carrierCache = [];
+        $this->facilityCache = [];
+        $this->facilityCarrierNameCache = [];
+    }
+
+    public function onClear(): void
+    {
+        $this->reset();
+    }
+
+    public function postFlush(): void
+    {
+        $this->reset();
     }
 
     public function resolveCurrent(): OrganizationTerminology

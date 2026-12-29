@@ -15,6 +15,7 @@ use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\PublishedWeekSnapshot;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
@@ -49,6 +50,7 @@ final readonly class PublishMultipleWeeksHandler
         private WeekDraftDiffEvaluator $diffEvaluator = new WeekDraftDiffEvaluator(),
         private ?ClockInterface $clock = null,
         private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -120,6 +122,8 @@ final readonly class PublishMultipleWeeksHandler
             }
 
             $yearModified = false;
+            /** @var list<WeekScheduleRecord> $modifiedWeeksForYear */
+            $modifiedWeeksForYear = [];
 
             foreach ($yearWeeks as $isoWeek) {
                 $weekRecord = $weeksMap[$isoWeek->week] ?? new WeekScheduleRecord($isoWeek->week);
@@ -140,6 +144,7 @@ final readonly class PublishMultipleWeeksHandler
                 }
 
                 $weeksMap[$isoWeek->week] = $publishedWeek;
+                $modifiedWeeksForYear[] = $publishedWeek;
                 $yearModified = true;
                 $publishedWeeks[] = $isoWeek;
 
@@ -192,8 +197,14 @@ final readonly class PublishMultipleWeeksHandler
             }
 
             if ($yearModified) {
-                ksort($weeksMap);
-                $this->workspaceRepository->save($snapshot->withWeeks(array_values($weeksMap)));
+                $scopedWriter = $this->scopedWorkspaceWriter
+                    ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+                if ($scopedWriter !== null) {
+                    $scopedWriter->saveWeeks($command->facilityId, $year, $modifiedWeeksForYear);
+                } else {
+                    ksort($weeksMap);
+                    $this->workspaceRepository->save($snapshot->withWeeks(array_values($weeksMap)));
+                }
             }
         }
 
@@ -224,6 +235,22 @@ final readonly class PublishMultipleWeeksHandler
 
         $areas = $this->facilityDirectory->findAreasByFacilityId($command->facilityId);
         $effectiveEmailScope = $facility->effectiveSchedulePublishEmailScope;
+
+        // Pre-resolve linked user IDs across all published payloads in a single batch query
+        /** @var array<string, StaffId> $candidateStaffIdsByKey */
+        $candidateStaffIdsByKey = [];
+        foreach ($publishedPayloads as $payload) {
+            foreach ($payload['snapshot']->staffMembers as $staff) {
+                if (!$staff->isActive || !$this->policy->canEditStaffRow($command->actor, $staff)) {
+                    continue;
+                }
+                $candidateStaffIdsByKey[$staff->id->toString()] = $staff->id;
+            }
+        }
+        $recipientUserIdsByStaffId = $this->recipientLookup->findUserIdsForLinkedStaffIds(
+            $command->facilityId,
+            array_values($candidateStaffIdsByKey),
+        );
 
         // Collect ONE bundled payload per unique linked active user across all released weeks
         /**
@@ -274,7 +301,7 @@ final readonly class PublishMultipleWeeksHandler
                     }
                 }
 
-                $recipientUserId = $this->recipientLookup->findUserIdForLinkedStaff($command->facilityId, $staff->id);
+                $recipientUserId = $recipientUserIdsByStaffId[$staffIdString] ?? null;
                 if ($recipientUserId === null) {
                     continue;
                 }

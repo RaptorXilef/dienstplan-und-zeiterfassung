@@ -25,6 +25,8 @@ interface MailOutboxRepositoryInterface
 
     public function tryClaimForProcessing(string $id, \DateTimeImmutable $lockedAt): bool;
 
+    public function markEntryFailedById(string $id, string $sanitizedError): void;
+
     public function failPendingForConfig(string $mailConfigId, string $sanitizedReason): int;
 
     public function purgeCompletedBefore(\DateTimeImmutable $cutoff): int;

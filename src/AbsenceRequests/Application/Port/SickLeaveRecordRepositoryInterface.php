@@ -12,6 +12,8 @@ interface SickLeaveRecordRepositoryInterface
 {
     public function findById(string $id): ?SickLeaveRecordEntity;
 
+    public function findByIdForUpdate(string $id): ?SickLeaveRecordEntity;
+
     /**
      * @return list<SickLeaveRecordEntity>
      */

@@ -7,7 +7,10 @@ namespace App\ShiftPlanning\Infrastructure\Persistence\Repository;
 use App\SharedKernel\Domain\FacilityId;
 use App\ShiftPlanning\Application\ChangeProposal\ShiftChangeProposalRepositoryInterface;
 use App\ShiftPlanning\Infrastructure\Persistence\Entity\ShiftChangeProposalEntity;
+use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 
 final readonly class DoctrineShiftChangeProposalRepository implements ShiftChangeProposalRepositoryInterface
 {
@@ -28,6 +31,27 @@ final readonly class DoctrineShiftChangeProposalRepository implements ShiftChang
             'id' => $proposalId,
             'facilityId' => $facilityId->toString(),
         ]);
+
+        return $entity;
+    }
+
+    public function findByIdForUpdate(FacilityId $facilityId, string $proposalId): ?ShiftChangeProposalEntity
+    {
+        $query = $this->entityManager->createQueryBuilder()
+            ->select('p')
+            ->from(ShiftChangeProposalEntity::class, 'p')
+            ->where('p.id = :id')
+            ->andWhere('p.facilityId = :facilityId')
+            ->setParameter('id', $proposalId)
+            ->setParameter('facilityId', $facilityId->toString())
+            ->getQuery();
+        $query->setHint(Query::HINT_REFRESH, true);
+        if (!$this->entityManager->getConnection()->getDatabasePlatform() instanceof SQLitePlatform) {
+            $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        }
+
+        /** @var ?ShiftChangeProposalEntity $entity */
+        $entity = $query->getOneOrNullResult();
 
         return $entity;
     }

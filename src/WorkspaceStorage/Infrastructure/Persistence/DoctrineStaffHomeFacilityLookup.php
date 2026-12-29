@@ -10,9 +10,13 @@ use App\Contracts\Security\DatabaseFieldEncryptorInterface;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\Events;
 use Symfony\Contracts\Service\ResetInterface;
 
+#[AsDoctrineListener(event: Events::onClear)]
+#[AsDoctrineListener(event: Events::postFlush)]
 final class DoctrineStaffHomeFacilityLookup implements StaffHomeFacilityLookupInterface, ResetInterface
 {
     /**
@@ -86,5 +90,15 @@ final class DoctrineStaffHomeFacilityLookup implements StaffHomeFacilityLookupIn
     public function reset(): void
     {
         $this->cache = [];
+    }
+
+    public function onClear(): void
+    {
+        $this->reset();
+    }
+
+    public function postFlush(): void
+    {
+        $this->reset();
     }
 }

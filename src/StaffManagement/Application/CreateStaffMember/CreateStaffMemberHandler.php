@@ -6,6 +6,7 @@ namespace App\StaffManagement\Application\CreateStaffMember;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\AreaId;
@@ -18,6 +19,7 @@ final readonly class CreateStaffMemberHandler
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private IdGeneratorInterface $idGenerator,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -96,7 +98,13 @@ final readonly class CreateStaffMemberHandler
         $staffMembers = $snapshot->staffMembers;
         $staffMembers[] = $created;
 
-        $this->workspaceRepository->save($snapshot->withStaffMembers($staffMembers));
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveStaffMembers($facility->id, $facility->planningYear, $staffMembers);
+        } else {
+            $this->workspaceRepository->save($snapshot->withStaffMembers($staffMembers));
+        }
 
         return $created;
     }

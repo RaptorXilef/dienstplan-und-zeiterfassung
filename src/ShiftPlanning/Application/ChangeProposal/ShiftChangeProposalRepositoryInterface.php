@@ -13,6 +13,8 @@ interface ShiftChangeProposalRepositoryInterface
 
     public function findById(FacilityId $facilityId, string $proposalId): ?ShiftChangeProposalEntity;
 
+    public function findByIdForUpdate(FacilityId $facilityId, string $proposalId): ?ShiftChangeProposalEntity;
+
     /**
      * @return list<ShiftChangeProposalEntity>
      */

@@ -5,16 +5,19 @@ declare(strict_types=1);
 namespace App\WorkspaceStorage\Infrastructure\Persistence;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\OvertimeCreditRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\PublishedWeekSnapshot;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
-use App\Contracts\Workspace\WeekScopedWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
+use App\SharedKernel\Domain\StaffId;
 use App\WorkspaceStorage\Infrastructure\Archive\WorkspaceSnapshotSerializer;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\EmployeeWeekEntryEntity;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\FacilityAutomationConfigEntity;
@@ -24,8 +27,9 @@ use App\WorkspaceStorage\Infrastructure\Persistence\Entity\WeekScheduleEntity;
 use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 
-final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceRepositoryInterface, MultiYearWorkspaceCatalogInterface, WeekScopedWorkspaceRepositoryInterface
+final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceRepositoryInterface, MultiYearWorkspaceCatalogInterface, ScopedWorkspaceWriterInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -151,9 +155,10 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             $facilityIdString = $facilityId->toString();
             $planningYear = $snapshot->planningYear;
 
-            $this->syncStaffMembers($facilityId, $facilityIdString, $planningYear, $snapshot);
+            $this->lockFacilityRowForUpdate($facilityIdString);
+            $this->syncStaffMembersList($facilityId, $facilityIdString, $planningYear, $snapshot->staffMembers);
             $this->syncWeeks($facilityId, $facilityIdString, $planningYear, $snapshot);
-            $this->syncAutomationConfig($facilityId, $facilityIdString, $planningYear, $snapshot);
+            $this->syncAutomationConfigRecord($facilityId, $facilityIdString, $planningYear, $snapshot->automationConfig);
             $this->syncOvertimeCredits($facilityIdString, $snapshot);
             $this->entityManager->flush();
         });
@@ -161,104 +166,48 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
 
     public function saveWeek(FacilityId $facilityId, int $planningYear, WeekScheduleRecord $week): void
     {
-        $this->entityManager->wrapInTransaction(function () use ($facilityId, $planningYear, $week): void {
+        $this->saveWeeks($facilityId, $planningYear, [$week]);
+    }
+
+    public function saveWeeks(FacilityId $facilityId, int $planningYear, array $weeks): void
+    {
+        if ($weeks === []) {
+            return;
+        }
+
+        /** @var array<int, WeekScheduleRecord> $weeksByNumber */
+        $weeksByNumber = [];
+        foreach ($weeks as $week) {
+            $weeksByNumber[$week->weekNumber] = $week;
+        }
+        ksort($weeksByNumber);
+
+        $this->entityManager->wrapInTransaction(function () use ($facilityId, $planningYear, $weeksByNumber): void {
             $facilityIdString = $facilityId->toString();
-            $weekNumber = $week->weekNumber;
-            $useRowLock = !$this->entityManager->getConnection()->getDatabasePlatform() instanceof SQLitePlatform;
+            $useRowLock = !$this->isSqlitePlatform();
+            $facilityLocked = false;
 
-            $weekQuery = $this->entityManager->createQueryBuilder()
-                ->select('w')
-                ->from(WeekScheduleEntity::class, 'w')
-                ->where('w.facilityId = :facilityId')
-                ->andWhere('w.planningYear = :planningYear')
-                ->andWhere('w.weekNumber = :weekNumber')
-                ->setParameter('facilityId', $facilityIdString)
-                ->setParameter('planningYear', $planningYear)
-                ->setParameter('weekNumber', $weekNumber)
-                ->getQuery();
             if ($useRowLock) {
-                $weekQuery->setLockMode(LockMode::PESSIMISTIC_WRITE);
-            }
-
-            /** @var WeekScheduleEntity|null $existingWeek */
-            $existingWeek = $weekQuery->getOneOrNullResult();
-            $publishedSnapshotJson = $week->publishedSnapshot !== null
-                ? $this->serializer->publishedSnapshotToArray($week->publishedSnapshot)
-                : null;
-
-            if ($existingWeek !== null) {
-                $existingWeek->setFacilityDayNotices($week->facilityDayNotices);
-                $existingWeek->setPublicationState(
-                    publishedAt: $week->publishedAt,
-                    publishedByUserId: $week->publishedByUserId,
-                    publishedSnapshotJson: $publishedSnapshotJson,
-                );
-            } else {
-                $this->entityManager->persist(new WeekScheduleEntity(
-                    id: $this->idGenerator->generateUuidV7(),
-                    facilityId: $facilityId,
-                    planningYear: $planningYear,
-                    weekNumber: $weekNumber,
-                    facilityDayNotices: $week->facilityDayNotices,
-                    publishedAt: $week->publishedAt,
-                    publishedByUserId: $week->publishedByUserId,
-                    publishedSnapshotJson: $publishedSnapshotJson,
-                ));
-            }
-
-            $entryQuery = $this->entityManager->createQueryBuilder()
-                ->select('e')
-                ->from(EmployeeWeekEntryEntity::class, 'e')
-                ->where('e.facilityId = :facilityId')
-                ->andWhere('e.planningYear = :planningYear')
-                ->andWhere('e.weekNumber = :weekNumber')
-                ->setParameter('facilityId', $facilityIdString)
-                ->setParameter('planningYear', $planningYear)
-                ->setParameter('weekNumber', $weekNumber)
-                ->getQuery();
-            if ($useRowLock) {
-                $entryQuery->setLockMode(LockMode::PESSIMISTIC_WRITE);
-            }
-
-            /** @var list<EmployeeWeekEntryEntity> $existingEntries */
-            $existingEntries = $entryQuery->getResult();
-            /** @var array<string, EmployeeWeekEntryEntity> $existingByStaffId */
-            $existingByStaffId = [];
-            foreach ($existingEntries as $entryEntity) {
-                $existingByStaffId[$entryEntity->getStaffIdString()] = $entryEntity;
-            }
-
-            /** @var array<string, true> $keptStaffIds */
-            $keptStaffIds = [];
-            foreach ($week->employeeRows as $row) {
-                $staffKey = $row->staffId->toString();
-                $keptStaffIds[$staffKey] = true;
-                $daysData = $this->serializer->daysToArray($row->days);
-
-                if (isset($existingByStaffId[$staffKey])) {
-                    $existingByStaffId[$staffKey]->update(
-                        weeklyWorkDaysOverride: $row->weeklyWorkDaysOverride,
-                        extraRowVisible: $row->extraRowVisible,
-                        daysData: $daysData,
+                foreach ($weeksByNumber as $weekNumber => $_week) {
+                    $existingWeekId = $this->entityManager->getConnection()->fetchOne(
+                        'SELECT id FROM week_schedules WHERE facility_id = :facilityId AND planning_year = :planningYear AND week_number = :weekNumber',
+                        [
+                            'facilityId' => $facilityIdString,
+                            'planningYear' => $planningYear,
+                            'weekNumber' => $weekNumber,
+                        ],
                     );
-                } else {
-                    $this->entityManager->persist(new EmployeeWeekEntryEntity(
-                        id: $this->idGenerator->generateUuidV7(),
-                        facilityId: $facilityId,
-                        planningYear: $planningYear,
-                        weekNumber: $weekNumber,
-                        staffId: $row->staffId,
-                        weeklyWorkDaysOverride: $row->weeklyWorkDaysOverride,
-                        extraRowVisible: $row->extraRowVisible,
-                        daysData: $daysData,
-                    ));
+
+                    if ($existingWeekId === false) {
+                        $this->lockFacilityRowForUpdate($facilityIdString);
+                        $facilityLocked = true;
+                        break;
+                    }
                 }
             }
 
-            foreach ($existingByStaffId as $staffKey => $entryEntity) {
-                if (!isset($keptStaffIds[$staffKey])) {
-                    $this->entityManager->remove($entryEntity);
-                }
+            foreach ($weeksByNumber as $week) {
+                $this->upsertWeekInternal($facilityId, $planningYear, $week, $facilityLocked);
             }
 
             $this->entityManager->flush();
@@ -268,24 +217,185 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
     public function deleteWeek(FacilityId $facilityId, int $planningYear, int $weekNumber): void
     {
         $this->entityManager->wrapInTransaction(function () use ($facilityId, $planningYear, $weekNumber): void {
-            $criteria = [
-                'facilityId' => $facilityId->toString(),
-                'planningYear' => $planningYear,
-                'weekNumber' => $weekNumber,
-            ];
+            $this->deleteWeekInternal($facilityId, $planningYear, $weekNumber);
+            $this->entityManager->flush();
+        });
+    }
 
-            /** @var list<EmployeeWeekEntryEntity> $entries */
-            $entries = $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->findBy($criteria);
-            foreach ($entries as $entry) {
-                $this->entityManager->remove($entry);
+    public function initializeYearIfEmpty(
+        FacilityId $facilityId,
+        int $planningYear,
+        array $staffMembers,
+        ?AutomationConfigRecord $automationConfig = null,
+    ): bool {
+        /** @var bool $initialized */
+        $initialized = $this->entityManager->wrapInTransaction(function () use (
+            $facilityId,
+            $planningYear,
+            $staffMembers,
+            $automationConfig,
+        ): bool {
+            $created = $this->initializeYearIfEmptyInternal(
+                facilityId: $facilityId,
+                planningYear: $planningYear,
+                staffMembers: $staffMembers,
+                automationConfig: $automationConfig,
+            );
+            $this->entityManager->flush();
+
+            return $created;
+        });
+
+        return $initialized;
+    }
+
+    public function saveWeekWithRosterFallback(
+        FacilityId $facilityId,
+        int $planningYear,
+        WeekScheduleRecord $week,
+        bool $shouldPersistWeek,
+        array $fallbackStaffMembers,
+        ?AutomationConfigRecord $fallbackAutomationConfig = null,
+    ): void {
+        $this->entityManager->wrapInTransaction(function () use (
+            $facilityId,
+            $planningYear,
+            $week,
+            $shouldPersistWeek,
+            $fallbackStaffMembers,
+            $fallbackAutomationConfig,
+        ): void {
+            $this->initializeYearIfEmptyInternal(
+                facilityId: $facilityId,
+                planningYear: $planningYear,
+                staffMembers: $fallbackStaffMembers,
+                automationConfig: $fallbackAutomationConfig,
+            );
+
+            if ($shouldPersistWeek) {
+                $this->upsertWeekInternal($facilityId, $planningYear, $week, facilityAlreadyLocked: true);
+            } else {
+                $this->deleteWeekInternal($facilityId, $planningYear, $week->weekNumber);
             }
 
-            /** @var list<WeekScheduleEntity> $weeks */
-            $weeks = $this->entityManager->getRepository(WeekScheduleEntity::class)->findBy($criteria);
-            foreach ($weeks as $weekEntity) {
-                $this->entityManager->remove($weekEntity);
+            $this->entityManager->flush();
+        });
+    }
+
+    public function saveStaffMembers(FacilityId $facilityId, int $planningYear, array $staffMembers): void
+    {
+        $this->entityManager->wrapInTransaction(function () use ($facilityId, $planningYear, $staffMembers): void {
+            $facilityIdString = $facilityId->toString();
+            $this->lockFacilityRowForUpdate($facilityIdString);
+            $this->syncStaffMembersList($facilityId, $facilityIdString, $planningYear, $staffMembers);
+            $this->entityManager->flush();
+        });
+    }
+
+    public function deleteStaffMemberFromYear(FacilityId $facilityId, int $planningYear, StaffId $staffId): void
+    {
+        $this->entityManager->wrapInTransaction(function () use ($facilityId, $planningYear, $staffId): void {
+            $facilityIdString = $facilityId->toString();
+            $staffIdString = $staffId->toString();
+            $useRowLock = !$this->isSqlitePlatform();
+
+            $this->lockFacilityRowForUpdate($facilityIdString);
+
+            $staffQuery = $this->entityManager->createQueryBuilder()
+                ->select('s')
+                ->from(StaffMemberEntity::class, 's')
+                ->where('s.facilityId = :facilityId')
+                ->andWhere('s.planningYear = :planningYear')
+                ->andWhere('s.staffId = :staffId')
+                ->setParameter('facilityId', $facilityIdString)
+                ->setParameter('planningYear', $planningYear)
+                ->setParameter('staffId', $staffIdString)
+                ->getQuery();
+            if ($useRowLock) {
+                $staffQuery->setLockMode(LockMode::PESSIMISTIC_WRITE);
             }
 
+            /** @var list<StaffMemberEntity> $staffEntities */
+            $staffEntities = $staffQuery->getResult();
+            foreach ($staffEntities as $staffEntity) {
+                $this->entityManager->remove($staffEntity);
+            }
+
+            $entryQuery = $this->entityManager->createQueryBuilder()
+                ->select('e')
+                ->from(EmployeeWeekEntryEntity::class, 'e')
+                ->where('e.facilityId = :facilityId')
+                ->andWhere('e.planningYear = :planningYear')
+                ->andWhere('e.staffId = :staffId')
+                ->setParameter('facilityId', $facilityIdString)
+                ->setParameter('planningYear', $planningYear)
+                ->setParameter('staffId', $staffIdString)
+                ->getQuery();
+            if ($useRowLock) {
+                $entryQuery->setLockMode(LockMode::PESSIMISTIC_WRITE);
+            }
+
+            /** @var list<EmployeeWeekEntryEntity> $entryEntities */
+            $entryEntities = $entryQuery->getResult();
+            foreach ($entryEntities as $entryEntity) {
+                $this->entityManager->remove($entryEntity);
+            }
+
+            $weekQuery = $this->entityManager->createQueryBuilder()
+                ->select('w')
+                ->from(WeekScheduleEntity::class, 'w')
+                ->where('w.facilityId = :facilityId')
+                ->andWhere('w.planningYear = :planningYear')
+                ->andWhere('w.publishedSnapshotJson IS NOT NULL')
+                ->setParameter('facilityId', $facilityIdString)
+                ->setParameter('planningYear', $planningYear)
+                ->getQuery();
+            if ($useRowLock) {
+                $weekQuery->setLockMode(LockMode::PESSIMISTIC_WRITE);
+            }
+
+            /** @var list<WeekScheduleEntity> $publishedWeeks */
+            $publishedWeeks = $weekQuery->getResult();
+            foreach ($publishedWeeks as $weekEntity) {
+                $publishedSnapshotJson = $weekEntity->getPublishedSnapshotJson();
+                if ($publishedSnapshotJson === null) {
+                    continue;
+                }
+
+                $publishedSnapshot = $this->serializer->publishedSnapshotFromArray($publishedSnapshotJson);
+                $remainingRows = array_values(array_filter(
+                    $publishedSnapshot->employeeRows,
+                    static fn (EmployeeWeekRecord $row): bool => !$row->staffId->equals($staffId),
+                ));
+
+                if (count($remainingRows) === count($publishedSnapshot->employeeRows)) {
+                    continue;
+                }
+
+                $updatedPublished = new PublishedWeekSnapshot(
+                    facilityDayNotices: $publishedSnapshot->facilityDayNotices,
+                    employeeRows: $remainingRows,
+                );
+                $weekEntity->setPublicationState(
+                    publishedAt: $weekEntity->getPublishedAt(),
+                    publishedByUserId: $weekEntity->getPublishedByUserId(),
+                    publishedSnapshotJson: $this->serializer->publishedSnapshotToArray($updatedPublished),
+                );
+            }
+
+            $this->entityManager->flush();
+        });
+    }
+
+    public function saveAutomationConfig(
+        FacilityId $facilityId,
+        int $planningYear,
+        ?AutomationConfigRecord $automationConfig,
+    ): void {
+        $this->entityManager->wrapInTransaction(function () use ($facilityId, $planningYear, $automationConfig): void {
+            $facilityIdString = $facilityId->toString();
+            $this->lockFacilityRowForUpdate($facilityIdString);
+            $this->syncAutomationConfigRecord($facilityId, $facilityIdString, $planningYear, $automationConfig);
             $this->entityManager->flush();
         });
     }
@@ -384,11 +494,272 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
         return array_values($years);
     }
 
-    private function syncStaffMembers(
+    private function isSqlitePlatform(): bool
+    {
+        return $this->entityManager->getConnection()->getDatabasePlatform() instanceof SQLitePlatform;
+    }
+
+    private function lockFacilityRowForUpdate(string $facilityIdString): void
+    {
+        if ($this->isSqlitePlatform()) {
+            return;
+        }
+
+        $this->entityManager->getConnection()->fetchOne(
+            'SELECT id FROM facility WHERE id = :id FOR UPDATE',
+            ['id' => $facilityIdString],
+        );
+    }
+
+    /**
+     * @param list<StaffMemberRecord> $staffMembers
+     */
+    private function initializeYearIfEmptyInternal(
+        FacilityId $facilityId,
+        int $planningYear,
+        array $staffMembers,
+        ?AutomationConfigRecord $automationConfig,
+    ): bool {
+        $facilityIdString = $facilityId->toString();
+        $this->lockFacilityRowForUpdate($facilityIdString);
+
+        $existingStaffCount = (int) $this->entityManager->getConnection()->fetchOne(
+            'SELECT COUNT(id) FROM staff_members WHERE facility_id = :facilityId AND planning_year = :planningYear',
+            [
+                'facilityId' => $facilityIdString,
+                'planningYear' => $planningYear,
+            ],
+        );
+
+        if ($existingStaffCount > 0) {
+            return false;
+        }
+
+        foreach ($staffMembers as $record) {
+            $this->entityManager->persist(new StaffMemberEntity(
+                id: $this->idGenerator->generateUuidV7(),
+                facilityId: $facilityId,
+                planningYear: $planningYear,
+                record: $record,
+            ));
+        }
+
+        if ($automationConfig !== null) {
+            $existingConfigId = $this->entityManager->getConnection()->fetchOne(
+                'SELECT id FROM facility_automation_configs WHERE facility_id = :facilityId AND planning_year = :planningYear',
+                [
+                    'facilityId' => $facilityIdString,
+                    'planningYear' => $planningYear,
+                ],
+            );
+
+            if ($existingConfigId === false) {
+                $this->syncAutomationConfigRecord($facilityId, $facilityIdString, $planningYear, $automationConfig);
+            }
+        }
+
+        return true;
+    }
+
+    private function upsertWeekInternal(
+        FacilityId $facilityId,
+        int $planningYear,
+        WeekScheduleRecord $week,
+        bool $facilityAlreadyLocked,
+    ): void {
+        $facilityIdString = $facilityId->toString();
+        $weekNumber = $week->weekNumber;
+        $useRowLock = !$this->isSqlitePlatform();
+
+        if ($useRowLock && !$facilityAlreadyLocked) {
+            $existingWeekId = $this->entityManager->getConnection()->fetchOne(
+                'SELECT id FROM week_schedules WHERE facility_id = :facilityId AND planning_year = :planningYear AND week_number = :weekNumber',
+                [
+                    'facilityId' => $facilityIdString,
+                    'planningYear' => $planningYear,
+                    'weekNumber' => $weekNumber,
+                ],
+            );
+
+            if ($existingWeekId === false) {
+                $this->lockFacilityRowForUpdate($facilityIdString);
+            }
+        }
+
+        $weekQuery = $this->entityManager->createQueryBuilder()
+            ->select('w')
+            ->from(WeekScheduleEntity::class, 'w')
+            ->where('w.facilityId = :facilityId')
+            ->andWhere('w.planningYear = :planningYear')
+            ->andWhere('w.weekNumber = :weekNumber')
+            ->setParameter('facilityId', $facilityIdString)
+            ->setParameter('planningYear', $planningYear)
+            ->setParameter('weekNumber', $weekNumber)
+            ->getQuery();
+        $weekQuery->setHint(Query::HINT_REFRESH, true);
+        if ($useRowLock) {
+            $weekQuery->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        }
+
+        /** @var WeekScheduleEntity|null $existingWeek */
+        $existingWeek = $weekQuery->getOneOrNullResult();
+        $publishedSnapshotJson = $week->publishedSnapshot !== null
+            ? $this->serializer->publishedSnapshotToArray($week->publishedSnapshot)
+            : null;
+
+        if ($existingWeek !== null) {
+            $existingWeek->setFacilityDayNotices($week->facilityDayNotices);
+            $existingWeek->setPublicationState(
+                publishedAt: $week->publishedAt,
+                publishedByUserId: $week->publishedByUserId,
+                publishedSnapshotJson: $publishedSnapshotJson,
+            );
+        } else {
+            $this->entityManager->persist(new WeekScheduleEntity(
+                id: $this->idGenerator->generateUuidV7(),
+                facilityId: $facilityId,
+                planningYear: $planningYear,
+                weekNumber: $weekNumber,
+                facilityDayNotices: $week->facilityDayNotices,
+                publishedAt: $week->publishedAt,
+                publishedByUserId: $week->publishedByUserId,
+                publishedSnapshotJson: $publishedSnapshotJson,
+            ));
+        }
+
+        $entryQuery = $this->entityManager->createQueryBuilder()
+            ->select('e')
+            ->from(EmployeeWeekEntryEntity::class, 'e')
+            ->where('e.facilityId = :facilityId')
+            ->andWhere('e.planningYear = :planningYear')
+            ->andWhere('e.weekNumber = :weekNumber')
+            ->setParameter('facilityId', $facilityIdString)
+            ->setParameter('planningYear', $planningYear)
+            ->setParameter('weekNumber', $weekNumber)
+            ->getQuery();
+        $entryQuery->setHint(Query::HINT_REFRESH, true);
+        if ($useRowLock) {
+            $entryQuery->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        }
+
+        /** @var list<EmployeeWeekEntryEntity> $existingEntries */
+        $existingEntries = $entryQuery->getResult();
+        /** @var array<string, EmployeeWeekEntryEntity> $existingByStaffId */
+        $existingByStaffId = [];
+        foreach ($existingEntries as $entryEntity) {
+            $existingByStaffId[$entryEntity->getStaffIdString()] = $entryEntity;
+        }
+
+        /** @var array<string, true> $keptStaffIds */
+        $keptStaffIds = [];
+        foreach ($week->employeeRows as $row) {
+            $staffKey = $row->staffId->toString();
+            $keptStaffIds[$staffKey] = true;
+            $daysData = $this->serializer->daysToArray($row->days);
+
+            if (isset($existingByStaffId[$staffKey])) {
+                $existingByStaffId[$staffKey]->update(
+                    weeklyWorkDaysOverride: $row->weeklyWorkDaysOverride,
+                    extraRowVisible: $row->extraRowVisible,
+                    daysData: $daysData,
+                );
+            } else {
+                $this->entityManager->persist(new EmployeeWeekEntryEntity(
+                    id: $this->idGenerator->generateUuidV7(),
+                    facilityId: $facilityId,
+                    planningYear: $planningYear,
+                    weekNumber: $weekNumber,
+                    staffId: $row->staffId,
+                    weeklyWorkDaysOverride: $row->weeklyWorkDaysOverride,
+                    extraRowVisible: $row->extraRowVisible,
+                    daysData: $daysData,
+                ));
+            }
+        }
+
+        foreach ($existingByStaffId as $staffKey => $entryEntity) {
+            if (!isset($keptStaffIds[$staffKey])) {
+                $this->entityManager->remove($entryEntity);
+            }
+        }
+    }
+
+    private function deleteWeekInternal(FacilityId $facilityId, int $planningYear, int $weekNumber): void
+    {
+        $facilityIdString = $facilityId->toString();
+        $useRowLock = !$this->isSqlitePlatform();
+
+        $existingEntryId = $this->entityManager->getConnection()->fetchOne(
+            'SELECT id FROM employee_week_entries WHERE facility_id = :facilityId AND planning_year = :planningYear AND week_number = :weekNumber',
+            [
+                'facilityId' => $facilityIdString,
+                'planningYear' => $planningYear,
+                'weekNumber' => $weekNumber,
+            ],
+        );
+
+        if ($existingEntryId !== false) {
+            $entryQuery = $this->entityManager->createQueryBuilder()
+                ->select('e')
+                ->from(EmployeeWeekEntryEntity::class, 'e')
+                ->where('e.facilityId = :facilityId')
+                ->andWhere('e.planningYear = :planningYear')
+                ->andWhere('e.weekNumber = :weekNumber')
+                ->setParameter('facilityId', $facilityIdString)
+                ->setParameter('planningYear', $planningYear)
+                ->setParameter('weekNumber', $weekNumber)
+                ->getQuery();
+            if ($useRowLock) {
+                $entryQuery->setLockMode(LockMode::PESSIMISTIC_WRITE);
+            }
+
+            /** @var list<EmployeeWeekEntryEntity> $entries */
+            $entries = $entryQuery->getResult();
+            foreach ($entries as $entry) {
+                $this->entityManager->remove($entry);
+            }
+        }
+
+        $existingWeekId = $this->entityManager->getConnection()->fetchOne(
+            'SELECT id FROM week_schedules WHERE facility_id = :facilityId AND planning_year = :planningYear AND week_number = :weekNumber',
+            [
+                'facilityId' => $facilityIdString,
+                'planningYear' => $planningYear,
+                'weekNumber' => $weekNumber,
+            ],
+        );
+
+        if ($existingWeekId !== false) {
+            $weekQuery = $this->entityManager->createQueryBuilder()
+                ->select('w')
+                ->from(WeekScheduleEntity::class, 'w')
+                ->where('w.facilityId = :facilityId')
+                ->andWhere('w.planningYear = :planningYear')
+                ->andWhere('w.weekNumber = :weekNumber')
+                ->setParameter('facilityId', $facilityIdString)
+                ->setParameter('planningYear', $planningYear)
+                ->setParameter('weekNumber', $weekNumber)
+                ->getQuery();
+            if ($useRowLock) {
+                $weekQuery->setLockMode(LockMode::PESSIMISTIC_WRITE);
+            }
+
+            /** @var list<WeekScheduleEntity> $weeks */
+            $weeks = $weekQuery->getResult();
+            foreach ($weeks as $weekEntity) {
+                $this->entityManager->remove($weekEntity);
+            }
+        }
+    }
+
+    /**
+     * @param list<StaffMemberRecord> $staffMembers
+     */
+    private function syncStaffMembersList(
         FacilityId $facilityId,
         string $facilityIdString,
         int $planningYear,
-        WorkspaceSnapshot $snapshot,
+        array $staffMembers,
     ): void {
         /** @var list<StaffMemberEntity> $existingList */
         $existingList = $this->entityManager->getRepository(StaffMemberEntity::class)->findBy([
@@ -404,7 +775,7 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
 
         /** @var array<string, true> $keptIds */
         $keptIds = [];
-        foreach ($snapshot->staffMembers as $record) {
+        foreach ($staffMembers as $record) {
             $idString = $record->id->toString();
             $keptIds[$idString] = true;
 
@@ -529,11 +900,11 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
         }
     }
 
-    private function syncAutomationConfig(
+    private function syncAutomationConfigRecord(
         FacilityId $facilityId,
         string $facilityIdString,
         int $planningYear,
-        WorkspaceSnapshot $snapshot,
+        ?AutomationConfigRecord $automationConfig,
     ): void {
         /** @var ?FacilityAutomationConfigEntity $existing */
         $existing = $this->entityManager->getRepository(FacilityAutomationConfigEntity::class)->findOneBy([
@@ -541,7 +912,7 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             'planningYear' => $planningYear,
         ]);
 
-        if ($snapshot->automationConfig === null) {
+        if ($automationConfig === null) {
             if ($existing !== null) {
                 $this->entityManager->remove($existing);
             }
@@ -549,7 +920,7 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             return;
         }
 
-        $serialized = $this->serializer->automationConfigToArray($snapshot->automationConfig);
+        $serialized = $this->serializer->automationConfigToArray($automationConfig);
         $defaultPlanningMode = $serialized['default_planning_mode'];
         $autoSchedulerJson = ($serialized['employee_profiles'] !== [] || $serialized['fairness_policy'] !== null || $serialized['day_event_templates'] !== [] || $defaultPlanningMode !== 'rules')
             ? [

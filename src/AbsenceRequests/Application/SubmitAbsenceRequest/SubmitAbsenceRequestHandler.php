@@ -26,7 +26,10 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
@@ -37,6 +40,9 @@ use App\SharedKernel\Domain\TimeRange;
 use App\SharedKernel\Domain\UserId;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 use App\ShiftPlanning\Domain\AnnualCounterType;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 
 final readonly class SubmitAbsenceRequestHandler
 {
@@ -56,6 +62,10 @@ final readonly class SubmitAbsenceRequestHandler
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?NotificationDispatcherInterface $notificationDispatcher = null,
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
+        private ?StaffSecondmentLookupInterface $secondmentLookup = null,
+        private ?EntityManagerInterface $entityManager = null,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -107,171 +117,277 @@ final readonly class SubmitAbsenceRequestHandler
             $endMinute = $hourlyRange->end->minute;
         }
 
-        $snapshotsByYear = $this->workspaceSupport->loadSnapshotsForYears($command->facilityId, $isoYears);
-        $noticesByYearWeek = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);
-
-        $resolvedCustomCode = null;
-        $resolvedCustomCodeLabel = null;
-        if ($command->type === AbsenceRequestType::CustomCode) {
-            $rawCustomCode = $command->customCode !== null ? trim($command->customCode) : '';
-            if ($rawCustomCode === '') {
-                throw new AbsenceRequestsValidationException('Bitte waehlen Sie eine gueltige Code-Vorlage aus.');
-            }
-            $primarySnapshot = $snapshotsByYear[$facility->planningYear] ?? reset($snapshotsByYear) ?: null;
-            $effectiveCatalog = $facility->effectiveScheduleCodeCatalog($primarySnapshot->scheduleCodeTemplates ?? []);
-            $customDef = $effectiveCatalog->findRequestableCustomDefinition($rawCustomCode);
-            if ($customDef === null) {
-                throw new AbsenceRequestsValidationException('Die gewaehlte Code-Vorlage ist fuer diese Einrichtung nicht als Antrag freigegeben.');
-            }
-            $resolvedCustomCode = $customDef->code;
-            $resolvedCustomCodeLabel = $customDef->fullName;
-        }
-
-        try {
-            $workdays = $this->rangeExpander->expand($command->startDateIso, $command->endDateIso, $noticesByYearWeek);
-        } catch (\InvalidArgumentException $exception) {
-            throw new AbsenceRequestsValidationException($exception->getMessage(), previous: $exception);
-        }
-
-        if ($workdays === []) {
-            throw new AbsenceRequestsValidationException('Der gewaehlte Zeitraum enthaelt keine zu planenden Werktage (Mo-Fr ausserhalb von Feiertagen).');
-        }
-
-        $this->assertNoSelfOverlap(
-            facility: $facility,
-            staffId: $linkedStaffId,
-            startDate: $startDate,
-            endDate: $endDate,
-            requestedWorkdays: $workdays,
-            snapshotsByYear: $snapshotsByYear,
-            noticesByYearWeek: $noticesByYearWeek,
-        );
-
-        $staff = $this->workspaceSupport->findStaffMember($snapshotsByYear, $linkedStaffId);
-        if ($staff === null) {
-            $fallbackSnapshots = $this->workspaceSupport->loadSnapshotsForYears($command->facilityId, [$facility->planningYear]);
-            $staff = $this->workspaceSupport->findStaffMember($fallbackSnapshots, $linkedStaffId);
-        }
-
-        $areaName = null;
-        if ($staff?->areaId !== null) {
-            foreach ($this->facilityDirectory->findAreasByFacilityId($command->facilityId) as $area) {
-                if ($area->id->equals($staff->areaId)) {
-                    $areaName = $area->name;
-                    break;
-                }
-            }
-        }
-
-        $occupied = $this->workspaceSupport->collectOccupiedAbsences(
-            facilityId: $command->facilityId,
-            fromDateIso: $command->startDateIso,
-            toDateIso: $command->endDateIso,
-            snapshotsByYear: $snapshotsByYear,
-            facilityDayNoticesByYearWeek: $noticesByYearWeek,
-        );
-
-        $ruleDefinitions = array_map(
-            static fn (AbsenceQuotaRuleEntity $rule): QuotaRuleDefinition => $rule->toDefinition(),
-            $this->quotaRuleRepository->findByFacility($command->facilityId),
-        );
-
-        $quotaResult = $this->quotaEvaluator->evaluate(
-            requestedWorkdays: $workdays,
-            requesterStaffId: $linkedStaffId,
-            requesterAreaId: $staff?->areaId,
-            requesterAreaName: $areaName,
-            existingAbsences: $occupied,
-            rules: $ruleDefinitions,
-        );
-
         $now = $this->clock->now();
 
-        try {
-            $entity = new AbsenceRequestEntity(
-                id: $this->idGenerator->generateUuidV7(),
-                facilityId: $command->facilityId,
+        $executeSubmission = function () use (
+            $command,
+            $facility,
+            $linkedStaffId,
+            $startDate,
+            $endDate,
+            $isoYears,
+            $startHour,
+            $startMinute,
+            $endHour,
+            $endMinute,
+            $hourlyRange,
+            $now,
+        ): array {
+            if ($this->entityManager !== null) {
+                $connection = $this->entityManager->getConnection();
+                if (!$connection->getDatabasePlatform() instanceof SQLitePlatform) {
+                    $connection->fetchOne(
+                        'SELECT id FROM facility WHERE id = :fid FOR UPDATE',
+                        ['fid' => $command->facilityId->toString()],
+                    );
+                }
+            }
+
+            $snapshotsByYear = $this->workspaceSupport->loadSnapshotsForYears($command->facilityId, $isoYears);
+            $noticesByYearWeek = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);
+
+            $resolvedCustomCode = null;
+            $resolvedCustomCodeLabel = null;
+            if ($command->type === AbsenceRequestType::CustomCode) {
+                $rawCustomCode = $command->customCode !== null ? trim($command->customCode) : '';
+                if ($rawCustomCode === '') {
+                    throw new AbsenceRequestsValidationException('Bitte waehlen Sie eine gueltige Code-Vorlage aus.');
+                }
+                $primarySnapshot = $snapshotsByYear[$facility->planningYear] ?? reset($snapshotsByYear) ?: null;
+                $effectiveCatalog = $facility->effectiveScheduleCodeCatalog($primarySnapshot->scheduleCodeTemplates ?? []);
+                $customDef = $effectiveCatalog->findRequestableCustomDefinition($rawCustomCode);
+                if ($customDef === null) {
+                    throw new AbsenceRequestsValidationException('Die gewaehlte Code-Vorlage ist fuer diese Einrichtung nicht als Antrag freigegeben.');
+                }
+                $resolvedCustomCode = $customDef->code;
+                $resolvedCustomCodeLabel = $customDef->fullName;
+            }
+
+            try {
+                $workdays = $this->rangeExpander->expand($command->startDateIso, $command->endDateIso, $noticesByYearWeek);
+            } catch (\InvalidArgumentException $exception) {
+                throw new AbsenceRequestsValidationException($exception->getMessage(), previous: $exception);
+            }
+
+            if ($workdays === []) {
+                throw new AbsenceRequestsValidationException('Der gewaehlte Zeitraum enthaelt keine zu planenden Werktage (Mo-Fr ausserhalb von Feiertagen).');
+            }
+
+            if ($this->secondmentLookup !== null) {
+                $outgoingSecondments = $this->secondmentLookup->findActiveForSourceFacilityInRange(
+                    $facility->id,
+                    $command->startDateIso,
+                    $command->endDateIso,
+                );
+                $staffKey = $linkedStaffId->toString();
+                foreach ($outgoingSecondments as $secondment) {
+                    if ($secondment->staffId !== $staffKey) {
+                        continue;
+                    }
+                    foreach ($workdays as $slot) {
+                        if ($secondment->coversDate($slot->dateIso)) {
+                            $dateGerman = WorkdayRangeExpander::parseIsoDate($slot->dateIso, 'Datum')->format('d.m.Y');
+                            throw new AbsenceRequestsValidationException(sprintf('Am %s besteht eine aktive Abordnung in eine andere Einrichtung. Ein Abwesenheitsantrag in der Stamm-Einrichtung ist fuer diesen Zeitraum nicht moeglich.', $dateGerman));
+                        }
+                    }
+                }
+            }
+
+            $this->assertNoSelfOverlap(
+                facility: $facility,
                 staffId: $linkedStaffId,
-                requestedByUserId: $command->actor->getActorUserId(),
-                type: $command->type,
                 startDate: $startDate,
                 endDate: $endDate,
-                startHour: $startHour,
-                startMinute: $startMinute,
-                endHour: $endHour,
-                endMinute: $endMinute,
-                employeeNote: $command->employeeNote,
-                quotaExceededAtSubmission: $quotaResult->hasQuotaConflict,
-                quotaWarningSummary: $quotaResult->warningSummary,
-                createdAt: $now,
-                customCode: $resolvedCustomCode,
-                customCodeLabel: $resolvedCustomCodeLabel,
-            );
-        } catch (\InvalidArgumentException $exception) {
-            throw new AbsenceRequestsValidationException($exception->getMessage(), previous: $exception);
-        }
-
-        $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $linkedStaffId) ?? false;
-
-        // Optional facility auto-approval for hourly overtime reduction when no quota conflict exists
-        // Disabled whenever the facility lead approval chain applies to this requester.
-        if (
-            !$requiresLeadApproval
-            && $command->type === AbsenceRequestType::OvertimeReductionHourly
-            && $facility->autoApproveHourlyOvertimeReduction
-            && !$quotaResult->hasQuotaConflict
-        ) {
-            $entity->approve(
-                decidedByUserId: null,
-                decidedByDisplayName: self::AUTO_APPROVE_DISPLAY_NAME,
-                decidedAt: $now,
-            );
-
-            $this->workspaceSupport->applyWorkdaysToSnapshots(
+                requestedWorkdays: $workdays,
                 snapshotsByYear: $snapshotsByYear,
-                staffId: $linkedStaffId,
-                workdays: $workdays,
-                type: $command->type,
-                hourlyWindow: $hourlyRange,
+                noticesByYearWeek: $noticesByYearWeek,
             );
-        }
 
-        $this->absenceRequestRepository->save($entity);
+            $staff = $this->workspaceSupport->findStaffMember($snapshotsByYear, $linkedStaffId);
+            if ($staff === null) {
+                $fallbackSnapshots = $this->workspaceSupport->loadSnapshotsForYears($command->facilityId, [$facility->planningYear]);
+                $staff = $this->workspaceSupport->findStaffMember($fallbackSnapshots, $linkedStaffId);
+            }
 
-        if ($requiresLeadApproval && $this->notificationDispatcher !== null) {
-            $assignedApproverIds = $this->leadApprovalPolicy->assignedApproverUserIds($facility->id);
-            $isEmergencyFallback = $assignedApproverIds === [];
-            $recipientIds = $isEmergencyFallback
-                ? $this->leadApprovalPolicy->emergencyFallbackAdminUserIds()
-                : $this->mergeOptInAdmins($assignedApproverIds);
-            $requesterUserId = $command->actor->getActorUserId();
-            $staffName = $staff->displayName ?? $command->actor->getDisplayName();
-            $dateRange = $entity->getStartDateIso() === $entity->getEndDateIso()
-                ? $entity->getStartDate()->format('d.m.Y')
-                : sprintf('%s - %s', $entity->getStartDate()->format('d.m.Y'), $entity->getEndDate()->format('d.m.Y'));
-            $fallbackSuffix = $isEmergencyFallback
-                ? ' Hinweis: Aktuell ist kein aktiver Freigeber zugewiesen (Notfall-Fallback).'
-                : '';
+            $areaName = null;
+            if ($staff?->areaId !== null) {
+                foreach ($this->facilityDirectory->findAreasByFacilityId($command->facilityId) as $area) {
+                    if ($area->id->equals($staff->areaId)) {
+                        $areaName = $area->name;
+                        break;
+                    }
+                }
+            }
 
-            foreach ($recipientIds as $recipientUserId) {
-                if ($recipientUserId->equals($requesterUserId)) {
-                    continue;
+            $occupied = $this->workspaceSupport->collectOccupiedAbsences(
+                facilityId: $command->facilityId,
+                fromDateIso: $command->startDateIso,
+                toDateIso: $command->endDateIso,
+                snapshotsByYear: $snapshotsByYear,
+                facilityDayNoticesByYearWeek: $noticesByYearWeek,
+            );
+
+            $ruleDefinitions = array_map(
+                static fn (AbsenceQuotaRuleEntity $rule): QuotaRuleDefinition => $rule->toDefinition(),
+                $this->quotaRuleRepository->findByFacility($command->facilityId),
+            );
+
+            $quotaResult = $this->quotaEvaluator->evaluate(
+                requestedWorkdays: $workdays,
+                requesterStaffId: $linkedStaffId,
+                requesterAreaId: $staff?->areaId,
+                requesterAreaName: $areaName,
+                existingAbsences: $occupied,
+                rules: $ruleDefinitions,
+            );
+
+            try {
+                $entity = new AbsenceRequestEntity(
+                    id: $this->idGenerator->generateUuidV7(),
+                    facilityId: $command->facilityId,
+                    staffId: $linkedStaffId,
+                    requestedByUserId: $command->actor->getActorUserId(),
+                    type: $command->type,
+                    startDate: $startDate,
+                    endDate: $endDate,
+                    startHour: $startHour,
+                    startMinute: $startMinute,
+                    endHour: $endHour,
+                    endMinute: $endMinute,
+                    employeeNote: $command->employeeNote,
+                    quotaExceededAtSubmission: $quotaResult->hasQuotaConflict,
+                    quotaWarningSummary: $quotaResult->warningSummary,
+                    createdAt: $now,
+                    customCode: $resolvedCustomCode,
+                    customCodeLabel: $resolvedCustomCodeLabel,
+                );
+            } catch (\InvalidArgumentException $exception) {
+                throw new AbsenceRequestsValidationException($exception->getMessage(), previous: $exception);
+            }
+
+            $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $linkedStaffId) ?? false;
+
+            // Optional facility auto-approval for hourly overtime reduction when no quota conflict exists
+            // Disabled whenever the facility lead approval chain applies to this requester.
+            if (
+                !$requiresLeadApproval
+                && $command->type === AbsenceRequestType::OvertimeReductionHourly
+                && $facility->autoApproveHourlyOvertimeReduction
+                && !$quotaResult->hasQuotaConflict
+            ) {
+                $entity->approve(
+                    decidedByUserId: null,
+                    decidedByDisplayName: self::AUTO_APPROVE_DISPLAY_NAME,
+                    decidedAt: $now,
+                );
+
+                $this->workspaceSupport->applyWorkdaysToSnapshots(
+                    snapshotsByYear: $snapshotsByYear,
+                    staffId: $linkedStaffId,
+                    workdays: $workdays,
+                    type: $command->type,
+                    hourlyWindow: $hourlyRange,
+                );
+            }
+
+            $this->absenceRequestRepository->save($entity);
+
+            return [$entity, $staff, $requiresLeadApproval];
+        };
+
+        if ($this->entityManager !== null) {
+            $connection = $this->entityManager->getConnection();
+            $connection->beginTransaction();
+
+            try {
+                /** @var array{0: AbsenceRequestEntity, 1: ?StaffMemberRecord, 2: bool} $committed */
+                $committed = $executeSubmission();
+                $this->entityManager->flush();
+                $connection->commit();
+            } catch (\Throwable $exception) {
+                if ($connection->isTransactionActive()) {
+                    $connection->rollBack();
                 }
 
-                $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
-                    recipientUserId: $recipientUserId,
-                    facilityId: $facility->id,
-                    type: $isEmergencyFallback ? NotificationType::LeadApprovalEmergencyFallback : NotificationType::AbsenceRequestSubmitted,
-                    title: sprintf('Leitungs-Antrag eingegangen: %s (%s)', $staffName, $dateRange),
-                    body: sprintf(
-                        '%s (Einrichtungsleitung) hat einen Antrag (%s, %s) zur Freigabe eingereicht.%s',
-                        $staffName,
-                        $entity->getEffectiveLabel(),
-                        $dateRange,
-                        $fallbackSuffix,
-                    ),
-                    actionUrl: sprintf('/facilities/%s/requests?tab=approvals', $facility->id->toString()),
-                ));
+                throw $exception;
+            }
+        } else {
+            /** @var array{0: AbsenceRequestEntity, 1: ?StaffMemberRecord, 2: bool} $committed */
+            $committed = $executeSubmission();
+        }
+
+        [$entity, $staff, $requiresLeadApproval] = $committed;
+
+        if ($entity->getStatus() === AbsenceRequestStatus::Approved && $this->signatureChangeNotifier !== null) {
+            try {
+                $cursor = $entity->getStartDate()->modify('first day of this month');
+                $endMonth = $entity->getEndDate()->modify('first day of this month');
+                while ($cursor <= $endMonth) {
+                    $this->signatureChangeNotifier->notifyMonthDataChanged(
+                        facilityId: $facility->id,
+                        staffId: $entity->getStaffId(),
+                        year: (int) $cursor->format('Y'),
+                        month: (int) $cursor->format('n'),
+                        source: 'absence_requests.absence_auto_approved',
+                        actor: $command->actor,
+                        metadata: [
+                            'absence_request_id' => $entity->getId(),
+                            'start_date' => $entity->getStartDateIso(),
+                            'end_date' => $entity->getEndDateIso(),
+                            'auto_approved' => true,
+                        ],
+                    );
+                    $cursor = $cursor->modify('+1 month');
+                }
+            } catch (\Throwable $exception) {
+                $this->logger?->error('Post-commit signature change notification failed after auto-approved absence: {message}', [
+                    'requestId' => $entity->getId(),
+                    'message' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        if ($requiresLeadApproval && $this->leadApprovalPolicy !== null && $this->notificationDispatcher !== null) {
+            try {
+                $assignedApproverIds = $this->leadApprovalPolicy->assignedApproverUserIds($facility->id);
+                $isEmergencyFallback = $assignedApproverIds === [];
+                $recipientIds = $isEmergencyFallback
+                    ? $this->leadApprovalPolicy->emergencyFallbackAdminUserIds()
+                    : $this->mergeOptInAdmins($assignedApproverIds);
+                $requesterUserId = $command->actor->getActorUserId();
+                $staffName = $staff->displayName ?? $command->actor->getDisplayName();
+                $dateRange = $entity->getStartDateIso() === $entity->getEndDateIso()
+                    ? $entity->getStartDate()->format('d.m.Y')
+                    : sprintf('%s - %s', $entity->getStartDate()->format('d.m.Y'), $entity->getEndDate()->format('d.m.Y'));
+                $fallbackSuffix = $isEmergencyFallback
+                    ? ' Hinweis: Aktuell ist kein aktiver Freigeber zugewiesen (Notfall-Fallback).'
+                    : '';
+
+                foreach ($recipientIds as $recipientUserId) {
+                    if ($recipientUserId->equals($requesterUserId)) {
+                        continue;
+                    }
+
+                    $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
+                        recipientUserId: $recipientUserId,
+                        facilityId: $facility->id,
+                        type: $isEmergencyFallback ? NotificationType::LeadApprovalEmergencyFallback : NotificationType::AbsenceRequestSubmitted,
+                        title: sprintf('Leitungs-Antrag eingegangen: %s (%s)', $staffName, $dateRange),
+                        body: sprintf(
+                            '%s (Einrichtungsleitung) hat einen Antrag (%s, %s) zur Freigabe eingereicht.%s',
+                            $staffName,
+                            $entity->getEffectiveLabel(),
+                            $dateRange,
+                            $fallbackSuffix,
+                        ),
+                        actionUrl: sprintf('/facilities/%s/requests?tab=approvals', $facility->id->toString()),
+                    ));
+                }
+            } catch (\Throwable $exception) {
+                $this->logger?->error('Post-commit notification dispatch failed after absence submission: {message}', [
+                    'requestId' => $entity->getId(),
+                    'message' => $exception->getMessage(),
+                ]);
             }
         }
 

@@ -8,6 +8,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\FairnessPolicyRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 
@@ -17,6 +18,7 @@ final readonly class SaveFairnessPolicyHandler
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private IdGeneratorInterface $idGenerator,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -53,7 +55,14 @@ final readonly class SaveFairnessPolicyHandler
         );
 
         $config = $snapshot->automationConfig ?? AutomationConfigRecord::withDefaultShiftTypes($this->idGenerator);
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withFairnessPolicy($policy)));
+        $updatedConfig = $config->withFairnessPolicy($policy);
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveAutomationConfig($facility->id, $facility->planningYear, $updatedConfig);
+        } else {
+            $this->workspaceRepository->save($snapshot->withAutomationConfig($updatedConfig));
+        }
 
         return $policy;
     }

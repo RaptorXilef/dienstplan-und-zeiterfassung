@@ -291,7 +291,7 @@ final class Version20261214120000 extends AbstractMigration
                     UNIQUE INDEX uniq_facility_types_code (code),
                     INDEX idx_facility_types_sort (sort_order, name),
                     PRIMARY KEY (id)
-                ) DEFAULT CHARACTER SET utf8mb4
+                ) DEFAULT CHARACTER SET utf8mb4 ENGINE = InnoDB
             SQL);
             $this->seedFacilityTypes();
         }

@@ -12,6 +12,8 @@ interface AbsenceRequestRepositoryInterface
 {
     public function findById(string $id): ?AbsenceRequestEntity;
 
+    public function findByIdForUpdate(string $id): ?AbsenceRequestEntity;
+
     /**
      * @return list<AbsenceRequestEntity>
      */

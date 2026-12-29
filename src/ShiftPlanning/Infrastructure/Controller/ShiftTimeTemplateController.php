@@ -10,6 +10,7 @@ use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\ShiftTimeTemplateMode;
 use App\Contracts\Workspace\ShiftTimeTemplateRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
@@ -31,6 +32,7 @@ final class ShiftTimeTemplateController extends AbstractController
         private readonly FacilityShiftTimeTemplatesUpdaterInterface $facilityTemplatesUpdater,
         private readonly PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private readonly IdGeneratorInterface $idGenerator,
+        private readonly ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -183,7 +185,13 @@ final class ShiftTimeTemplateController extends AbstractController
         try {
             $updatedTemplates = $this->upsertTemplate($targetStaff->shiftTimeTemplates, $payload);
             $updatedStaffList = $this->replaceStaffTemplatesInSnapshot($snapshot, $parsedStaffId, $updatedTemplates);
-            $this->workspaceRepository->save($snapshot->withStaffMembers($updatedStaffList));
+            $scopedWriter = $this->scopedWorkspaceWriter
+                ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+            if ($scopedWriter !== null) {
+                $scopedWriter->saveStaffMembers($parsedFacilityId, $year, $updatedStaffList);
+            } else {
+                $this->workspaceRepository->save($snapshot->withStaffMembers($updatedStaffList));
+            }
         } catch (\InvalidArgumentException $exception) {
             return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
@@ -265,7 +273,13 @@ final class ShiftTimeTemplateController extends AbstractController
 
         $normalized = ShiftTimeTemplateRecord::normalizeList($remaining);
         $updatedStaffList = $this->replaceStaffTemplatesInSnapshot($snapshot, $parsedStaffId, $normalized);
-        $this->workspaceRepository->save($snapshot->withStaffMembers($updatedStaffList));
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveStaffMembers($parsedFacilityId, $year, $updatedStaffList);
+        } else {
+            $this->workspaceRepository->save($snapshot->withStaffMembers($updatedStaffList));
+        }
 
         return new JsonResponse([
             'ok' => true,

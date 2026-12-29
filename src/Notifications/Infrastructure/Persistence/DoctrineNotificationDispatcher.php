@@ -13,6 +13,7 @@ use App\Notifications\Infrastructure\Mail\NotificationEmailBridge;
 use App\Notifications\Infrastructure\Persistence\Entity\NotificationEntity;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
+use Psr\Log\LoggerInterface;
 
 final readonly class DoctrineNotificationDispatcher implements ReportingNotificationDispatcherInterface, MarkReferencedNotificationsReadInterface
 {
@@ -21,6 +22,7 @@ final readonly class DoctrineNotificationDispatcher implements ReportingNotifica
         private IdGeneratorInterface $idGenerator,
         private ClockInterface $clock,
         private ?NotificationEmailBridge $emailBridge = null,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -52,13 +54,29 @@ final readonly class DoctrineNotificationDispatcher implements ReportingNotifica
             );
         }
 
-        $this->notificationRepository->saveAll($entities);
+        try {
+            $this->notificationRepository->saveAll($entities);
+        } catch (\Throwable $exception) {
+            $this->logger?->warning('Failed to persist in-app notifications after business commit: {message}', [
+                'count' => count($entities),
+                'message' => $exception->getMessage(),
+            ]);
+
+            return new NotificationDispatchReport(0, 0);
+        }
 
         $emailsDelivered = 0;
         if ($this->emailBridge !== null) {
             foreach ($items as $item) {
-                if ($this->emailBridge->deliverForItem($item)) {
-                    ++$emailsDelivered;
+                try {
+                    if ($this->emailBridge->deliverForItem($item)) {
+                        ++$emailsDelivered;
+                    }
+                } catch (\Throwable $exception) {
+                    $this->logger?->warning('Failed to queue/deliver notification email for recipient {recipientId}: {message}', [
+                        'recipientId' => $item->recipientUserId->toString(),
+                        'message' => $exception->getMessage(),
+                    ]);
                 }
             }
         }

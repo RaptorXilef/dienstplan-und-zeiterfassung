@@ -9,6 +9,7 @@ use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Workspace\InactivePeriodRecord;
 use App\Contracts\Workspace\InactivePeriodType;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\AreaId;
@@ -25,6 +26,7 @@ final readonly class UpdateStaffMemberHandler
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private ?ClockInterface $clock = null,
         private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -112,7 +114,13 @@ final readonly class UpdateStaffMemberHandler
             throw StaffMemberNotFoundException::withId($command->staffId);
         }
 
-        $this->workspaceRepository->save($snapshot->withStaffMembers($updatedStaff));
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveStaffMembers($facility->id, $facility->planningYear, $updatedStaff);
+        } else {
+            $this->workspaceRepository->save($snapshot->withStaffMembers($updatedStaff));
+        }
 
         if ($this->affectsSignedTimesheets($previousRecord, $updatedRecord)) {
             $this->signatureChangeNotifier?->notifyStaffSignedMonthsChanged(

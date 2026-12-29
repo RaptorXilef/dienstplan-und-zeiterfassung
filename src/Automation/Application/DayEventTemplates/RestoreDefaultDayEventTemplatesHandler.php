@@ -8,6 +8,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEventTemplateRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
@@ -18,6 +19,7 @@ final readonly class RestoreDefaultDayEventTemplatesHandler
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private IdGeneratorInterface $idGenerator,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -41,7 +43,14 @@ final readonly class RestoreDefaultDayEventTemplatesHandler
             fn (): string => $this->idGenerator->generateUuidV7(),
         );
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withDayEventTemplates($defaults)));
+        $updatedConfig = $config->withDayEventTemplates($defaults);
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveAutomationConfig($facility->id, $facility->planningYear, $updatedConfig);
+        } else {
+            $this->workspaceRepository->save($snapshot->withAutomationConfig($updatedConfig));
+        }
 
         return $defaults;
     }

@@ -16,6 +16,7 @@ use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningCellState;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffSecondmentLookupInterface;
@@ -61,6 +62,7 @@ final readonly class SaveWeekScheduleHandler
         private ?StaffSecondmentLookupInterface $secondmentLookup = null,
         private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
         private ?WeekScopedWorkspaceRepositoryInterface $weekScopedRepository = null,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -274,10 +276,22 @@ final readonly class SaveWeekScheduleHandler
         }
 
         $updatedSnapshot = $snapshot->withWeeks($updatedWeeks);
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
         $weekWriter = $this->weekScopedRepository
+            ?? $scopedWriter
             ?? ($this->workspaceRepository instanceof WeekScopedWorkspaceRepositoryInterface ? $this->workspaceRepository : null);
 
-        if ($weekWriter !== null && !$resolved['usedRosterFallback']) {
+        if ($resolved['usedRosterFallback'] && $scopedWriter !== null) {
+            $scopedWriter->saveWeekWithRosterFallback(
+                facilityId: $command->facilityId,
+                planningYear: $command->year,
+                week: $updatedWeekRecord,
+                shouldPersistWeek: $shouldPersistWeek,
+                fallbackStaffMembers: $updatedSnapshot->staffMembers,
+                fallbackAutomationConfig: $updatedSnapshot->automationConfig,
+            );
+        } elseif ($weekWriter !== null && !$resolved['usedRosterFallback']) {
             if ($shouldPersistWeek) {
                 $weekWriter->saveWeek($command->facilityId, $command->year, $updatedWeekRecord);
             } else {

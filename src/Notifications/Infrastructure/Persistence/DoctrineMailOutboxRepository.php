@@ -40,29 +40,47 @@ final readonly class DoctrineMailOutboxRepository implements MailOutboxRepositor
     public function reclaimStaleLocks(\DateTimeImmutable $staleBefore, ?string $mailConfigId = null): int
     {
         $connection = $this->entityManager->getConnection();
-        $sql = 'UPDATE mail_outbox SET status = :pending, locked_at = NULL, last_error = :reason WHERE status = :processing AND locked_at IS NOT NULL AND locked_at < :staleBefore';
-        $params = [
+        $staleBeforeFormatted = $staleBefore->format(self::DATETIME_FORMAT);
+
+        // First permanently fail stale processing rows that have already reached max_attempts (poison-message cap)
+        $exhaustedSql = 'UPDATE mail_outbox SET status = :failed, locked_at = NULL, last_error = :reason WHERE status = :processing AND locked_at IS NOT NULL AND locked_at < :staleBefore AND attempts >= max_attempts';
+        $exhaustedParams = [
+            'failed' => MailOutboxStatus::Failed->value,
+            'processing' => MailOutboxStatus::Processing->value,
+            'staleBefore' => $staleBeforeFormatted,
+            'reason' => 'Maximale Zustellversuche nach wiederholtem Timeout erreicht.',
+        ];
+        if ($mailConfigId !== null) {
+            $exhaustedSql .= ' AND mail_config_id = :configId';
+            $exhaustedParams['configId'] = $mailConfigId;
+        }
+        $exhaustedCount = (int) $connection->executeStatement($exhaustedSql, $exhaustedParams);
+
+        // Then reclaim remaining stale rows that still have attempts left
+        $reclaimSql = 'UPDATE mail_outbox SET status = :pending, locked_at = NULL, last_error = :reason WHERE status = :processing AND locked_at IS NOT NULL AND locked_at < :staleBefore AND attempts < max_attempts';
+        $reclaimParams = [
             'pending' => MailOutboxStatus::Pending->value,
             'processing' => MailOutboxStatus::Processing->value,
-            'staleBefore' => $staleBefore->format(self::DATETIME_FORMAT),
+            'staleBefore' => $staleBeforeFormatted,
             'reason' => 'Lock nach Timeout automatisch freigegeben.',
         ];
-
         if ($mailConfigId !== null) {
-            $sql .= ' AND mail_config_id = :configId';
-            $params['configId'] = $mailConfigId;
+            $reclaimSql .= ' AND mail_config_id = :configId';
+            $reclaimParams['configId'] = $mailConfigId;
         }
+        $reclaimedCount = (int) $connection->executeStatement($reclaimSql, $reclaimParams);
 
-        return (int) $connection->executeStatement($sql, $params);
+        return $exhaustedCount + $reclaimedCount;
     }
 
     public function countSentSince(string $mailConfigId, \DateTimeImmutable $since): int
     {
         $count = $this->entityManager->getConnection()->fetchOne(
-            'SELECT COUNT(*) FROM mail_outbox WHERE mail_config_id = :configId AND status = :sent AND sent_at IS NOT NULL AND sent_at >= :since',
+            'SELECT COUNT(*) FROM mail_outbox WHERE mail_config_id = :configId AND ((status = :sent AND sent_at IS NOT NULL AND sent_at >= :since) OR (status = :processing AND locked_at IS NOT NULL AND locked_at >= :since))',
             [
                 'configId' => $mailConfigId,
                 'sent' => MailOutboxStatus::Sent->value,
+                'processing' => MailOutboxStatus::Processing->value,
                 'since' => $since->format(self::DATETIME_FORMAT),
             ],
         );
@@ -119,7 +137,7 @@ final readonly class DoctrineMailOutboxRepository implements MailOutboxRepositor
     public function tryClaimForProcessing(string $id, \DateTimeImmutable $lockedAt): bool
     {
         $affected = $this->entityManager->getConnection()->executeStatement(
-            'UPDATE mail_outbox SET status = :processing, locked_at = :lockedAt WHERE id = :id AND status = :pending',
+            'UPDATE mail_outbox SET status = :processing, locked_at = :lockedAt, attempts = attempts + 1 WHERE id = :id AND status = :pending',
             [
                 'processing' => MailOutboxStatus::Processing->value,
                 'lockedAt' => $lockedAt->format(self::DATETIME_FORMAT),
@@ -129,6 +147,19 @@ final readonly class DoctrineMailOutboxRepository implements MailOutboxRepositor
         );
 
         return (int) $affected === 1;
+    }
+
+    public function markEntryFailedById(string $id, string $sanitizedError): void
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE mail_outbox SET status = :failed, locked_at = NULL, last_error = :reason WHERE id = :id',
+            [
+                'failed' => MailOutboxStatus::Failed->value,
+                'reason' => mb_substr(trim($sanitizedError), 0, 500),
+                'id' => $id,
+            ],
+        );
+        $this->entityManager->clear();
     }
 
     public function failPendingForConfig(string $mailConfigId, string $sanitizedReason): int

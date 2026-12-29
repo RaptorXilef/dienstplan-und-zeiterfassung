@@ -10,6 +10,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\TimeOfDay;
@@ -21,6 +22,7 @@ final readonly class SaveEmployeeSchedulingProfileHandler
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private IdGeneratorInterface $idGenerator,
         private AutomationAccessPolicy $accessPolicy = new AutomationAccessPolicy(),
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -96,7 +98,14 @@ final readonly class SaveEmployeeSchedulingProfileHandler
             $updatedProfiles[] = $profile;
         }
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withEmployeeProfiles($updatedProfiles)));
+        $updatedConfig = $config->withEmployeeProfiles($updatedProfiles);
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveAutomationConfig($facility->id, $facility->planningYear, $updatedConfig);
+        } else {
+            $this->workspaceRepository->save($snapshot->withAutomationConfig($updatedConfig));
+        }
 
         return $profile;
     }

@@ -12,6 +12,8 @@ interface TimeCorrectionRequestRepositoryInterface
 {
     public function findById(string $id): ?TimeCorrectionRequestEntity;
 
+    public function findByIdForUpdate(string $id): ?TimeCorrectionRequestEntity;
+
     /**
      * @return list<TimeCorrectionRequestEntity>
      */

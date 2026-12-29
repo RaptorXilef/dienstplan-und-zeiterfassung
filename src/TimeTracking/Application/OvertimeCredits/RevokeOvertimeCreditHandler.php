@@ -21,6 +21,7 @@ use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
 use App\TimeTracking\Application\TimeTrackingAccessDeniedException;
 use App\TimeTracking\Application\TimeTrackingNotFoundException;
 use App\TimeTracking\Domain\OvertimeCreditPolicy;
+use Psr\Log\LoggerInterface;
 
 final readonly class RevokeOvertimeCreditHandler
 {
@@ -35,6 +36,7 @@ final readonly class RevokeOvertimeCreditHandler
         private OvertimeCreditPolicy $policy = new OvertimeCreditPolicy(),
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -73,38 +75,59 @@ final readonly class RevokeOvertimeCreditHandler
 
         $this->overtimeCreditRepository->save($revoked);
 
-        $this->signatureChangeNotifier?->notifyMonthDataChanged(
-            facilityId: $facility->id,
-            staffId: $targetStaffId,
-            year: $revoked->calendarYear(),
-            month: $revoked->calendarMonth(),
-            source: 'time_tracking.overtime_credit_revoked',
-            actor: $command->actor,
-            metadata: [
-                'overtime_credit_id' => $revoked->id,
-                'credit_date' => $revoked->creditDate,
-            ],
-        );
+        try {
+            $this->signatureChangeNotifier?->notifyMonthDataChanged(
+                facilityId: $facility->id,
+                staffId: $targetStaffId,
+                year: $revoked->calendarYear(),
+                month: $revoked->calendarMonth(),
+                source: 'time_tracking.overtime_credit_revoked',
+                actor: $command->actor,
+                metadata: [
+                    'overtime_credit_id' => $revoked->id,
+                    'credit_date' => $revoked->creditDate,
+                ],
+            );
+        } catch (\Throwable $exception) {
+            $this->logger?->error('Post-commit signature change notification failed after overtime credit revoke: {message}', [
+                'creditId' => $revoked->id,
+                'message' => $exception->getMessage(),
+            ]);
+        }
 
-        $this->auditRecorder?->recordAuditEvent(
-            actor: $command->actor,
-            action: 'overtime_credit.revoked',
-            targetType: 'overtime_credit',
-            targetId: $revoked->id,
-            metadata: [
-                'facility_id' => $revoked->facilityId,
-                'staff_id' => $revoked->staffId,
-                'credit_date' => $revoked->creditDate,
-                'minutes' => $revoked->minutes,
-                'revocation_reason' => $revoked->revocationReason,
-            ],
-        );
+        try {
+            $this->auditRecorder?->recordAuditEvent(
+                actor: $command->actor,
+                action: 'overtime_credit.revoked',
+                targetType: 'overtime_credit',
+                targetId: $revoked->id,
+                metadata: [
+                    'facility_id' => $revoked->facilityId,
+                    'staff_id' => $revoked->staffId,
+                    'credit_date' => $revoked->creditDate,
+                    'minutes' => $revoked->minutes,
+                    'revocation_reason' => $revoked->revocationReason,
+                ],
+            );
+        } catch (\Throwable $exception) {
+            $this->logger?->error('Post-commit audit logging failed after overtime credit revoke: {message}', [
+                'creditId' => $revoked->id,
+                'message' => $exception->getMessage(),
+            ]);
+        }
 
-        $this->notifyEmployee(
-            facilityId: $facility->id,
-            record: $revoked,
-            timeTrackingAvailable: $facility->timeTrackingEnabled,
-        );
+        try {
+            $this->notifyEmployee(
+                facilityId: $facility->id,
+                record: $revoked,
+                timeTrackingAvailable: $facility->timeTrackingEnabled,
+            );
+        } catch (\Throwable $exception) {
+            $this->logger?->error('Post-commit notification dispatch failed after overtime credit revoke: {message}', [
+                'creditId' => $revoked->id,
+                'message' => $exception->getMessage(),
+            ]);
+        }
 
         return $revoked;
     }

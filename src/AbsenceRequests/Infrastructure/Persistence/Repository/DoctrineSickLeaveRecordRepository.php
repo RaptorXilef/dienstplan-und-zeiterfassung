@@ -9,8 +9,11 @@ use App\AbsenceRequests\Domain\SickLeaveType;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 
 final readonly class DoctrineSickLeaveRecordRepository implements SickLeaveRecordRepositoryInterface
 {
@@ -22,6 +25,25 @@ final readonly class DoctrineSickLeaveRecordRepository implements SickLeaveRecor
     public function findById(string $id): ?SickLeaveRecordEntity
     {
         return $this->entityManager->find(SickLeaveRecordEntity::class, $id);
+    }
+
+    public function findByIdForUpdate(string $id): ?SickLeaveRecordEntity
+    {
+        $query = $this->entityManager->createQueryBuilder()
+            ->select('s')
+            ->from(SickLeaveRecordEntity::class, 's')
+            ->where('s.id = :id')
+            ->setParameter('id', $id)
+            ->getQuery();
+        $query->setHint(Query::HINT_REFRESH, true);
+        if (!$this->entityManager->getConnection()->getDatabasePlatform() instanceof SQLitePlatform) {
+            $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        }
+
+        /** @var ?SickLeaveRecordEntity $entity */
+        $entity = $query->getOneOrNullResult();
+
+        return $entity;
     }
 
     public function findByFacilityAndStaff(FacilityId $facilityId, StaffId $staffId): array

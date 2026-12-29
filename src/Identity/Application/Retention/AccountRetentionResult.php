@@ -18,6 +18,8 @@ final readonly class AccountRetentionResult
         public int $scheduledExitCount,
         public int $pendingDeletionCount,
         public array $previewItems = [],
+        public bool $skippedDueToLock = false,
+        public int $failedCount = 0,
     ) {
     }
 }

@@ -20,6 +20,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Table(name: 'staff_members')]
 #[ORM\UniqueConstraint(name: 'uniq_staff_members_facility_year_staff', columns: ['facility_id', 'planning_year', 'staff_id'])]
 #[ORM\Index(name: 'idx_staff_members_facility_year_sort', columns: ['facility_id', 'planning_year', 'sort_order'])]
+#[ORM\Index(name: 'idx_staff_members_staff_year', columns: ['staff_id', 'planning_year'])]
 class StaffMemberEntity
 {
     #[ORM\Id]

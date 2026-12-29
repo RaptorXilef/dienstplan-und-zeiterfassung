@@ -17,6 +17,7 @@ use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\RollingRulePeriod;
 use App\Contracts\Workspace\RulePriority;
 use App\Contracts\Workspace\RuleTemplateRecord;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\FacilityId;
@@ -32,6 +33,7 @@ final readonly class RuleTemplateService
         private IdGeneratorInterface $idGenerator,
         private EffectiveEmployeeRulesResolver $rulesResolver = new EffectiveEmployeeRulesResolver(),
         private AutomationAccessPolicy $accessPolicy = new AutomationAccessPolicy(),
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -181,7 +183,14 @@ final readonly class RuleTemplateService
                 }
             }
             if ($profilesChanged) {
-                $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withEmployeeProfiles($prunedProfiles)));
+                $updatedConfig = $config->withEmployeeProfiles($prunedProfiles);
+                $scopedWriter = $this->scopedWorkspaceWriter
+                    ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+                if ($scopedWriter !== null) {
+                    $scopedWriter->saveAutomationConfig($facility->id, $facility->planningYear, $updatedConfig);
+                } else {
+                    $this->workspaceRepository->save($snapshot->withAutomationConfig($updatedConfig));
+                }
             }
         }
 
@@ -280,7 +289,14 @@ final readonly class RuleTemplateService
             $updatedProfiles[] = $updatedProfile;
         }
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withEmployeeProfiles($updatedProfiles)));
+        $updatedConfig = $config->withEmployeeProfiles($updatedProfiles);
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveAutomationConfig($facility->id, $facility->planningYear, $updatedConfig);
+        } else {
+            $this->workspaceRepository->save($snapshot->withAutomationConfig($updatedConfig));
+        }
 
         $shiftTypesById = [];
         foreach ($config->shiftTypes as $shiftType) {

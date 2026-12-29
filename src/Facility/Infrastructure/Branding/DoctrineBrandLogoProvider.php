@@ -15,11 +15,16 @@ use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 use App\Facility\Infrastructure\Storage\BrandLogoStorageService;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
+use Doctrine\ORM\Events;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
-final class DoctrineBrandLogoProvider implements BrandLogoProviderInterface
+#[AsDoctrineListener(event: Events::onClear)]
+#[AsDoctrineListener(event: Events::postFlush)]
+final class DoctrineBrandLogoProvider implements BrandLogoProviderInterface, ResetInterface
 {
     private const array FACILITY_ID_FROM_ID_ROUTES = [
         'app_facility_settings',
@@ -59,6 +64,25 @@ final class DoctrineBrandLogoProvider implements BrandLogoProviderInterface
         private readonly BrandLogoStorageService $logoStorage,
         private readonly UrlGeneratorInterface $urlGenerator,
     ) {
+    }
+
+    public function reset(): void
+    {
+        $this->cachedRequestObjectId = null;
+        $this->resolvedCurrentWeb = null;
+        $this->resolvedCurrentPdf = null;
+        $this->facilityCache = [];
+        $this->carrierCache = [];
+    }
+
+    public function onClear(): void
+    {
+        $this->reset();
+    }
+
+    public function postFlush(): void
+    {
+        $this->reset();
     }
 
     public function forFacilityId(FacilityId $facilityId, bool $includeDataUri = false): BrandLogoContext

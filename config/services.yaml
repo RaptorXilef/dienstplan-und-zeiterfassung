@@ -2,6 +2,7 @@ parameters:
     app.avatar_storage_dir: '%kernel.project_dir%/var/storage/avatars'
     app.logo_storage_dir: '%kernel.project_dir%/var/storage/logos'
     app.signature_storage_dir: '%kernel.project_dir%/var/storage/signatures'
+    app.lock_storage_dir: '%kernel.project_dir%/var/locks'
     app.default_timezone: 'Europe/Berlin'
     app.dompdf_temp_dir: '%kernel.cache_dir%/dompdf'
 
@@ -57,6 +58,7 @@ services:
             - '../src/SharedKernel/Domain/ScheduleCodeCatalog.php'
             - '../src/SharedKernel/Domain/ScheduleCodeDefinition.php'
             - '../src/SharedKernel/Domain/Security/ExportPasswordResolution.php'
+            - '../src/SharedKernel/Infrastructure/Concurrency/AdvisoryLockHandle.php'
             - '../src/SharedKernel/Infrastructure/Twig/Navigation/AppShellNavigation.php'
             - '../src/SharedKernel/Infrastructure/Twig/Navigation/FacilitySwitcherItem.php'
             - '../src/SharedKernel/Infrastructure/Twig/Navigation/NavGroup.php'
@@ -72,6 +74,7 @@ services:
     App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
     App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
     App\Contracts\Workspace\WeekScopedWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
+    App\Contracts\Workspace\ScopedWorkspaceWriterInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
     App\Contracts\Workspace\OvertimeCreditRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DoctrineOvertimeCreditRepository'
     App\Contracts\Workspace\StaffTransferRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DoctrineStaffTransferRepository'
     App\Contracts\Workspace\DueStaffTransferRelinkProcessorInterface: '@App\StaffManagement\Application\Mobility\ApplyDueStaffTransferRelinksHandler'
@@ -154,6 +157,7 @@ when@test:
         app.avatar_storage_dir: '%kernel.cache_dir%/test_avatars'
         app.logo_storage_dir: '%kernel.cache_dir%/test_logos'
         app.signature_storage_dir: '%kernel.cache_dir%/test_signatures'
+        app.lock_storage_dir: '%kernel.cache_dir%/test_locks'
     services:
         App\Tests\Support\MutableClock:
             public: true

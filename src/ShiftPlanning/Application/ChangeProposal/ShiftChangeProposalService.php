@@ -19,9 +19,11 @@ use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffSecondmentLookupInterface;
+use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
@@ -47,6 +49,8 @@ use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalType;
 use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalValidationInput;
 use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalValidator;
 use App\ShiftPlanning\Infrastructure\Persistence\Entity\ShiftChangeProposalEntity;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 
 final readonly class ShiftChangeProposalService
 {
@@ -68,6 +72,9 @@ final readonly class ShiftChangeProposalService
         private ?SecurityAuditRecorderInterface $auditRecorder = null,
         private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
         private ?StaffSecondmentLookupInterface $secondmentLookup = null,
+        private ?EntityManagerInterface $entityManager = null,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -389,79 +396,116 @@ final readonly class ShiftChangeProposalService
         $partnerBlock1 = $partnerRange1 !== null ? $this->rangeToBlock($partnerRange1) : null;
         $partnerBlock2 = $partnerRange2 !== null ? $this->rangeToBlock($partnerRange2) : null;
 
-        // Validate live conflicts (active absences/sick leaves, outgoing secondments) and simulate resulting week(s)
-        $applied = $this->applyProposalAcrossYears(
-            facility: $facility,
-            type: $command->type,
-            workDate: $workDate,
-            initiatorStaffId: $initiatorStaff->id,
-            partnerStaffId: $partnerStaff?->id,
-            initiatorBlock1: $initiatorBlock1,
-            initiatorBlock2: $initiatorBlock2,
-            partnerBlock1: $partnerBlock1,
-            partnerBlock2: $partnerBlock2,
-            partnerWorkDate: $partnerWorkDate,
-            initiatorSnapshot: $snapshot,
-            partnerSnapshot: $partnerYear !== $initiatorYear ? $partnerSnapshot : null,
-        );
-        $coverageWarning = $applied['coverageWarning'];
+        $proposal = $this->runInTransaction(function () use (
+            $facility,
+            $command,
+            $workDate,
+            $initiatorStaff,
+            $partnerStaff,
+            $initiatorBlock1,
+            $initiatorBlock2,
+            $partnerBlock1,
+            $partnerBlock2,
+            $partnerWorkDate,
+            $initiatorYear,
+            $partnerYear,
+            $initiatorEntry,
+            $partnerEntry,
+            $proposedInitiatorStartTime,
+            $proposedInitiatorEndTime,
+            $proposedPartnerStartTime,
+            $proposedPartnerEndTime,
+            $timeAdjustmentRequested,
+            $initiatorOriginalDurationMinutes,
+            $partnerOriginalDurationMinutes,
+            $applyDirectly,
+        ): ShiftChangeProposalEntity {
+            $freshSnapshot = $this->requireSnapshot($facility, $initiatorYear);
+            $freshPartnerSnapshot = ($command->type === ShiftChangeProposalType::ShiftSwap && $partnerYear !== $initiatorYear)
+                ? $this->requireSnapshot($facility, $partnerYear)
+                : null;
 
-        $now = $this->clock->now();
-        $initialStatus = match ($command->type) {
-            ShiftChangeProposalType::ShiftSwap => ShiftChangeProposalStatus::PendingPartner,
-            ShiftChangeProposalType::ShiftAdjustment,
-            ShiftChangeProposalType::SickCoverage,
-            ShiftChangeProposalType::ShiftExtension => ShiftChangeProposalStatus::PendingApproval,
-        };
+            // Validate live conflicts (active absences/sick leaves, outgoing secondments) and simulate resulting week(s)
+            $applied = $this->applyProposalAcrossYears(
+                facility: $facility,
+                type: $command->type,
+                workDate: $workDate,
+                initiatorStaffId: $initiatorStaff->id,
+                partnerStaffId: $partnerStaff?->id,
+                initiatorBlock1: $initiatorBlock1,
+                initiatorBlock2: $initiatorBlock2,
+                partnerBlock1: $partnerBlock1,
+                partnerBlock2: $partnerBlock2,
+                partnerWorkDate: $partnerWorkDate,
+                initiatorSnapshot: $freshSnapshot,
+                partnerSnapshot: $freshPartnerSnapshot,
+            );
+            $coverageWarning = $applied['coverageWarning'];
 
-        $proposal = new ShiftChangeProposalEntity(
-            id: $this->idGenerator->generateUuidV7(),
-            facilityId: $facility->id,
-            workDate: $workDate,
-            type: $command->type,
-            initialStatus: $initialStatus,
-            initiatorStaffId: $initiatorStaff->id,
-            initiatorUserId: $command->actor->getActorUserId(),
-            partnerStaffId: $partnerStaff?->id,
-            initiatorOriginalSummary: $this->formatDaySummary($initiatorEntry, false),
-            initiatorProposedBlock1: $initiatorBlock1,
-            initiatorProposedBlock2: $initiatorBlock2,
-            partnerOriginalSummary: $partnerStaff !== null ? $this->formatDaySummary($partnerEntry, false) : null,
-            partnerProposedBlock1: $partnerBlock1,
-            partnerProposedBlock2: $partnerBlock2,
-            reason: $command->reason,
-            coverageWarningSummary: $coverageWarning,
-            createdAt: $now,
-            partnerWorkDate: $partnerWorkDate,
-            proposedInitiatorStartTime: $proposedInitiatorStartTime,
-            proposedInitiatorEndTime: $proposedInitiatorEndTime,
-            proposedPartnerStartTime: $proposedPartnerStartTime,
-            proposedPartnerEndTime: $proposedPartnerEndTime,
-            timeAdjustmentRequested: $timeAdjustmentRequested,
-            initiatorOriginalDurationMinutes: $initiatorOriginalDurationMinutes,
-            partnerOriginalDurationMinutes: $partnerOriginalDurationMinutes,
-        );
+            $now = $this->clock->now();
+            $initialStatus = match ($command->type) {
+                ShiftChangeProposalType::ShiftSwap => ShiftChangeProposalStatus::PendingPartner,
+                ShiftChangeProposalType::ShiftAdjustment,
+                ShiftChangeProposalType::SickCoverage,
+                ShiftChangeProposalType::ShiftExtension => ShiftChangeProposalStatus::PendingApproval,
+            };
+
+            $proposal = new ShiftChangeProposalEntity(
+                id: $this->idGenerator->generateUuidV7(),
+                facilityId: $facility->id,
+                workDate: $workDate,
+                type: $command->type,
+                initialStatus: $initialStatus,
+                initiatorStaffId: $initiatorStaff->id,
+                initiatorUserId: $command->actor->getActorUserId(),
+                partnerStaffId: $partnerStaff?->id,
+                initiatorOriginalSummary: $this->formatDaySummary($initiatorEntry, false),
+                initiatorProposedBlock1: $initiatorBlock1,
+                initiatorProposedBlock2: $initiatorBlock2,
+                partnerOriginalSummary: $partnerStaff !== null ? $this->formatDaySummary($partnerEntry, false) : null,
+                partnerProposedBlock1: $partnerBlock1,
+                partnerProposedBlock2: $partnerBlock2,
+                reason: $command->reason,
+                coverageWarningSummary: $coverageWarning,
+                createdAt: $now,
+                partnerWorkDate: $partnerWorkDate,
+                proposedInitiatorStartTime: $proposedInitiatorStartTime,
+                proposedInitiatorEndTime: $proposedInitiatorEndTime,
+                proposedPartnerStartTime: $proposedPartnerStartTime,
+                proposedPartnerEndTime: $proposedPartnerEndTime,
+                timeAdjustmentRequested: $timeAdjustmentRequested,
+                initiatorOriginalDurationMinutes: $initiatorOriginalDurationMinutes,
+                partnerOriginalDurationMinutes: $partnerOriginalDurationMinutes,
+            );
+
+            if ($applyDirectly) {
+                $proposal->approveByPlannerOrManager(
+                    approverUserId: $command->actor->getActorUserId(),
+                    approverDisplayName: $command->actor->getDisplayName(),
+                    decidedAt: $now,
+                    decisionReason: 'Direkt durch Planung/Leitung uebernommen',
+                    updatedCoverageWarningSummary: $coverageWarning,
+                );
+                $this->persistChangedWeeks($freshSnapshot, $applied['initiatorSnapshot']);
+                if ($applied['partnerSnapshot'] !== null && $freshPartnerSnapshot !== null) {
+                    $this->persistChangedWeeks($freshPartnerSnapshot, $applied['partnerSnapshot']);
+                }
+            }
+
+            $this->proposalRepository->save($proposal);
+            $this->proposalRepository->flush();
+
+            return $proposal;
+        });
 
         if ($applyDirectly) {
-            $proposal->approveByPlannerOrManager(
-                approverUserId: $command->actor->getActorUserId(),
-                approverDisplayName: $command->actor->getDisplayName(),
-                decidedAt: $now,
-                decisionReason: 'Direkt durch Planung/Leitung uebernommen',
-                updatedCoverageWarningSummary: $coverageWarning,
-            );
-            $this->workspaceRepository->save($applied['initiatorSnapshot']);
-            if ($applied['partnerSnapshot'] !== null) {
-                $this->workspaceRepository->save($applied['partnerSnapshot']);
-            }
-            $this->notifyChangedMonthsForProposal($facility->id, $proposal, $command->actor);
-        }
-
-        $this->proposalRepository->save($proposal);
-        $this->proposalRepository->flush();
-
-        if (!$applyDirectly) {
-            $this->notifyOnProposalSubmitted($facility, $proposal, $initiatorStaff, $partnerStaff);
+            $this->runBestEffortPostCommit('shift_change.submit_direct.signature', function () use ($facility, $proposal, $command): void {
+                $this->notifyChangedMonthsForProposal($facility->id, $proposal, $command->actor);
+            });
+        } else {
+            $this->runBestEffortPostCommit('shift_change.submit.notify', function () use ($facility, $proposal, $initiatorStaff, $partnerStaff): void {
+                $this->notifyOnProposalSubmitted($facility, $proposal, $initiatorStaff, $partnerStaff);
+            });
         }
 
         return $proposal;
@@ -473,77 +517,102 @@ final readonly class ShiftChangeProposalService
         AuthenticatedActorInterface $actor,
     ): ShiftChangeProposalEntity {
         $facility = $this->requireFacility($facilityId);
-        $proposal = $this->requireProposal($facility->id, $proposalId);
 
-        if ($proposal->getType() !== ShiftChangeProposalType::ShiftSwap) {
-            throw new ScheduleInputValidationException('Nur Diensttausche koennen durch einen Tauschpartner bestaetigt werden.');
-        }
+        /** @var array{proposal: ShiftChangeProposalEntity, requiresLeadApproval: bool, initiatorStaff: ?StaffMemberRecord} $outcome */
+        $outcome = $this->runInTransaction(function () use ($facility, $proposalId, $actor): array {
+            $proposal = $this->requireProposalForUpdate($facility->id, $proposalId);
 
-        $linkedStaffId = $actor->getLinkedStaffId();
-        $partnerStaffId = $proposal->getPartnerStaffId();
-        if ($linkedStaffId === null || $partnerStaffId === null || !$linkedStaffId->equals($partnerStaffId)) {
-            throw new ScheduleAccessDeniedException('Nur der angesprochene Tauschpartner darf diesem Diensttausch zustimmen.');
-        }
+            if ($proposal->getType() !== ShiftChangeProposalType::ShiftSwap) {
+                throw new ScheduleInputValidationException('Nur Diensttausche koennen durch einen Tauschpartner bestaetigt werden.');
+            }
 
-        if ($proposal->getStatus() !== ShiftChangeProposalStatus::PendingPartner) {
-            throw new ScheduleInputValidationException('Dieser Diensttausch wartet nicht mehr auf die Zustimmung des Tauschpartners.');
-        }
+            $linkedStaffId = $actor->getLinkedStaffId();
+            $partnerStaffId = $proposal->getPartnerStaffId();
+            if ($linkedStaffId === null || $partnerStaffId === null || !$linkedStaffId->equals($partnerStaffId)) {
+                throw new ScheduleAccessDeniedException('Nur der angesprochene Tauschpartner darf diesem Diensttausch zustimmen.');
+            }
 
-        $initiatorYear = IsoWeek::fromDate($proposal->getWorkDate())->year;
-        $effectivePartnerDate = $proposal->getPartnerWorkDate() ?? $proposal->getWorkDate();
-        $partnerYear = IsoWeek::fromDate($effectivePartnerDate)->year;
+            if ($proposal->getStatus() !== ShiftChangeProposalStatus::PendingPartner) {
+                throw new ScheduleInputValidationException('Dieser Diensttausch wartet nicht mehr auf die Zustimmung des Tauschpartners.');
+            }
 
-        $snapshot = $this->requireSnapshot($facility, $initiatorYear);
-        $partnerSnapshot = $partnerYear !== $initiatorYear
-            ? $this->requireSnapshot($facility, $partnerYear)
-            : null;
+            $initiatorYear = IsoWeek::fromDate($proposal->getWorkDate())->year;
+            $effectivePartnerDate = $proposal->getPartnerWorkDate() ?? $proposal->getWorkDate();
+            $partnerYear = IsoWeek::fromDate($effectivePartnerDate)->year;
 
-        $applied = $this->applyProposalAcrossYears(
-            facility: $facility,
-            type: $proposal->getType(),
-            workDate: $proposal->getWorkDate(),
-            initiatorStaffId: $proposal->getInitiatorStaffId(),
-            partnerStaffId: $partnerStaffId,
-            initiatorBlock1: $proposal->getInitiatorProposedBlock1(),
-            initiatorBlock2: $proposal->getInitiatorProposedBlock2(),
-            partnerBlock1: $proposal->getPartnerProposedBlock1(),
-            partnerBlock2: $proposal->getPartnerProposedBlock2(),
-            partnerWorkDate: $proposal->getPartnerWorkDate(),
-            initiatorSnapshot: $snapshot,
-            partnerSnapshot: $partnerSnapshot,
-        );
-        $coverageWarning = $applied['coverageWarning'];
+            $snapshot = $this->requireSnapshot($facility, $initiatorYear);
+            $partnerSnapshot = $partnerYear !== $initiatorYear
+                ? $this->requireSnapshot($facility, $partnerYear)
+                : null;
 
-        if ($this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $partnerStaffId)) {
-            $proposal->acceptByPartnerPendingApproval(
+            $applied = $this->applyProposalAcrossYears(
+                facility: $facility,
+                type: $proposal->getType(),
+                workDate: $proposal->getWorkDate(),
+                initiatorStaffId: $proposal->getInitiatorStaffId(),
+                partnerStaffId: $partnerStaffId,
+                initiatorBlock1: $proposal->getInitiatorProposedBlock1(),
+                initiatorBlock2: $proposal->getInitiatorProposedBlock2(),
+                partnerBlock1: $proposal->getPartnerProposedBlock1(),
+                partnerBlock2: $proposal->getPartnerProposedBlock2(),
+                partnerWorkDate: $proposal->getPartnerWorkDate(),
+                initiatorSnapshot: $snapshot,
+                partnerSnapshot: $partnerSnapshot,
+            );
+            $coverageWarning = $applied['coverageWarning'];
+
+            if ($this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $partnerStaffId)) {
+                $proposal->acceptByPartnerPendingApproval(
+                    partnerUserId: $actor->getActorUserId(),
+                    acceptedAt: $this->clock->now(),
+                    updatedCoverageWarningSummary: $coverageWarning,
+                );
+                $this->proposalRepository->flush();
+
+                return [
+                    'proposal' => $proposal,
+                    'requiresLeadApproval' => true,
+                    'initiatorStaff' => $this->findStaffById($snapshot, $proposal->getInitiatorStaffId()),
+                ];
+            }
+
+            $this->persistChangedWeeks($snapshot, $applied['initiatorSnapshot']);
+            if ($applied['partnerSnapshot'] !== null && $partnerSnapshot !== null) {
+                $this->persistChangedWeeks($partnerSnapshot, $applied['partnerSnapshot']);
+            }
+            $proposal->acceptByPartnerAndApprove(
                 partnerUserId: $actor->getActorUserId(),
-                acceptedAt: $this->clock->now(),
+                partnerDisplayName: $actor->getDisplayName(),
+                decidedAt: $this->clock->now(),
                 updatedCoverageWarningSummary: $coverageWarning,
             );
             $this->proposalRepository->flush();
 
-            $initiatorStaff = $this->findStaffById($snapshot, $proposal->getInitiatorStaffId());
+            return [
+                'proposal' => $proposal,
+                'requiresLeadApproval' => false,
+                'initiatorStaff' => null,
+            ];
+        });
+
+        $proposal = $outcome['proposal'];
+        if ($outcome['requiresLeadApproval']) {
+            $initiatorStaff = $outcome['initiatorStaff'];
             if ($initiatorStaff !== null) {
-                $this->notifyLeadApproversOnProposalSubmitted($facility, $proposal, $initiatorStaff, $actor->getActorUserId());
+                $this->runBestEffortPostCommit('shift_change.accept_partner.lead_notify', function () use ($facility, $proposal, $initiatorStaff, $actor): void {
+                    $this->notifyLeadApproversOnProposalSubmitted($facility, $proposal, $initiatorStaff, $actor->getActorUserId());
+                });
             }
 
             return $proposal;
         }
 
-        $this->workspaceRepository->save($applied['initiatorSnapshot']);
-        if ($applied['partnerSnapshot'] !== null) {
-            $this->workspaceRepository->save($applied['partnerSnapshot']);
-        }
-        $proposal->acceptByPartnerAndApprove(
-            partnerUserId: $actor->getActorUserId(),
-            partnerDisplayName: $actor->getDisplayName(),
-            decidedAt: $this->clock->now(),
-            updatedCoverageWarningSummary: $coverageWarning,
-        );
-        $this->proposalRepository->flush();
-
-        $this->notifyChangedMonthsForProposal($facility->id, $proposal, $actor);
-        $this->notifyOnProposalDecided($facility, $proposal, approved: true, deciderName: $actor->getDisplayName(), decisionReason: null);
+        $this->runBestEffortPostCommit('shift_change.accept_partner.signature', function () use ($facility, $proposal, $actor): void {
+            $this->notifyChangedMonthsForProposal($facility->id, $proposal, $actor);
+        });
+        $this->runBestEffortPostCommit('shift_change.accept_partner.notify', function () use ($facility, $proposal, $actor): void {
+            $this->notifyOnProposalDecided($facility, $proposal, approved: true, deciderName: $actor->getDisplayName(), decisionReason: null);
+        });
 
         return $proposal;
     }
@@ -555,85 +624,104 @@ final readonly class ShiftChangeProposalService
         ?string $decisionReason = null,
     ): ShiftChangeProposalEntity {
         $facility = $this->requireFacility($facilityId);
-        $proposal = $this->requireProposal($facility->id, $proposalId);
 
-        if (!$proposal->getStatus()->isOpen()) {
-            throw new ScheduleInputValidationException('Dieser Aenderungsvorschlag wurde bereits abgeschlossen.');
-        }
+        /** @var array{proposal: ShiftChangeProposalEntity, requiresLeadApproval: bool} $outcome */
+        $outcome = $this->runInTransaction(function () use ($facility, $proposalId, $actor, $decisionReason): array {
+            $proposal = $this->requireProposalForUpdate($facility->id, $proposalId);
 
-        $initiatorYear = IsoWeek::fromDate($proposal->getWorkDate())->year;
-        $effectivePartnerDate = $proposal->getPartnerWorkDate() ?? $proposal->getWorkDate();
-        $partnerYear = IsoWeek::fromDate($effectivePartnerDate)->year;
+            if (!$proposal->getStatus()->isOpen()) {
+                throw new ScheduleInputValidationException('Dieser Aenderungsvorschlag wurde bereits abgeschlossen.');
+            }
 
-        $snapshot = $this->requireSnapshot($facility, $initiatorYear);
-        $partnerSnapshot = ($proposal->getType() === ShiftChangeProposalType::ShiftSwap && $partnerYear !== $initiatorYear)
-            ? $this->requireSnapshot($facility, $partnerYear)
-            : null;
+            $initiatorYear = IsoWeek::fromDate($proposal->getWorkDate())->year;
+            $effectivePartnerDate = $proposal->getPartnerWorkDate() ?? $proposal->getWorkDate();
+            $partnerYear = IsoWeek::fromDate($effectivePartnerDate)->year;
 
-        $initiatorStaff = $this->findStaffById($snapshot, $proposal->getInitiatorStaffId());
-        $partnerStaff = null;
-        if ($proposal->getPartnerStaffId() !== null) {
-            $partnerStaff = ($partnerSnapshot !== null ? $this->findStaffById($partnerSnapshot, $proposal->getPartnerStaffId()) : null)
-                ?? $this->findStaffById($snapshot, $proposal->getPartnerStaffId());
-        }
+            $snapshot = $this->requireSnapshot($facility, $initiatorYear);
+            $partnerSnapshot = ($proposal->getType() === ShiftChangeProposalType::ShiftSwap && $partnerYear !== $initiatorYear)
+                ? $this->requireSnapshot($facility, $partnerYear)
+                : null;
 
-        $requiresLeadApproval = $this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $proposal->getPartnerStaffId());
-        if (!$this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff)) {
-            throw new ScheduleAccessDeniedException($requiresLeadApproval ? 'Schichtaenderungen der Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber entschieden werden.' : 'Keine Planungs- oder Leitungsberechtigung fuer die betroffenen Mitarbeitenden/Bereiche.');
-        }
+            $initiatorStaff = $this->findStaffById($snapshot, $proposal->getInitiatorStaffId());
+            $partnerStaff = null;
+            if ($proposal->getPartnerStaffId() !== null) {
+                $partnerStaff = ($partnerSnapshot !== null ? $this->findStaffById($partnerSnapshot, $proposal->getPartnerStaffId()) : null)
+                    ?? $this->findStaffById($snapshot, $proposal->getPartnerStaffId());
+            }
 
-        $applied = $this->applyProposalAcrossYears(
-            facility: $facility,
-            type: $proposal->getType(),
-            workDate: $proposal->getWorkDate(),
-            initiatorStaffId: $proposal->getInitiatorStaffId(),
-            partnerStaffId: $proposal->getPartnerStaffId(),
-            initiatorBlock1: $proposal->getInitiatorProposedBlock1(),
-            initiatorBlock2: $proposal->getInitiatorProposedBlock2(),
-            partnerBlock1: $proposal->getPartnerProposedBlock1(),
-            partnerBlock2: $proposal->getPartnerProposedBlock2(),
-            partnerWorkDate: $proposal->getPartnerWorkDate(),
-            initiatorSnapshot: $snapshot,
-            partnerSnapshot: $partnerSnapshot,
-        );
-        $coverageWarning = $applied['coverageWarning'];
+            $requiresLeadApproval = $this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $proposal->getPartnerStaffId());
+            if (!$this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff)) {
+                throw new ScheduleAccessDeniedException($requiresLeadApproval ? 'Schichtaenderungen der Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber entschieden werden.' : 'Keine Planungs- oder Leitungsberechtigung fuer die betroffenen Mitarbeitenden/Bereiche.');
+            }
 
-        $this->workspaceRepository->save($applied['initiatorSnapshot']);
-        if ($applied['partnerSnapshot'] !== null) {
-            $this->workspaceRepository->save($applied['partnerSnapshot']);
-        }
-        $proposal->approveByPlannerOrManager(
-            approverUserId: $actor->getActorUserId(),
-            approverDisplayName: $actor->getDisplayName(),
-            decidedAt: $this->clock->now(),
-            decisionReason: $decisionReason,
-            updatedCoverageWarningSummary: $coverageWarning,
-        );
-        $this->proposalRepository->flush();
-
-        $this->notifyChangedMonthsForProposal($facility->id, $proposal, $actor);
-
-        if ($requiresLeadApproval) {
-            $this->auditRecorder?->recordAuditEvent(
-                actor: $actor,
-                action: 'lead_approval.request_approved',
-                targetType: 'shift_change_proposal',
-                targetId: $proposal->getId(),
-                metadata: [
-                    'facility_id' => $facility->id->toString(),
-                    'request_type' => 'shift_change_proposal',
-                    'proposal_type' => $proposal->getType()->value,
-                    'request_id' => $proposal->getId(),
-                    'requester_staff_id' => $proposal->getInitiatorStaffIdString(),
-                    'requester_user_id' => $proposal->getInitiatorUserId()->toString(),
-                    'decision_reason' => $decisionReason,
-                    'is_admin_override' => $actor->isSystemAdmin(),
-                    'emergency_fallback_active' => $this->leadApprovalPolicy?->isEmergencyFallbackActive($facility->id) ?? false,
-                ],
+            $applied = $this->applyProposalAcrossYears(
+                facility: $facility,
+                type: $proposal->getType(),
+                workDate: $proposal->getWorkDate(),
+                initiatorStaffId: $proposal->getInitiatorStaffId(),
+                partnerStaffId: $proposal->getPartnerStaffId(),
+                initiatorBlock1: $proposal->getInitiatorProposedBlock1(),
+                initiatorBlock2: $proposal->getInitiatorProposedBlock2(),
+                partnerBlock1: $proposal->getPartnerProposedBlock1(),
+                partnerBlock2: $proposal->getPartnerProposedBlock2(),
+                partnerWorkDate: $proposal->getPartnerWorkDate(),
+                initiatorSnapshot: $snapshot,
+                partnerSnapshot: $partnerSnapshot,
             );
+            $coverageWarning = $applied['coverageWarning'];
+
+            $this->persistChangedWeeks($snapshot, $applied['initiatorSnapshot']);
+            if ($applied['partnerSnapshot'] !== null && $partnerSnapshot !== null) {
+                $this->persistChangedWeeks($partnerSnapshot, $applied['partnerSnapshot']);
+            }
+            $proposal->approveByPlannerOrManager(
+                approverUserId: $actor->getActorUserId(),
+                approverDisplayName: $actor->getDisplayName(),
+                decidedAt: $this->clock->now(),
+                decisionReason: $decisionReason,
+                updatedCoverageWarningSummary: $coverageWarning,
+            );
+            $this->proposalRepository->flush();
+
+            return [
+                'proposal' => $proposal,
+                'requiresLeadApproval' => $requiresLeadApproval,
+            ];
+        });
+
+        $proposal = $outcome['proposal'];
+        $requiresLeadApproval = $outcome['requiresLeadApproval'];
+
+        $this->runBestEffortPostCommit('shift_change.approve.signature', function () use ($facility, $proposal, $actor): void {
+            $this->notifyChangedMonthsForProposal($facility->id, $proposal, $actor);
+        });
+
+        if ($requiresLeadApproval && $this->auditRecorder !== null) {
+            $auditRecorder = $this->auditRecorder;
+            $this->runBestEffortPostCommit('shift_change.approve.audit', function () use ($auditRecorder, $facility, $proposal, $actor, $decisionReason): void {
+                $auditRecorder->recordAuditEvent(
+                    actor: $actor,
+                    action: 'lead_approval.request_approved',
+                    targetType: 'shift_change_proposal',
+                    targetId: $proposal->getId(),
+                    metadata: [
+                        'facility_id' => $facility->id->toString(),
+                        'request_type' => 'shift_change_proposal',
+                        'proposal_type' => $proposal->getType()->value,
+                        'request_id' => $proposal->getId(),
+                        'requester_staff_id' => $proposal->getInitiatorStaffIdString(),
+                        'requester_user_id' => $proposal->getInitiatorUserId()->toString(),
+                        'decision_reason' => $decisionReason,
+                        'is_admin_override' => $actor->isSystemAdmin(),
+                        'emergency_fallback_active' => $this->leadApprovalPolicy?->isEmergencyFallbackActive($facility->id) ?? false,
+                    ],
+                );
+            });
         }
 
-        $this->notifyOnProposalDecided($facility, $proposal, approved: true, deciderName: $actor->getDisplayName(), decisionReason: $decisionReason);
+        $this->runBestEffortPostCommit('shift_change.approve.notify', function () use ($facility, $proposal, $actor, $decisionReason): void {
+            $this->notifyOnProposalDecided($facility, $proposal, approved: true, deciderName: $actor->getDisplayName(), decisionReason: $decisionReason);
+        });
 
         return $proposal;
     }
@@ -646,59 +734,76 @@ final readonly class ShiftChangeProposalService
         bool $personalHomeOnly = false,
     ): ShiftChangeProposalEntity {
         $facility = $this->requireFacility($facilityId);
-        $proposal = $this->requireProposal($facility->id, $proposalId);
 
-        if (!$proposal->getStatus()->isOpen()) {
-            throw new ScheduleInputValidationException('Dieser Aenderungsvorschlag wurde bereits abgeschlossen.');
-        }
+        /** @var array{proposal: ShiftChangeProposalEntity, requiresLeadApproval: bool, isPartnerOnPendingSwap: bool} $outcome */
+        $outcome = $this->runInTransaction(function () use ($facility, $proposalId, $actor, $decisionReason, $personalHomeOnly): array {
+            $proposal = $this->requireProposalForUpdate($facility->id, $proposalId);
 
-        $snapshot = $this->requireSnapshot($facility, IsoWeek::fromDate($proposal->getWorkDate())->year);
-        $initiatorStaff = $this->findStaffById($snapshot, $proposal->getInitiatorStaffId());
-        $partnerStaff = $proposal->getPartnerStaffId() !== null
-            ? $this->findStaffById($snapshot, $proposal->getPartnerStaffId())
-            : null;
+            if (!$proposal->getStatus()->isOpen()) {
+                throw new ScheduleInputValidationException('Dieser Aenderungsvorschlag wurde bereits abgeschlossen.');
+            }
 
-        $linkedStaffId = $actor->getLinkedStaffId();
-        $isPartnerOnPendingSwap = $proposal->getType() === ShiftChangeProposalType::ShiftSwap
-            && $proposal->getStatus() === ShiftChangeProposalStatus::PendingPartner
-            && $linkedStaffId !== null
-            && $proposal->getPartnerStaffId() !== null
-            && $linkedStaffId->equals($proposal->getPartnerStaffId());
+            $snapshot = $this->requireSnapshot($facility, IsoWeek::fromDate($proposal->getWorkDate())->year);
+            $initiatorStaff = $this->findStaffById($snapshot, $proposal->getInitiatorStaffId());
+            $partnerStaff = $proposal->getPartnerStaffId() !== null
+                ? $this->findStaffById($snapshot, $proposal->getPartnerStaffId())
+                : null;
 
-        $requiresLeadApproval = $this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $proposal->getPartnerStaffId());
-        if (!$isPartnerOnPendingSwap && ($personalHomeOnly || !$this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff))) {
-            throw new ScheduleAccessDeniedException($requiresLeadApproval ? 'Schichtaenderungen der Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber entschieden werden.' : 'Keine Berechtigung zum Ablehnen dieses Aenderungsvorschlags.');
-        }
+            $linkedStaffId = $actor->getLinkedStaffId();
+            $isPartnerOnPendingSwap = $proposal->getType() === ShiftChangeProposalType::ShiftSwap
+                && $proposal->getStatus() === ShiftChangeProposalStatus::PendingPartner
+                && $linkedStaffId !== null
+                && $proposal->getPartnerStaffId() !== null
+                && $linkedStaffId->equals($proposal->getPartnerStaffId());
 
-        $proposal->reject(
-            deciderUserId: $actor->getActorUserId(),
-            deciderDisplayName: $actor->getDisplayName(),
-            decidedAt: $this->clock->now(),
-            decisionReason: $decisionReason,
-        );
-        $this->proposalRepository->flush();
+            $requiresLeadApproval = $this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $proposal->getPartnerStaffId());
+            if (!$isPartnerOnPendingSwap && ($personalHomeOnly || !$this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff))) {
+                throw new ScheduleAccessDeniedException($requiresLeadApproval ? 'Schichtaenderungen der Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber entschieden werden.' : 'Keine Berechtigung zum Ablehnen dieses Aenderungsvorschlags.');
+            }
 
-        if ($requiresLeadApproval && !$isPartnerOnPendingSwap) {
-            $this->auditRecorder?->recordAuditEvent(
-                actor: $actor,
-                action: 'lead_approval.request_rejected',
-                targetType: 'shift_change_proposal',
-                targetId: $proposal->getId(),
-                metadata: [
-                    'facility_id' => $facility->id->toString(),
-                    'request_type' => 'shift_change_proposal',
-                    'proposal_type' => $proposal->getType()->value,
-                    'request_id' => $proposal->getId(),
-                    'requester_staff_id' => $proposal->getInitiatorStaffIdString(),
-                    'requester_user_id' => $proposal->getInitiatorUserId()->toString(),
-                    'decision_reason' => $decisionReason,
-                    'is_admin_override' => $actor->isSystemAdmin(),
-                    'emergency_fallback_active' => $this->leadApprovalPolicy?->isEmergencyFallbackActive($facility->id) ?? false,
-                ],
+            $proposal->reject(
+                deciderUserId: $actor->getActorUserId(),
+                deciderDisplayName: $actor->getDisplayName(),
+                decidedAt: $this->clock->now(),
+                decisionReason: $decisionReason,
             );
+            $this->proposalRepository->flush();
+
+            return [
+                'proposal' => $proposal,
+                'requiresLeadApproval' => $requiresLeadApproval,
+                'isPartnerOnPendingSwap' => $isPartnerOnPendingSwap,
+            ];
+        });
+
+        $proposal = $outcome['proposal'];
+
+        if ($outcome['requiresLeadApproval'] && !$outcome['isPartnerOnPendingSwap'] && $this->auditRecorder !== null) {
+            $auditRecorder = $this->auditRecorder;
+            $this->runBestEffortPostCommit('shift_change.reject.audit', function () use ($auditRecorder, $facility, $proposal, $actor, $decisionReason): void {
+                $auditRecorder->recordAuditEvent(
+                    actor: $actor,
+                    action: 'lead_approval.request_rejected',
+                    targetType: 'shift_change_proposal',
+                    targetId: $proposal->getId(),
+                    metadata: [
+                        'facility_id' => $facility->id->toString(),
+                        'request_type' => 'shift_change_proposal',
+                        'proposal_type' => $proposal->getType()->value,
+                        'request_id' => $proposal->getId(),
+                        'requester_staff_id' => $proposal->getInitiatorStaffIdString(),
+                        'requester_user_id' => $proposal->getInitiatorUserId()->toString(),
+                        'decision_reason' => $decisionReason,
+                        'is_admin_override' => $actor->isSystemAdmin(),
+                        'emergency_fallback_active' => $this->leadApprovalPolicy?->isEmergencyFallbackActive($facility->id) ?? false,
+                    ],
+                );
+            });
         }
 
-        $this->notifyOnProposalDecided($facility, $proposal, approved: false, deciderName: $actor->getDisplayName(), decisionReason: $decisionReason);
+        $this->runBestEffortPostCommit('shift_change.reject.notify', function () use ($facility, $proposal, $actor, $decisionReason): void {
+            $this->notifyOnProposalDecided($facility, $proposal, approved: false, deciderName: $actor->getDisplayName(), decisionReason: $decisionReason);
+        });
 
         return $proposal;
     }
@@ -709,24 +814,27 @@ final readonly class ShiftChangeProposalService
         AuthenticatedActorInterface $actor,
     ): ShiftChangeProposalEntity {
         $facility = $this->requireFacility($facilityId);
-        $proposal = $this->requireProposal($facility->id, $proposalId);
 
-        if (!$proposal->getStatus()->isOpen()) {
-            throw new ScheduleInputValidationException('Nur offene Aenderungsvorschlaege koennen zurueckgezogen werden.');
-        }
+        return $this->runInTransaction(function () use ($facility, $proposalId, $actor): ShiftChangeProposalEntity {
+            $proposal = $this->requireProposalForUpdate($facility->id, $proposalId);
 
-        $linkedStaffId = $actor->getLinkedStaffId();
-        $isInitiator = $actor->getActorUserId()->equals($proposal->getInitiatorUserId())
-            || ($linkedStaffId !== null && $linkedStaffId->equals($proposal->getInitiatorStaffId()));
+            if (!$proposal->getStatus()->isOpen()) {
+                throw new ScheduleInputValidationException('Nur offene Aenderungsvorschlaege koennen zurueckgezogen werden.');
+            }
 
-        if (!$isInitiator) {
-            throw new ScheduleAccessDeniedException('Nur die einreichende Person darf diesen Vorschlag zurueckziehen.');
-        }
+            $linkedStaffId = $actor->getLinkedStaffId();
+            $isInitiator = $actor->getActorUserId()->equals($proposal->getInitiatorUserId())
+                || ($linkedStaffId !== null && $linkedStaffId->equals($proposal->getInitiatorStaffId()));
 
-        $proposal->cancel($this->clock->now());
-        $this->proposalRepository->flush();
+            if (!$isInitiator) {
+                throw new ScheduleAccessDeniedException('Nur die einreichende Person darf diesen Vorschlag zurueckziehen.');
+            }
 
-        return $proposal;
+            $proposal->cancel($this->clock->now());
+            $this->proposalRepository->flush();
+
+            return $proposal;
+        });
     }
 
     private function requiresLeadApprovalForProposal(
@@ -1210,14 +1318,98 @@ final readonly class ShiftChangeProposalService
         return $resolved['snapshot'] ?? null;
     }
 
-    private function requireProposal(FacilityId $facilityId, string $proposalId): ShiftChangeProposalEntity
+    private function requireProposalForUpdate(FacilityId $facilityId, string $proposalId): ShiftChangeProposalEntity
     {
-        $proposal = $this->proposalRepository->findById($facilityId, $proposalId);
+        $proposal = $this->proposalRepository->findByIdForUpdate($facilityId, $proposalId);
         if ($proposal === null) {
             throw new ShiftChangeNotFoundException('Aenderungsvorschlag wurde nicht gefunden.');
         }
 
         return $proposal;
+    }
+
+    /**
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
+     */
+    private function runInTransaction(callable $callback): mixed
+    {
+        if ($this->entityManager === null) {
+            return $callback();
+        }
+
+        $connection = $this->entityManager->getConnection();
+        $connection->beginTransaction();
+
+        try {
+            $result = $callback();
+            $this->entityManager->flush();
+            $connection->commit();
+
+            return $result;
+        } catch (\Throwable $exception) {
+            if ($connection->isTransactionActive()) {
+                $connection->rollBack();
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function persistChangedWeeks(WorkspaceSnapshot $before, WorkspaceSnapshot $after): void
+    {
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter === null) {
+            $this->workspaceRepository->save($after);
+
+            return;
+        }
+
+        /** @var array<int, WeekScheduleRecord> $beforeByNumber */
+        $beforeByNumber = [];
+        foreach ($before->weeks as $week) {
+            $beforeByNumber[$week->weekNumber] = $week;
+        }
+
+        /** @var array<int, WeekScheduleRecord> $afterByNumber */
+        $afterByNumber = [];
+        /** @var list<WeekScheduleRecord> $weeksToSave */
+        $weeksToSave = [];
+        foreach ($after->weeks as $week) {
+            $afterByNumber[$week->weekNumber] = $week;
+            if (!isset($beforeByNumber[$week->weekNumber]) || $beforeByNumber[$week->weekNumber] != $week) {
+                $weeksToSave[] = $week;
+            }
+        }
+
+        if ($weeksToSave !== []) {
+            $scopedWriter->saveWeeks($after->facilityId, $after->planningYear, $weeksToSave);
+        }
+
+        foreach (array_keys($beforeByNumber) as $weekNumber) {
+            if (!isset($afterByNumber[$weekNumber])) {
+                $scopedWriter->deleteWeek($after->facilityId, $after->planningYear, $weekNumber);
+            }
+        }
+    }
+
+    /**
+     * @param callable(): void $callback
+     */
+    private function runBestEffortPostCommit(string $context, callable $callback): void
+    {
+        try {
+            $callback();
+        } catch (\Throwable $exception) {
+            $this->logger?->error('Post-commit hook "{context}" failed: {message}', [
+                'context' => $context,
+                'message' => $exception->getMessage(),
+            ]);
+        }
     }
 
     private function findStaffById(WorkspaceSnapshot $snapshot, StaffId $staffId): ?StaffMemberRecord

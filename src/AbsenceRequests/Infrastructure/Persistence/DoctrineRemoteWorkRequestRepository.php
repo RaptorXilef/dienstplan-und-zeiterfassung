@@ -10,7 +10,10 @@ use App\AbsenceRequests\Infrastructure\Persistence\Entity\RemoteWorkAuthorizatio
 use App\Contracts\AbsenceRequests\RemoteWorkRequestStatusProviderInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 
 final readonly class DoctrineRemoteWorkRequestRepository implements RemoteWorkRequestRepositoryInterface, RemoteWorkRequestStatusProviderInterface
 {
@@ -24,6 +27,25 @@ final readonly class DoctrineRemoteWorkRequestRepository implements RemoteWorkRe
         $entity = $this->entityManager->find(RemoteWorkAuthorizationRequestEntity::class, $id);
 
         return $entity instanceof RemoteWorkAuthorizationRequestEntity ? $entity : null;
+    }
+
+    public function findByIdForUpdate(string $id): ?RemoteWorkAuthorizationRequestEntity
+    {
+        $query = $this->entityManager->createQueryBuilder()
+            ->select('r')
+            ->from(RemoteWorkAuthorizationRequestEntity::class, 'r')
+            ->where('r.id = :id')
+            ->setParameter('id', $id)
+            ->getQuery();
+        $query->setHint(Query::HINT_REFRESH, true);
+        if (!$this->entityManager->getConnection()->getDatabasePlatform() instanceof SQLitePlatform) {
+            $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        }
+
+        /** @var ?RemoteWorkAuthorizationRequestEntity $entity */
+        $entity = $query->getOneOrNullResult();
+
+        return $entity;
     }
 
     public function findByFacility(FacilityId $facilityId): array

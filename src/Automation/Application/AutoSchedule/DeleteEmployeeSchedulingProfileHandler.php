@@ -11,6 +11,7 @@ use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
@@ -23,6 +24,7 @@ final readonly class DeleteEmployeeSchedulingProfileHandler
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private IdGeneratorInterface $idGenerator,
         private AutomationAccessPolicy $accessPolicy = new AutomationAccessPolicy(),
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -53,6 +55,13 @@ final readonly class DeleteEmployeeSchedulingProfileHandler
             static fn (EmployeeSchedulingProfileRecord $profile): bool => !$profile->staffId->equals($staffId),
         ));
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withEmployeeProfiles($remaining)));
+        $updatedConfig = $config->withEmployeeProfiles($remaining);
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveAutomationConfig($facility->id, $facility->planningYear, $updatedConfig);
+        } else {
+            $this->workspaceRepository->save($snapshot->withAutomationConfig($updatedConfig));
+        }
     }
 }

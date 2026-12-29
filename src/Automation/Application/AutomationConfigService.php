@@ -20,6 +20,7 @@ use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\RecurringPatternRecord;
 use App\Contracts\Workspace\RollingRotationRecord;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\ShiftTypeRecord;
 use App\Contracts\Workspace\StaffingRuleRecord;
 use App\Contracts\Workspace\StaffingRuleScopeMode;
@@ -47,6 +48,7 @@ final readonly class AutomationConfigService
         private AutomationAccessPolicy $accessPolicy = new AutomationAccessPolicy(),
         private EffectiveEmployeeRulesResolver $employeeRulesResolver = new EffectiveEmployeeRulesResolver(),
         private ?StaffSecondmentLookupInterface $secondmentLookup = null,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -228,7 +230,7 @@ final readonly class AutomationConfigService
             $updated[] = $record;
         }
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withShiftTypes($updated)));
+        $this->persistAutomationConfig($snapshot, $config->withShiftTypes($updated));
 
         return $record;
     }
@@ -242,7 +244,7 @@ final readonly class AutomationConfigService
             static fn (ShiftTypeRecord $item): bool => $item->id !== $shiftTypeId,
         ));
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withShiftTypes($remaining)));
+        $this->persistAutomationConfig($snapshot, $config->withShiftTypes($remaining));
     }
 
     public function restoreDefaultShiftTypes(FacilityId $facilityId): void
@@ -250,7 +252,7 @@ final readonly class AutomationConfigService
         [, $snapshot, $config] = $this->loadMutableContext($facilityId);
 
         $defaults = AutomationConfigRecord::defaultShiftTypes($this->idGenerator);
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withShiftTypes($defaults)));
+        $this->persistAutomationConfig($snapshot, $config->withShiftTypes($defaults));
     }
 
     /**
@@ -338,7 +340,7 @@ final readonly class AutomationConfigService
             $updated[] = $record;
         }
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withStaffingRules($updated)));
+        $this->persistAutomationConfig($snapshot, $config->withStaffingRules($updated));
 
         return $record;
     }
@@ -428,7 +430,7 @@ final readonly class AutomationConfigService
             $updated[] = $existing->id === $record->id ? $record : $existing;
         }
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withStaffingRules($updated)));
+        $this->persistAutomationConfig($snapshot, $config->withStaffingRules($updated));
 
         return $record;
     }
@@ -469,7 +471,7 @@ final readonly class AutomationConfigService
             throw new \InvalidArgumentException('Besetzungsregel wurde nicht gefunden.');
         }
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withStaffingRules($updated)));
+        $this->persistAutomationConfig($snapshot, $config->withStaffingRules($updated));
 
         return $toggled;
     }
@@ -483,7 +485,7 @@ final readonly class AutomationConfigService
             static fn (StaffingRuleRecord $rule): bool => $rule->id !== $ruleId,
         ));
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withStaffingRules($remaining)));
+        $this->persistAutomationConfig($snapshot, $config->withStaffingRules($remaining));
     }
 
     public function loadDefaultStaffingRulePreset(FacilityId $facilityId): void
@@ -495,10 +497,9 @@ final readonly class AutomationConfigService
             : AutomationConfigRecord::defaultShiftTypes($this->idGenerator);
         $presetRules = DefaultStaffingRulesFactory::createKitaHortPreset($shiftTypes, $this->idGenerator);
 
-        $this->workspaceRepository->save(
-            $snapshot->withAutomationConfig(
-                $config->withShiftTypes($shiftTypes)->withStaffingRules($presetRules),
-            ),
+        $this->persistAutomationConfig(
+            $snapshot,
+            $config->withShiftTypes($shiftTypes)->withStaffingRules($presetRules),
         );
     }
 
@@ -560,7 +561,7 @@ final readonly class AutomationConfigService
         $templates = $config->weekTemplates;
         $templates[] = $template;
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withWeekTemplates($templates)));
+        $this->persistAutomationConfig($snapshot, $config->withWeekTemplates($templates));
 
         return $template;
     }
@@ -574,7 +575,7 @@ final readonly class AutomationConfigService
             static fn (WeekTemplateRecord $template): bool => $template->id !== $templateId,
         ));
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withWeekTemplates($remaining)));
+        $this->persistAutomationConfig($snapshot, $config->withWeekTemplates($remaining));
     }
 
     public function applyWeekTemplate(
@@ -602,7 +603,7 @@ final readonly class AutomationConfigService
             outgoingSecondmentsByStaff: $this->loadOutgoingSecondmentsByStaff($facilityId, $snapshot->planningYear, $fromWeek, $toWeek),
         );
 
-        $this->workspaceRepository->save($result->snapshot);
+        $this->persistChangedWeeks($snapshot, $result->snapshot);
 
         return $result->summary;
     }
@@ -651,7 +652,7 @@ final readonly class AutomationConfigService
             $updated[] = $pattern;
         }
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withRecurringPatterns($updated)));
+        $this->persistAutomationConfig($snapshot, $config->withRecurringPatterns($updated));
 
         return $pattern;
     }
@@ -685,7 +686,7 @@ final readonly class AutomationConfigService
             throw new \InvalidArgumentException('Wiederkehrendes Muster wurde nicht gefunden.');
         }
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withRecurringPatterns($updated)));
+        $this->persistAutomationConfig($snapshot, $config->withRecurringPatterns($updated));
 
         return $toggled;
     }
@@ -708,7 +709,7 @@ final readonly class AutomationConfigService
             static fn (RecurringPatternRecord $pattern): bool => $pattern->id !== $patternId,
         ));
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withRecurringPatterns($remaining)));
+        $this->persistAutomationConfig($snapshot, $config->withRecurringPatterns($remaining));
     }
 
     public function applyRecurringPatterns(
@@ -742,7 +743,7 @@ final readonly class AutomationConfigService
             outgoingSecondmentsByStaff: $this->loadOutgoingSecondmentsByStaff($facilityId, $snapshot->planningYear, $fromWeek, $toWeek),
         );
 
-        $this->workspaceRepository->save($result->snapshot);
+        $this->persistChangedWeeks($snapshot, $result->snapshot);
 
         return $result->summary;
     }
@@ -827,7 +828,7 @@ final readonly class AutomationConfigService
             $updated[] = $rotation;
         }
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withRollingRotations($updated)));
+        $this->persistAutomationConfig($snapshot, $config->withRollingRotations($updated));
 
         return $rotation;
     }
@@ -837,7 +838,7 @@ final readonly class AutomationConfigService
         AutoPlanningMode $planningMode,
     ): AutoPlanningMode {
         [, $snapshot, $config] = $this->loadMutableContext($facilityId);
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withDefaultPlanningMode($planningMode)));
+        $this->persistAutomationConfig($snapshot, $config->withDefaultPlanningMode($planningMode));
 
         return $planningMode;
     }
@@ -881,7 +882,7 @@ final readonly class AutomationConfigService
             throw new \InvalidArgumentException('Rollender Dienst wurde nicht gefunden.');
         }
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withRollingRotations($updated)));
+        $this->persistAutomationConfig($snapshot, $config->withRollingRotations($updated));
 
         return $toggled;
     }
@@ -906,7 +907,7 @@ final readonly class AutomationConfigService
             static fn (RollingRotationRecord $rotation): bool => $rotation->id !== $rotationId,
         ));
 
-        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withRollingRotations($remaining)));
+        $this->persistAutomationConfig($snapshot, $config->withRollingRotations($remaining));
     }
 
     public function applyRollingRotation(
@@ -934,9 +935,60 @@ final readonly class AutomationConfigService
             outgoingSecondmentsByStaff: $this->loadOutgoingSecondmentsByStaff($facilityId, $snapshot->planningYear, $fromWeek, $toWeek),
         );
 
-        $this->workspaceRepository->save($result->snapshot);
+        $this->persistChangedWeeks($snapshot, $result->snapshot);
 
         return $result->summary;
+    }
+
+    private function persistAutomationConfig(WorkspaceSnapshot $snapshot, AutomationConfigRecord $config): void
+    {
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveAutomationConfig($snapshot->facilityId, $snapshot->planningYear, $config);
+
+            return;
+        }
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config));
+    }
+
+    private function persistChangedWeeks(WorkspaceSnapshot $before, WorkspaceSnapshot $after): void
+    {
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter === null) {
+            $this->workspaceRepository->save($after);
+
+            return;
+        }
+
+        /** @var array<int, WeekScheduleRecord> $beforeByNumber */
+        $beforeByNumber = [];
+        foreach ($before->weeks as $week) {
+            $beforeByNumber[$week->weekNumber] = $week;
+        }
+
+        /** @var array<int, WeekScheduleRecord> $afterByNumber */
+        $afterByNumber = [];
+        /** @var list<WeekScheduleRecord> $weeksToSave */
+        $weeksToSave = [];
+        foreach ($after->weeks as $week) {
+            $afterByNumber[$week->weekNumber] = $week;
+            if (!isset($beforeByNumber[$week->weekNumber]) || $beforeByNumber[$week->weekNumber] != $week) {
+                $weeksToSave[] = $week;
+            }
+        }
+
+        if ($weeksToSave !== []) {
+            $scopedWriter->saveWeeks($after->facilityId, $after->planningYear, $weeksToSave);
+        }
+
+        foreach (array_keys($beforeByNumber) as $weekNumber) {
+            if (!isset($afterByNumber[$weekNumber])) {
+                $scopedWriter->deleteWeek($after->facilityId, $after->planningYear, $weekNumber);
+            }
+        }
     }
 
     /**

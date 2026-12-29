@@ -10,6 +10,7 @@ use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\PublishedWeekSnapshot;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -28,6 +29,7 @@ final readonly class UpdateEmployeeTimesheetRemarksHandler
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
         private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -66,8 +68,8 @@ final readonly class UpdateEmployeeTimesheetRemarksHandler
         foreach ($snapshot->weeks as $weekRecord) {
             $weeksByIsoYearAndNumber[$command->year][$weekRecord->weekNumber] = $weekRecord;
         }
-        /** @var array<int, true> $dirtyIsoYears */
-        $dirtyIsoYears = [];
+        /** @var array<int, array<int, true>> $dirtyWeeksByIsoYear */
+        $dirtyWeeksByIsoYear = [];
         $anyNoteChanged = false;
 
         $monthPrefix = sprintf('%04d-%02d-', $command->year, $command->month);
@@ -235,18 +237,43 @@ final readonly class UpdateEmployeeTimesheetRemarksHandler
                 );
             }
 
-            $dirtyIsoYears[$targetYear] = true;
+            $dirtyWeeksByIsoYear[$targetYear][$isoWeek->week] = true;
         }
 
-        if ($dirtyIsoYears === []) {
-            $dirtyIsoYears[$command->year] = true;
-        }
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
 
-        foreach (array_keys($dirtyIsoYears) as $targetYear) {
-            $yearWeeks = $weeksByIsoYearAndNumber[$targetYear];
-            ksort($yearWeeks);
-            $updatedSnapshot = $snapshotsByIsoYear[$targetYear]->withWeeks(array_values($yearWeeks));
-            $this->workspaceRepository->save($updatedSnapshot);
+        if ($scopedWriter !== null) {
+            foreach ($dirtyWeeksByIsoYear as $targetYear => $dirtyWeeks) {
+                /** @var list<WeekScheduleRecord> $weeksToSave */
+                $weeksToSave = [];
+                /** @var list<int> $weeksToDelete */
+                $weeksToDelete = [];
+                foreach (array_keys($dirtyWeeks) as $dirtyWeekNumber) {
+                    if (isset($weeksByIsoYearAndNumber[$targetYear][$dirtyWeekNumber])) {
+                        $weeksToSave[] = $weeksByIsoYearAndNumber[$targetYear][$dirtyWeekNumber];
+                    } else {
+                        $weeksToDelete[] = $dirtyWeekNumber;
+                    }
+                }
+                if ($weeksToSave !== []) {
+                    $scopedWriter->saveWeeks($command->facilityId, $targetYear, $weeksToSave);
+                }
+                foreach ($weeksToDelete as $deletedWeekNumber) {
+                    $scopedWriter->deleteWeek($command->facilityId, $targetYear, $deletedWeekNumber);
+                }
+            }
+        } else {
+            if ($dirtyWeeksByIsoYear === []) {
+                $dirtyWeeksByIsoYear[$command->year] = [];
+            }
+
+            foreach (array_keys($dirtyWeeksByIsoYear) as $targetYear) {
+                $yearWeeks = $weeksByIsoYearAndNumber[$targetYear];
+                ksort($yearWeeks);
+                $updatedSnapshot = $snapshotsByIsoYear[$targetYear]->withWeeks(array_values($yearWeeks));
+                $this->workspaceRepository->save($updatedSnapshot);
+            }
         }
 
         if ($anyNoteChanged) {

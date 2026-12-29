@@ -9,6 +9,7 @@ use App\Contracts\Reporting\TimesheetSignaturePresenceLookupInterface;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\PublishedWeekSnapshot;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\StaffManagement\Application\StaffMemberNotFoundException;
@@ -19,6 +20,7 @@ final readonly class DeleteStaffMemberHandler
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private ?TimesheetSignaturePresenceLookupInterface $signaturePresenceLookup = null,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -51,6 +53,14 @@ final readonly class DeleteStaffMemberHandler
 
         if ($this->signaturePresenceLookup?->hasAnySignatureForStaff($facility->id, $command->staffId) === true) {
             throw StaffHasSignedTimesheetsException::create();
+        }
+
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->deleteStaffMemberFromYear($facility->id, $facility->planningYear, $command->staffId);
+
+            return;
         }
 
         $updatedWeeks = array_map(

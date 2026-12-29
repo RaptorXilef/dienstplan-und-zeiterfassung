@@ -15,6 +15,7 @@ use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\PublishedWeekSnapshot;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\SharedKernel\Domain\AreaId;
@@ -46,6 +47,7 @@ final readonly class EmployeeDayEventsService
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private IdGeneratorInterface $idGenerator,
         private ?StaffingCoverageEvaluatorInterface $coverageEvaluator = null,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -371,7 +373,13 @@ final readonly class EmployeeDayEventsService
         $updatedWeeks[] = $updatedWeek;
 
         $updatedSnapshot = $snapshot->withWeeks($updatedWeeks);
-        $this->workspaceRepository->save($updatedSnapshot);
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveWeek($facility->id, $isoWeek->year, $updatedWeek);
+        } else {
+            $this->workspaceRepository->save($updatedSnapshot);
+        }
 
         $coverageWarnings = [];
         if ($this->coverageEvaluator !== null && $config->staffingRules !== []) {
@@ -557,8 +565,9 @@ final readonly class EmployeeDayEventsService
             );
         }
 
+        $updatedWeekRecord = null;
         if ($targetWeek->facilityDayNotices !== [] || $updatedRows !== [] || $targetWeek->isPublished()) {
-            $updatedWeeks[] = new WeekScheduleRecord(
+            $updatedWeekRecord = new WeekScheduleRecord(
                 weekNumber: $weekNumber,
                 facilityDayNotices: $targetWeek->facilityDayNotices,
                 employeeRows: $updatedRows,
@@ -566,9 +575,20 @@ final readonly class EmployeeDayEventsService
                 publishedByUserId: $targetWeek->publishedByUserId,
                 publishedSnapshot: $updatedPublishedSnapshot,
             );
+            $updatedWeeks[] = $updatedWeekRecord;
         }
 
-        $this->workspaceRepository->save($snapshot->withWeeks($updatedWeeks));
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            if ($updatedWeekRecord !== null) {
+                $scopedWriter->saveWeek($facility->id, $year, $updatedWeekRecord);
+            } else {
+                $scopedWriter->deleteWeek($facility->id, $year, $weekNumber);
+            }
+        } else {
+            $this->workspaceRepository->save($snapshot->withWeeks($updatedWeeks));
+        }
 
         return ['year' => $year, 'week' => $weekNumber];
     }

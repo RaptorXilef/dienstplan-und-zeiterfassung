@@ -6,6 +6,7 @@ namespace App\StaffManagement\Application\ReorderStaffMembers;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\StaffManagement\Application\StaffMemberNotFoundException;
@@ -15,6 +16,7 @@ final readonly class ReorderStaffMembersHandler
     public function __construct(
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -68,7 +70,13 @@ final readonly class ReorderStaffMembersHandler
             ++$sortOrder;
         }
 
-        $this->workspaceRepository->save($snapshot->withStaffMembers($reordered));
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveStaffMembers($facility->id, $facility->planningYear, $reordered);
+        } else {
+            $this->workspaceRepository->save($snapshot->withStaffMembers($reordered));
+        }
 
         return $reordered;
     }

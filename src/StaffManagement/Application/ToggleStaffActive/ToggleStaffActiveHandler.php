@@ -8,6 +8,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\InactivePeriodRecord;
 use App\Contracts\Workspace\InactivePeriodType;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\ClockInterface;
@@ -21,6 +22,7 @@ final readonly class ToggleStaffActiveHandler
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private ?ClockInterface $clock = null,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -58,7 +60,13 @@ final readonly class ToggleStaffActiveHandler
             throw StaffMemberNotFoundException::withId($command->staffId);
         }
 
-        $this->workspaceRepository->save($snapshot->withStaffMembers($updatedStaff));
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveStaffMembers($facility->id, $facility->planningYear, $updatedStaff);
+        } else {
+            $this->workspaceRepository->save($snapshot->withStaffMembers($updatedStaff));
+        }
 
         return $toggled;
     }

@@ -10,6 +10,7 @@ use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffSecondmentRepositoryInterface;
 use App\Contracts\Workspace\StaffTransferRecord;
@@ -46,6 +47,7 @@ final readonly class TransferStaffMemberHandler
         #[AutowireIterator('app.staff_transfer_request_cleanup')]
         private iterable $requestCleanups = [],
         private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -219,13 +221,20 @@ final readonly class TransferStaffMemberHandler
                 throw new \InvalidArgumentException('Es besteht noch eine aktive Abordnung am oder nach dem Stichtag. Bitte beenden oder stornieren Sie die Abordnung zuerst.');
             }
 
+            $scopedWriter = $this->scopedWorkspaceWriter
+                ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+
             $updatedSourceMembers = [];
             foreach ($sourceSnapshot->staffMembers as $member) {
                 $updatedSourceMembers[] = $member->id->equals($sourceStaff->id)
                     ? $closedSourceStaff
                     : $member;
             }
-            $this->workspaceRepository->save($sourceSnapshot->withStaffMembers($updatedSourceMembers));
+            if ($scopedWriter !== null) {
+                $scopedWriter->saveStaffMembers($sourceFacility->id, $effectiveYear, $updatedSourceMembers);
+            } else {
+                $this->workspaceRepository->save($sourceSnapshot->withStaffMembers($updatedSourceMembers));
+            }
 
             // Close any already-created subsequent planning years in source facility as well
             if ($this->workspaceCatalog !== null) {
@@ -250,13 +259,21 @@ final readonly class TransferStaffMemberHandler
                     }
 
                     if ($changed) {
-                        $this->workspaceRepository->save($futureSnapshot->withStaffMembers($futureMembers));
+                        if ($scopedWriter !== null) {
+                            $scopedWriter->saveStaffMembers($sourceFacility->id, $year, $futureMembers);
+                        } else {
+                            $this->workspaceRepository->save($futureSnapshot->withStaffMembers($futureMembers));
+                        }
                     }
                 }
             }
 
             $updatedTargetMembers = [...$targetSnapshot->staffMembers, $successorStaff];
-            $this->workspaceRepository->save($targetSnapshot->withStaffMembers($updatedTargetMembers));
+            if ($scopedWriter !== null) {
+                $scopedWriter->saveStaffMembers($targetFacility->id, $effectiveYear, $updatedTargetMembers);
+            } else {
+                $this->workspaceRepository->save($targetSnapshot->withStaffMembers($updatedTargetMembers));
+            }
 
             // Propagate successor staff into any already-created future target-year snapshots
             // (preserving opening balances within the same Kita-Jahr period and granting fresh
@@ -330,9 +347,13 @@ final readonly class TransferStaffMemberHandler
                             isScheduledInRoster: $successorStaff->isScheduledInRoster,
                         );
 
-                    $this->workspaceRepository->save(
-                        $futureTargetSnapshot->withStaffMembers([...$futureTargetSnapshot->staffMembers, $futureSuccessor]),
-                    );
+                    if ($scopedWriter !== null) {
+                        $scopedWriter->saveStaffMembers($targetFacility->id, $year, [...$futureTargetSnapshot->staffMembers, $futureSuccessor]);
+                    } else {
+                        $this->workspaceRepository->save(
+                            $futureTargetSnapshot->withStaffMembers([...$futureTargetSnapshot->staffMembers, $futureSuccessor]),
+                        );
+                    }
                 }
             }
 

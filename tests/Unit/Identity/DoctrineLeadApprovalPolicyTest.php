@@ -259,6 +259,11 @@ final class DoctrineLeadApprovalPolicyTest extends TestCase
                 return [];
             }
 
+            public function findByFacilityAndLinkedStaffIds(FacilityId $facilityId, array $staffIds): array
+            {
+                return [];
+            }
+
             public function findByCarrierId(CarrierId $carrierId): array
             {
                 return [];
@@ -457,6 +462,11 @@ final class DoctrineLeadApprovalPolicyTest extends TestCase
             }
 
             public function findByFacilityIds(array $facilityIds): array
+            {
+                return [];
+            }
+
+            public function findByFacilityAndLinkedStaffIds(FacilityId $facilityId, array $staffIds): array
             {
                 return [];
             }

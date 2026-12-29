@@ -26,6 +26,7 @@ use App\TimeTracking\Application\TimeTrackingAccessDeniedException;
 use App\TimeTracking\Application\TimeTrackingNotFoundException;
 use App\TimeTracking\Domain\OvertimeCreditPolicy;
 use App\TimeTracking\Domain\OvertimeCreditValidationException;
+use Psr\Log\LoggerInterface;
 
 final readonly class GrantOvertimeCreditHandler
 {
@@ -43,6 +44,7 @@ final readonly class GrantOvertimeCreditHandler
         private OvertimeCreditPolicy $policy = new OvertimeCreditPolicy(),
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -87,40 +89,61 @@ final readonly class GrantOvertimeCreditHandler
 
         $this->overtimeCreditRepository->save($record);
 
-        $this->signatureChangeNotifier?->notifyMonthDataChanged(
-            facilityId: $facility->id,
-            staffId: $command->staffId,
-            year: $record->calendarYear(),
-            month: $record->calendarMonth(),
-            source: 'time_tracking.overtime_credit_granted',
-            actor: $command->actor,
-            metadata: [
-                'overtime_credit_id' => $record->id,
-                'credit_date' => $record->creditDate,
-            ],
-        );
+        try {
+            $this->signatureChangeNotifier?->notifyMonthDataChanged(
+                facilityId: $facility->id,
+                staffId: $command->staffId,
+                year: $record->calendarYear(),
+                month: $record->calendarMonth(),
+                source: 'time_tracking.overtime_credit_granted',
+                actor: $command->actor,
+                metadata: [
+                    'overtime_credit_id' => $record->id,
+                    'credit_date' => $record->creditDate,
+                ],
+            );
+        } catch (\Throwable $exception) {
+            $this->logger?->error('Post-commit signature change notification failed after overtime credit grant: {message}', [
+                'creditId' => $record->id,
+                'message' => $exception->getMessage(),
+            ]);
+        }
 
-        $this->auditRecorder?->recordAuditEvent(
-            actor: $command->actor,
-            action: 'overtime_credit.granted',
-            targetType: 'overtime_credit',
-            targetId: $record->id,
-            metadata: [
-                'facility_id' => $record->facilityId,
-                'staff_id' => $record->staffId,
-                'credit_date' => $record->creditDate,
-                'minutes' => $record->minutes,
-                'reason_preset' => $record->reasonPreset,
-                'reason' => $record->reason,
-            ],
-        );
+        try {
+            $this->auditRecorder?->recordAuditEvent(
+                actor: $command->actor,
+                action: 'overtime_credit.granted',
+                targetType: 'overtime_credit',
+                targetId: $record->id,
+                metadata: [
+                    'facility_id' => $record->facilityId,
+                    'staff_id' => $record->staffId,
+                    'credit_date' => $record->creditDate,
+                    'minutes' => $record->minutes,
+                    'reason_preset' => $record->reasonPreset,
+                    'reason' => $record->reason,
+                ],
+            );
+        } catch (\Throwable $exception) {
+            $this->logger?->error('Post-commit audit logging failed after overtime credit grant: {message}', [
+                'creditId' => $record->id,
+                'message' => $exception->getMessage(),
+            ]);
+        }
 
-        $this->notifyEmployee(
-            facilityId: $facility->id,
-            staffId: $command->staffId,
-            record: $record,
-            timeTrackingAvailable: $facility->timeTrackingEnabled,
-        );
+        try {
+            $this->notifyEmployee(
+                facilityId: $facility->id,
+                staffId: $command->staffId,
+                record: $record,
+                timeTrackingAvailable: $facility->timeTrackingEnabled,
+            );
+        } catch (\Throwable $exception) {
+            $this->logger?->error('Post-commit notification dispatch failed after overtime credit grant: {message}', [
+                'creditId' => $record->id,
+                'message' => $exception->getMessage(),
+            ]);
+        }
 
         return $record;
     }

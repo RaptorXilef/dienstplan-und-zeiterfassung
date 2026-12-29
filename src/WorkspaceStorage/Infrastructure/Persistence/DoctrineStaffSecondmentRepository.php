@@ -10,6 +10,7 @@ use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\StaffSecondmentEntity;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class DoctrineStaffSecondmentRepository implements StaffSecondmentRepositoryInterface
@@ -56,8 +57,8 @@ final readonly class DoctrineStaffSecondmentRepository implements StaffSecondmen
             ->andWhere('s.startDate <= :endDate')
             ->andWhere('s.endDate >= :startDate')
             ->setParameter('staffId', $staffId->toString())
-            ->setParameter('startDate', $startDate)
-            ->setParameter('endDate', $endDate);
+            ->setParameter('startDate', $startDate, Types::DATE_IMMUTABLE)
+            ->setParameter('endDate', $endDate, Types::DATE_IMMUTABLE);
 
         if ($excludeId !== null && trim($excludeId) !== '') {
             $qb->andWhere('s.id != :excludeId')
@@ -83,8 +84,8 @@ final readonly class DoctrineStaffSecondmentRepository implements StaffSecondmen
             ->andWhere('s.startDate <= :toDate')
             ->andWhere('s.endDate >= :fromDate')
             ->setParameter('facilityId', $sourceFacilityId->toString())
-            ->setParameter('fromDate', new \DateTimeImmutable($fromIso.' 00:00:00', $utc))
-            ->setParameter('toDate', new \DateTimeImmutable($toIso.' 00:00:00', $utc))
+            ->setParameter('fromDate', new \DateTimeImmutable($fromIso.' 00:00:00', $utc), Types::DATE_IMMUTABLE)
+            ->setParameter('toDate', new \DateTimeImmutable($toIso.' 00:00:00', $utc), Types::DATE_IMMUTABLE)
             ->orderBy('s.startDate', \SortDirection::Ascending)
             ->addOrderBy('s.createdAt', \SortDirection::Ascending)
             ->getQuery()
@@ -112,8 +113,8 @@ final readonly class DoctrineStaffSecondmentRepository implements StaffSecondmen
             ->andWhere('s.startDate <= :toDate')
             ->andWhere('s.endDate >= :fromDate')
             ->setParameter('facilityId', $targetFacilityId->toString())
-            ->setParameter('fromDate', new \DateTimeImmutable($fromIso.' 00:00:00', $utc))
-            ->setParameter('toDate', new \DateTimeImmutable($toIso.' 00:00:00', $utc))
+            ->setParameter('fromDate', new \DateTimeImmutable($fromIso.' 00:00:00', $utc), Types::DATE_IMMUTABLE)
+            ->setParameter('toDate', new \DateTimeImmutable($toIso.' 00:00:00', $utc), Types::DATE_IMMUTABLE)
             ->orderBy('s.startDate', \SortDirection::Ascending)
             ->addOrderBy('s.createdAt', \SortDirection::Ascending)
             ->getQuery()
@@ -138,8 +139,8 @@ final readonly class DoctrineStaffSecondmentRepository implements StaffSecondmen
             ->andWhere('s.startDate <= :toDate')
             ->andWhere('s.endDate >= :fromDate')
             ->setParameter('staffId', $staffId->toString())
-            ->setParameter('fromDate', new \DateTimeImmutable($fromIso.' 00:00:00', $utc))
-            ->setParameter('toDate', new \DateTimeImmutable($toIso.' 00:00:00', $utc))
+            ->setParameter('fromDate', new \DateTimeImmutable($fromIso.' 00:00:00', $utc), Types::DATE_IMMUTABLE)
+            ->setParameter('toDate', new \DateTimeImmutable($toIso.' 00:00:00', $utc), Types::DATE_IMMUTABLE)
             ->orderBy('s.startDate', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();

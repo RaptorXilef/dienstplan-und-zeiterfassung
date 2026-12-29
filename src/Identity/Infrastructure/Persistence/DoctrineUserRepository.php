@@ -10,6 +10,7 @@ use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -123,6 +124,34 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
             ->from(UserEntity::class, 'u')
             ->where('u.facilityId IN (:facilityIds)')
             ->setParameter('facilityIds', $idStrings)
+            ->orderBy('u.displayName', \SortDirection::Ascending)
+            ->getQuery()
+            ->getResult();
+
+        return $users;
+    }
+
+    public function findByFacilityAndLinkedStaffIds(FacilityId $facilityId, array $staffIds): array
+    {
+        if ($staffIds === []) {
+            return [];
+        }
+
+        $staffIdStrings = array_values(array_unique(array_map(
+            static fn (StaffId $staffId): string => $staffId->toString(),
+            $staffIds,
+        )));
+
+        /** @var list<UserEntity> $users */
+        $users = $this->entityManager
+            ->createQueryBuilder()
+            ->select('u')
+            ->from(UserEntity::class, 'u')
+            ->where('u.facilityId = :facilityId')
+            ->andWhere('u.linkedStaffId IN (:staffIds)')
+            ->andWhere('u.isActive = true')
+            ->setParameter('facilityId', $facilityId->toString())
+            ->setParameter('staffIds', $staffIdStrings)
             ->orderBy('u.displayName', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();

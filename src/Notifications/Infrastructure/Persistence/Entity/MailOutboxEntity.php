@@ -167,7 +167,6 @@ class MailOutboxEntity
 
     public function markSent(\DateTimeImmutable $now, bool $scrubSensitiveBody): void
     {
-        ++$this->attempts;
         $this->status = MailOutboxStatus::Sent;
         $this->sentAt = $now;
         $this->lockedAt = null;
@@ -181,7 +180,6 @@ class MailOutboxEntity
 
     public function scheduleRetry(\DateTimeImmutable $nextAttemptAt, string $sanitizedError): void
     {
-        ++$this->attempts;
         $this->status = MailOutboxStatus::Pending;
         $this->lockedAt = null;
         $this->nextAttemptAt = $nextAttemptAt;
@@ -190,7 +188,6 @@ class MailOutboxEntity
 
     public function markFailed(string $sanitizedError): void
     {
-        ++$this->attempts;
         $this->status = MailOutboxStatus::Failed;
         $this->lockedAt = null;
         $this->lastError = mb_substr(trim($sanitizedError), 0, 500);

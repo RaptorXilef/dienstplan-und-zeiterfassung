@@ -17,6 +17,10 @@ final class Version20261213230000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
+        if ($schema->hasTable('shift_change_proposals')) {
+            return;
+        }
+
         if ($this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
             $this->addSql(<<<'SQL'
                 CREATE TABLE shift_change_proposals (
@@ -86,7 +90,7 @@ final class Version20261213230000 extends AbstractMigration
                 INDEX idx_shift_change_facility_initiator (facility_id, initiator_staff_id),
                 INDEX idx_shift_change_facility_partner (facility_id, partner_staff_id),
                 PRIMARY KEY (id)
-            ) DEFAULT CHARACTER SET utf8mb4
+            ) DEFAULT CHARACTER SET utf8mb4 ENGINE = InnoDB
         SQL);
     }
 

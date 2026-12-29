@@ -12,6 +12,7 @@ use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningCellState;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
@@ -29,6 +30,7 @@ final readonly class AdoptAutoScheduleDraftHandler
         private AutomationAccessPolicy $accessPolicy = new AutomationAccessPolicy(),
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
         private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -63,6 +65,8 @@ final readonly class AdoptAutoScheduleDraftHandler
 
         /** @var array<string, array{staffId: StaffId, year: int, month: int}> $changedMonths */
         $changedMonths = [];
+        /** @var list<WeekScheduleRecord> $modifiedDraftWeeks */
+        $modifiedDraftWeeks = [];
 
         // Re-verify area scope during adopt so out-of-scope rows in existing workspace can never be overwritten
         foreach ($draft->weeks as $draftWeek) {
@@ -159,13 +163,21 @@ final readonly class AdoptAutoScheduleDraftHandler
                 }
             }
 
-            $existingWeeksByNumber[$draftWeek->weekNumber] = $currentWeek->withDraftContent(
+            $updatedWeek = $currentWeek->withDraftContent(
                 facilityDayNotices: $currentWeek->facilityDayNotices,
                 employeeRows: array_values($mergedRows),
             );
+            $existingWeeksByNumber[$draftWeek->weekNumber] = $updatedWeek;
+            $modifiedDraftWeeks[] = $updatedWeek;
         }
 
-        $this->workspaceRepository->save($snapshot->withWeeks(array_values($existingWeeksByNumber)));
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveWeeks($facility->id, $facility->planningYear, $modifiedDraftWeeks);
+        } else {
+            $this->workspaceRepository->save($snapshot->withWeeks(array_values($existingWeeksByNumber)));
+        }
         $this->draftStore->delete($facility->id, $facility->planningYear, $command->draftId);
 
         if ($this->signatureChangeNotifier !== null) {

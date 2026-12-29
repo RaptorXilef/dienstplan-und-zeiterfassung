@@ -11,6 +11,7 @@ use App\AbsenceRequests\Application\Port\AbsenceRequestRepositoryInterface;
 use App\AbsenceRequests\Application\Port\SickLeaveRecordRepositoryInterface;
 use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
 use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
+use App\AbsenceRequests\Domain\AbsenceRequestStatus;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
@@ -24,6 +25,8 @@ use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 
 final readonly class DecideAbsenceRequestHandler
 {
@@ -41,6 +44,8 @@ final readonly class DecideAbsenceRequestHandler
         private ?SickLeaveRecordRepositoryInterface $sickLeaveRepository = null,
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
         private WorkdayRangeExpander $rangeExpander = new WorkdayRangeExpander(),
+        private ?EntityManagerInterface $entityManager = null,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -55,109 +60,165 @@ final readonly class DecideAbsenceRequestHandler
             throw new AbsenceRequestsAccessDeniedException('Keine Berechtigung zum Genehmigen oder Ablehnen von Antraegen.');
         }
 
-        $request = $this->absenceRequestRepository->findById($command->requestId);
-        if ($request === null || !$request->getFacilityId()->equals($command->facilityId)) {
-            throw new AbsenceRequestsNotFoundException('Abwesenheitsantrag wurde nicht gefunden.');
-        }
-
-        $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $request->getStaffId()) ?? false;
-        if (!$this->accessPolicy->canDecideAbsenceRequestForStaff($command->actor, $facility, $request->getStaffId())) {
-            throw new AbsenceRequestsAccessDeniedException($requiresLeadApproval ? 'Antraege der Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber entschieden werden.' : 'Keine Berechtigung zum Genehmigen oder Ablehnen von Antraegen.');
-        }
-
         $now = $this->clock->now();
 
-        try {
-            if ($command->decision === DecideAbsenceRequestCommand::DECISION_APPROVE) {
-                $this->assertNoApprovalOverlaps($facility->id, $request);
-
-                $request->approve(
-                    decidedByUserId: $command->actor->getActorUserId(),
-                    decidedByDisplayName: $command->actor->getDisplayName(),
-                    decidedAt: $now,
-                    decisionReason: $command->decisionReason,
-                );
-                $this->workspaceSupport->applyRequestToWorkspace($request, $facility);
-            } elseif ($command->decision === DecideAbsenceRequestCommand::DECISION_REJECT) {
-                $request->reject(
-                    decidedByUserId: $command->actor->getActorUserId(),
-                    decidedByDisplayName: $command->actor->getDisplayName(),
-                    decidedAt: $now,
-                    decisionReason: $command->decisionReason,
-                );
-            } else {
-                throw new AbsenceRequestsValidationException('Ungueltige Entscheidung (genehmigen oder ablehnen erwartet).');
+        $executeDecision = function () use ($command, $facility, $now): array {
+            $request = $this->absenceRequestRepository->findByIdForUpdate($command->requestId);
+            if ($request === null || !$request->getFacilityId()->equals($command->facilityId)) {
+                throw new AbsenceRequestsNotFoundException('Abwesenheitsantrag wurde nicht gefunden.');
             }
-        } catch (\InvalidArgumentException $exception) {
-            throw new AbsenceRequestsValidationException($exception->getMessage(), previous: $exception);
+
+            $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $request->getStaffId()) ?? false;
+            if (!$this->accessPolicy->canDecideAbsenceRequestForStaff($command->actor, $facility, $request->getStaffId())) {
+                throw new AbsenceRequestsAccessDeniedException($requiresLeadApproval ? 'Antraege der Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber entschieden werden.' : 'Keine Berechtigung zum Genehmigen oder Ablehnen von Antraegen.');
+            }
+
+            try {
+                if ($command->decision === DecideAbsenceRequestCommand::DECISION_APPROVE) {
+                    if ($request->getStatus() !== AbsenceRequestStatus::Pending) {
+                        throw new AbsenceRequestsValidationException('Nur offene Antraege koennen genehmigt werden.');
+                    }
+
+                    $this->assertNoApprovalOverlaps($facility->id, $request);
+
+                    $request->approve(
+                        decidedByUserId: $command->actor->getActorUserId(),
+                        decidedByDisplayName: $command->actor->getDisplayName(),
+                        decidedAt: $now,
+                        decisionReason: $command->decisionReason,
+                    );
+                    $this->workspaceSupport->applyRequestToWorkspace($request, $facility);
+                } elseif ($command->decision === DecideAbsenceRequestCommand::DECISION_REJECT) {
+                    if ($request->getStatus() !== AbsenceRequestStatus::Pending) {
+                        throw new AbsenceRequestsValidationException('Nur offene Antraege koennen abgelehnt werden.');
+                    }
+
+                    $request->reject(
+                        decidedByUserId: $command->actor->getActorUserId(),
+                        decidedByDisplayName: $command->actor->getDisplayName(),
+                        decidedAt: $now,
+                        decisionReason: $command->decisionReason,
+                    );
+                } else {
+                    throw new AbsenceRequestsValidationException('Ungueltige Entscheidung (genehmigen oder ablehnen erwartet).');
+                }
+            } catch (\InvalidArgumentException $exception) {
+                throw new AbsenceRequestsValidationException($exception->getMessage(), previous: $exception);
+            }
+
+            $this->absenceRequestRepository->save($request);
+
+            return [$request, $requiresLeadApproval];
+        };
+
+        if ($this->entityManager !== null) {
+            $connection = $this->entityManager->getConnection();
+            $connection->beginTransaction();
+
+            try {
+                /** @var array{0: AbsenceRequestEntity, 1: bool} $committed */
+                $committed = $executeDecision();
+                $this->entityManager->flush();
+                $connection->commit();
+            } catch (\Throwable $exception) {
+                if ($connection->isTransactionActive()) {
+                    $connection->rollBack();
+                }
+
+                throw $exception;
+            }
+        } else {
+            /** @var array{0: AbsenceRequestEntity, 1: bool} $committed */
+            $committed = $executeDecision();
         }
 
-        $this->absenceRequestRepository->save($request);
+        [$request, $requiresLeadApproval] = $committed;
 
         $isApproved = $command->decision === DecideAbsenceRequestCommand::DECISION_APPROVE;
         if ($isApproved && $this->signatureChangeNotifier !== null) {
-            $cursor = $request->getStartDate()->modify('first day of this month');
-            $endMonth = $request->getEndDate()->modify('first day of this month');
-            while ($cursor <= $endMonth) {
-                $this->signatureChangeNotifier->notifyMonthDataChanged(
-                    facilityId: $facility->id,
-                    staffId: $request->getStaffId(),
-                    year: (int) $cursor->format('Y'),
-                    month: (int) $cursor->format('n'),
-                    source: 'absence_requests.absence_approved',
-                    actor: $command->actor,
-                    metadata: [
-                        'absence_request_id' => $request->getId(),
-                        'start_date' => $request->getStartDateIso(),
-                        'end_date' => $request->getEndDateIso(),
-                    ],
-                );
-                $cursor = $cursor->modify('+1 month');
+            try {
+                $cursor = $request->getStartDate()->modify('first day of this month');
+                $endMonth = $request->getEndDate()->modify('first day of this month');
+                while ($cursor <= $endMonth) {
+                    $this->signatureChangeNotifier->notifyMonthDataChanged(
+                        facilityId: $facility->id,
+                        staffId: $request->getStaffId(),
+                        year: (int) $cursor->format('Y'),
+                        month: (int) $cursor->format('n'),
+                        source: 'absence_requests.absence_approved',
+                        actor: $command->actor,
+                        metadata: [
+                            'absence_request_id' => $request->getId(),
+                            'start_date' => $request->getStartDateIso(),
+                            'end_date' => $request->getEndDateIso(),
+                        ],
+                    );
+                    $cursor = $cursor->modify('+1 month');
+                }
+            } catch (\Throwable $exception) {
+                $this->logger?->error('Post-commit signature change notification failed after absence decision: {message}', [
+                    'requestId' => $request->getId(),
+                    'message' => $exception->getMessage(),
+                ]);
             }
         }
-        if ($requiresLeadApproval) {
-            $this->auditRecorder?->recordAuditEvent(
-                actor: $command->actor,
-                action: $isApproved ? 'lead_approval.request_approved' : 'lead_approval.request_rejected',
-                targetType: 'absence_request',
-                targetId: $request->getId(),
-                metadata: [
-                    'facility_id' => $facility->id->toString(),
-                    'request_type' => 'absence_request',
-                    'request_id' => $request->getId(),
-                    'requester_staff_id' => $request->getStaffIdString(),
-                    'requester_user_id' => $request->getRequestedByUserId()->toString(),
-                    'decision_reason' => $command->decisionReason,
-                    'is_admin_override' => $command->actor->isSystemAdmin(),
-                    'emergency_fallback_active' => $this->leadApprovalPolicy->isEmergencyFallbackActive($facility->id),
-                ],
-            );
+        if ($requiresLeadApproval && $this->auditRecorder !== null) {
+            try {
+                $this->auditRecorder->recordAuditEvent(
+                    actor: $command->actor,
+                    action: $isApproved ? 'lead_approval.request_approved' : 'lead_approval.request_rejected',
+                    targetType: 'absence_request',
+                    targetId: $request->getId(),
+                    metadata: [
+                        'facility_id' => $facility->id->toString(),
+                        'request_type' => 'absence_request',
+                        'request_id' => $request->getId(),
+                        'requester_staff_id' => $request->getStaffIdString(),
+                        'requester_user_id' => $request->getRequestedByUserId()->toString(),
+                        'decision_reason' => $command->decisionReason,
+                        'is_admin_override' => $command->actor->isSystemAdmin(),
+                        'emergency_fallback_active' => $this->leadApprovalPolicy?->isEmergencyFallbackActive($facility->id) ?? false,
+                    ],
+                );
+            } catch (\Throwable $exception) {
+                $this->logger?->error('Post-commit audit logging failed after absence decision: {message}', [
+                    'requestId' => $request->getId(),
+                    'message' => $exception->getMessage(),
+                ]);
+            }
         }
 
         if ($this->notificationDispatcher !== null) {
-            $recipientUserId = $this->recipientLookup?->findUserIdForLinkedStaff($facility->id, $request->getStaffId())
-                ?? $request->getRequestedByUserId();
-            $dateRange = $request->getStartDateIso() === $request->getEndDateIso()
-                ? $request->getStartDate()->format('d.m.Y')
-                : sprintf('%s - %s', $request->getStartDate()->format('d.m.Y'), $request->getEndDate()->format('d.m.Y'));
-            $trimmedReason = $command->decisionReason !== null ? trim($command->decisionReason) : '';
-            $reasonSuffix = $trimmedReason !== '' ? sprintf(' Grund: %s', $trimmedReason) : '';
+            try {
+                $recipientUserId = $this->recipientLookup?->findUserIdForLinkedStaff($facility->id, $request->getStaffId())
+                    ?? $request->getRequestedByUserId();
+                $dateRange = $request->getStartDateIso() === $request->getEndDateIso()
+                    ? $request->getStartDate()->format('d.m.Y')
+                    : sprintf('%s - %s', $request->getStartDate()->format('d.m.Y'), $request->getEndDate()->format('d.m.Y'));
+                $trimmedReason = $command->decisionReason !== null ? trim($command->decisionReason) : '';
+                $reasonSuffix = $trimmedReason !== '' ? sprintf(' Grund: %s', $trimmedReason) : '';
 
-            $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
-                recipientUserId: $recipientUserId,
-                facilityId: $facility->id,
-                type: $isApproved ? NotificationType::AbsenceRequestApproved : NotificationType::AbsenceRequestRejected,
-                title: sprintf('%s %s (%s)', $request->getEffectiveLabel(), $isApproved ? 'genehmigt' : 'abgelehnt', $dateRange),
-                body: sprintf(
-                    '%s hat Ihren Antrag (%s, %s) %s.%s',
-                    $command->actor->getDisplayName(),
-                    $request->getEffectiveLabel(),
-                    $dateRange,
-                    $isApproved ? 'genehmigt' : 'abgelehnt',
-                    $reasonSuffix,
-                ),
-                actionUrl: sprintf('/facilities/%s/requests', $facility->id->toString()),
-            ));
+                $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
+                    recipientUserId: $recipientUserId,
+                    facilityId: $facility->id,
+                    type: $isApproved ? NotificationType::AbsenceRequestApproved : NotificationType::AbsenceRequestRejected,
+                    title: sprintf('%s %s (%s)', $request->getEffectiveLabel(), $isApproved ? 'genehmigt' : 'abgelehnt', $dateRange),
+                    body: sprintf(
+                        '%s hat Ihren Antrag (%s, %s) %s.%s',
+                        $command->actor->getDisplayName(),
+                        $request->getEffectiveLabel(),
+                        $dateRange,
+                        $isApproved ? 'genehmigt' : 'abgelehnt',
+                        $reasonSuffix,
+                    ),
+                    actionUrl: sprintf('/facilities/%s/requests', $facility->id->toString()),
+                ));
+            } catch (\Throwable $exception) {
+                $this->logger?->error('Post-commit notification dispatch failed after absence decision: {message}', [
+                    'requestId' => $request->getId(),
+                    'message' => $exception->getMessage(),
+                ]);
+            }
         }
 
         return $request;

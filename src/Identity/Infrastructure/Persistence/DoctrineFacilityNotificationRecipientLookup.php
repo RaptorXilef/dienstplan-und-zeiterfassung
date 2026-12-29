@@ -24,20 +24,36 @@ final readonly class DoctrineFacilityNotificationRecipientLookup implements Faci
 
     public function findUserIdForLinkedStaff(FacilityId $facilityId, StaffId $staffId): ?UserId
     {
-        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $resolved = $this->findUserIdsForLinkedStaffIds($facilityId, [$staffId]);
 
-        foreach ($this->userRepository->findByFacilityId($facilityId) as $user) {
+        return $resolved[$staffId->toString()] ?? null;
+    }
+
+    public function findUserIdsForLinkedStaffIds(FacilityId $facilityId, array $staffIds): array
+    {
+        if ($staffIds === []) {
+            return [];
+        }
+
+        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        /** @var array<string, UserId> $result */
+        $result = [];
+
+        foreach ($this->userRepository->findByFacilityAndLinkedStaffIds($facilityId, $staffIds) as $user) {
             if (!$user->isEffectivelyActive($now)) {
                 continue;
             }
 
             $linkedStaffId = $user->getLinkedStaffId();
-            if ($linkedStaffId !== null && $linkedStaffId->equals($staffId)) {
-                return $user->getId();
+            if ($linkedStaffId === null) {
+                continue;
             }
+
+            $staffKey = $linkedStaffId->toString();
+            $result[$staffKey] ??= $user->getId();
         }
 
-        return null;
+        return $result;
     }
 
     public function findPlannerAndLeitungUserIds(FacilityId $facilityId, ?AreaId $areaId): array

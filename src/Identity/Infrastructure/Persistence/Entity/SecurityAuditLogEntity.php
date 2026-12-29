@@ -11,6 +11,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Table(name: 'security_audit_logs')]
 #[ORM\Index(name: 'idx_audit_log_occurred_at', columns: ['occurred_at'])]
 #[ORM\Index(name: 'idx_audit_log_action', columns: ['action'])]
+#[ORM\Index(name: 'idx_audit_log_target', columns: ['target_type', 'target_id'])]
+#[ORM\Index(name: 'idx_audit_log_actor_occurred', columns: ['actor_user_id', 'occurred_at'])]
 class SecurityAuditLogEntity
 {
     #[ORM\Id]

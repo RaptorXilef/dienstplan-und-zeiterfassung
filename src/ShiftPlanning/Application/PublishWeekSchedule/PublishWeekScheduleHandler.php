@@ -15,6 +15,7 @@ use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\PublishedWeekSnapshot;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
@@ -45,6 +46,7 @@ final readonly class PublishWeekScheduleHandler
         private WeekDraftDiffEvaluator $diffEvaluator = new WeekDraftDiffEvaluator(),
         private ?ClockInterface $clock = null,
         private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -126,9 +128,15 @@ final readonly class PublishWeekScheduleHandler
             );
         }
 
-        $updatedWeeks = $otherWeeks;
-        $updatedWeeks[] = $publishedWeek;
-        $this->workspaceRepository->save($snapshot->withWeeks($updatedWeeks));
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter !== null) {
+            $scopedWriter->saveWeek($command->facilityId, $command->year, $publishedWeek);
+        } else {
+            $updatedWeeks = $otherWeeks;
+            $updatedWeeks[] = $publishedWeek;
+            $this->workspaceRepository->save($snapshot->withWeeks($updatedWeeks));
+        }
 
         $effectivePublishedWeek = $publishedWeek->publishedAsWeekRecord() ?? $publishedWeek;
 
@@ -185,10 +193,10 @@ final readonly class PublishWeekScheduleHandler
             $command->weekNumber,
         );
 
-        /** @var array<string, true> $dispatchedUserIds */
-        $dispatchedUserIds = [];
-        /** @var list<NotificationDispatchItem> $dispatchItems */
-        $dispatchItems = [];
+        /** @var list<StaffMemberRecord> $eligibleStaff */
+        $eligibleStaff = [];
+        /** @var list<StaffId> $eligibleStaffIds */
+        $eligibleStaffIds = [];
 
         foreach ($snapshot->staffMembers as $staff) {
             if (!$staff->isActive) {
@@ -216,7 +224,25 @@ final readonly class PublishWeekScheduleHandler
                 }
             }
 
-            $recipientUserId = $this->recipientLookup->findUserIdForLinkedStaff($command->facilityId, $staff->id);
+            $eligibleStaff[] = $staff;
+            $eligibleStaffIds[] = $staff->id;
+        }
+
+        $recipientUserIdsByStaffId = $this->recipientLookup->findUserIdsForLinkedStaffIds(
+            $command->facilityId,
+            $eligibleStaffIds,
+        );
+
+        /** @var array<string, true> $dispatchedUserIds */
+        $dispatchedUserIds = [];
+        /** @var list<NotificationDispatchItem> $dispatchItems */
+        $dispatchItems = [];
+
+        foreach ($eligibleStaff as $staff) {
+            $staffIdString = $staff->id->toString();
+            $ownChangeSummary = $changeSummariesByStaffId[$staffIdString] ?? null;
+
+            $recipientUserId = $recipientUserIdsByStaffId[$staffIdString] ?? null;
             if ($recipientUserId === null) {
                 continue;
             }

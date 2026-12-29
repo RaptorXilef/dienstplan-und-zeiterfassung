@@ -7,6 +7,7 @@ namespace App\Identity\Application\Port;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
 
 interface UserRepositoryInterface
@@ -30,6 +31,13 @@ interface UserRepositoryInterface
      * @return list<UserEntity>
      */
     public function findByFacilityIds(array $facilityIds): array;
+
+    /**
+     * @param list<StaffId> $staffIds
+     *
+     * @return list<UserEntity>
+     */
+    public function findByFacilityAndLinkedStaffIds(FacilityId $facilityId, array $staffIds): array;
 
     /**
      * @return list<UserEntity>

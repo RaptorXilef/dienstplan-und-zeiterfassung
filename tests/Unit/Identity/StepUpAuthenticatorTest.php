@@ -448,6 +448,11 @@ final class InMemoryStepUpUserRepository implements UserRepositoryInterface
         return [];
     }
 
+    public function findByFacilityAndLinkedStaffIds(FacilityId $facilityId, array $staffIds): array
+    {
+        return [];
+    }
+
     public function findByCarrierId(CarrierId $carrierId): array
     {
         return [];

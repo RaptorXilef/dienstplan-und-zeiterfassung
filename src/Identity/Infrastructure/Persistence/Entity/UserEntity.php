@@ -29,6 +29,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[ORM\Entity]
 #[ORM\Table(name: 'app_user')]
 #[ORM\Index(name: 'idx_app_user_facility', columns: ['facility_id'])]
+#[ORM\Index(name: 'idx_app_user_facility_linked_staff', columns: ['facility_id', 'linked_staff_id'])]
 #[ORM\Index(name: 'idx_app_user_carrier', columns: ['carrier_id'])]
 #[ORM\Index(name: 'idx_app_user_permission_group', columns: ['permission_group_id'])]
 #[ORM\Index(name: 'idx_app_user_pending_email_token', columns: ['pending_email_token_hash'])]

@@ -300,10 +300,21 @@ Bei jeder Aenderung an Doctrine-Entities unter `src/*/Infrastructure/Persistence
    - Defensive Pruefungen (`$schema->hasTable(...)`, `$schema->getTable(...)->hasColumn(...)`).
 3. Mit `composer db-migrate-dry-run`, `composer check-all` (insbesondere `MigrationsSchemaSyncTest`) und lokal gegen XAMPP MariaDB via `composer db-migrate` verifizieren.
 
-### Aktuelle Sicherheits-, Verschluesselungs- & Mobilitaets-Migrationen (Phase 29A & 29C)
+### Aktuelle Sicherheits-, Verschluesselungs-, Mobilitaets- & Index-Migrationen (Phase 29A, 29C & 29E)
 
 - **`migrations/Version20270107100000.php` (Phase 29A, `S1-10`):** Verbreitert `mail_outbox.subject`, `shift_change_proposals.initiator_original_summary` und `shift_change_proposals.partner_original_summary` idempotent auf `LONGTEXT` (MariaDB/MySQL) bzw. `CLOB` (SQLite) inklusive vollstaendiger `down()`-Methode fuer die selektive AES-256-GCM-Feldverschluesselung (`v2:`). Nach dem Einspielen auf bestehenden Datenbanken empfiehlt sich `php bin/console app:security:encrypt-legacy-fields --dry-run` bzw. die Nachverschluesselung ueber CLI oder `/admin/system`.
 - **`migrations/Version20270108100000.php` (Phase 29C, `S3-11`):** Fuegt der Tabelle `staff_transfers` idempotent (`hasTable`/`hasIndex`-Guards, inklusive plattformspezifischer `down()`-Methode) den eindeutigen Index `uniq_staff_transfers_source_staff` auf `(source_staff_id)` hinzu (synchronisiert mit `#[ORM\UniqueConstraint]` auf `StaffTransferEntity`). Verhindert konkurrierende doppelte Dauer-Versetzungen desselben Mitarbeitendendatensatzes sowohl auf MariaDB/MySQL als auch auf SQLite (`composer test-mariadb` 3/3 OK, `MigrationsSchemaSyncTest` OK).
+- **`migrations/Version20270109100000.php` (Phase 29E, `S3-19`, `S3-20`):** Ergaenzt idempotent (`hasTable`/`hasIndex`-Guards, inklusive plattformspezifischer `down()`-Methode fuer SQLite und MariaDB/MySQL) die 5 fehlenden Composite-/Lookup-Indizes (synchronisiert 1:1 mit `#[ORM\Index]` auf den jeweiligen Entities; `uniq_staff_transfers_source_staff` aus `Version20270108100000.php` bleibt unveraendert):
+  - `staff_members`: `idx_staff_members_staff_year (staff_id, planning_year)` (`StaffMemberEntity`)
+  - `staff_transfers`: `idx_staff_transfers_target_staff (target_staff_id)` (`StaffTransferEntity`)
+  - `app_user`: `idx_app_user_facility_linked_staff (facility_id, linked_staff_id)` (`UserEntity`)
+  - `security_audit_logs`: `idx_audit_log_target (target_type, target_id)` und `idx_audit_log_actor_occurred (actor_user_id, occurred_at)` (`SecurityAuditLogEntity`)
+  - Zusaetzlich hebt die Migration auf MariaDB/MySQL alle bestehenden `BASE TABLE`-Tabellen (ausser `doctrine_migration_versions`), deren Engine nicht `InnoDB` ist, per `ALTER TABLE ... ENGINE = InnoDB` an, damit Transaktionen und `FOR UPDATE`-Zeilensperren zuverlaessig greifen.
+
+### Multi-Plattform-Migrations-Hygiene in fruehen Migrationen (Phase 29E, `S3-20`)
+
+- **Fehlender SQLite-Zweig in `migrations/Version20261213140000.php::down()`:** Ergaenzt um einen vollstaendigen `SQLitePlatform`-Zweig mit `DROP TABLE IF EXISTS` / `DROP INDEX IF EXISTS` sowie `hasTable()`-/`hasColumn()`-geprueften `ALTER TABLE ... DROP COLUMN`-Statements (ohne MySQL-spezifisches `DROP FOREIGN KEY` oder `DROP INDEX ... ON ...`).
+- **Idempotenz- & `ENGINE = InnoDB`-Guards in den 10 fruehen Migrationen:** `Version20261213011135.php`, `Version20261213023000.php`, `Version20261213140000.php`, `Version20261213150000.php`, `Version20261213160000.php`, `Version20261213170000.php`, `Version20261213210000.php`, `Version20261213220000.php`, `Version20261213230000.php` und `Version20261214120000.php` wurden mit expliziten `ENGINE = InnoDB`-Definitionen fuer MariaDB/MySQL sowie `hasTable()`-/`hasColumn()`-/`hasIndex()`-Guards versehen, sodass frische MariaDB-Installationen und SQLite-Schema-Syncs durchgaengig deterministisch und wiederholbar durchlaufen (`composer test-mariadb` 3/3 OK, `MigrationsSchemaSyncTest` 1/1 OK / 278 Assertions).
 
 ---
 

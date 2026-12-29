@@ -1126,4 +1126,48 @@ Phase 29C erweitert die elektronische Monats-Unterschrift (EES) und die Personal
 
 ---
 
+## 23. Phase 29E: Transaktionale Einreichung, Retention-Isolation, Advisory Locks & `MailOutboxProcessor`-Haertung (`S3-08`, `S3-10`, `S3-16`)
+
+Phase 29E haertet die Betriebssicherheit bei nebenlaeufigen Cronjobs, fehlerhaften Mail-Outbox-Eintraegen, automatischen Abwesenheitsgenehmigungen sowie nicht-kritischen Post-Commit-Nebenwirkungen - ohne zusaetzliche Composer-Abhaengigkeiten und vollstaendig kompatibel zu Shared Webhosting und VServern.
+
+### Automatisch genehmigter Ueberstundenabbau & EES-Audit (`S3-10`)
+
+- **`SubmitAbsenceRequestHandler`:** Kapselt Einrichtungs-Sperre (`FOR UPDATE` ausserhalb von `SQLitePlatform`), Selbstueberlappungspruefung (`assertNoSelfOverlap()`), Abordnungspruefung (`StaffSecondmentLookupInterface`), Kontingentbewertung, optionale Sofort-Auto-Genehmigung fuer stundenweisen Mehrzeitabbau (`autoApproveHourlyOvertimeReduction`) und scoped Workspace-Speicherung in einer expliziten DBAL-Transaktion (`beginTransaction()` / `flush()` / `commit()` / `rollBack()`).
+- **EES-Aenderungsmeldung nach Auto-Genehmigung:** Wird ein `OvertimeReductionHourly`-Antrag direkt beim Einreichen automatisch genehmigt (`status === AbsenceRequestStatus::Approved`), ruft der Handler post-commit fuer jeden betroffenen Kalendermonat `TimesheetSignatureChangeNotifierInterface::notifyMonthDataChanged()` mit `source: 'absence_requests.absence_auto_approved'` und `metadata['auto_approved'] = true` auf. Dadurch bleibt das `timesheet.modified_after_signature`-Audit-Log auch bei automatischem Ueberstundenabbau in bereits signierten Monaten lueckenlos.
+
+### Shared-Hosting-sichere Advisory Locks, per-User Retention-Transaktionen & Post-Commit-Resilienz (`S3-16`)
+
+- **`AdvisoryFileLockService` & `AdvisoryLockHandle` (`src/SharedKernel/Infrastructure/Concurrency/`):**
+  - Verwendet natives PHP `flock(LOCK_EX | LOCK_NB)` auf Lock-Dateien unter `%app.lock_storage_dir%` (`%kernel.project_dir%/var/locks` in Produktion/Dev bzw. `%kernel.cache_dir%/test_locks` unter `when@test` in `config/services.yaml`; `AdvisoryLockHandle.php` ist vom DI-Autowiring ausgeschlossen).
+  - Bereinigt Lock-Namen strikt auf `[a-zA-Z0-9._-]+`, verhindert ueberlappende Cron-Laeufe nicht-blockierend und benoetigt keinerlei externe Dienste (kein Redis, kein Memcached, keine neuen Composer-Pakete).
+- **`ProcessAccountRetentionHandler` & `AccountRetentionResult`:**
+  - Live-Laeufe (`!$command->dryRun`) akquirieren vorab den nicht-blockierenden Lock `'account_retention'`. Haelt bereits ein anderer Worker den Lock, bricht der Lauf sauber mit `AccountRetentionResult::$skippedDueToLock = true` ab (inkl. PSR-3-`warning`-Log).
+  - Vorgelagerte faellige Mitarbeiter-Versetzungen (`dueTransferRelinkProcessor->processDueRelinks($now)`) sind per `try/catch (\Throwable)` abgesichert, damit ein einzelner Relink-Fehler den Retention-Lauf nicht abbricht.
+  - **Isolierte per-User-DBAL-Transaktionen:** Jeder Benutzer wird in einer eigenen Transaktion (`beginTransaction()` / `flush()` / `commit()`) verarbeitet. Schlaegt die Finalisierung oder Anonymisierung bei User A fehl, wird ausschliesslich User A zurueckgerollt, `EntityManager::clear()` ausgefuehrt, der Fehler per PSR-3 geloggt, `AccountRetentionResult::$failedCount` erhoeht und User B regulaer weiterverarbeitet. Avatar-Dateien werden erst nach erfolgreichem Commit geloescht.
+- **Resiliente Post-Commit-Hooks (kein HTTP 500 nach erfolgtem Commit):**
+  - `DoctrineNotificationDispatcher::dispatchWithReport()` faengt `\Throwable` getrennt um `notificationRepository->saveAll()` sowie um jeden einzelnen `emailBridge->deliverForItem()`-Aufruf ab und protokolliert Fehler via PSR-3, sodass eine fehlerhafte Zustellung andere Empfaenger oder die bereits committete Fachaktion nicht stoert.
+  - Analog sind nicht-kritische Post-Commit-Benachrichtigungen, EES-Aenderungsmeldungen und Audit-Aufrufe in `DecideAbsenceRequestHandler`, `DecideAbsenceCancellationHandler`, `DecideTimeCorrectionRequestHandler`, `DecideRemoteWorkRequestHandler`, `RequestSickCertificateHandler`, `ShiftChangeProposalService`, `RecordSickLeaveRangeHandler`, `SubmitSelfSickReportHandler`, `SubmitAbsenceRequestHandler`, `GrantOvertimeCreditHandler` und `RevokeOvertimeCreditHandler` gegen `\Throwable` abgesichert (PSR-3-Fehlerlog statt HTTP 500 nach Commit).
+
+### `MailOutboxProcessor`-Haertung gegen Poison-Messages, Tenant-Lecks & Cron-Rennen (`S3-08`)
+
+- **Poison-Message-Schutz ohne Doppel-Inkrement:**
+  - `DoctrineMailOutboxRepository::tryClaimForProcessing()` inkrementiert `attempts = attempts + 1` atomar direkt beim `UPDATE ... SET status = 'processing', locked_at = :lockedAt, attempts = attempts + 1 WHERE id = :id AND status = 'pending'`.
+  - `MailOutboxEntity::markSent()`, `scheduleRetry()` und `markFailed()` zaehlen `attempts` **nicht** mehr ein zweites Mal hoch; `MailOutboxProcessor` rechnet mit `$completedAttempts = max(1, $entry->getAttempts())`.
+  - `DoctrineMailOutboxRepository::reclaimStaleLocks()` terminiert abgelaufene `processing`-Zeilen mit `attempts >= max_attempts` zuerst dauerhaft als `Failed` (`"Maximale Zustellversuche nach wiederholtem Timeout erreicht."`) und gibt erst danach verbleibende Zeilen mit `attempts < max_attempts` wieder als `Pending` frei. Abstuerzende Poison-Messages koennen dadurch niemals endlos zirkulieren.
+- **Zeilen- und Mandantenisolation bei Entschluesselungs- oder Payload-Fehlern:**
+  - `MailOutboxProcessor::processSingleConfigLocked()` umschliesst Hydration (`findByIdFresh()`), Entschluesselung (`toOutboundEmailMessage()`), Versand (`sendWithEntity()`) und Speichern pro Eintrag mit `try/catch (\Throwable)`.
+  - Im Fehlerfall ruft er `DoctrineMailOutboxRepository::markEntryFailedById($entryId, $safeError)` auf (direktes DBAL-`UPDATE` + `entityManager->clear()`), protokolliert den bereinigten Fehler per PSR-3 (`SecretSanitizer`) und faehrt mit der naechsten Zeile bzw. dem naechsten Mandanten fort.
+- **Sofortiger Abbruch bei nicht-wiederholbaren/deaktivierten Empfaengern:**
+  - `MailSendResult` fuehrt `public bool $disabled = false` (`MailSendResult::disabled(string $reason)`). Liefert der Versand `$result->disabled === true` (z. B. deaktivierter Empfaenger oder blockierte fiktive `.invalid`/`.example`-Adresse), markiert `MailOutboxProcessor` die Nachricht sofort dauerhaft als `Failed` ohne 5-fache Wiederholungsversuche.
+- **Cron-Serialisierung & In-Flight-Rate-Limit-Zaehlung:**
+  - `processSingleConfig()` akquiriert fuer jeden Live-Lauf (`!$dryRun`) einen nicht-blockierenden Advisory Lock pro Konfiguration (`mail_outbox_config_<configId>`). Parallele Cron-Ausloeser derselben Konfiguration ueberspringen den Lauf sauber mit PSR-3-Warnung.
+  - `DoctrineMailOutboxRepository::countSentSince()` zaehlt neben `status = 'sent' AND sent_at >= :since` zusaetzlich laufende `status = 'processing' AND locked_at >= :since`-Zeilen, sodass stuendliche und taegliche Einrichtungs-Rate-Limits selbst bei ueberlappenden Verarbeitungsversuchen nicht ueberschritten werden.
+
+### Absicherung & Qualitaetstore (Phase 29E)
+
+- **Tests:** `tests/Unit/Phase29EConcurrencyOutboxUnitTest.php` (**5/5 OK**, 31 Assertions), `tests/Functional/Phase29EConcurrencyOutboxWorkflowTest.php` (**7/7 OK**, 78 Assertions), `MigrationsSchemaSyncTest` (**1/1 OK**, 278 Assertions) und `NPlusOneQueryGuardTest` (**11/11 OK**, 74 Assertions).
+- **Qualitaetstore:** `composer check-all` (**19/19 OK**, ParaTest `1.779` Tests), `composer test-mariadb` (**3/3 OK**, inkl. `FOR UPDATE`-Zeilensperren), `npm run test:e2e` (**10/10 OK**), `composer test-coverage-domain` (**91,25 %**, `11.676 / 12.796` Zeilen). `composer test-mutation` war nicht ausgeloest (`0` geaenderte Dateien innerhalb von `infection.json5`).
+
+---
+
 **Zurueck:** [02 - Domain-Rechenkern & Datenmodell](02-domain-rechenkern-und-datenmodell.md) | **Weiter:** [04 - Frontend, Styling & CSP](04-frontend-styling-und-csp.md)

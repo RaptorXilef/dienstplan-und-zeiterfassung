@@ -376,6 +376,11 @@ final class SickReportOverrideAndOverlapUnitTest extends TestCase
                 return $this->items[$id] ?? null;
             }
 
+            public function findByIdForUpdate(string $id): ?AbsenceRequestEntity
+            {
+                return $this->findById($id);
+            }
+
             public function findByFacility(FacilityId $facilityId): array
             {
                 return array_values(array_filter(

@@ -14,6 +14,16 @@ interface FacilityNotificationRecipientLookupInterface
     public function findUserIdForLinkedStaff(FacilityId $facilityId, StaffId $staffId): ?UserId;
 
     /**
+     * Batch-resolves active linked user IDs for a list of staff members within a facility
+     * in a single query, keyed by staffId string.
+     *
+     * @param list<StaffId> $staffIds
+     *
+     * @return array<string, UserId>
+     */
+    public function findUserIdsForLinkedStaffIds(FacilityId $facilityId, array $staffIds): array;
+
+    /**
      * Returns active ROLE_LEITUNG users of the facility plus active ROLE_PLANER
      * users of the facility whose allowedAreaIds is empty or contains $areaId,
      * plus active system admins who explicitly opted into routine facility notifications.

@@ -164,6 +164,12 @@ final readonly class SickLeaveAbsenceOverrideService
                         decidedAt: $existing->getDecidedAt() ?? $now,
                         decisionReason: $existing->getDecisionReason(),
                     );
+                    if ($wasCancellationRequested) {
+                        $replacement->requestCancellation(
+                            requestedAt: $existing->getCancellationRequestedAt() ?? $now,
+                            reason: $existing->getCancellationReason(),
+                        );
+                    }
                 }
 
                 $this->absenceRequestRepository->save($replacement);
@@ -185,7 +191,7 @@ final readonly class SickLeaveAbsenceOverrideService
                     $overlapDatesLabel,
                 );
                 if ($wasCancellationRequested) {
-                    $message .= ' Offener Ruecknahme-Antrag wurde automatisch abgeschlossen.';
+                    $message .= ' Offener Ruecknahme-Antrag bleibt fuer die verbleibenden Tage bestehen.';
                 }
                 $summaries[] = $message;
             }

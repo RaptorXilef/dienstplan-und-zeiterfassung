@@ -12,6 +12,8 @@ interface RemoteWorkRequestRepositoryInterface
 {
     public function findById(string $id): ?RemoteWorkAuthorizationRequestEntity;
 
+    public function findByIdForUpdate(string $id): ?RemoteWorkAuthorizationRequestEntity;
+
     /**
      * @return list<RemoteWorkAuthorizationRequestEntity>
      */

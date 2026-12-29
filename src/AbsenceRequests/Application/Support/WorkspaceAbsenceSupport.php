@@ -19,11 +19,13 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffSecondmentLookupInterface;
 use App\Contracts\Workspace\StaffSecondmentRecord;
+use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
@@ -54,6 +56,7 @@ final readonly class WorkspaceAbsenceSupport
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
         private ?StaffSecondmentLookupInterface $secondmentLookup = null,
         private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
+        private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
     ) {
     }
 
@@ -237,7 +240,7 @@ final readonly class WorkspaceAbsenceSupport
             }
 
             if ($updated !== $snapshot) {
-                $this->workspaceRepository->save($updated);
+                $this->persistChangedWeeks($snapshot, $updated);
             }
         }
     }
@@ -275,7 +278,7 @@ final readonly class WorkspaceAbsenceSupport
                 : $this->scheduleApplier->removeFullDayAbsence($snapshot, $request->getStaffId(), $workdays, $expectedCanonicalNote, $catalogOverride);
 
             if ($updated !== $snapshot) {
-                $this->workspaceRepository->save($updated);
+                $this->persistChangedWeeks($snapshot, $updated);
             }
         }
 
@@ -309,11 +312,53 @@ final readonly class WorkspaceAbsenceSupport
             );
 
             if ($updated !== $snapshot) {
-                $this->workspaceRepository->save($updated);
+                $this->persistChangedWeeks($snapshot, $updated);
             }
         }
 
         return count($workdays);
+    }
+
+    /**
+     * Persists only weeks that actually changed between two snapshots of the same year,
+     * falling back to full-snapshot save only when no ScopedWorkspaceWriterInterface is available.
+     */
+    public function persistChangedWeeks(WorkspaceSnapshot $before, WorkspaceSnapshot $after): void
+    {
+        $scopedWriter = $this->scopedWorkspaceWriter
+            ?? ($this->workspaceRepository instanceof ScopedWorkspaceWriterInterface ? $this->workspaceRepository : null);
+        if ($scopedWriter === null) {
+            $this->workspaceRepository->save($after);
+
+            return;
+        }
+
+        /** @var array<int, WeekScheduleRecord> $beforeByNumber */
+        $beforeByNumber = [];
+        foreach ($before->weeks as $week) {
+            $beforeByNumber[$week->weekNumber] = $week;
+        }
+
+        /** @var array<int, WeekScheduleRecord> $afterByNumber */
+        $afterByNumber = [];
+        /** @var list<WeekScheduleRecord> $weeksToSave */
+        $weeksToSave = [];
+        foreach ($after->weeks as $week) {
+            $afterByNumber[$week->weekNumber] = $week;
+            if (!isset($beforeByNumber[$week->weekNumber]) || $beforeByNumber[$week->weekNumber] != $week) {
+                $weeksToSave[] = $week;
+            }
+        }
+
+        if ($weeksToSave !== []) {
+            $scopedWriter->saveWeeks($after->facilityId, $after->planningYear, $weeksToSave);
+        }
+
+        foreach (array_keys($beforeByNumber) as $weekNumber) {
+            if (!isset($afterByNumber[$weekNumber])) {
+                $scopedWriter->deleteWeek($after->facilityId, $after->planningYear, $weekNumber);
+            }
+        }
     }
 
     /**

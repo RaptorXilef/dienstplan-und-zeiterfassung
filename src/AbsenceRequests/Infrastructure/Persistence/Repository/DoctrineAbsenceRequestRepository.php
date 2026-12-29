@@ -9,8 +9,11 @@ use App\AbsenceRequests\Domain\AbsenceRequestStatus;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 
 final readonly class DoctrineAbsenceRequestRepository implements AbsenceRequestRepositoryInterface
 {
@@ -22,6 +25,25 @@ final readonly class DoctrineAbsenceRequestRepository implements AbsenceRequestR
     public function findById(string $id): ?AbsenceRequestEntity
     {
         return $this->entityManager->find(AbsenceRequestEntity::class, $id);
+    }
+
+    public function findByIdForUpdate(string $id): ?AbsenceRequestEntity
+    {
+        $query = $this->entityManager->createQueryBuilder()
+            ->select('r')
+            ->from(AbsenceRequestEntity::class, 'r')
+            ->where('r.id = :id')
+            ->setParameter('id', $id)
+            ->getQuery();
+        $query->setHint(Query::HINT_REFRESH, true);
+        if (!$this->entityManager->getConnection()->getDatabasePlatform() instanceof SQLitePlatform) {
+            $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        }
+
+        /** @var ?AbsenceRequestEntity $entity */
+        $entity = $query->getOneOrNullResult();
+
+        return $entity;
     }
 
     public function findByFacility(FacilityId $facilityId): array

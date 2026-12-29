@@ -12,6 +12,7 @@ final readonly class MailSendResult
         public ?string $errorMessage = null,
         public bool $queued = false,
         public ?string $outboxId = null,
+        public bool $disabled = false,
     ) {
     }
 
@@ -56,6 +57,7 @@ final readonly class MailSendResult
             success: false,
             resolvedScope: null,
             errorMessage: $reason,
+            disabled: true,
         );
     }
 }
