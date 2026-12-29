@@ -146,7 +146,8 @@ final readonly class UpdateEmployeeTimesheetRemarksHandler
                 && $updatedDay->weeklyHoursOverride === null
                 && $updatedDay->timesheetRemarkOverride === null
                 && $updatedDay->employeeTimesheetNote === null
-                && $updatedDay->dayEvents === [];
+                && $updatedDay->dayEvents === []
+                && !$updatedDay->isFlextimeDay;
 
             if ($isEmptyDay) {
                 unset($days[$dayOfWeek]);
@@ -195,7 +196,8 @@ final readonly class UpdateEmployeeTimesheetRemarksHandler
                         && $updatedPubDay->weeklyHoursOverride === null
                         && $updatedPubDay->timesheetRemarkOverride === null
                         && $updatedPubDay->employeeTimesheetNote === null
-                        && $updatedPubDay->dayEvents === [];
+                        && $updatedPubDay->dayEvents === []
+                        && !$updatedPubDay->isFlextimeDay;
                     if ($isPubEmpty) {
                         unset($pubDays[$dayOfWeek]);
                     } else {

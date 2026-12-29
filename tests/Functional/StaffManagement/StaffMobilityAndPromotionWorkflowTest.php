@@ -496,10 +496,13 @@ final class StaffMobilityAndPromotionWorkflowTest extends DatabaseWebTestCase
         self::assertCount(1, $cancelTrigger);
         $cancelCsrf = (string) $cancelTrigger->attr('data-row-csrf');
         self::assertNotSame('', $cancelCsrf);
+        $this->client->disableReboot();
+        $this->setClock('2026-01-12 08:00:00');
         $this->client->request('POST', sprintf('/facilities/%s/staff/secondments/%s/cancel', $facA->getIdString(), $secondmentId), [
             '_token' => $cancelCsrf,
             'redirect_staff_id' => $staffA->id->toString(),
         ]);
+        $this->client->enableReboot();
         self::assertResponseRedirects($mobilityUrl);
 
         $this->client->loginUser($leitungA);

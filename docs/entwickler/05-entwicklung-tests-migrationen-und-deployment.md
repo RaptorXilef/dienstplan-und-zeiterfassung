@@ -226,6 +226,7 @@ Zur Verifikation der echten Fehlererkennung (nicht nur Zeilenabdeckung) ist **`i
   - Gemessene Mutanten: `2165` gesamt (`1841` killed by test framework, `6` timed out, `318` escaped, `0` killed by static analysis, `0` errored, `0` syntax errors, `0` skipped, `0` ignored, `0` not covered).
   - Berechneter Score: **`1847 / 2165 = 85.31%`** (exakt `85.312%`) sowohl fuer **MSI** als auch fuer **Covered Code MSI** (da `0` ungedeckte Mutanten).
   - Zum Vergleich (vorheriger Phase-18C-2-Stand mit 25 Kernen / 8 Verzeichnissen): `1547` Mutanten, `1324 / 1547 = 85.59%` MSI / Covered Code MSI.
+  - **Aktueller Stand nach Phase 29C (`TimesheetSnapshotHasher` `v2` & Domain-Haertung):** `2287` Mutanten (`1970` killed, `6` timed out, `311` escaped, `100 %` Mutation Code Coverage), **`86.4%` MSI** (`Covered Code MSI: 86%`); Domain-Layer Line Coverage (`composer test-coverage-domain`): **`90.72%`** (`11377 / 12541` Zeilen).
 
 ### Parallele Testausfuehrung mit ParaTest & Worker-Isolation (`TEST_TOKEN`)
 
@@ -299,9 +300,10 @@ Bei jeder Aenderung an Doctrine-Entities unter `src/*/Infrastructure/Persistence
    - Defensive Pruefungen (`$schema->hasTable(...)`, `$schema->getTable(...)->hasColumn(...)`).
 3. Mit `composer db-migrate-dry-run`, `composer check-all` (insbesondere `MigrationsSchemaSyncTest`) und lokal gegen XAMPP MariaDB via `composer db-migrate` verifizieren.
 
-### Aktuelle Sicherheits- & Verschluesselungs-Migration (Phase 29A)
+### Aktuelle Sicherheits-, Verschluesselungs- & Mobilitaets-Migrationen (Phase 29A & 29C)
 
-- **`migrations/Version20270107100000.php` (`S1-10`):** Verbreitert `mail_outbox.subject`, `shift_change_proposals.initiator_original_summary` und `shift_change_proposals.partner_original_summary` idempotent auf `LONGTEXT` (MariaDB/MySQL) bzw. `CLOB` (SQLite) inklusive vollstaendiger `down()`-Methode fuer die selektive AES-256-GCM-Feldverschluesselung (`v2:`). Nach dem Einspielen auf bestehenden Datenbanken empfiehlt sich `php bin/console app:security:encrypt-legacy-fields --dry-run` bzw. die Nachverschluesselung ueber CLI oder `/admin/system`.
+- **`migrations/Version20270107100000.php` (Phase 29A, `S1-10`):** Verbreitert `mail_outbox.subject`, `shift_change_proposals.initiator_original_summary` und `shift_change_proposals.partner_original_summary` idempotent auf `LONGTEXT` (MariaDB/MySQL) bzw. `CLOB` (SQLite) inklusive vollstaendiger `down()`-Methode fuer die selektive AES-256-GCM-Feldverschluesselung (`v2:`). Nach dem Einspielen auf bestehenden Datenbanken empfiehlt sich `php bin/console app:security:encrypt-legacy-fields --dry-run` bzw. die Nachverschluesselung ueber CLI oder `/admin/system`.
+- **`migrations/Version20270108100000.php` (Phase 29C, `S3-11`):** Fuegt der Tabelle `staff_transfers` idempotent (`hasTable`/`hasIndex`-Guards, inklusive plattformspezifischer `down()`-Methode) den eindeutigen Index `uniq_staff_transfers_source_staff` auf `(source_staff_id)` hinzu (synchronisiert mit `#[ORM\UniqueConstraint]` auf `StaffTransferEntity`). Verhindert konkurrierende doppelte Dauer-Versetzungen desselben Mitarbeitendendatensatzes sowohl auf MariaDB/MySQL als auch auf SQLite (`composer test-mariadb` 3/3 OK, `MigrationsSchemaSyncTest` OK).
 
 ---
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\StaffManagement\Application\DeleteStaffMember;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Reporting\TimesheetSignaturePresenceLookupInterface;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\PublishedWeekSnapshot;
@@ -17,6 +18,7 @@ final readonly class DeleteStaffMemberHandler
     public function __construct(
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private ?TimesheetSignaturePresenceLookupInterface $signaturePresenceLookup = null,
     ) {
     }
 
@@ -45,6 +47,10 @@ final readonly class DeleteStaffMemberHandler
 
         if (!$found) {
             throw StaffMemberNotFoundException::withId($command->staffId);
+        }
+
+        if ($this->signaturePresenceLookup?->hasAnySignatureForStaff($facility->id, $command->staffId) === true) {
+            throw StaffHasSignedTimesheetsException::create();
         }
 
         $updatedWeeks = array_map(

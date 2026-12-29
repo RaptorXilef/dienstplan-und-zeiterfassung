@@ -58,7 +58,7 @@ final readonly class StaffEmploymentResolver
         \DateTimeImmutable $date,
         bool $maskSensitive = false,
     ): ?string {
-        if (!$staff->isActive) {
+        if (!$staff->isActive && $staff->exitDate === null && !$staff->hasDeactivationPeriod()) {
             return 'Inaktiv';
         }
 
@@ -74,7 +74,11 @@ final readonly class StaffEmploymentResolver
 
         foreach ($staff->inactivePeriods as $period) {
             if ($period->coversDate($isoDate)) {
-                return $maskSensitive ? self::MASKED_INACTIVE_PERIOD_LABEL : $period->type->label();
+                if ($maskSensitive && $period->type !== InactivePeriodType::Deaktiviert) {
+                    return self::MASKED_INACTIVE_PERIOD_LABEL;
+                }
+
+                return $period->type->label();
             }
         }
 

@@ -536,7 +536,7 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
                 signatureTypedName: 'EES Mitarbeiter',
                 signatureImageFilename: null,
                 confirmationText: 'Bestaetigt',
-                snapshotVersion: 'v1',
+                snapshotVersion: TimesheetSnapshotHasher::SNAPSHOT_VERSION,
                 snapshotHashSha256: $validAprilHash,
                 snapshotPayloadJson: '{}',
                 signedAtUtc: new \DateTimeImmutable('2026-05-02 10:00:00', new \DateTimeZone('UTC')),
@@ -578,7 +578,7 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
                 signatureTypedName: 'EES Mitarbeiter',
                 signatureImageFilename: null,
                 confirmationText: 'Bestaetigt',
-                snapshotVersion: 'v1',
+                snapshotVersion: TimesheetSnapshotHasher::SNAPSHOT_VERSION,
                 snapshotHashSha256: $validAprilHash,
                 snapshotPayloadJson: '{}',
                 signedAtUtc: new \DateTimeImmutable('2026-05-02 10:00:00', new \DateTimeZone('UTC')),
@@ -597,7 +597,7 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
                 signatureTypedName: 'EES Mitarbeiter',
                 signatureImageFilename: null,
                 confirmationText: 'Bestaetigt',
-                snapshotVersion: 'v1',
+                snapshotVersion: TimesheetSnapshotHasher::SNAPSHOT_VERSION,
                 snapshotHashSha256: str_repeat('a', 64),
                 snapshotPayloadJson: '{}',
                 signedAtUtc: new \DateTimeImmutable('2026-06-02 10:00:00', new \DateTimeZone('UTC')),
@@ -1457,6 +1457,16 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
                 }
 
                 return $matched;
+            }
+
+            public function findAllActiveForStaff(FacilityId $facilityId, StaffId $staffId): array
+            {
+                return array_values($this->activeByYearMonth);
+            }
+
+            public function findAllActiveForFacility(FacilityId $facilityId): array
+            {
+                return array_values($this->activeByYearMonth);
             }
 
             public function save(TimesheetSignatureEntity $signature): void

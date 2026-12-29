@@ -9,6 +9,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Reporting\Application\Port\TimesheetSignatureRepositoryInterface;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
@@ -240,11 +241,13 @@ final readonly class BuildBulkMonthlyTimesheetHandler
         int $month,
         int $daysInMonth,
     ): bool {
+        $employmentResolver = new StaffEmploymentResolver();
         for ($day = 1; $day <= $daysInMonth; ++$day) {
             $isoDate = sprintf('%04d-%02d-%02d', $year, $month, $day);
             $projected = $employee->daysByIsoDate[$isoDate] ?? null;
             if ($projected === null) {
-                if ($employee->staff->isActive) {
+                $date = new \DateTimeImmutable($isoDate, new \DateTimeZone('UTC'));
+                if ($employmentResolver->isEmployedAndActiveOnDate($employee->staff, $date)) {
                     return true;
                 }
                 continue;

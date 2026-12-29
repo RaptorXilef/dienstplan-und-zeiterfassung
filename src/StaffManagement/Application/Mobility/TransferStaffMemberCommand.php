@@ -23,6 +23,8 @@ final readonly class TransferStaffMemberCommand
         public float $azvDays = 0.0,
         public float $regenerationDays = 0.0,
         public ?string $note = null,
+        public ?float $annualLeaveDays = null,
+        public ?float $additionalLeaveDays = null,
     ) {
     }
 }

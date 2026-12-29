@@ -8,6 +8,8 @@ use App\Contracts\Workspace\StaffTransferRecord;
 use App\Contracts\Workspace\StaffTransferRepositoryInterface;
 use App\SharedKernel\Domain\StaffId;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\StaffTransferEntity;
+use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class DoctrineStaffTransferRepository implements StaffTransferRepositoryInterface
@@ -36,6 +38,17 @@ final readonly class DoctrineStaffTransferRepository implements StaffTransferRep
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
+
+        return $entity?->toRecord();
+    }
+
+    public function findByIdForUpdate(string $transferId): ?StaffTransferRecord
+    {
+        $lockMode = $this->entityManager->getConnection()->getDatabasePlatform() instanceof SQLitePlatform
+            ? LockMode::NONE
+            : LockMode::PESSIMISTIC_WRITE;
+
+        $entity = $this->entityManager->find(StaffTransferEntity::class, $transferId, $lockMode);
 
         return $entity?->toRecord();
     }

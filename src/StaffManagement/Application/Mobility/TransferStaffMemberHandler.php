@@ -6,6 +6,7 @@ namespace App\StaffManagement\Application\Mobility;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Identity\StaffUserTransferPortInterface;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
@@ -13,16 +14,23 @@ use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffSecondmentRepositoryInterface;
 use App\Contracts\Workspace\StaffTransferRecord;
 use App\Contracts\Workspace\StaffTransferRepositoryInterface;
+use App\Contracts\Workspace\StaffTransferRequestCleanupInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\StaffManagement\Application\StaffMemberNotFoundException;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 final readonly class TransferStaffMemberHandler
 {
+    /**
+     * @param iterable<StaffTransferRequestCleanupInterface> $requestCleanups
+     */
     public function __construct(
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
@@ -35,6 +43,9 @@ final readonly class TransferStaffMemberHandler
         private StaffMobilityPolicy $mobilityPolicy = new StaffMobilityPolicy(),
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
         private ?EntityManagerInterface $entityManager = null,
+        #[AutowireIterator('app.staff_transfer_request_cleanup')]
+        private iterable $requestCleanups = [],
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
     ) {
     }
 
@@ -97,24 +108,12 @@ final readonly class TransferStaffMemberHandler
             throw new \InvalidArgumentException(sprintf('Der Mitarbeiter hat die Quell-Einrichtung bereits zum %s verlassen.', $sourceStaff->exitDate));
         }
 
-        $existingTransfer = $this->transferRepository->findByStaffId($sourceStaff->id);
-        if ($existingTransfer !== null && $existingTransfer->sourceStaffId === $sourceStaff->id->toString()) {
-            throw new \InvalidArgumentException('Fuer diesen Mitarbeiter wurde bereits eine dauerhafte Versetzung durchgefuehrt.');
-        }
-
-        $conflictingSecondments = $this->secondmentRepository->findActiveForStaffInRange(
-            staffId: $sourceStaff->id,
-            fromIso: $effectiveDateIso,
-            toIso: '9999-12-31',
-        );
-        if ($conflictingSecondments !== []) {
-            throw new \InvalidArgumentException('Es besteht noch eine aktive Abordnung am oder nach dem Stichtag. Bitte beenden oder stornieren Sie die Abordnung zuerst.');
-        }
-
         $utc = new \DateTimeZone('UTC');
-        $previousDayIso = (new \DateTimeImmutable($effectiveDateIso.' 00:00:00', $utc))
-            ->modify('-1 day')
-            ->format('Y-m-d');
+        $effectiveDate = new \DateTimeImmutable($effectiveDateIso.' 00:00:00', $utc);
+        $previousDayIso = $effectiveDate->modify('-1 day')->format('Y-m-d');
+        $samePeriodEndYear = $targetFacility->annualSummaryCutoffDate
+            ->resolvePeriodForDate($effectiveDate)
+            ->endYear;
 
         $closedSourceStaff = $sourceStaff->withExitDate($previousDayIso);
 
@@ -125,6 +124,9 @@ final readonly class TransferStaffMemberHandler
             }
         }
 
+        $effectiveAnnualLeave = $command->annualLeaveDays ?? 0.0;
+        $effectiveAdditionalLeave = $command->additionalLeaveDays ?? 0.0;
+
         $newStaffId = $this->idGenerator->generateStaffId();
         $successorStaff = new StaffMemberRecord(
             id: $newStaffId,
@@ -134,7 +136,7 @@ final readonly class TransferStaffMemberHandler
             isMinor: $sourceStaff->isMinor,
             weeklyWorkDays: $sourceStaff->weeklyWorkDays,
             weeklyHours: $sourceStaff->weeklyHours,
-            annualLeaveDays: $sourceStaff->annualLeaveDays,
+            annualLeaveDays: $effectiveAnnualLeave,
             carryoverLeaveDays: $command->carryoverLeaveDays,
             overtimeCarryoverMinutes: $command->overtimeCarryoverMinutes,
             azvDays: $command->azvDays,
@@ -153,7 +155,7 @@ final readonly class TransferStaffMemberHandler
             exitDate: null,
             contractEndDate: $sourceStaff->contractEndDate,
             probationEndDate: $sourceStaff->probationEndDate,
-            additionalLeaveDays: $sourceStaff->additionalLeaveDays,
+            additionalLeaveDays: $effectiveAdditionalLeave,
             contractPhases: $sourceStaff->contractPhases,
             nonFacilityDayRule: $sourceStaff->nonFacilityDayRule,
             kitaRoles: $sourceStaff->kitaRoles,
@@ -177,6 +179,7 @@ final readonly class TransferStaffMemberHandler
             $targetFacility,
             $carrierId,
             $effectiveYear,
+            $samePeriodEndYear,
             $effectiveDateIso,
             $previousDayIso,
             $sourceSnapshot,
@@ -189,6 +192,33 @@ final readonly class TransferStaffMemberHandler
             $now,
             $command,
         ): TransferStaffMemberResult {
+            if ($this->entityManager !== null) {
+                $connection = $this->entityManager->getConnection();
+                if (!$connection->getDatabasePlatform() instanceof SQLitePlatform) {
+                    $connection->fetchOne(
+                        'SELECT id FROM staff_members WHERE facility_id = :fid AND staff_id = :sid FOR UPDATE',
+                        [
+                            'fid' => $sourceFacility->id->toString(),
+                            'sid' => $sourceStaff->id->toString(),
+                        ],
+                    );
+                }
+            }
+
+            $existingTransfer = $this->transferRepository->findByStaffId($sourceStaff->id);
+            if ($existingTransfer !== null && $existingTransfer->sourceStaffId === $sourceStaff->id->toString()) {
+                throw new \InvalidArgumentException('Fuer diesen Mitarbeiter wurde bereits eine dauerhafte Versetzung durchgefuehrt.');
+            }
+
+            $conflictingSecondments = $this->secondmentRepository->findActiveForStaffInRange(
+                staffId: $sourceStaff->id,
+                fromIso: $effectiveDateIso,
+                toIso: '9999-12-31',
+            );
+            if ($conflictingSecondments !== []) {
+                throw new \InvalidArgumentException('Es besteht noch eine aktive Abordnung am oder nach dem Stichtag. Bitte beenden oder stornieren Sie die Abordnung zuerst.');
+            }
+
             $updatedSourceMembers = [];
             foreach ($sourceSnapshot->staffMembers as $member) {
                 $updatedSourceMembers[] = $member->id->equals($sourceStaff->id)
@@ -228,6 +258,94 @@ final readonly class TransferStaffMemberHandler
             $updatedTargetMembers = [...$targetSnapshot->staffMembers, $successorStaff];
             $this->workspaceRepository->save($targetSnapshot->withStaffMembers($updatedTargetMembers));
 
+            // Propagate successor staff into any already-created future target-year snapshots
+            // (preserving opening balances within the same Kita-Jahr period and granting fresh
+            // full annual entitlement for subsequent annual periods).
+            if ($this->workspaceCatalog !== null) {
+                foreach ($this->workspaceCatalog->listAvailableYears($targetFacility->id) as $year) {
+                    if ($year <= $effectiveYear) {
+                        continue;
+                    }
+                    $futureTargetSnapshot = $this->workspaceRepository->load($targetFacility->id, $year);
+                    if ($futureTargetSnapshot === null) {
+                        continue;
+                    }
+
+                    $alreadyPresent = false;
+                    $futureNextSortOrder = 0;
+                    foreach ($futureTargetSnapshot->staffMembers as $existingFutureMember) {
+                        if ($existingFutureMember->id->equals($successorStaff->id)) {
+                            $alreadyPresent = true;
+                            break;
+                        }
+                        if ($existingFutureMember->sortOrder >= $futureNextSortOrder) {
+                            $futureNextSortOrder = $existingFutureMember->sortOrder + 1;
+                        }
+                    }
+
+                    if ($alreadyPresent) {
+                        continue;
+                    }
+
+                    $futureSuccessor = $year <= $samePeriodEndYear
+                        ? $successorStaff->withSortOrder($futureNextSortOrder)
+                        : new StaffMemberRecord(
+                            id: $successorStaff->id,
+                            displayName: $successorStaff->displayName,
+                            personnelNumber: $successorStaff->personnelNumber,
+                            areaId: $successorStaff->areaId,
+                            isMinor: $successorStaff->isMinor,
+                            weeklyWorkDays: $successorStaff->weeklyWorkDays,
+                            weeklyHours: $successorStaff->weeklyHours,
+                            annualLeaveDays: $sourceStaff->annualLeaveDays,
+                            carryoverLeaveDays: 0.0,
+                            overtimeCarryoverMinutes: 0,
+                            azvDays: $sourceStaff->azvDays,
+                            regenerationDays: $sourceStaff->regenerationDays,
+                            sortOrder: $futureNextSortOrder,
+                            isActive: true,
+                            qualification: $successorStaff->qualification,
+                            isKeyHolder: $successorStaff->isKeyHolder,
+                            secondaryAreaIds: [],
+                            shortName: $successorStaff->shortName,
+                            birthDate: $successorStaff->birthDate,
+                            educationStatus: $successorStaff->educationStatus,
+                            educationSpecialization: $successorStaff->educationSpecialization,
+                            countsAsQualifiedSpecialist: $successorStaff->countsAsQualifiedSpecialist,
+                            entryDate: $successorStaff->entryDate,
+                            exitDate: null,
+                            contractEndDate: $successorStaff->contractEndDate,
+                            probationEndDate: $successorStaff->probationEndDate,
+                            additionalLeaveDays: $sourceStaff->additionalLeaveDays,
+                            contractPhases: $successorStaff->contractPhases,
+                            nonFacilityDayRule: $successorStaff->nonFacilityDayRule,
+                            kitaRoles: $successorStaff->kitaRoles,
+                            inactivePeriods: [],
+                            qualifications: $successorStaff->qualifications,
+                            flextimeConfig: $successorStaff->flextimeConfig,
+                            remoteWorkAllowed: $successorStaff->remoteWorkAllowed,
+                            defaultDistributionMode: $successorStaff->defaultDistributionMode,
+                            defaultFixedWeekdayHours: $successorStaff->defaultFixedWeekdayHours,
+                            shiftTimeTemplates: $successorStaff->shiftTimeTemplates,
+                            isScheduledInRoster: $successorStaff->isScheduledInRoster,
+                        );
+
+                    $this->workspaceRepository->save(
+                        $futureTargetSnapshot->withStaffMembers([...$futureTargetSnapshot->staffMembers, $futureSuccessor]),
+                    );
+                }
+            }
+
+            $cancelledSourceRequestsCount = 0;
+            foreach ($this->requestCleanups as $cleanup) {
+                $cancelledSourceRequestsCount += $cleanup->handleSourceFacilityTransfer(
+                    sourceFacilityId: $sourceFacility->id,
+                    sourceStaffId: $sourceStaff->id,
+                    effectiveDateIso: $effectiveDateIso,
+                    actor: $command->actor,
+                );
+            }
+
             $userRelinkedAt = null;
             $userRelinkedImmediately = false;
             $userRelinkDeferred = false;
@@ -264,7 +382,22 @@ final readonly class TransferStaffMemberHandler
                 note: $command->note,
             );
 
-            $this->transferRepository->recordTransfer($transferRecord);
+            try {
+                $this->transferRepository->recordTransfer($transferRecord);
+            } catch (UniqueConstraintViolationException $exception) {
+                throw new \InvalidArgumentException('Fuer diesen Mitarbeiter wurde bereits eine dauerhafte Versetzung durchgefuehrt.', previous: $exception);
+            }
+
+            $this->signatureChangeNotifier?->notifyStaffSignedMonthsChanged(
+                facilityId: $sourceFacility->id,
+                staffId: $sourceStaff->id,
+                source: 'staff_management.staff_transferred',
+                actor: $command->actor,
+                metadata: [
+                    'effective_date' => $effectiveDateIso,
+                    'source_exit_date' => $previousDayIso,
+                ],
+            );
 
             $this->auditRecorder->recordAuditEvent(
                 actor: $command->actor,
@@ -286,9 +419,12 @@ final readonly class TransferStaffMemberHandler
                     'user_relinked_immediately' => $userRelinkedImmediately,
                     'user_relink_deferred' => $userRelinkDeferred,
                     'carryover_leave_days' => $command->carryoverLeaveDays,
+                    'annual_leave_days' => $successorStaff->annualLeaveDays,
+                    'additional_leave_days' => $successorStaff->additionalLeaveDays,
                     'overtime_carryover_minutes' => $command->overtimeCarryoverMinutes,
                     'azv_days' => $command->azvDays,
                     'regeneration_days' => $command->regenerationDays,
+                    'cancelled_source_requests_count' => $cancelledSourceRequestsCount,
                 ],
             );
 
@@ -301,10 +437,21 @@ final readonly class TransferStaffMemberHandler
         };
 
         if ($this->entityManager !== null) {
-            /** @var TransferStaffMemberResult $result */
-            $result = $this->entityManager->wrapInTransaction($executeTransfer);
+            $connection = $this->entityManager->getConnection();
+            $connection->beginTransaction();
 
-            return $result;
+            try {
+                $result = $executeTransfer();
+                $connection->commit();
+
+                return $result;
+            } catch (\Throwable $exception) {
+                if ($connection->isTransactionActive()) {
+                    $connection->rollBack();
+                }
+
+                throw $exception;
+            }
         }
 
         return $executeTransfer();

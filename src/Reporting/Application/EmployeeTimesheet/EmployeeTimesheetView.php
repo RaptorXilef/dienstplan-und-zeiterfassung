@@ -69,6 +69,9 @@ final readonly class EmployeeTimesheetView
         public bool $isOwnTimesheet = false,
         public ?TimesheetSignatureSummaryView $signatureSummary = null,
         public bool $hasUnpublishedDraftsInMonth = false,
+        public int $tailBoundaryDeltaMinutes = 0,
+        public ?string $tailBoundaryDeltaFormatted = null,
+        public ?string $tailBoundaryIsoWeekLabel = null,
     ) {
     }
 
@@ -128,6 +131,9 @@ final readonly class EmployeeTimesheetView
             isOwnTimesheet: $this->isOwnTimesheet,
             signatureSummary: $signatureSummary,
             hasUnpublishedDraftsInMonth: $this->hasUnpublishedDraftsInMonth,
+            tailBoundaryDeltaMinutes: $this->tailBoundaryDeltaMinutes,
+            tailBoundaryDeltaFormatted: $this->tailBoundaryDeltaFormatted,
+            tailBoundaryIsoWeekLabel: $this->tailBoundaryIsoWeekLabel,
         );
     }
 }

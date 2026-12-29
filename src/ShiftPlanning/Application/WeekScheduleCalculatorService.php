@@ -24,6 +24,8 @@ use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\DayEventTemplateRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\InactivePeriodRecord;
+use App\Contracts\Workspace\InactivePeriodType;
 use App\Contracts\Workspace\PlanningCellState;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ResolvedWeekContract;
@@ -634,6 +636,9 @@ final readonly class WeekScheduleCalculatorService
             );
         }
 
+        /** @var list<StaffMemberRecord> $incomingProxyStaffMembers */
+        $incomingProxyStaffMembers = [];
+
         if ($this->secondmentLookup !== null && (!$isEmployeeViewer || $isWeekPublishedForViewer)) {
             $regularStaffIdSet = [];
             foreach ($snapshot->staffMembers as $member) {
@@ -672,9 +677,6 @@ final readonly class WeekScheduleCalculatorService
                 foreach ($incomingByStaff as $staffIdString => $secondmentList) {
                     $firstSec = $secondmentList[0];
                     $secondedAreaId = $firstSec->targetAreaId !== null ? AreaId::fromString($firstSec->targetAreaId) : null;
-                    if ($selectedAreaId !== null && ($secondedAreaId === null || !$secondedAreaId->equals($selectedAreaId))) {
-                        continue;
-                    }
 
                     $proxyStaff = $this->resolveSecondedInStaffProxy(
                         secondment: $firstSec,
@@ -682,6 +684,15 @@ final readonly class WeekScheduleCalculatorService
                         targetAreaId: $secondedAreaId,
                         sourceSnapshotsByFacilityId: $sourceSnapshotsByFacilityId,
                     );
+                    $incomingProxyStaffMembers[] = $this->maskIncomingProxyOutsideSecondments(
+                        $proxyStaff,
+                        $allDays,
+                        $secondmentList,
+                    );
+
+                    if ($selectedAreaId !== null && ($secondedAreaId === null || !$secondedAreaId->equals($selectedAreaId))) {
+                        continue;
+                    }
 
                     if ($isEmployeeViewer && !$facility->employeesCanViewTeamSchedule && !$this->policy->isOwnStaffRow($actor, $proxyStaff)) {
                         continue;
@@ -776,12 +787,19 @@ final readonly class WeekScheduleCalculatorService
             }
         }
 
+        $coverageStaffMembers = $this->buildCoverageStaffMembers(
+            regularStaffMembers: $snapshot->staffMembers,
+            outgoingSecondmentsByStaff: $outgoingSecondmentsByStaff,
+            incomingProxyStaffMembers: $incomingProxyStaffMembers,
+        );
+
         $coverageReport = $this->evaluateCoverageIfAllowed(
             snapshot: $snapshot,
             planningYear: $isoWeek->year,
             effectiveWeek: $effectiveDraftWeekForPlanner,
             areaNamesById: $areaNamesById,
             actor: $actor,
+            staffMembersOverride: $coverageStaffMembers,
         );
 
         $activeEventTemplates = array_map(
@@ -1173,7 +1191,8 @@ final readonly class WeekScheduleCalculatorService
     }
 
     /**
-     * @param array<string, string> $areaNamesById
+     * @param array<string, string>        $areaNamesById
+     * @param list<StaffMemberRecord>|null $staffMembersOverride
      */
     private function evaluateCoverageIfAllowed(
         WorkspaceSnapshot $snapshot,
@@ -1181,6 +1200,7 @@ final readonly class WeekScheduleCalculatorService
         ?WeekScheduleRecord $effectiveWeek,
         array $areaNamesById,
         AuthenticatedActorInterface $actor,
+        ?array $staffMembersOverride = null,
     ): ?WeekCoverageReport {
         if ($this->coverageEvaluator === null || $effectiveWeek === null) {
             return null;
@@ -1194,11 +1214,88 @@ final readonly class WeekScheduleCalculatorService
 
         return $this->coverageEvaluator->evaluate(
             weekSchedule: $effectiveWeek,
-            staffMembers: $snapshot->staffMembers,
+            staffMembers: $staffMembersOverride ?? $snapshot->staffMembers,
             rules: $snapshot->automationConfig->staffingRules ?? [],
             areaNamesById: $areaNamesById,
             planningYear: $planningYear,
         );
+    }
+
+    /**
+     * @param list<StaffMemberRecord>                    $regularStaffMembers
+     * @param array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff
+     * @param list<StaffMemberRecord>                    $incomingProxyStaffMembers
+     *
+     * @return list<StaffMemberRecord>
+     */
+    private function buildCoverageStaffMembers(
+        array $regularStaffMembers,
+        array $outgoingSecondmentsByStaff,
+        array $incomingProxyStaffMembers,
+    ): array {
+        if ($outgoingSecondmentsByStaff === [] && $incomingProxyStaffMembers === []) {
+            return $regularStaffMembers;
+        }
+
+        $result = [];
+        foreach ($regularStaffMembers as $member) {
+            $secList = $outgoingSecondmentsByStaff[$member->id->toString()] ?? [];
+            if ($secList === []) {
+                $result[] = $member;
+                continue;
+            }
+
+            $extraInactive = $member->inactivePeriods;
+            foreach ($secList as $sec) {
+                $extraInactive[] = new InactivePeriodRecord(
+                    type: InactivePeriodType::Deaktiviert,
+                    fromDate: $sec->startDate,
+                    toDate: $sec->endDate,
+                    note: 'Abordnung',
+                );
+            }
+            $result[] = $member->withActiveAndInactivePeriods($member->isActive, $extraInactive);
+        }
+
+        foreach ($incomingProxyStaffMembers as $proxy) {
+            $result[] = $proxy;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param list<\DateTimeImmutable>    $allDays
+     * @param list<StaffSecondmentRecord> $secondments
+     */
+    private function maskIncomingProxyOutsideSecondments(
+        StaffMemberRecord $proxyStaff,
+        array $allDays,
+        array $secondments,
+    ): StaffMemberRecord {
+        $extraInactive = $proxyStaff->inactivePeriods;
+        foreach ($allDays as $date) {
+            $isoDate = $date->format('Y-m-d');
+            $covered = false;
+            foreach ($secondments as $sec) {
+                if ($sec->coversDate($isoDate)) {
+                    $covered = true;
+                    break;
+                }
+            }
+            if (!$covered) {
+                $extraInactive[] = new InactivePeriodRecord(
+                    type: InactivePeriodType::Deaktiviert,
+                    fromDate: $isoDate,
+                    toDate: $isoDate,
+                    note: 'Ausserhalb Abordnung',
+                );
+            }
+        }
+
+        return $extraInactive === $proxyStaff->inactivePeriods
+            ? $proxyStaff
+            : $proxyStaff->withActiveAndInactivePeriods($proxyStaff->isActive, $extraInactive);
     }
 
     /**
@@ -2459,8 +2556,10 @@ final readonly class WeekScheduleCalculatorService
                 isKeyHolder: $sourceStaff->isKeyHolder,
                 secondaryAreaIds: [],
                 shortName: $sourceStaff->shortName,
+                birthDate: $sourceStaff->birthDate,
                 educationStatus: $sourceStaff->educationStatus,
                 countsAsQualifiedSpecialist: $sourceStaff->countsAsQualifiedSpecialist,
+                qualifications: $sourceStaff->qualifications,
             );
         }
 

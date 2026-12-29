@@ -404,7 +404,7 @@ final class TimesheetSignatureWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('Europe/Berlin', $empPdfHtml);
         self::assertStringContainsString('UTC', $empPdfHtml);
         self::assertStringContainsString($rev1ShortHash, $empPdfHtml);
-        self::assertStringContainsString('(v1)', $empPdfHtml);
+        self::assertStringContainsString('(v2)', $empPdfHtml);
         self::assertStringContainsString('<img class="pdf-ees-image" src="data:image/png;base64,', $empPdfHtml);
         self::assertStringContainsString('data-pdf-logo-slot="left" data-pdf-logo-kind="carrier"', $empPdfHtml);
         self::assertStringNotContainsString('Datum, Unterschrift Mitarbeiter/in', $empPdfHtml);

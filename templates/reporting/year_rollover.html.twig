@@ -89,7 +89,7 @@
                             <input type="checkbox" name="carry_over_azv" value="1" {% if preview.options.carryOverAzv %}checked{% endif %}>
                             <span class="label-with-tip">
                                 <span>
-                                    Rest-AZV-Tage uebernehmen (deaktiviert = auf Vertragswert zuruecksetzen)
+                                    Rest-AZV-Tage zusaetzlich zum neuen Jahresanspruch uebernehmen (Vertrag + Rest; deaktiviert = nur Vertragswert)
                                     {% if not preview.azvEnabled %}
                                         <span class="badge badge-muted">Konto deaktiviert - Altbestand</span>
                                     {% endif %}
@@ -97,7 +97,7 @@
                                 {{ include('_partials/_info_tip.html.twig', {
                                     id: 'rollover-azv-tip',
                                     label: 'AZV-Tage',
-                                    text: 'Arbeitszeitverkuerzungstage (tarifliche bzw. vertragliche Zusatz-Freitage). Wenn deaktiviert, werden im Zieljahr wieder die normalen Vertragstage gesetzt.',
+                                    text: 'Arbeitszeitverkuerzungstage (tarifliche bzw. vertragliche Zusatz-Freitage). Wenn aktiviert, werden verbleibende Resttage zum regulaeren Jahresanspruch des Folgejahres addiert (Vertrag + Rest).',
                                 }, with_context: false) }}
                             </span>
                         </label>
@@ -108,7 +108,7 @@
                             <input type="checkbox" name="carry_over_regeneration" value="1" {% if preview.options.carryOverRegeneration %}checked{% endif %}>
                             <span class="label-with-tip">
                                 <span>
-                                    Rest-Regenerationstage (RT) uebernehmen (deaktiviert = auf Vertragswert zuruecksetzen)
+                                    Rest-Regenerationstage (RT) zusaetzlich zum neuen Jahresanspruch uebernehmen (Vertrag + Rest; deaktiviert = nur Vertragswert)
                                     {% if not preview.rtEnabled %}
                                         <span class="badge badge-muted">Konto deaktiviert - Altbestand</span>
                                     {% endif %}
@@ -116,7 +116,7 @@
                                 {{ include('_partials/_info_tip.html.twig', {
                                     id: 'rollover-rt-tip',
                                     label: 'Regenerationstage (RT)',
-                                    text: 'Tarifliche Regenerationstage (z. B. TVoeD SuE). Wenn deaktiviert, werden im Zieljahr wieder die regulaeren Vertragstage gesetzt.',
+                                    text: 'Tarifliche Regenerationstage (z. B. TVoeD SuE). Wenn aktiviert, werden verbleibende Resttage zum regulaeren Jahresanspruch des Folgejahres addiert (Vertrag + Rest).',
                                 }, with_context: false) }}
                             </span>
                         </label>

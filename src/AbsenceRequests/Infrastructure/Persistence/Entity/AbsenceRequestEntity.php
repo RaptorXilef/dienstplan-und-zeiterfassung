@@ -270,6 +270,39 @@ class AbsenceRequestEntity
         }
     }
 
+    public function cancelDueToTransfer(
+        \DateTimeImmutable $cancelledAt,
+        string $reason,
+        UserId $decidedByUserId,
+        string $decidedByDisplayName,
+    ): void {
+        if (!in_array($this->status, [
+            AbsenceRequestStatus::Pending,
+            AbsenceRequestStatus::Approved,
+            AbsenceRequestStatus::CancellationRequested,
+        ], true)) {
+            throw new \InvalidArgumentException('Nur offene oder genehmigte Abwesenheiten koennen wegen Versetzung storniert werden.');
+        }
+
+        $trimmedReason = trim($reason);
+        $trimmedActor = trim($decidedByDisplayName);
+        $effectiveActor = $trimmedActor !== '' ? $trimmedActor : 'System (Versetzung)';
+        $previousStatus = $this->status;
+        $this->status = AbsenceRequestStatus::Cancelled;
+
+        if ($previousStatus === AbsenceRequestStatus::Pending) {
+            $this->decidedByUserId = $decidedByUserId->toString();
+            $this->decidedAt = $cancelledAt;
+            $this->decidedByDisplayName = $effectiveActor;
+            $this->decisionReason = $trimmedReason !== '' ? $trimmedReason : null;
+        } else {
+            $this->cancellationDecidedByUserId = $decidedByUserId->toString();
+            $this->cancellationDecidedAt = $cancelledAt;
+            $this->cancellationDecidedByDisplayName = $effectiveActor;
+            $this->cancellationDecisionReason = $trimmedReason !== '' ? $trimmedReason : null;
+        }
+    }
+
     public function requestCancellation(\DateTimeImmutable $requestedAt, ?string $reason = null): void
     {
         if ($this->status === AbsenceRequestStatus::CancellationRequested) {

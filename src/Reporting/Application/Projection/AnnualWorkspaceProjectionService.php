@@ -12,14 +12,18 @@ use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\OvertimeCreditRecord;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ResolvedWeekContract;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
+use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\AnnualSummaryPeriod;
+use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\ScheduleCodeCatalog;
@@ -46,6 +50,8 @@ final readonly class AnnualWorkspaceProjectionService
         private ?TrackedWorkTimeProviderInterface $trackedWorkTimeProvider = null,
         private BreakCalculator $breakCalculator = new BreakCalculator(),
         private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
+        private ?StaffSecondmentLookupInterface $secondmentLookup = null,
+        private ?PlanningWorkspaceRepositoryInterface $workspaceRepository = null,
     ) {
     }
 
@@ -101,6 +107,8 @@ final readonly class AnnualWorkspaceProjectionService
         ?\DateTimeImmutable $timeTrackingEnabledFrom = null,
         ?\DateTimeImmutable $today = null,
         array $openPastPunchDatesByStaff = [],
+        ?\DateTimeImmutable $completedBeforeDate = null,
+        ?\DateTimeImmutable $projectUntilDate = null,
     ): WorkspaceAnnualProjection {
         $effectiveCatalog = $scheduleCodeCatalog ?? (
             $primarySnapshot->scheduleCodeTemplates !== []
@@ -138,11 +146,10 @@ final readonly class AnnualWorkspaceProjectionService
         $seenCreditIds = [];
         /** @var array<string, list<OvertimeCreditRecord>> $overtimeCreditsByStaff */
         $overtimeCreditsByStaff = [];
+        $completedBeforeIso = $completedBeforeDate?->format('Y-m-d');
         foreach ($effectiveSnapshots as $yearKey => $yearSnapshot) {
             foreach ($yearSnapshot->weeks as $weekRecord) {
-                $visibleWeek = $publishedOnly
-                    ? $weekRecord->publishedAsWeekRecord()
-                    : $weekRecord;
+                $visibleWeek = $this->resolveVisibleWeek($weekRecord, $yearKey, $publishedOnly, $completedBeforeIso);
                 if ($visibleWeek === null) {
                     continue;
                 }
@@ -163,28 +170,118 @@ final readonly class AnnualWorkspaceProjectionService
             }
         }
 
+        $lookupFrom = $period->startDate;
+        $lookupTo = $period->endDate;
+        if ($periodWeeks !== []) {
+            $firstWeekMonday = $periodWeeks[0]->monday();
+            $lastWeekSunday = $periodWeeks[count($periodWeeks) - 1]->sunday();
+            if ($firstWeekMonday->format('Y-m-d') < $lookupFrom->format('Y-m-d')) {
+                $lookupFrom = $firstWeekMonday;
+            }
+            if ($lastWeekSunday->format('Y-m-d') > $lookupTo->format('Y-m-d')) {
+                $lookupTo = $lastWeekSunday;
+            }
+        }
+        if ($projectUntilDate !== null) {
+            $untilWeekSunday = IsoWeek::fromDate($projectUntilDate)->sunday();
+            if ($untilWeekSunday->format('Y-m-d') < $lookupTo->format('Y-m-d')) {
+                $lookupTo = $untilWeekSunday;
+            }
+        }
+
         /** @var array<string, array<string, TrackedDaySummary>> $trackedByStaffAndDate */
         $trackedByStaffAndDate = [];
         $shouldLoadTrackedTime = $useTrackedTime || $timeTrackingEnabled;
         if ($shouldLoadTrackedTime && $this->trackedWorkTimeProvider !== null) {
-            $trackedFrom = $period->startDate;
-            $trackedTo = $period->endDate;
-            if ($periodWeeks !== []) {
-                $firstWeekMonday = $periodWeeks[0]->monday();
-                $lastWeekSunday = $periodWeeks[count($periodWeeks) - 1]->sunday();
-                if ($firstWeekMonday->format('Y-m-d') < $trackedFrom->format('Y-m-d')) {
-                    $trackedFrom = $firstWeekMonday;
-                }
-                if ($lastWeekSunday->format('Y-m-d') > $trackedTo->format('Y-m-d')) {
-                    $trackedTo = $lastWeekSunday;
-                }
-            }
-
             $trackedByStaffAndDate = $this->trackedWorkTimeProvider->findConfirmedOrActiveInDateRange(
                 $primarySnapshot->facilityId,
-                $trackedFrom,
-                $trackedTo,
+                $lookupFrom,
+                $lookupTo,
             );
+        }
+
+        /** @var array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff */
+        $outgoingSecondmentsByStaff = [];
+        /** @var array<string, array<int, array<int, WeekScheduleRecord>>> $targetWeeksByFacilityYearWeek */
+        $targetWeeksByFacilityYearWeek = [];
+        /** @var array<string, array<string, array<string, TrackedDaySummary>>> $targetTrackedByFacilityStaffDate */
+        $targetTrackedByFacilityStaffDate = [];
+
+        if ($this->secondmentLookup !== null) {
+            $lookupFromIso = $lookupFrom->format('Y-m-d');
+            $lookupToIso = $lookupTo->format('Y-m-d');
+            $outgoingSecondments = $this->secondmentLookup->findActiveForSourceFacilityInRange(
+                $primarySnapshot->facilityId,
+                $lookupFromIso,
+                $lookupToIso,
+            );
+
+            if ($outgoingSecondments !== []) {
+                /** @var array<string, array{minStart: string, maxEnd: string}> $targetDateBounds */
+                $targetDateBounds = [];
+                foreach ($outgoingSecondments as $sec) {
+                    $outgoingSecondmentsByStaff[$sec->staffId][] = $sec;
+                    $clampedStart = max($sec->startDate, $lookupFromIso);
+                    $clampedEnd = min($sec->endDate, $lookupToIso);
+                    if (!isset($targetDateBounds[$sec->targetFacilityId])) {
+                        $targetDateBounds[$sec->targetFacilityId] = [
+                            'minStart' => $clampedStart,
+                            'maxEnd' => $clampedEnd,
+                        ];
+                    } else {
+                        if ($clampedStart < $targetDateBounds[$sec->targetFacilityId]['minStart']) {
+                            $targetDateBounds[$sec->targetFacilityId]['minStart'] = $clampedStart;
+                        }
+                        if ($clampedEnd > $targetDateBounds[$sec->targetFacilityId]['maxEnd']) {
+                            $targetDateBounds[$sec->targetFacilityId]['maxEnd'] = $clampedEnd;
+                        }
+                    }
+                }
+
+                /** @var array<int, true> $requiredIsoYears */
+                $requiredIsoYears = [];
+                foreach ($periodWeeks as $pw) {
+                    $requiredIsoYears[$pw->year] = true;
+                }
+                $requiredIsoYears[IsoWeek::fromDate($period->startDate)->year] = true;
+                $requiredIsoYears[IsoWeek::fromDate($period->endDate)->year] = true;
+
+                $utc = new \DateTimeZone('UTC');
+                foreach ($targetDateBounds as $targetFacIdStr => $bounds) {
+                    $targetFacId = FacilityId::fromString($targetFacIdStr);
+                    $minYear = (int) substr($bounds['minStart'], 0, 4);
+                    $maxYear = (int) substr($bounds['maxEnd'], 0, 4);
+
+                    if ($this->workspaceRepository !== null) {
+                        foreach (array_keys($requiredIsoYears) as $isoYear) {
+                            if ($isoYear < $minYear - 1 || $isoYear > $maxYear + 1) {
+                                continue;
+                            }
+                            $targetSnap = $this->workspaceRepository->load($targetFacId, $isoYear);
+                            if ($targetSnap === null) {
+                                continue;
+                            }
+                            foreach ($targetSnap->weeks as $targetWeekRecord) {
+                                $visibleTargetWeek = $this->resolveVisibleWeek($targetWeekRecord, $isoYear, $publishedOnly, $completedBeforeIso);
+                                if ($visibleTargetWeek === null) {
+                                    continue;
+                                }
+                                $targetWeeksByFacilityYearWeek[$targetFacIdStr][$isoYear][$visibleTargetWeek->weekNumber] = $visibleTargetWeek;
+                            }
+                        }
+                    }
+
+                    if ($shouldLoadTrackedTime && $this->trackedWorkTimeProvider !== null) {
+                        $targetFromDate = new \DateTimeImmutable($bounds['minStart'].' 00:00:00', $utc);
+                        $targetToDate = new \DateTimeImmutable($bounds['maxEnd'].' 00:00:00', $utc);
+                        $targetTrackedByFacilityStaffDate[$targetFacIdStr] = $this->trackedWorkTimeProvider->findConfirmedOrActiveInDateRange(
+                            $targetFacId,
+                            $targetFromDate,
+                            $targetToDate,
+                        );
+                    }
+                }
+            }
         }
 
         /** @var array<string, EmployeeAnnualProjection> $employeesByStaffId */
@@ -217,6 +314,9 @@ final readonly class AnnualWorkspaceProjectionService
                 openPastPunchDates: $openPastPunchDatesByStaff[$staffIdKey] ?? [],
                 periodStartIso: $periodStartIso,
                 periodEndIso: $periodEndIso,
+                outgoingSecondments: $outgoingSecondmentsByStaff[$staffIdKey] ?? [],
+                targetWeeksByFacilityYearWeek: $targetWeeksByFacilityYearWeek,
+                targetTrackedByFacilityStaffDate: $targetTrackedByFacilityStaffDate,
             );
         }
 
@@ -251,11 +351,14 @@ final readonly class AnnualWorkspaceProjectionService
     }
 
     /**
-     * @param list<IsoWeek>                              $periodWeeks
-     * @param array<int, array<int, WeekScheduleRecord>> $weeksByYearAndNumber
-     * @param array<string, TrackedDaySummary>           $trackedDaysByDate
-     * @param list<OvertimeCreditRecord>                 $periodOvertimeCredits
-     * @param array<string, true>                        $openPastPunchDates
+     * @param list<IsoWeek>                                                  $periodWeeks
+     * @param array<int, array<int, WeekScheduleRecord>>                     $weeksByYearAndNumber
+     * @param array<string, TrackedDaySummary>                               $trackedDaysByDate
+     * @param list<OvertimeCreditRecord>                                     $periodOvertimeCredits
+     * @param array<string, true>                                            $openPastPunchDates
+     * @param list<StaffSecondmentRecord>                                    $outgoingSecondments
+     * @param array<string, array<int, array<int, WeekScheduleRecord>>>      $targetWeeksByFacilityYearWeek
+     * @param array<string, array<string, array<string, TrackedDaySummary>>> $targetTrackedByFacilityStaffDate
      */
     private function projectEmployeeAcrossWeeks(
         StaffMemberRecord $staff,
@@ -275,6 +378,9 @@ final readonly class AnnualWorkspaceProjectionService
         array $openPastPunchDates = [],
         ?string $periodStartIso = null,
         ?string $periodEndIso = null,
+        array $outgoingSecondments = [],
+        array $targetWeeksByFacilityYearWeek = [],
+        array $targetTrackedByFacilityStaffDate = [],
     ): EmployeeAnnualProjection {
         $resolvedCatalog = $activeCatalog ?? $this->catalog;
         $resolvedWeeklyCalculator = $activeWeeklyCalculator ?? $this->weeklyCalculator;
@@ -373,12 +479,46 @@ final readonly class AnnualWorkspaceProjectionService
             /** @var array<int, bool> $unpunchedFlextimeCandidateFlags */
             $unpunchedFlextimeCandidateFlags = [];
 
+            /** @var array<int, ?string> $effectiveFacilityNotices */
+            $effectiveFacilityNotices = [];
+            /** @var array<int, ?TrackedDaySummary> $effectiveRawTrackedDays */
+            $effectiveRawTrackedDays = [];
+
             for ($day = 1; $day <= 7; ++$day) {
                 $date = $isoWeek->weekday($day);
                 $isoDate = $date->format('Y-m-d');
-                $dayRecord = $employeeRow?->days[$day] ?? null;
+                $homeDayRecord = $employeeRow?->days[$day] ?? null;
+                $homeFacilityNotice = $facilityNotices[$day] ?? null;
+                $homeTrackedDay = $trackedDaysByDate[$isoDate] ?? null;
+
+                $dayRecord = $homeDayRecord;
+                $facilityNotice = $homeFacilityNotice;
+                $trackedDay = $homeTrackedDay;
+
+                $activeSecondment = $this->findOutgoingSecondmentForDate($outgoingSecondments, $isoDate);
+                if ($activeSecondment !== null) {
+                    $targetWeekRecord = $targetWeeksByFacilityYearWeek[$activeSecondment->targetFacilityId][$weekYear][$weekNumber] ?? null;
+                    $targetRow = $this->findEmployeeWeekRow($targetWeekRecord, $staffIdString);
+                    $targetDayRecord = $targetRow?->days[$day] ?? null;
+
+                    if ($targetDayRecord !== null) {
+                        $dayRecord = $targetDayRecord;
+                    } elseif (!$resolvedCatalog->isTrueFullDayAbsence($homeDayRecord?->dayNote)) {
+                        $dayRecord = null;
+                    }
+
+                    if (!$resolvedCatalog->isFacilityFreeDay($homeFacilityNotice)) {
+                        $facilityNotice = $targetWeekRecord?->facilityDayNotices[$day] ?? $homeFacilityNotice;
+                    }
+
+                    $targetTrackedDay = $targetTrackedByFacilityStaffDate[$activeSecondment->targetFacilityId][$staffIdString][$isoDate] ?? null;
+                    // On seconded dates prefer target facility tracked time (never sum home + target).
+                    $trackedDay = $targetTrackedDay ?? $homeTrackedDay;
+                }
+
                 $dayRecords[$day] = $dayRecord;
-                $facilityNotice = $facilityNotices[$day] ?? null;
+                $effectiveFacilityNotices[$day] = $facilityNotice;
+                $effectiveRawTrackedDays[$day] = $trackedDay;
                 $isActiveDay = $resolvedWeek->dailyActive[$day];
                 $dayIsMinor = $resolvedWeek->dailyIsMinor[$day];
                 $isFlextimeDay = $this->employmentResolver->isFlextimeDayForEmployee($staff, $dayRecord, $date);
@@ -386,7 +526,6 @@ final readonly class AnnualWorkspaceProjectionService
                 $unpunchedPastWorkdayFlags[$day] = false;
                 $unpunchedFlextimeCandidateFlags[$day] = false;
 
-                $trackedDay = $trackedDaysByDate[$isoDate] ?? null;
                 $isAfterTrackingStart = $timeTrackingEnabledFromIso === null || $isoDate >= $timeTrackingEnabledFromIso;
                 $isTrackedTimeEffectiveForDate = $useTrackedTimeGlobally && $isAfterTrackingStart;
                 $shouldUseTrackedForDay = $isTrackedTimeEffectiveForDate || ($timeTrackingEnabled && $isFlextimeDay && $isAfterTrackingStart);
@@ -538,7 +677,7 @@ final readonly class AnnualWorkspaceProjectionService
                 $dayRecord = $dayRecords[$day];
                 $domainDay = $domainDays[$index];
                 $dayResult = $weekResult->dailyResults[$index];
-                $facilityNotice = $facilityNotices[$day] ?? null;
+                $facilityNotice = $effectiveFacilityNotices[$day] ?? null;
 
                 $hasAnyEntry = $domainDay->hasAnyEntry($resolvedCatalog);
                 $isFlextimeDay = $flextimeDayFlags[$day];
@@ -582,7 +721,7 @@ final readonly class AnnualWorkspaceProjectionService
                 }
 
                 $appliedTracked = $appliedTrackedDays[$day];
-                $rawTrackedDay = $trackedDaysByDate[$isoDate] ?? null;
+                $rawTrackedDay = $effectiveRawTrackedDays[$day] ?? null;
                 $isActiveDay = $resolvedWeek->dailyActive[$day];
                 $calendarTracked = ($isActiveDay && $rawTrackedDay !== null) ? $rawTrackedDay : null;
                 $flextimeLabel = $isFlextimeDay
@@ -679,8 +818,31 @@ final readonly class AnnualWorkspaceProjectionService
 
                     $boundaryWeekRecord = $weeksByYearAndNumber[$boundaryIsoWeek->year][$boundaryIsoWeek->week] ?? null;
                     $boundaryRow = $this->findEmployeeWeekRow($boundaryWeekRecord, $staffIdString);
-                    $dayRecord = $boundaryRow?->days[$boundaryDayOfWeek] ?? null;
-                    $facilityNotice = $boundaryWeekRecord?->facilityDayNotices[$boundaryDayOfWeek] ?? null;
+                    $homeDayRecord = $boundaryRow?->days[$boundaryDayOfWeek] ?? null;
+                    $homeFacilityNotice = $boundaryWeekRecord?->facilityDayNotices[$boundaryDayOfWeek] ?? null;
+                    $dayRecord = $homeDayRecord;
+                    $facilityNotice = $homeFacilityNotice;
+                    $trackedDay = $trackedDaysByDate[$isoDate] ?? null;
+
+                    $boundarySecondment = $this->findOutgoingSecondmentForDate($outgoingSecondments, $isoDate);
+                    if ($boundarySecondment !== null) {
+                        $targetBoundaryWeek = $targetWeeksByFacilityYearWeek[$boundarySecondment->targetFacilityId][$boundaryIsoWeek->year][$boundaryIsoWeek->week] ?? null;
+                        $targetBoundaryRow = $this->findEmployeeWeekRow($targetBoundaryWeek, $staffIdString);
+                        $targetBoundaryDay = $targetBoundaryRow?->days[$boundaryDayOfWeek] ?? null;
+
+                        if ($targetBoundaryDay !== null) {
+                            $dayRecord = $targetBoundaryDay;
+                        } elseif (!$resolvedCatalog->isTrueFullDayAbsence($homeDayRecord?->dayNote)) {
+                            $dayRecord = null;
+                        }
+
+                        if (!$resolvedCatalog->isFacilityFreeDay($homeFacilityNotice)) {
+                            $facilityNotice = $targetBoundaryWeek?->facilityDayNotices[$boundaryDayOfWeek] ?? $homeFacilityNotice;
+                        }
+
+                        $targetBoundaryTracked = $targetTrackedByFacilityStaffDate[$boundarySecondment->targetFacilityId][$staffIdString][$isoDate] ?? null;
+                        $trackedDay = $targetBoundaryTracked ?? $trackedDay;
+                    }
 
                     if (!$isActiveDay) {
                         $daysByIsoDate[$isoDate] = new ProjectedDay(
@@ -702,12 +864,12 @@ final readonly class AnnualWorkspaceProjectionService
                             isActiveDay: false,
                             inactiveReason: $resolvedBoundaryWeek->dailyInactiveReason[$boundaryDayOfWeek],
                             plannedDailyTargetNetMinutes: 0,
+                            isAdjacentPeriodBoundaryDay: true,
                         );
                         continue;
                     }
 
                     $isFlextimeDay = $this->employmentResolver->isFlextimeDayForEmployee($staff, $dayRecord, $boundaryDate);
-                    $trackedDay = $trackedDaysByDate[$isoDate] ?? null;
                     $isAfterTrackingStart = $timeTrackingEnabledFromIso === null || $isoDate >= $timeTrackingEnabledFromIso;
                     $isTrackedTimeEffectiveForDate = $useTrackedTimeGlobally && $isAfterTrackingStart;
                     $shouldUseTrackedForDay = $isTrackedTimeEffectiveForDate || ($timeTrackingEnabled && $isFlextimeDay && $isAfterTrackingStart);
@@ -795,6 +957,7 @@ final readonly class AnnualWorkspaceProjectionService
                             isUnpunchedPastWorkday: false,
                             continuesNextDay: $trackedDay->continuesNextDay,
                             continuesFromPreviousDay: $trackedDay->continuesFromPreviousDay,
+                            isAdjacentPeriodBoundaryDay: true,
                         );
                         continue;
                     }
@@ -882,6 +1045,7 @@ final readonly class AnnualWorkspaceProjectionService
                         inactiveReason: null,
                         plannedDailyTargetNetMinutes: $resolvedBoundaryWeek->dailyTargetNetMinutes[$boundaryDayOfWeek],
                         isUnpunchedPastWorkday: false,
+                        isAdjacentPeriodBoundaryDay: true,
                     );
                 }
             }
@@ -991,6 +1155,40 @@ final readonly class AnnualWorkspaceProjectionService
         }
 
         return $targets;
+    }
+
+    private function resolveVisibleWeek(
+        WeekScheduleRecord $weekRecord,
+        int $isoYear,
+        bool $publishedOnly,
+        ?string $completedBeforeIso,
+    ): ?WeekScheduleRecord {
+        if ($publishedOnly) {
+            return $weekRecord->publishedAsWeekRecord();
+        }
+
+        if ($completedBeforeIso !== null && $weekRecord->isPublished()) {
+            $weekEndIso = (new IsoWeek($isoYear, $weekRecord->weekNumber))->sunday()->format('Y-m-d');
+            if ($weekEndIso < $completedBeforeIso) {
+                return $weekRecord->publishedAsWeekRecord();
+            }
+        }
+
+        return $weekRecord;
+    }
+
+    /**
+     * @param list<StaffSecondmentRecord> $outgoingSecondments
+     */
+    private function findOutgoingSecondmentForDate(array $outgoingSecondments, string $isoDate): ?StaffSecondmentRecord
+    {
+        foreach ($outgoingSecondments as $sec) {
+            if ($sec->coversDate($isoDate)) {
+                return $sec;
+            }
+        }
+
+        return null;
     }
 
     private function findEmployeeWeekRow(?WeekScheduleRecord $weekRecord, string $staffIdString): ?EmployeeWeekRecord

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Facility\Application\UpdateFacilitySettings;
 
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\IdleTimeoutPolicy;
 use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Contracts\Security\SystemIdleTimeoutSettingsProviderInterface;
@@ -22,6 +23,7 @@ final readonly class UpdateFacilitySettingsHandler
         private FacilityTypeRepositoryInterface $facilityTypeRepository,
         private ?SystemIdleTimeoutSettingsProviderInterface $idleTimeoutSettingsProvider = null,
         private ?LeadApproverManagerInterface $leadApproverManager = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
     ) {
     }
 
@@ -70,6 +72,13 @@ final readonly class UpdateFacilitySettingsHandler
             IdleTimeoutPolicy::assertValidFacilityKioskTimeoutOverride($command->kioskIdleTimeoutSecondsOverride, $idleSettings);
         }
 
+        $beforeName = $facility->getName();
+        $beforeBreakMode = $facility->getBreakCalculationMode();
+        $beforeTimeTrackingEnabled = $facility->isTimeTrackingEnabled();
+        $beforeTimeTrackingFromIso = $facility->getTimeTrackingEnabledFrom()?->format('Y-m-d');
+        $beforeCutoff = $facility->getAnnualSummaryCutoffOverride()?->formatGerman();
+        $beforeOvertimeSource = $facility->getOvertimeCalculationSource();
+
         $facility->updateSettings(
             name: $command->name,
             type: $facilityType->getCode(),
@@ -117,6 +126,20 @@ final readonly class UpdateFacilitySettingsHandler
         }
 
         $this->facilityRepository->save($facility);
+
+        $affectsSignedTimesheets = $beforeName !== $facility->getName()
+            || $beforeBreakMode !== $facility->getBreakCalculationMode()
+            || $beforeTimeTrackingEnabled !== $facility->isTimeTrackingEnabled()
+            || $beforeTimeTrackingFromIso !== $facility->getTimeTrackingEnabledFrom()?->format('Y-m-d')
+            || $beforeCutoff !== $facility->getAnnualSummaryCutoffOverride()?->formatGerman()
+            || $beforeOvertimeSource !== $facility->getOvertimeCalculationSource();
+
+        if ($affectsSignedTimesheets) {
+            $this->signatureChangeNotifier?->notifyFacilitySignedMonthsChanged(
+                facilityId: $facility->getId(),
+                source: 'facility.settings_updated',
+            );
+        }
 
         if ($command->updateCarrier && $previousCarrierIdString !== $facility->getCarrierIdString()) {
             $this->leadApproverManager?->clearForFacility($facility->getId());

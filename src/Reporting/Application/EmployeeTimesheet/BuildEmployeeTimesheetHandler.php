@@ -494,10 +494,17 @@ final readonly class BuildEmployeeTimesheetHandler
             $runningMinutes += $delta->toInt() + $dayCreditMinutes;
             $running = Minutes::fromInt($runningMinutes);
 
+            $isAdjacentBoundaryInfoDay = $projected !== null
+                && $projected->isAdjacentPeriodBoundaryDay
+                && $target->isZero()
+                && $delta->isZero();
+
             $totalTargetMinutes += $target->toInt();
-            $totalNetMinutes += $net->toInt();
+            if (!$isAdjacentBoundaryInfoDay) {
+                $totalNetMinutes += $net->toInt();
+                $totalBreakMinutes += $breakMinutes;
+            }
             $totalDeltaMinutes += $delta->toInt();
-            $totalBreakMinutes += $breakMinutes;
 
             $hideFutureDeltas = !$isCompletedMonth && $isFuture;
             if (!$hideFutureDeltas) {
@@ -585,12 +592,15 @@ final readonly class BuildEmployeeTimesheetHandler
                 isUnpunchedPastWorkday: $isUnpunchedPastWorkday,
                 continuesNextDay: $projected !== null && $projected->continuesNextDay,
                 continuesFromPreviousDay: $projected !== null && $projected->continuesFromPreviousDay,
+                isAdjacentPeriodBoundaryDay: $projected !== null && $projected->isAdjacentPeriodBoundaryDay,
             );
         }
 
         // On the final month of the annual period (e.g. Dec 2026 or Jul 2031 for a 31.07. cutoff),
         // fold any trailing days of the period's last ISO week after periodEndIso (e.g. 2027-01-01
         // in 2026-W53) so closingOvertime matches AnnualSummary::endOvertimeBalance identically.
+        $tailBoundaryDeltaMinutes = 0;
+        $tailBoundaryIsoWeekLabel = null;
         if ($nextMonthStartIso > $periodEndIso) {
             foreach ($employee->daysByIsoDate as $isoDate => $projectedDay) {
                 if ($isoDate <= $periodEndIso) {
@@ -599,9 +609,16 @@ final readonly class BuildEmployeeTimesheetHandler
 
                 $tailDelta = $projectedDay->dailyDelta->toInt();
                 if ($tailDelta !== 0) {
+                    $tailBoundaryDeltaMinutes += $tailDelta;
                     $runningMinutes += $tailDelta;
                     if ($isCompletedMonth) {
                         $latestVisibleRunningMinutes = $runningMinutes;
+                    }
+                    if ($tailBoundaryIsoWeekLabel === null) {
+                        $tailDate = \DateTimeImmutable::createFromFormat('!Y-m-d', $isoDate, new \DateTimeZone('UTC'));
+                        if ($tailDate !== false) {
+                            $tailBoundaryIsoWeekLabel = IsoWeek::fromDate($tailDate)->format();
+                        }
                     }
                 }
             }
@@ -668,6 +685,9 @@ final readonly class BuildEmployeeTimesheetHandler
             openPastPunchCount: $openPastPunchCount,
             isOwnTimesheet: $isOwnTimesheet,
             hasUnpublishedDraftsInMonth: $hasUnpublishedDraftsInMonth,
+            tailBoundaryDeltaMinutes: $tailBoundaryDeltaMinutes,
+            tailBoundaryDeltaFormatted: $tailBoundaryDeltaMinutes !== 0 ? Minutes::fromInt($tailBoundaryDeltaMinutes)->formatSigned() : null,
+            tailBoundaryIsoWeekLabel: $tailBoundaryIsoWeekLabel,
         );
 
         $activeSignature = $hasActiveSignatureOverride
@@ -758,7 +778,7 @@ final readonly class BuildEmployeeTimesheetHandler
             );
         }
 
-        $currentSnapshot = $this->snapshotHasher->hash($view);
+        $currentSnapshot = $this->snapshotHasher->hash($view, $activeSignature->getSnapshotVersion());
         $status = $this->snapshotHasher->evaluateStatus(
             $activeSignature->getSnapshotHashSha256(),
             $currentSnapshot->sha256Hash,

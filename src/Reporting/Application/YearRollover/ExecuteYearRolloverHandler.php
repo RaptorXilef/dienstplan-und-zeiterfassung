@@ -6,6 +6,7 @@ namespace App\Reporting\Application\YearRollover;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityPlanningYearUpdaterInterface;
+use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
@@ -18,6 +19,7 @@ use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\Security\ReportingAccessPolicy;
 use App\Reporting\Application\YearRolloverConflictException;
 use App\SharedKernel\Domain\ClockInterface;
+use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class ExecuteYearRolloverHandler
 {
@@ -29,6 +31,8 @@ final readonly class ExecuteYearRolloverHandler
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
         private ?ClockInterface $clock = null,
+        private ?TrackedWorkTimeProviderInterface $trackedWorkTimeProvider = null,
+        private ?EntityManagerInterface $entityManager = null,
     ) {
     }
 
@@ -71,6 +75,24 @@ final readonly class ExecuteYearRolloverHandler
         }
 
         $useTrackedTime = $facility->timeTrackingEnabled;
+        $today = $this->clock?->today()->setTime(0, 0, 0);
+        $completedBeforeDate = $today?->modify('first day of this month')->setTime(0, 0, 0);
+
+        /** @var array<string, array<string, true>> $openPastPunchDatesByStaff */
+        $openPastPunchDatesByStaff = [];
+        if ($useTrackedTime && $today !== null && $this->trackedWorkTimeProvider !== null) {
+            $openByFacility = $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility(
+                $facility->id,
+                $today,
+                $this->clock->now(),
+            );
+            foreach ($openByFacility as $staffIdKey => $openDatesMap) {
+                foreach ($openDatesMap as $openIsoDate => $_openSummary) {
+                    $openPastPunchDatesByStaff[$staffIdKey][$openIsoDate] = true;
+                }
+            }
+        }
+
         $projection = $this->projectionService->projectPeriod(
             period: $sourcePeriod,
             primarySnapshot: $sourceSnapshot,
@@ -80,7 +102,9 @@ final readonly class ExecuteYearRolloverHandler
             scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($sourceSnapshot->scheduleCodeTemplates),
             timeTrackingEnabled: $facility->timeTrackingEnabled,
             timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
-            today: $this->clock?->today()->setTime(0, 0, 0),
+            today: $today,
+            openPastPunchDatesByStaff: $openPastPunchDatesByStaff,
+            completedBeforeDate: $completedBeforeDate,
         );
 
         /** @var list<StaffMemberRecord> $nextYearStaff */
@@ -103,11 +127,11 @@ final readonly class ExecuteYearRolloverHandler
                 : 0;
 
             $nextAzvDays = $command->options->carryOverAzv
-                ? round($emp->endAccounts->azvDays, 2)
+                ? round($emp->staff->azvDays + $emp->endAccounts->azvDays, 2)
                 : round($emp->staff->azvDays, 2);
 
             $nextRegenerationDays = $command->options->carryOverRegeneration
-                ? round($emp->endAccounts->regenerationDays, 2)
+                ? round($emp->staff->regenerationDays + $emp->endAccounts->regenerationDays, 2)
                 : round($emp->staff->regenerationDays, 2);
 
             $nextYearStaff[] = $emp->staff->withOpeningBalances(
@@ -120,7 +144,7 @@ final readonly class ExecuteYearRolloverHandler
             ++$sortOrder;
         }
 
-        // Preserve any already-planned future weeks and automation config in the target year;
+        // Preserve any already-planned future weeks, automation config and schedule code templates;
         // source period data is never deleted or locked.
         $targetSnapshot = new WorkspaceSnapshot(
             facilityId: $facility->id,
@@ -132,18 +156,43 @@ final readonly class ExecuteYearRolloverHandler
             staffMembers: $nextYearStaff,
             weeks: $existingTarget->weeks ?? [],
             schemaVersion: WorkspaceSnapshot::CURRENT_SCHEMA_VERSION,
-            automationConfig: $existingTarget !== null ? $existingTarget->automationConfig : $sourceSnapshot->automationConfig,
+            automationConfig: $existingTarget->automationConfig ?? $sourceSnapshot->automationConfig,
             customQualifications: $facility->customQualifications,
             customKitaRoles: $facility->customKitaRoles,
             overtimeCredits: $existingTarget->overtimeCredits ?? [],
+            scheduleCodeTemplates: ($existingTarget !== null && $existingTarget->scheduleCodeTemplates !== [])
+                ? $existingTarget->scheduleCodeTemplates
+                : $sourceSnapshot->scheduleCodeTemplates,
         );
 
-        $this->workspaceRepository->save($targetSnapshot);
+        $persistRollover = function () use ($targetSnapshot, $command, $targetYear): bool {
+            $this->workspaceRepository->save($targetSnapshot);
 
-        $planningYearUpdated = false;
-        if ($command->options->updateFacilityPlanningYear) {
-            $this->planningYearUpdater->updatePlanningYear($command->facilityId, $targetYear);
-            $planningYearUpdated = true;
+            if ($command->options->updateFacilityPlanningYear) {
+                $this->planningYearUpdater->updatePlanningYear($command->facilityId, $targetYear);
+
+                return true;
+            }
+
+            return false;
+        };
+
+        if ($this->entityManager !== null) {
+            $connection = $this->entityManager->getConnection();
+            $connection->beginTransaction();
+
+            try {
+                $planningYearUpdated = $persistRollover();
+                $connection->commit();
+            } catch (\Throwable $exception) {
+                if ($connection->isTransactionActive()) {
+                    $connection->rollBack();
+                }
+
+                throw $exception;
+            }
+        } else {
+            $planningYearUpdated = $persistRollover();
         }
 
         return new ExecuteYearRolloverResult(

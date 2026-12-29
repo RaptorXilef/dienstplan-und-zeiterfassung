@@ -45,6 +45,7 @@ use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
 use App\StaffManagement\Application\DeleteStaffMember\DeleteStaffMemberCommand;
 use App\StaffManagement\Application\DeleteStaffMember\DeleteStaffMemberHandler;
+use App\StaffManagement\Application\DeleteStaffMember\StaffHasSignedTimesheetsException;
 use App\StaffManagement\Application\ListStaffMembers\ListStaffMembersHandler;
 use App\StaffManagement\Application\Mobility\StaffMobilityPolicy;
 use App\StaffManagement\Application\ReorderStaffMembers\ReorderStaffMembersCommand;
@@ -501,7 +502,7 @@ final class StaffController extends AbstractController
             ));
         } catch (StaffMemberNotFoundException) {
             throw new NotFoundHttpException('Mitarbeiter wurde nicht gefunden.');
-        } catch (WorkspaceNotLoadedException $exception) {
+        } catch (StaffHasSignedTimesheetsException|WorkspaceNotLoadedException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
 
@@ -526,7 +527,7 @@ final class StaffController extends AbstractController
             $this->addFlash('success', 'Mitarbeiter wurde entfernt.');
         } catch (StaffMemberNotFoundException) {
             throw new NotFoundHttpException('Mitarbeiter wurde nicht gefunden.');
-        } catch (WorkspaceNotLoadedException $exception) {
+        } catch (StaffHasSignedTimesheetsException|WorkspaceNotLoadedException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
 
@@ -641,7 +642,7 @@ final class StaffController extends AbstractController
             'flextimeRuleTypes' => FlextimeDayRuleType::cases(),
             'flextimeLabelSuggestions' => ['Homeoffice', 'IT', 'Buero / Verwaltung', 'MPA', 'Leitungszeit', 'Konzeption'],
             'kitaRoles' => KitaAdditionalRole::cases(),
-            'inactivePeriodTypes' => InactivePeriodType::cases(),
+            'inactivePeriodTypes' => InactivePeriodType::selectableForForm(),
             'weekdays' => [1 => 'Mo', 2 => 'Di', 3 => 'Mi', 4 => 'Do', 5 => 'Fr'],
             'isEdit' => $isEdit,
             'staffId' => $staffId,
@@ -840,6 +841,9 @@ final class StaffController extends AbstractController
         $inactivePeriods = [];
         if ($canManageSensitiveData) {
             foreach ($existing->inactivePeriods as $period) {
+                if ($period->type === InactivePeriodType::Deaktiviert) {
+                    continue;
+                }
                 $inactivePeriods[] = [
                     'type' => $period->type->value,
                     'from_date' => $period->fromDate,
@@ -1487,7 +1491,7 @@ final class StaffController extends AbstractController
         $periods = [];
         foreach ($rawPeriods as $raw) {
             $type = InactivePeriodType::tryFrom($raw['type']);
-            if ($type === null) {
+            if ($type === null || $type === InactivePeriodType::Deaktiviert) {
                 throw new \InvalidArgumentException(sprintf('Ungueltiger Typ fuer ruhende Phase "%s".', $raw['type']));
             }
             $periods[] = new InactivePeriodRecord(

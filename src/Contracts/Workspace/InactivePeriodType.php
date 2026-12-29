@@ -9,6 +9,22 @@ enum InactivePeriodType: string
     case Elternzeit = 'elternzeit';
     case Mutterschutz = 'mutterschutz';
     case Beschaeftigungsverbot = 'beschaeftigungsverbot';
+    case Deaktiviert = 'deaktiviert';
+
+    /**
+     * Manual inactive periods selectable in the staff form.
+     * System-managed deactivation periods are handled exclusively via active/inactive toggles.
+     *
+     * @return list<self>
+     */
+    public static function selectableForForm(): array
+    {
+        return [
+            self::Elternzeit,
+            self::Mutterschutz,
+            self::Beschaeftigungsverbot,
+        ];
+    }
 
     public function label(): string
     {
@@ -16,6 +32,7 @@ enum InactivePeriodType: string
             self::Elternzeit => 'Elternzeit',
             self::Mutterschutz => 'Mutterschutz',
             self::Beschaeftigungsverbot => 'Beschaeftigungsverbot',
+            self::Deaktiviert => 'Inaktiv',
         };
     }
 
@@ -24,7 +41,8 @@ enum InactivePeriodType: string
         return match ($this) {
             self::Mutterschutz,
             self::Beschaeftigungsverbot => true,
-            self::Elternzeit => false,
+            self::Elternzeit,
+            self::Deaktiviert => false,
         };
     }
 }

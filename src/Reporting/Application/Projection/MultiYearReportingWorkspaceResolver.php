@@ -56,15 +56,37 @@ final readonly class MultiYearReportingWorkspaceResolver
             }
         }
 
-        // Determine primary staff roster snapshot (prefer period endYear, then startYear, then nearest available year)
+        // Determine primary staff roster snapshot deterministically anchored on period startYear
+        // so creating the next calendar year mid-period (e.g. 2026 during a 2025/2026 Kita-Jahr)
+        // never alters opening balances or invalidates already-signed Aug-Dec EES timesheets.
         $primarySnapshot = null;
+        $startYear = $period->startYear();
+        $startYearSnapshot = $snapshotsByYear[$startYear] ?? null;
         $endYearSnapshot = $snapshotsByYear[$period->endYear] ?? null;
-        if ($endYearSnapshot !== null && $endYearSnapshot->staffMembers !== []) {
+
+        if ($startYearSnapshot !== null && $startYearSnapshot->staffMembers !== []) {
+            $primarySnapshot = $startYearSnapshot;
+            if ($period->endYear !== $startYear && $endYearSnapshot !== null && $endYearSnapshot->staffMembers !== []) {
+                $existingIds = [];
+                foreach ($primarySnapshot->staffMembers as $member) {
+                    $existingIds[$member->id->toString()] = true;
+                }
+                $mergedStaff = $primarySnapshot->staffMembers;
+                foreach ($endYearSnapshot->staffMembers as $endYearMember) {
+                    if (!isset($existingIds[$endYearMember->id->toString()])) {
+                        $mergedStaff[] = $endYearMember;
+                    }
+                }
+                if (count($mergedStaff) > count($primarySnapshot->staffMembers)) {
+                    $primarySnapshot = $primarySnapshot->withStaffMembers($mergedStaff);
+                }
+            }
+        } elseif ($endYearSnapshot !== null && $endYearSnapshot->staffMembers !== []) {
             $primarySnapshot = $endYearSnapshot;
         }
 
         if ($primarySnapshot === null) {
-            foreach (array_reverse($involvedYears) as $year) {
+            foreach ($involvedYears as $year) {
                 $candidate = $snapshotsByYear[$year] ?? null;
                 if ($candidate !== null && $candidate->staffMembers !== []) {
                     $primarySnapshot = $candidate;

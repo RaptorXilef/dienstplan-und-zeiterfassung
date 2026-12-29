@@ -18,10 +18,16 @@ use App\Reporting\Domain\TimesheetSignatureStatus;
  */
 final readonly class TimesheetSnapshotHasher
 {
-    public const string SNAPSHOT_VERSION = 'v1';
+    public const string SNAPSHOT_VERSION = 'v2';
+    public const string LEGACY_SNAPSHOT_VERSION_V1 = 'v1';
 
-    public function hash(EmployeeTimesheetView $view): TimesheetSnapshotResult
+    public function hash(EmployeeTimesheetView $view, string $version = self::SNAPSHOT_VERSION): TimesheetSnapshotResult
     {
+        $resolvedVersion = $version === self::LEGACY_SNAPSHOT_VERSION_V1
+            ? self::LEGACY_SNAPSHOT_VERSION_V1
+            : self::SNAPSHOT_VERSION;
+        $isV2 = $resolvedVersion === self::SNAPSHOT_VERSION;
+
         $days = $view->days;
         usort(
             $days,
@@ -51,7 +57,7 @@ final readonly class TimesheetSnapshotHasher
                 static fn (array $left, array $right): int => [$left['formatted'], $left['reason']] <=> [$right['formatted'], $right['reason']],
             );
 
-            $serializedDays[] = [
+            $serializedDay = [
                 'actual_correction_used' => $day->actualCorrectionUsed,
                 'break_minutes' => $day->breakMinutes,
                 'break_time_ranges' => $day->breakTimeRanges,
@@ -79,6 +85,15 @@ final readonly class TimesheetSnapshotHasher
                     : null,
                 'work_blocks' => $workBlocks,
             ];
+
+            if ($isV2) {
+                $serializedDay['actual_correction_reason'] = $day->actualCorrectionReason;
+                $serializedDay['physical_presence_label'] = $day->physicalPresenceLabel;
+                $serializedDay['spontaneous_overtime_reason'] = $day->spontaneousOvertimeReason;
+                $serializedDay['tracked_confirmation_status'] = $day->trackedConfirmationStatus;
+            }
+
+            $serializedDays[] = $serializedDay;
         }
 
         $credits = $view->overtimeCredits;
@@ -89,13 +104,30 @@ final readonly class TimesheetSnapshotHasher
 
         $serializedCredits = [];
         foreach ($credits as $credit) {
-            $serializedCredits[] = [
+            $serializedCredit = [
                 'credit_date_iso' => $credit->creditDateIso,
                 'id' => $credit->id,
                 'is_active' => $credit->isActive,
                 'minutes' => $credit->minutes,
                 'reason' => $credit->reason,
             ];
+            if ($isV2) {
+                $serializedCredit['revocation_reason'] = $credit->revocationReason;
+            }
+            $serializedCredits[] = $serializedCredit;
+        }
+
+        $totals = [
+            'carryover_from_previous_month_minutes' => $view->carryoverFromPreviousMonthMinutes,
+            'closing_overtime_minutes' => $view->closingOvertimeMinutes,
+            'total_break_minutes' => $view->totalBreakMinutes,
+            'total_delta_minutes' => $view->totalDeltaMinutes,
+            'total_net_minutes' => $view->totalNetMinutes,
+            'total_overtime_credit_minutes' => $view->totalOvertimeCreditMinutes,
+            'total_target_minutes' => $view->totalTargetMinutes,
+        ];
+        if ($isV2) {
+            $totals['tail_boundary_delta_minutes'] = $view->tailBoundaryDeltaMinutes;
         }
 
         $payload = [
@@ -104,19 +136,17 @@ final readonly class TimesheetSnapshotHasher
             'month' => $view->month,
             'overtime_credits' => $serializedCredits,
             'staff_id' => $view->staffId,
-            'totals' => [
-                'carryover_from_previous_month_minutes' => $view->carryoverFromPreviousMonthMinutes,
-                'closing_overtime_minutes' => $view->closingOvertimeMinutes,
-                'total_break_minutes' => $view->totalBreakMinutes,
-                'total_delta_minutes' => $view->totalDeltaMinutes,
-                'total_net_minutes' => $view->totalNetMinutes,
-                'total_overtime_credit_minutes' => $view->totalOvertimeCreditMinutes,
-                'total_target_minutes' => $view->totalTargetMinutes,
-            ],
+            'totals' => $totals,
             'uses_tracked_time' => $view->usesTrackedTime,
-            'version' => self::SNAPSHOT_VERSION,
+            'version' => $resolvedVersion,
             'year' => $view->year,
         ];
+        if ($isV2) {
+            $payload['area_name'] = $view->areaName;
+            $payload['facility_name'] = $view->facilityName;
+            $payload['personnel_number'] = $view->personnelNumber;
+            $payload['staff_display_name'] = $view->staffDisplayName;
+        }
 
         $canonicalPayload = self::sortAssociativeKeysRecursively($payload);
         $canonicalJson = json_encode(
@@ -125,7 +155,7 @@ final readonly class TimesheetSnapshotHasher
         );
 
         return new TimesheetSnapshotResult(
-            version: self::SNAPSHOT_VERSION,
+            version: $resolvedVersion,
             canonicalJson: $canonicalJson,
             sha256Hash: hash('sha256', $canonicalJson),
         );

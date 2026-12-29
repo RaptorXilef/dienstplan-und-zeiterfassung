@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Reporting\Application\AnnualSummary;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -25,6 +26,7 @@ final readonly class BuildAnnualSummaryHandler
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
         private ?ClockInterface $clock = null,
+        private ?TrackedWorkTimeProviderInterface $trackedWorkTimeProvider = null,
     ) {
     }
 
@@ -97,6 +99,23 @@ final readonly class BuildAnnualSummaryHandler
         $isDirty = $resolved['isDirty'];
         $useTrackedTime = $facility->timeTrackingEnabled;
         $today = $this->clock?->today()->setTime(0, 0, 0);
+        $completedBeforeDate = $today?->modify('first day of this month')->setTime(0, 0, 0);
+
+        /** @var array<string, array<string, true>> $openPastPunchDatesByStaff */
+        $openPastPunchDatesByStaff = [];
+        if ($useTrackedTime && $today !== null && $this->trackedWorkTimeProvider !== null) {
+            $openByFacility = $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility(
+                $facility->id,
+                $today,
+                $this->clock->now(),
+            );
+            foreach ($openByFacility as $staffIdKey => $openDatesMap) {
+                foreach ($openDatesMap as $openIsoDate => $_openSummary) {
+                    $openPastPunchDatesByStaff[$staffIdKey][$openIsoDate] = true;
+                }
+            }
+        }
+
         $effectiveCatalog = $facility->effectiveScheduleCodeCatalog($resolved['primarySnapshot']->scheduleCodeTemplates);
         $projection = $this->projectionService->projectPeriod(
             period: $period,
@@ -108,6 +127,8 @@ final readonly class BuildAnnualSummaryHandler
             timeTrackingEnabled: $facility->timeTrackingEnabled,
             timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
             today: $today,
+            openPastPunchDatesByStaff: $openPastPunchDatesByStaff,
+            completedBeforeDate: $completedBeforeDate,
         );
 
         /** @var list<AnnualSummaryRowView> $rows */

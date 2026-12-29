@@ -9,11 +9,16 @@ use App\Automation\Domain\AutoSchedule\AutoScheduleRequest;
 use App\Automation\Domain\AutoSchedule\AutoScheduleSolver;
 use App\Contracts\Automation\AutoPlanningMode;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Workspace\InactivePeriodRecord;
+use App\Contracts\Workspace\InactivePeriodType;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
+use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
+use App\SharedKernel\Domain\IsoWeek;
 
 final readonly class GenerateAutoScheduleDraftHandler
 {
@@ -25,6 +30,7 @@ final readonly class GenerateAutoScheduleDraftHandler
         private ClockInterface $clock,
         private AutoScheduleSolver $solver = new AutoScheduleSolver(),
         private AutomationAccessPolicy $accessPolicy = new AutomationAccessPolicy(),
+        private ?StaffSecondmentLookupInterface $secondmentLookup = null,
     ) {
     }
 
@@ -56,8 +62,10 @@ final readonly class GenerateAutoScheduleDraftHandler
         $effectivePlanningMode = $command->planningMode
             ?? ($snapshot->automationConfig->defaultPlanningMode ?? AutoPlanningMode::Rules);
 
+        $solverSnapshot = $this->maskOutgoingSecondments($snapshot, $command->fromWeek, $command->toWeek);
+
         $result = $this->solver->solve(new AutoScheduleRequest(
-            snapshot: $snapshot,
+            snapshot: $solverSnapshot,
             fromWeek: $command->fromWeek,
             toWeek: $command->toWeek,
             conflictMode: $command->conflictMode,
@@ -104,5 +112,52 @@ final readonly class GenerateAutoScheduleDraftHandler
         $this->draftStore->save($stored);
 
         return $stored;
+    }
+
+    private function maskOutgoingSecondments(WorkspaceSnapshot $snapshot, int $fromWeek, int $toWeek): WorkspaceSnapshot
+    {
+        if ($this->secondmentLookup === null) {
+            return $snapshot;
+        }
+
+        $startWeek = new IsoWeek($snapshot->planningYear, max(1, $fromWeek));
+        $maxIsoWeeks = IsoWeek::weeksInYear($snapshot->planningYear);
+        $endWeek = new IsoWeek($snapshot->planningYear, min($maxIsoWeeks, max($fromWeek, $toWeek)));
+
+        $fromIso = $startWeek->monday()->format('Y-m-d');
+        $toIso = $endWeek->sunday()->format('Y-m-d');
+
+        $outgoing = $this->secondmentLookup->findActiveForSourceFacilityInRange($snapshot->facilityId, $fromIso, $toIso);
+        if ($outgoing === []) {
+            return $snapshot;
+        }
+
+        /** @var array<string, list<StaffSecondmentRecord>> $outgoingByStaff */
+        $outgoingByStaff = [];
+        foreach ($outgoing as $sec) {
+            $outgoingByStaff[$sec->staffId][] = $sec;
+        }
+
+        $updatedStaff = [];
+        foreach ($snapshot->staffMembers as $member) {
+            $secList = $outgoingByStaff[$member->id->toString()] ?? [];
+            if ($secList === []) {
+                $updatedStaff[] = $member;
+                continue;
+            }
+
+            $extraInactive = $member->inactivePeriods;
+            foreach ($secList as $sec) {
+                $extraInactive[] = new InactivePeriodRecord(
+                    type: InactivePeriodType::Deaktiviert,
+                    fromDate: $sec->startDate,
+                    toDate: $sec->endDate,
+                    note: 'Abordnung',
+                );
+            }
+            $updatedStaff[] = $member->withActiveAndInactivePeriods($member->isActive, $extraInactive);
+        }
+
+        return $snapshot->withStaffMembers($updatedStaff);
     }
 }

@@ -262,6 +262,23 @@ final class SaveWeekScheduleHandlerTest extends TestCase
                     'noticeChanged' => (bool) ($metadata['facility_day_notice_changed'] ?? false),
                 ];
             }
+
+            public function notifyStaffSignedMonthsChanged(
+                FacilityId $facilityId,
+                StaffId $staffId,
+                string $source,
+                ?AuthenticatedActorInterface $actor = null,
+                array $metadata = [],
+            ): void {
+            }
+
+            public function notifyFacilitySignedMonthsChanged(
+                FacilityId $facilityId,
+                string $source,
+                ?AuthenticatedActorInterface $actor = null,
+                array $metadata = [],
+            ): void {
+            }
         };
 
         $handler = new SaveWeekScheduleHandler(

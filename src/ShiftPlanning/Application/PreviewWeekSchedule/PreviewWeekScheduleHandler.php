@@ -8,9 +8,12 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Application\MultiYearScheduleWorkspaceResolver;
 use App\ShiftPlanning\Application\SaveWeekSchedule\EmployeeWeekInput;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
@@ -29,6 +32,7 @@ final readonly class PreviewWeekScheduleHandler
         private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
         private ?ClockInterface $clock = null,
+        private ?StaffSecondmentLookupInterface $secondmentLookup = null,
     ) {
     }
 
@@ -59,6 +63,35 @@ final readonly class PreviewWeekScheduleHandler
         $staffById = [];
         foreach ($snapshot->staffMembers as $member) {
             $staffById[$member->id->toString()] = $member;
+        }
+
+        /** @var array<string, StaffMemberRecord> $secondedInStaffById */
+        $secondedInStaffById = [];
+        if ($this->secondmentLookup !== null) {
+            $allDays = $isoWeek->allDays();
+            $weekFromIso = $allDays[0]->format('Y-m-d');
+            $weekToIso = $allDays[6]->format('Y-m-d');
+            foreach ($this->secondmentLookup->findActiveForTargetFacilityInRange($facility->id, $weekFromIso, $weekToIso) as $sec) {
+                if (isset($staffById[$sec->staffId]) || isset($secondedInStaffById[$sec->staffId])) {
+                    continue;
+                }
+                $secondedInStaffById[$sec->staffId] = new StaffMemberRecord(
+                    id: StaffId::fromString($sec->staffId),
+                    displayName: 'Abgeordnete Fachkraft',
+                    personnelNumber: null,
+                    areaId: $sec->targetAreaId !== null ? AreaId::fromString($sec->targetAreaId) : null,
+                    isMinor: false,
+                    weeklyWorkDays: 5,
+                    weeklyHours: 39.0,
+                    annualLeaveDays: 0.0,
+                    carryoverLeaveDays: 0.0,
+                    overtimeCarryoverMinutes: 0,
+                    azvDays: 0.0,
+                    regenerationDays: 0.0,
+                    sortOrder: 9999,
+                    isActive: true,
+                );
+            }
         }
 
         $existingNotices = [];
@@ -97,7 +130,7 @@ final readonly class PreviewWeekScheduleHandler
         $overrideInputs = [];
         foreach ($query->employeeRows as $rowInput) {
             $staffIdString = $rowInput->staffId->toString();
-            $staff = $staffById[$staffIdString] ?? null;
+            $staff = $staffById[$staffIdString] ?? $secondedInStaffById[$staffIdString] ?? null;
             if ($staff === null) {
                 throw new ScheduleInputValidationException(sprintf('Unbekannter Mitarbeiter "%s".', $staffIdString));
             }

@@ -6,6 +6,7 @@ namespace App\Reporting\Application\Export;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Reporting\AnnualSummaryExportProviderInterface;
+use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
 use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
@@ -20,6 +21,7 @@ final readonly class AnnualSummaryExportProvider implements AnnualSummaryExportP
         private MultiYearReportingWorkspaceResolver $workspaceResolver,
         private AnnualWorkspaceProjectionService $projectionService,
         private ?ClockInterface $clock = null,
+        private ?TrackedWorkTimeProviderInterface $trackedWorkTimeProvider = null,
     ) {
     }
 
@@ -60,6 +62,23 @@ final readonly class AnnualSummaryExportProvider implements AnnualSummaryExportP
 
         $areas = $this->facilityDirectory->findAreasByFacilityId($facilityId);
         $useTrackedTime = $facility->timeTrackingEnabled;
+        $today = $this->clock?->today()->setTime(0, 0, 0);
+        $completedBeforeDate = $today?->modify('first day of this month')->setTime(0, 0, 0);
+
+        /** @var array<string, array<string, true>> $openPastPunchDatesByStaff */
+        $openPastPunchDatesByStaff = [];
+        if ($useTrackedTime && $today !== null && $this->trackedWorkTimeProvider !== null) {
+            $openByFacility = $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility(
+                $facility->id,
+                $today,
+                $this->clock->now(),
+            );
+            foreach ($openByFacility as $staffIdKey => $openDatesMap) {
+                foreach ($openDatesMap as $openIsoDate => $_openSummary) {
+                    $openPastPunchDatesByStaff[$staffIdKey][$openIsoDate] = true;
+                }
+            }
+        }
 
         $normalizedYears = array_values(array_unique(array_map(intval(...), $endYears)));
         sort($normalizedYears);
@@ -84,7 +103,9 @@ final readonly class AnnualSummaryExportProvider implements AnnualSummaryExportP
                 scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($resolved['primarySnapshot']->scheduleCodeTemplates),
                 timeTrackingEnabled: $facility->timeTrackingEnabled,
                 timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
-                today: $this->clock?->today()->setTime(0, 0, 0),
+                today: $today,
+                openPastPunchDatesByStaff: $openPastPunchDatesByStaff,
+                completedBeforeDate: $completedBeforeDate,
             );
 
             $employees = [];

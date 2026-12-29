@@ -209,6 +209,14 @@
             {% endfor %}
         </tbody>
         <tfoot>
+            {% if timesheet.tailBoundaryDeltaMinutes != 0 and timesheet.tailBoundaryDeltaFormatted is not null %}
+                <tr>
+                    <th colspan="7">KW-Ueberhang{% if timesheet.tailBoundaryIsoWeekLabel %} ({{ timesheet.tailBoundaryIsoWeekLabel }}){% endif %}</th>
+                    <td class="pdf-num pdf-nowrap">{{ timesheet.tailBoundaryDeltaFormatted }}</td>
+                    <td class="pdf-num pdf-nowrap">-</td>
+                    <td>Abgrenzung letzte KW im Zeitraum</td>
+                </tr>
+            {% endif %}
             <tr>
                 <th colspan="5">Monat gesamt</th>
                 <td class="pdf-num pdf-nowrap">{{ timesheet.totalTargetFormatted }}</td>

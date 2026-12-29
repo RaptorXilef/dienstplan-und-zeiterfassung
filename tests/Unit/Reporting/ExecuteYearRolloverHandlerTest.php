@@ -182,8 +182,8 @@ final class ExecuteYearRolloverHandlerTest extends TestCase
         $overwrittenEva = $overwriteResult->targetSnapshot->staffMembers[0];
         self::assertSame(0.0, $overwrittenEva->carryoverLeaveDays);
         self::assertSame(0, $overwrittenEva->overtimeCarryoverMinutes);
-        self::assertSame(1.0, $overwrittenEva->azvDays); // carried over remaining AZV
-        self::assertSame(1.0, $overwrittenEva->regenerationDays); // carried over remaining RT
+        self::assertSame(3.0, $overwrittenEva->azvDays); // 2.0 contract + 1.0 remaining AZV
+        self::assertSame(3.0, $overwrittenEva->regenerationDays); // 2.0 contract + 1.0 remaining RT
     }
 
     private function createDirectory(FacilityId $facilityId): FacilityDirectoryInterface

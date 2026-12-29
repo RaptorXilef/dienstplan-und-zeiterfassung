@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Reporting\Infrastructure\Persistence;
 
+use App\Contracts\Reporting\TimesheetSignaturePresenceLookupInterface;
 use App\Reporting\Application\Port\DuplicateTimesheetSignatureRevisionException;
 use App\Reporting\Application\Port\TimesheetSignatureRepositoryInterface;
 use App\Reporting\Infrastructure\Persistence\Entity\TimesheetSignatureEntity;
@@ -16,7 +17,7 @@ use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-final readonly class DoctrineTimesheetSignatureRepository implements TimesheetSignatureRepositoryInterface
+final readonly class DoctrineTimesheetSignatureRepository implements TimesheetSignatureRepositoryInterface, TimesheetSignaturePresenceLookupInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -225,6 +226,74 @@ final readonly class DoctrineTimesheetSignatureRepository implements TimesheetSi
         }
 
         return $byMonth;
+    }
+
+    public function hasAnySignatureForStaff(FacilityId $facilityId, StaffId $staffId): bool
+    {
+        $count = (int) $this->em()->createQueryBuilder()
+            ->select('COUNT(s.id)')
+            ->from(TimesheetSignatureEntity::class, 's')
+            ->where('s.facilityId = :facilityId')
+            ->andWhere('s.staffId = :staffId')
+            ->setParameter('facilityId', $facilityId->toString())
+            ->setParameter('staffId', $staffId->toString())
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return $count > 0;
+    }
+
+    public function findAllActiveForStaff(
+        FacilityId $facilityId,
+        StaffId $staffId,
+    ): array {
+        /** @var list<TimesheetSignatureEntity> $rows */
+        $rows = $this->em()->createQueryBuilder()
+            ->select('s')
+            ->from(TimesheetSignatureEntity::class, 's')
+            ->where('s.facilityId = :facilityId')
+            ->andWhere('s.staffId = :staffId')
+            ->andWhere('s.supersededAt IS NULL')
+            ->orderBy('s.year', \SortDirection::Ascending)
+            ->addOrderBy('s.month', \SortDirection::Ascending)
+            ->addOrderBy('s.revision', \SortDirection::Descending)
+            ->setParameter('facilityId', $facilityId->toString())
+            ->setParameter('staffId', $staffId->toString())
+            ->getQuery()
+            ->getResult();
+
+        $deduped = [];
+        foreach ($rows as $row) {
+            $key = sprintf('%04d-%02d', $row->getYear(), $row->getMonth());
+            $deduped[$key] ??= $row;
+        }
+
+        return array_values($deduped);
+    }
+
+    public function findAllActiveForFacility(
+        FacilityId $facilityId,
+    ): array {
+        /** @var list<TimesheetSignatureEntity> $rows */
+        $rows = $this->em()->createQueryBuilder()
+            ->select('s')
+            ->from(TimesheetSignatureEntity::class, 's')
+            ->where('s.facilityId = :facilityId')
+            ->andWhere('s.supersededAt IS NULL')
+            ->orderBy('s.year', \SortDirection::Ascending)
+            ->addOrderBy('s.month', \SortDirection::Ascending)
+            ->addOrderBy('s.revision', \SortDirection::Descending)
+            ->setParameter('facilityId', $facilityId->toString())
+            ->getQuery()
+            ->getResult();
+
+        $deduped = [];
+        foreach ($rows as $row) {
+            $key = sprintf('%s:%04d-%02d', $row->getStaffIdString(), $row->getYear(), $row->getMonth());
+            $deduped[$key] ??= $row;
+        }
+
+        return array_values($deduped);
     }
 
     public function save(TimesheetSignatureEntity $signature): void

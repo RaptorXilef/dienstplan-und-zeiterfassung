@@ -14,7 +14,11 @@ use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
+use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\StaffId;
 use App\StaffManagement\Application\StaffMemberNotFoundException;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class CreateStaffSecondmentHandler
 {
@@ -26,6 +30,7 @@ final readonly class CreateStaffSecondmentHandler
         private ClockInterface $clock,
         private SecurityAuditRecorderInterface $auditRecorder,
         private StaffMobilityPolicy $mobilityPolicy = new StaffMobilityPolicy(),
+        private ?EntityManagerInterface $entityManager = null,
     ) {
     }
 
@@ -99,45 +104,139 @@ final readonly class CreateStaffSecondmentHandler
             throw new \InvalidArgumentException(sprintf('Das Enddatum der Abordnung (%s) liegt nach dem Austrittsdatum (%s).', $endDateIso, $sourceStaff->exitDate));
         }
 
-        if ($this->secondmentRepository->hasOverlappingActiveSecondment($sourceStaff->id, $startDateIso, $endDateIso)) {
-            throw new \InvalidArgumentException('Fuer diesen Mitarbeiter existiert im gewaehlten Zeitraum bereits eine ueberschneidende aktive Abordnung.');
+        $executeCreate = function () use (
+            $command,
+            $sourceFacility,
+            $targetFacility,
+            $carrierId,
+            $sourceStaff,
+            $startDateIso,
+            $endDateIso,
+        ): StaffSecondmentRecord {
+            if ($this->entityManager !== null) {
+                $connection = $this->entityManager->getConnection();
+                if (!$connection->getDatabasePlatform() instanceof SQLitePlatform) {
+                    $connection->fetchOne(
+                        'SELECT id FROM staff_members WHERE facility_id = :fid AND staff_id = :sid FOR UPDATE',
+                        [
+                            'fid' => $sourceFacility->id->toString(),
+                            'sid' => $sourceStaff->id->toString(),
+                        ],
+                    );
+                }
+            }
+
+            if ($this->secondmentRepository->hasOverlappingActiveSecondment($sourceStaff->id, $startDateIso, $endDateIso)) {
+                throw new \InvalidArgumentException('Fuer diesen Mitarbeiter existiert im gewaehlten Zeitraum bereits eine ueberschneidende aktive Abordnung.');
+            }
+
+            $this->assertNoConflictingSourcePlannedShifts(
+                $sourceFacility->id,
+                $sourceStaff->id,
+                $startDateIso,
+                $endDateIso,
+            );
+
+            $record = new StaffSecondmentRecord(
+                id: $this->idGenerator->generateUuidV7(),
+                carrierId: $carrierId->toString(),
+                staffId: $sourceStaff->id->toString(),
+                sourceFacilityId: $sourceFacility->id->toString(),
+                targetFacilityId: $targetFacility->id->toString(),
+                startDate: $startDateIso,
+                endDate: $endDateIso,
+                createdByUserId: $command->actor->getActorUserId()->toString(),
+                createdAt: $this->clock->now(),
+                targetAreaId: $command->targetAreaId?->toString(),
+                note: $command->note,
+            );
+
+            $this->secondmentRepository->save($record);
+
+            $this->auditRecorder->recordAuditEvent(
+                actor: $command->actor,
+                action: 'staff.secondment_created',
+                targetType: 'staff_secondment',
+                targetId: $record->id,
+                metadata: [
+                    'carrier_id' => $carrierId->toString(),
+                    'staff_id' => $sourceStaff->id->toString(),
+                    'source_facility_id' => $sourceFacility->id->toString(),
+                    'source_facility_name' => $sourceFacility->name,
+                    'target_facility_id' => $targetFacility->id->toString(),
+                    'target_facility_name' => $targetFacility->name,
+                    'target_area_id' => $record->targetAreaId,
+                    'start_date' => $record->startDate,
+                    'end_date' => $record->endDate,
+                ],
+            );
+
+            return $record;
+        };
+
+        if ($this->entityManager !== null) {
+            $connection = $this->entityManager->getConnection();
+            $connection->beginTransaction();
+
+            try {
+                $created = $executeCreate();
+                $connection->commit();
+
+                return $created;
+            } catch (\Throwable $exception) {
+                if ($connection->isTransactionActive()) {
+                    $connection->rollBack();
+                }
+
+                throw $exception;
+            }
         }
 
-        $record = new StaffSecondmentRecord(
-            id: $this->idGenerator->generateUuidV7(),
-            carrierId: $carrierId->toString(),
-            staffId: $sourceStaff->id->toString(),
-            sourceFacilityId: $sourceFacility->id->toString(),
-            targetFacilityId: $targetFacility->id->toString(),
-            startDate: $startDateIso,
-            endDate: $endDateIso,
-            createdByUserId: $command->actor->getActorUserId()->toString(),
-            createdAt: $this->clock->now(),
-            targetAreaId: $command->targetAreaId?->toString(),
-            note: $command->note,
-        );
+        return $executeCreate();
+    }
 
-        $this->secondmentRepository->save($record);
+    private function assertNoConflictingSourcePlannedShifts(
+        FacilityId $sourceFacilityId,
+        StaffId $staffId,
+        string $startDateIso,
+        string $endDateIso,
+    ): void {
+        $utc = new \DateTimeZone('UTC');
+        $startDate = new \DateTimeImmutable($startDateIso.' 00:00:00', $utc);
+        $endDate = new \DateTimeImmutable($endDateIso.' 00:00:00', $utc);
 
-        $this->auditRecorder->recordAuditEvent(
-            actor: $command->actor,
-            action: 'staff.secondment_created',
-            targetType: 'staff_secondment',
-            targetId: $record->id,
-            metadata: [
-                'carrier_id' => $carrierId->toString(),
-                'staff_id' => $sourceStaff->id->toString(),
-                'source_facility_id' => $sourceFacility->id->toString(),
-                'source_facility_name' => $sourceFacility->name,
-                'target_facility_id' => $targetFacility->id->toString(),
-                'target_facility_name' => $targetFacility->name,
-                'target_area_id' => $record->targetAreaId,
-                'start_date' => $record->startDate,
-                'end_date' => $record->endDate,
-            ],
-        );
+        /** @var array<int, array<int, array<int, string>>> $datesByIsoYearWeekDay */
+        $datesByIsoYearWeekDay = [];
+        for ($cursor = $startDate; $cursor <= $endDate; $cursor = $cursor->modify('+1 day')) {
+            $isoWeek = IsoWeek::fromDate($cursor);
+            $datesByIsoYearWeekDay[$isoWeek->year][$isoWeek->week][(int) $cursor->format('N')] = $cursor->format('d.m.Y');
+        }
 
-        return $record;
+        foreach ($datesByIsoYearWeekDay as $isoYear => $weeksMap) {
+            $snapshot = $this->workspaceRepository->load($sourceFacilityId, $isoYear);
+            if ($snapshot === null) {
+                continue;
+            }
+
+            foreach ($snapshot->weeks as $weekRecord) {
+                if (!isset($weeksMap[$weekRecord->weekNumber])) {
+                    continue;
+                }
+
+                foreach ($weekRecord->employeeRows as $row) {
+                    if (!$row->staffId->equals($staffId)) {
+                        continue;
+                    }
+
+                    foreach ($weeksMap[$weekRecord->weekNumber] as $dayOfWeek => $dateGerman) {
+                        $entry = $row->days[$dayOfWeek] ?? null;
+                        if ($entry !== null && $entry->allPlannedBlocks() !== []) {
+                            throw new \InvalidArgumentException(sprintf('Fuer den Zeitraum bestehen bereits geplante Schichten in der Quell-Einrichtung (z. B. %s). Bitte entfernen Sie diese Schichten zuerst.', $dateGerman));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private function assertAreaBelongsToFacility(FacilityId $facilityId, AreaId $areaId): void

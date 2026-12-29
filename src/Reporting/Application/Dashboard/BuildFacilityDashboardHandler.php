@@ -548,6 +548,7 @@ final readonly class BuildFacilityDashboardHandler
                 }
 
                 $scheduleCodeCatalog = $facility->effectiveScheduleCodeCatalog($primaryYearSnapshot->scheduleCodeTemplates);
+                $lastCompletedDay = $today->modify('first day of this month')->modify('-1 day')->setTime(0, 0, 0);
                 $projectionsByPeriodStart[$periodKey] = $this->projectionService->projectPeriod(
                     period: $period,
                     primarySnapshot: $primaryYearSnapshot,
@@ -560,6 +561,7 @@ final readonly class BuildFacilityDashboardHandler
                     timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
                     today: $today,
                     openPastPunchDatesByStaff: $openPastPunchDatesByStaff,
+                    projectUntilDate: $lastCompletedDay,
                 );
             }
 

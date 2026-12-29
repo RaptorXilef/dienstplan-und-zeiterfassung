@@ -71,5 +71,20 @@ interface TimesheetSignatureRepositoryInterface
         array $yearMonths,
     ): array;
 
+    /**
+     * @return list<TimesheetSignatureEntity>
+     */
+    public function findAllActiveForStaff(
+        FacilityId $facilityId,
+        StaffId $staffId,
+    ): array;
+
+    /**
+     * @return list<TimesheetSignatureEntity>
+     */
+    public function findAllActiveForFacility(
+        FacilityId $facilityId,
+    ): array;
+
     public function save(TimesheetSignatureEntity $signature): void;
 }

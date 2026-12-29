@@ -12,6 +12,8 @@ interface StaffTransferRepositoryInterface
 
     public function findByStaffId(StaffId $staffId): ?StaffTransferRecord;
 
+    public function findByIdForUpdate(string $transferId): ?StaffTransferRecord;
+
     /**
      * @return list<StaffTransferRecord>
      */

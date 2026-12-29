@@ -99,6 +99,81 @@ final class TimesheetSnapshotHasherTest extends TestCase
         self::assertSame(TimesheetSignatureStatus::Unsigned, $this->hasher->evaluateStatus(null, $baseHash));
     }
 
+    public function testV2HashCoversHeaderReasonStatusRevocationAndTailBoundaryFieldsWhileV1RemainsBackwardCompatible(): void
+    {
+        $baseDay = $this->createDayView(
+            1,
+            '2026-11-01',
+            480,
+            480,
+            30,
+            '',
+            [['start' => '08:00', 'end' => '16:30', 'label' => '08:00-16:30', 'isRemote' => false]],
+            actualCorrectionReason: 'Urspruenglicher Grund',
+            physicalPresenceLabel: '08:00-16:30',
+            spontaneousOvertimeReason: 'Elterngespraech',
+            trackedConfirmationStatus: 'confirmed_by_employee',
+        );
+        $baseCredit = new TimesheetOvertimeCreditView(
+            id: '019a0000-0000-7000-8000-000000000010',
+            creditDateIso: '2026-11-05',
+            creditDateLabel: '05.11.2026',
+            minutes: 30,
+            formattedSignedDuration: '+00:30',
+            decimalHours: 0.5,
+            reason: 'Teamabend',
+            grantedByName: 'Leitung',
+            grantedAtFormatted: '06.11.2026 09:00',
+            isActive: false,
+            revokedAtFormatted: '07.11.2026 09:00',
+            revokedByName: 'Leitung',
+            revocationReason: 'Doppelt eingetragen',
+        );
+
+        $baseView = $this->createTimesheetView(days: [$baseDay], credits: [$baseCredit], tailBoundaryDeltaMinutes: 0);
+        $baseV2 = $this->hasher->hash($baseView);
+        $baseV1 = $this->hasher->hash($baseView, TimesheetSnapshotHasher::LEGACY_SNAPSHOT_VERSION_V1);
+
+        self::assertSame('v2', $baseV2->version);
+        self::assertSame('v1', $baseV1->version);
+        self::assertNotSame($baseV1->sha256Hash, $baseV2->sha256Hash);
+
+        // Mutating each v2 header/totals field MUST flip v2 hash while leaving v1 hash unchanged
+        $mutations = [
+            $this->createTimesheetView(days: [$baseDay], credits: [$baseCredit], staffDisplayName: 'Alex Geaendert'),
+            $this->createTimesheetView(days: [$baseDay], credits: [$baseCredit], personnelNumber: 'PN-999'),
+            $this->createTimesheetView(days: [$baseDay], credits: [$baseCredit], facilityName: 'Kita Neu'),
+            $this->createTimesheetView(days: [$baseDay], credits: [$baseCredit], areaName: 'Elementar'),
+            $this->createTimesheetView(days: [$baseDay], credits: [$baseCredit], tailBoundaryDeltaMinutes: 45),
+            $this->createTimesheetView(days: [$this->createDayView(1, '2026-11-01', 480, 480, 30, '', [['start' => '08:00', 'end' => '16:30', 'label' => '08:00-16:30', 'isRemote' => false]], actualCorrectionReason: 'Anderer Grund', physicalPresenceLabel: '08:00-16:30', spontaneousOvertimeReason: 'Elterngespraech', trackedConfirmationStatus: 'confirmed_by_employee')], credits: [$baseCredit]),
+            $this->createTimesheetView(days: [$this->createDayView(1, '2026-11-01', 480, 480, 30, '', [['start' => '08:00', 'end' => '16:30', 'label' => '08:00-16:30', 'isRemote' => false]], actualCorrectionReason: 'Urspruenglicher Grund', physicalPresenceLabel: '08:00-17:00', spontaneousOvertimeReason: 'Elterngespraech', trackedConfirmationStatus: 'confirmed_by_employee')], credits: [$baseCredit]),
+            $this->createTimesheetView(days: [$this->createDayView(1, '2026-11-01', 480, 480, 30, '', [['start' => '08:00', 'end' => '16:30', 'label' => '08:00-16:30', 'isRemote' => false]], actualCorrectionReason: 'Urspruenglicher Grund', physicalPresenceLabel: '08:00-16:30', spontaneousOvertimeReason: 'Vertretung', trackedConfirmationStatus: 'confirmed_by_employee')], credits: [$baseCredit]),
+            $this->createTimesheetView(days: [$this->createDayView(1, '2026-11-01', 480, 480, 30, '', [['start' => '08:00', 'end' => '16:30', 'label' => '08:00-16:30', 'isRemote' => false]], actualCorrectionReason: 'Urspruenglicher Grund', physicalPresenceLabel: '08:00-16:30', spontaneousOvertimeReason: 'Elterngespraech', trackedConfirmationStatus: 'disputed_by_employee')], credits: [$baseCredit]),
+            $this->createTimesheetView(days: [$baseDay], credits: [
+                new TimesheetOvertimeCreditView(
+                    id: $baseCredit->id,
+                    creditDateIso: $baseCredit->creditDateIso,
+                    creditDateLabel: $baseCredit->creditDateLabel,
+                    minutes: $baseCredit->minutes,
+                    formattedSignedDuration: $baseCredit->formattedSignedDuration,
+                    decimalHours: $baseCredit->decimalHours,
+                    reason: $baseCredit->reason,
+                    grantedByName: $baseCredit->grantedByName,
+                    grantedAtFormatted: $baseCredit->grantedAtFormatted,
+                    isActive: false,
+                    revokedAtFormatted: $baseCredit->revokedAtFormatted,
+                    revokedByName: $baseCredit->revokedByName,
+                    revocationReason: 'Geaenderter Stornogrund',
+                ),
+            ]),
+        ];
+
+        foreach ($mutations as $mutatedView) {
+            self::assertNotSame($baseV2->sha256Hash, $this->hasher->hash($mutatedView)->sha256Hash);
+            self::assertSame($baseV1->sha256Hash, $this->hasher->hash($mutatedView, TimesheetSnapshotHasher::LEGACY_SNAPSHOT_VERSION_V1)->sha256Hash);
+        }
+    }
+
     /**
      * @param list<array{start: string, end: string, label: string, isRemote: bool}> $workBlocks
      */
@@ -110,6 +185,10 @@ final class TimesheetSnapshotHasherTest extends TestCase
         int $breakMinutes,
         string $remark,
         array $workBlocks,
+        ?string $actualCorrectionReason = null,
+        ?string $physicalPresenceLabel = null,
+        ?string $spontaneousOvertimeReason = null,
+        ?string $trackedConfirmationStatus = null,
     ): TimesheetDayView {
         return new TimesheetDayView(
             dayOfMonth: $dayOfMonth,
@@ -142,6 +221,10 @@ final class TimesheetSnapshotHasherTest extends TestCase
             manualCorrectionDecimal: null,
             manualCorrectionMinutes: 0,
             trackedTimeUsed: true,
+            trackedConfirmationStatus: $trackedConfirmationStatus,
+            actualCorrectionReason: $actualCorrectionReason,
+            physicalPresenceLabel: $physicalPresenceLabel,
+            spontaneousOvertimeReason: $spontaneousOvertimeReason,
             workBlocks: $workBlocks,
         );
     }
@@ -157,16 +240,21 @@ final class TimesheetSnapshotHasherTest extends TestCase
         string $referenceDateIso = '2026-12-01',
         bool $isDirty = false,
         string $printDensity = 'normal',
+        string $facilityName = 'Kita Muster',
+        string $staffDisplayName = 'Alex Beispiel',
+        ?string $personnelNumber = 'PN-100',
+        ?string $areaName = 'Krippe',
+        int $tailBoundaryDeltaMinutes = 0,
     ): EmployeeTimesheetView {
         return new EmployeeTimesheetView(
             facilityId: '019a0000-0000-7000-8000-000000000100',
-            facilityName: 'Kita Muster',
+            facilityName: $facilityName,
             workspaceLoaded: true,
             isDirty: $isDirty,
             staffId: '019a0000-0000-7000-8000-000000000200',
-            staffDisplayName: 'Alex Beispiel',
-            personnelNumber: 'PN-100',
-            areaName: 'Krippe',
+            staffDisplayName: $staffDisplayName,
+            personnelNumber: $personnelNumber,
+            areaName: $areaName,
             year: 2026,
             month: 11,
             monthName: 'November',
@@ -200,6 +288,7 @@ final class TimesheetSnapshotHasherTest extends TestCase
             overtimeCredits: $credits,
             totalOvertimeCreditMinutes: 90,
             printDensity: $printDensity,
+            tailBoundaryDeltaMinutes: $tailBoundaryDeltaMinutes,
         );
     }
 }

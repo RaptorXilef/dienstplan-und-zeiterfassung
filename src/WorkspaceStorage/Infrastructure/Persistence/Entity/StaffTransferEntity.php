@@ -10,6 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'staff_transfers')]
+#[ORM\UniqueConstraint(name: 'uniq_staff_transfers_source_staff', columns: ['source_staff_id'])]
 #[ORM\Index(name: 'idx_staff_transfers_source', columns: ['source_facility_id', 'source_staff_id'])]
 #[ORM\Index(name: 'idx_staff_transfers_target', columns: ['target_facility_id', 'target_staff_id'])]
 #[ORM\Index(name: 'idx_staff_transfers_pending_relink', columns: ['user_relinked_at', 'effective_date'])]

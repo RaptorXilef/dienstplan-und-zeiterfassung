@@ -85,7 +85,7 @@ final class CriticalKernelMutationHardeningTest extends TestCase
             plannedShiftLabel: '08:00-16:00',
             actualCorrectionReason: 'Korrektur',
             physicalPresenceLabel: '08:00-16:30',
-            spontaneousOvertimeReason: null,
+            spontaneousOvertimeReason: 'Spaetabholung',
             additionalBlocks: [],
             employeeNote: 'Notiz Mitarbeiter',
             canEditEmployeeRemarks: true,
@@ -153,19 +153,27 @@ final class CriticalKernelMutationHardeningTest extends TestCase
             usesTrackedTime: true,
             overtimeCredits: [
                 new TimesheetOvertimeCreditView('c-2', '2026-06-12', '12.06.2026', 60, '+01:00', 1.0, 'B', 'Leitung', '12.06.', true),
-                new TimesheetOvertimeCreditView('c-1', '2026-06-10', '10.06.2026', 30, '+00:30', 0.5, 'A', 'Leitung', '10.06.', false),
+                new TimesheetOvertimeCreditView('c-1', '2026-06-10', '10.06.2026', 30, '+00:30', 0.5, 'A', 'Leitung', '10.06.', false, '11.06.', 'Leitung', 'Storniert'),
             ],
             totalOvertimeCreditMinutes: 60,
             totalDeltaMinutes: 12,
+            tailBoundaryDeltaMinutes: 15,
         );
 
         $result = $hasher->hash($view);
         /** @var array<string, mixed> $decoded */
         $decoded = json_decode($result->canonicalJson, true, 512, JSON_THROW_ON_ERROR);
         self::assertSame(hash('sha256', $result->canonicalJson), $result->sha256Hash);
-        self::assertSame('v1', $decoded['version']);
+        self::assertSame('v2', $decoded['version']);
         self::assertSame('fac-1', $decoded['facility_id']);
+        self::assertSame('Kita Test', $decoded['facility_name']);
         self::assertSame('staff-1', $decoded['staff_id']);
+        self::assertSame('Kraft 1', $decoded['staff_display_name']);
+        self::assertSame('PN-1', $decoded['personnel_number']);
+        self::assertSame('Sterne', $decoded['area_name']);
+        /** @var array<string, mixed> $totals */
+        $totals = $decoded['totals'];
+        self::assertSame(15, $totals['tail_boundary_delta_minutes']);
 
         /** @var list<array<string, mixed>> $days */
         $days = $decoded['days'];
@@ -187,6 +195,10 @@ final class CriticalKernelMutationHardeningTest extends TestCase
         self::assertSame('2026-06-10', $d0['iso_date']);
         self::assertSame(15, $d0['manual_correction_minutes']);
         self::assertSame(480, $d0['net_minutes']);
+        self::assertSame('Korrektur', $d0['actual_correction_reason']);
+        self::assertSame('08:00-16:30', $d0['physical_presence_label']);
+        self::assertSame('Spaetabholung', $d0['spontaneous_overtime_reason']);
+        self::assertSame('confirmed', $d0['tracked_confirmation_status']);
         self::assertSame('Elternabend', $d0['remark']);
         self::assertSame(60, $d0['remote_work_minutes']);
         self::assertSame(468, $d0['target_minutes']);
@@ -208,7 +220,32 @@ final class CriticalKernelMutationHardeningTest extends TestCase
         /** @var list<array<string, mixed>> $credits */
         $credits = $decoded['overtime_credits'];
         self::assertSame('c-1', $credits[0]['id']);
+        self::assertSame('Storniert', $credits[0]['revocation_reason']);
         self::assertSame('c-2', $credits[1]['id']);
+        self::assertNull($credits[1]['revocation_reason']);
+
+        // Legacy v1 payload compatibility (omits v2-only fields so pre-v2 signatures still verify)
+        $v1Result = $hasher->hash($view, TimesheetSnapshotHasher::LEGACY_SNAPSHOT_VERSION_V1);
+        self::assertSame('v1', $v1Result->version);
+        /** @var array<string, mixed> $v1Decoded */
+        $v1Decoded = json_decode($v1Result->canonicalJson, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('v1', $v1Decoded['version']);
+        self::assertArrayNotHasKey('staff_display_name', $v1Decoded);
+        self::assertArrayNotHasKey('facility_name', $v1Decoded);
+        self::assertArrayNotHasKey('personnel_number', $v1Decoded);
+        self::assertArrayNotHasKey('area_name', $v1Decoded);
+        /** @var array<string, mixed> $v1Totals */
+        $v1Totals = $v1Decoded['totals'];
+        self::assertArrayNotHasKey('tail_boundary_delta_minutes', $v1Totals);
+        /** @var list<array<string, mixed>> $v1Days */
+        $v1Days = $v1Decoded['days'];
+        self::assertArrayNotHasKey('actual_correction_reason', $v1Days[0]);
+        self::assertArrayNotHasKey('physical_presence_label', $v1Days[0]);
+        self::assertArrayNotHasKey('spontaneous_overtime_reason', $v1Days[0]);
+        self::assertArrayNotHasKey('tracked_confirmation_status', $v1Days[0]);
+        /** @var list<array<string, mixed>> $v1Credits */
+        $v1Credits = $v1Decoded['overtime_credits'];
+        self::assertArrayNotHasKey('revocation_reason', $v1Credits[0]);
     }
 
     public function testTimesheetSignatureVisibilityPolicyKillsRbacAndKioskMutants(): void

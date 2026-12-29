@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Reporting\Application\YearRollover;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -25,6 +26,7 @@ final readonly class PreviewYearRolloverHandler
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
         private ?ClockInterface $clock = null,
+        private ?TrackedWorkTimeProviderInterface $trackedWorkTimeProvider = null,
     ) {
     }
 
@@ -86,6 +88,24 @@ final readonly class PreviewYearRolloverHandler
         }
 
         $useTrackedTime = $facility->timeTrackingEnabled;
+        $today = $this->clock?->today()->setTime(0, 0, 0);
+        $completedBeforeDate = $today?->modify('first day of this month')->setTime(0, 0, 0);
+
+        /** @var array<string, array<string, true>> $openPastPunchDatesByStaff */
+        $openPastPunchDatesByStaff = [];
+        if ($useTrackedTime && $today !== null && $this->trackedWorkTimeProvider !== null) {
+            $openByFacility = $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility(
+                $facility->id,
+                $today,
+                $this->clock->now(),
+            );
+            foreach ($openByFacility as $staffIdKey => $openDatesMap) {
+                foreach ($openDatesMap as $openIsoDate => $_openSummary) {
+                    $openPastPunchDatesByStaff[$staffIdKey][$openIsoDate] = true;
+                }
+            }
+        }
+
         $projection = $this->projectionService->projectPeriod(
             period: $sourcePeriod,
             primarySnapshot: $resolvedSource['primarySnapshot'],
@@ -95,7 +115,9 @@ final readonly class PreviewYearRolloverHandler
             scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($resolvedSource['primarySnapshot']->scheduleCodeTemplates),
             timeTrackingEnabled: $facility->timeTrackingEnabled,
             timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
-            today: $this->clock?->today()->setTime(0, 0, 0),
+            today: $today,
+            openPastPunchDatesByStaff: $openPastPunchDatesByStaff,
+            completedBeforeDate: $completedBeforeDate,
         );
 
         /** @var list<YearRolloverStaffPreview> $previews */
@@ -122,11 +144,11 @@ final readonly class PreviewYearRolloverHandler
                 : 0;
 
             $targetAzvDays = $query->options->carryOverAzv
-                ? round($emp->endAccounts->azvDays, 2)
+                ? round($emp->staff->azvDays + $emp->endAccounts->azvDays, 2)
                 : round($emp->staff->azvDays, 2);
 
             $targetRegenerationDays = $query->options->carryOverRegeneration
-                ? round($emp->endAccounts->regenerationDays, 2)
+                ? round($emp->staff->regenerationDays + $emp->endAccounts->regenerationDays, 2)
                 : round($emp->staff->regenerationDays, 2);
 
             if (

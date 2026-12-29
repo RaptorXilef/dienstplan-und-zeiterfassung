@@ -22,8 +22,12 @@ use App\Contracts\Workspace\StaffSecondmentLookupInterface;
 use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Application\MultiYearScheduleWorkspaceResolver;
 use App\ShiftPlanning\Application\SaveWeekSchedule\EmployeeWeekInput;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
@@ -82,15 +86,15 @@ final readonly class FillRemainingWeekScheduleHandler
 
         /** @var array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff */
         $outgoingSecondmentsByStaff = [];
-        /** @var array<string, true> $incomingSecondedStaffIds */
-        $incomingSecondedStaffIds = [];
+        /** @var array<string, list<StaffSecondmentRecord>> $incomingSecondmentsByStaff */
+        $incomingSecondmentsByStaff = [];
         if ($this->secondmentLookup !== null) {
             foreach ($this->secondmentLookup->findActiveForSourceFacilityInRange($facility->id, $weekFromIso, $weekToIso) as $sec) {
                 $outgoingSecondmentsByStaff[$sec->staffId][] = $sec;
             }
             foreach ($this->secondmentLookup->findActiveForTargetFacilityInRange($facility->id, $weekFromIso, $weekToIso) as $sec) {
                 if (!isset($staffById[$sec->staffId])) {
-                    $incomingSecondedStaffIds[$sec->staffId] = true;
+                    $incomingSecondmentsByStaff[$sec->staffId][] = $sec;
                 }
             }
         }
@@ -124,17 +128,25 @@ final readonly class FillRemainingWeekScheduleHandler
         }
 
         $canEditOvertime = $this->policy->canEditOvertimeCorrections($query->actor);
-        /** @var array<string, EmployeeWeekRecord> $preservedSecondedRows */
+        /** @var array<string, ?EmployeeWeekRecord> $preservedSecondedRows */
         $preservedSecondedRows = [];
+        foreach (array_keys($incomingSecondmentsByStaff) as $secondedStaffIdKey) {
+            if (isset($draftRowsByStaffId[$secondedStaffIdKey])) {
+                $preservedSecondedRows[$secondedStaffIdKey] = $draftRowsByStaffId[$secondedStaffIdKey];
+            }
+        }
+
         foreach ($query->employeeRows as $rowInput) {
             $staffIdString = $rowInput->staffId->toString();
-            if (isset($incomingSecondedStaffIds[$staffIdString])) {
+            if (isset($incomingSecondmentsByStaff[$staffIdString])) {
                 $existingRow = $draftRowsByStaffId[$staffIdString] ?? null;
                 $draftRecord = $this->buildEmployeeWeekRecord($rowInput, $existingRow, 'Aushilfe', false);
-                if ($draftRecord !== null) {
-                    $preservedSecondedRows[$staffIdString] = $draftRecord;
+                $preservedSecondedRows[$staffIdString] = $draftRecord;
+                if ($draftRecord === null) {
+                    unset($draftRowsByStaffId[$staffIdString]);
+                } else {
+                    $draftRowsByStaffId[$staffIdString] = $draftRecord;
                 }
-                unset($draftRowsByStaffId[$staffIdString]);
                 continue;
             }
 
@@ -156,6 +168,70 @@ final readonly class FillRemainingWeekScheduleHandler
             }
         }
 
+        // Pin incoming seconded rows and resolve read-only coverage proxies so the solver
+        // counts their shifts toward area coverage without ever scheduling or mutating them.
+        /** @var list<StaffMemberRecord> $incomingSolverProxies */
+        $incomingSolverProxies = [];
+        /** @var array<string, EmployeeWeekRecord> $solverRowsByStaffId */
+        $solverRowsByStaffId = $draftRowsByStaffId;
+        if ($incomingSecondmentsByStaff !== []) {
+            /** @var array<string, ?WorkspaceSnapshot> $sourceSnapshotsByFacilityId */
+            $sourceSnapshotsByFacilityId = [];
+            foreach ($incomingSecondmentsByStaff as $secondedStaffIdKey => $secList) {
+                $secondedRow = $solverRowsByStaffId[$secondedStaffIdKey] ?? null;
+                if ($secondedRow === null) {
+                    continue;
+                }
+
+                $pinnedDays = [];
+                for ($day = 1; $day <= 7; ++$day) {
+                    $entry = $secondedRow->days[$day] ?? null;
+                    if ($entry === null) {
+                        continue;
+                    }
+                    $pinnedDays[$day] = new DayEntryRecord(
+                        dayOfWeek: $day,
+                        block1: $entry->block1,
+                        block2: $entry->block2,
+                        dayNote: $entry->dayNote,
+                        manualBreakCorrectionMinutes: $entry->manualBreakCorrectionMinutes,
+                        manualOvertimeCorrectionDecimal: $entry->manualOvertimeCorrectionDecimal,
+                        manualOvertimeCorrectionMinutes: $entry->manualOvertimeCorrectionMinutes,
+                        weeklyHoursOverride: $entry->weeklyHoursOverride,
+                        timesheetRemarkOverride: $entry->timesheetRemarkOverride,
+                        actualBlock1: $entry->actualBlock1,
+                        actualBlock2: $entry->actualBlock2,
+                        actualBreakCorrectionMinutes: $entry->actualBreakCorrectionMinutes,
+                        actualCorrectionReason: $entry->actualCorrectionReason,
+                        actualRecordedByDisplayName: $entry->actualRecordedByDisplayName,
+                        dayEvents: $entry->dayEvents,
+                        additionalBlocks: $entry->additionalBlocks,
+                        actualAdditionalBlocks: $entry->actualAdditionalBlocks,
+                        employeeTimesheetNote: $entry->employeeTimesheetNote,
+                        autoGenerated: false,
+                        isFlextimeDay: $entry->isFlextimeDay,
+                        flextimeLabel: $entry->flextimeLabel,
+                        planningState: PlanningCellState::Pinned,
+                    );
+                }
+
+                $solverRowsByStaffId[$secondedStaffIdKey] = new EmployeeWeekRecord(
+                    staffId: $secondedRow->staffId,
+                    days: $pinnedDays,
+                    weeklyWorkDaysOverride: $secondedRow->weeklyWorkDaysOverride,
+                    extraRowVisible: $secondedRow->extraRowVisible,
+                );
+
+                $incomingSolverProxies[] = $this->resolveIncomingSolverProxy(
+                    secondments: $secList,
+                    planningYear: $isoWeek->year,
+                    allDays: $allDays,
+                    populatedDays: $pinnedDays,
+                    sourceSnapshotsByFacilityId: $sourceSnapshotsByFacilityId,
+                );
+            }
+        }
+
         // Build an in-memory draft snapshot including unsaved browser entries (never persisted here)
         $draftWeeks = [];
         foreach ($snapshot->weeks as $weekRecord) {
@@ -163,15 +239,18 @@ final readonly class FillRemainingWeekScheduleHandler
                 $draftWeeks[] = $weekRecord;
             }
         }
-        $draftWeeks[] = new WeekScheduleRecord(
-            weekNumber: $query->weekNumber,
-            facilityDayNotices: $effectiveNotices,
-            employeeRows: array_values($draftRowsByStaffId),
-        );
+        $draftWeeks[] = $existingWeek !== null
+            ? $existingWeek->withDraftContent($effectiveNotices, array_values($solverRowsByStaffId))
+            : new WeekScheduleRecord(
+                weekNumber: $query->weekNumber,
+                facilityDayNotices: $effectiveNotices,
+                employeeRows: array_values($solverRowsByStaffId),
+            );
         $draftSnapshot = $snapshot->withWeeks($draftWeeks);
 
-        // Mark outgoing seconded days as inactive in the solver input so AutoSchedule never double-books them
-        if ($outgoingSecondmentsByStaff !== []) {
+        // Mark outgoing seconded days as inactive in the solver input so AutoSchedule never double-books them,
+        // and append pinned incoming proxies so coverage calculations include seconded-in staff.
+        if ($outgoingSecondmentsByStaff !== [] || $incomingSolverProxies !== []) {
             $solverStaff = [];
             foreach ($draftSnapshot->staffMembers as $member) {
                 $secList = $outgoingSecondmentsByStaff[$member->id->toString()] ?? [];
@@ -183,53 +262,17 @@ final readonly class FillRemainingWeekScheduleHandler
                 $extraInactive = $member->inactivePeriods;
                 foreach ($secList as $sec) {
                     $extraInactive[] = new InactivePeriodRecord(
-                        type: InactivePeriodType::Elternzeit,
+                        type: InactivePeriodType::Deaktiviert,
                         fromDate: $sec->startDate,
                         toDate: $sec->endDate,
                         note: 'Abordnung',
                     );
                 }
 
-                $solverStaff[] = new StaffMemberRecord(
-                    id: $member->id,
-                    displayName: $member->displayName,
-                    personnelNumber: $member->personnelNumber,
-                    areaId: $member->areaId,
-                    isMinor: $member->isMinor,
-                    weeklyWorkDays: $member->weeklyWorkDays,
-                    weeklyHours: $member->weeklyHours,
-                    annualLeaveDays: $member->annualLeaveDays,
-                    carryoverLeaveDays: $member->carryoverLeaveDays,
-                    overtimeCarryoverMinutes: $member->overtimeCarryoverMinutes,
-                    azvDays: $member->azvDays,
-                    regenerationDays: $member->regenerationDays,
-                    sortOrder: $member->sortOrder,
-                    isActive: $member->isActive,
-                    qualification: $member->qualification,
-                    isKeyHolder: $member->isKeyHolder,
-                    secondaryAreaIds: $member->secondaryAreaIds,
-                    shortName: $member->shortName,
-                    birthDate: $member->birthDate,
-                    educationStatus: $member->educationStatus,
-                    educationSpecialization: $member->educationSpecialization,
-                    countsAsQualifiedSpecialist: $member->countsAsQualifiedSpecialist,
-                    entryDate: $member->entryDate,
-                    exitDate: $member->exitDate,
-                    contractEndDate: $member->contractEndDate,
-                    probationEndDate: $member->probationEndDate,
-                    additionalLeaveDays: $member->additionalLeaveDays,
-                    contractPhases: $member->contractPhases,
-                    nonFacilityDayRule: $member->nonFacilityDayRule,
-                    kitaRoles: $member->kitaRoles,
-                    inactivePeriods: $extraInactive,
-                    qualifications: $member->qualifications,
-                    flextimeConfig: $member->flextimeConfig,
-                    remoteWorkAllowed: $member->remoteWorkAllowed,
-                    defaultDistributionMode: $member->defaultDistributionMode,
-                    defaultFixedWeekdayHours: $member->defaultFixedWeekdayHours,
-                    shiftTimeTemplates: $member->shiftTimeTemplates,
-                    isScheduledInRoster: $member->isScheduledInRoster,
-                );
+                $solverStaff[] = $member->withActiveAndInactivePeriods($member->isActive, $extraInactive);
+            }
+            foreach ($incomingSolverProxies as $proxy) {
+                $solverStaff[] = $proxy;
             }
             $draftSnapshot = $draftSnapshot->withStaffMembers($solverStaff);
         }
@@ -256,9 +299,21 @@ final readonly class FillRemainingWeekScheduleHandler
 
         // Merge filled week into in-memory snapshot for full metric, rolling balance, and validation calculation
         $filledWeek = $fillResult->filledWeek;
-        if ($preservedSecondedRows !== []) {
-            $mergedRows = [...$filledWeek->employeeRows, ...array_values($preservedSecondedRows)];
-            $filledWeek = $filledWeek->withDraftContent($filledWeek->facilityDayNotices, $mergedRows);
+        if ($incomingSecondmentsByStaff !== []) {
+            $cleanedRows = [];
+            foreach ($filledWeek->employeeRows as $filledRow) {
+                $rowStaffKey = $filledRow->staffId->toString();
+                if (isset($incomingSecondmentsByStaff[$rowStaffKey])) {
+                    continue;
+                }
+                $cleanedRows[] = $filledRow;
+            }
+            foreach ($preservedSecondedRows as $preservedRow) {
+                if ($preservedRow !== null) {
+                    $cleanedRows[] = $preservedRow;
+                }
+            }
+            $filledWeek = $filledWeek->withDraftContent($filledWeek->facilityDayNotices, $cleanedRows);
         }
 
         /** @var array<string, EmployeeWeekRecord> $filledRowsByStaffId */
@@ -645,6 +700,116 @@ final readonly class FillRemainingWeekScheduleHandler
             startMinute: $blockInput->start->minute,
             endHour: $blockInput->end->hour,
             endMinute: $blockInput->end->minute,
+        );
+    }
+
+    /**
+     * Builds a read-only proxy StaffMemberRecord for incoming seconded staff so AutoScheduleSolver
+     * counts their pinned shifts toward coverage while treating all unpopulated days as inactive.
+     *
+     * @param list<StaffSecondmentRecord>       $secondments
+     * @param list<\DateTimeImmutable>          $allDays
+     * @param array<int, DayEntryRecord>        $populatedDays
+     * @param array<string, ?WorkspaceSnapshot> $sourceSnapshotsByFacilityId
+     */
+    private function resolveIncomingSolverProxy(
+        array $secondments,
+        int $planningYear,
+        array $allDays,
+        array $populatedDays,
+        array &$sourceSnapshotsByFacilityId,
+    ): StaffMemberRecord {
+        $firstSec = $secondments[0];
+        $sourceStaffId = StaffId::fromString($firstSec->staffId);
+        $sourceFacilityId = FacilityId::fromString($firstSec->sourceFacilityId);
+        $targetAreaId = $firstSec->targetAreaId !== null ? AreaId::fromString($firstSec->targetAreaId) : null;
+
+        if (!array_key_exists($firstSec->sourceFacilityId, $sourceSnapshotsByFacilityId)) {
+            $loaded = $this->workspaceRepository->load($sourceFacilityId, $planningYear);
+            if ($loaded === null) {
+                $sourceFac = $this->facilityDirectory->findSummaryById($sourceFacilityId);
+                if ($sourceFac !== null) {
+                    $loaded = $this->workspaceRepository->load($sourceFacilityId, $sourceFac->planningYear);
+                }
+            }
+            $sourceSnapshotsByFacilityId[$firstSec->sourceFacilityId] = $loaded;
+        }
+
+        $sourceStaff = null;
+        $sourceSnap = $sourceSnapshotsByFacilityId[$firstSec->sourceFacilityId];
+        if ($sourceSnap !== null) {
+            foreach ($sourceSnap->staffMembers as $member) {
+                if ($member->id->equals($sourceStaffId)) {
+                    $sourceStaff = $member;
+                    break;
+                }
+            }
+        }
+
+        $inactiveDays = [];
+        for ($day = 1; $day <= 7; ++$day) {
+            $isoDate = $allDays[$day - 1]->format('Y-m-d');
+            $covered = false;
+            foreach ($secondments as $sec) {
+                if ($sec->coversDate($isoDate)) {
+                    $covered = true;
+                    break;
+                }
+            }
+            if (!$covered || !isset($populatedDays[$day])) {
+                $inactiveDays[] = new InactivePeriodRecord(
+                    type: InactivePeriodType::Deaktiviert,
+                    fromDate: $isoDate,
+                    toDate: $isoDate,
+                    note: 'Abordnung-ReadOnly',
+                );
+            }
+        }
+
+        if ($sourceStaff !== null) {
+            return new StaffMemberRecord(
+                id: $sourceStaff->id,
+                displayName: $sourceStaff->displayName,
+                personnelNumber: null,
+                areaId: $targetAreaId,
+                isMinor: $sourceStaff->isMinor,
+                weeklyWorkDays: $sourceStaff->weeklyWorkDays,
+                weeklyHours: $sourceStaff->weeklyHours,
+                annualLeaveDays: 0.0,
+                carryoverLeaveDays: 0.0,
+                overtimeCarryoverMinutes: 0,
+                azvDays: 0.0,
+                regenerationDays: 0.0,
+                sortOrder: 9999,
+                isActive: true,
+                qualification: $sourceStaff->qualification,
+                isKeyHolder: $sourceStaff->isKeyHolder,
+                secondaryAreaIds: [],
+                shortName: $sourceStaff->shortName,
+                birthDate: $sourceStaff->birthDate,
+                educationStatus: $sourceStaff->educationStatus,
+                countsAsQualifiedSpecialist: $sourceStaff->countsAsQualifiedSpecialist,
+                inactivePeriods: $inactiveDays,
+                qualifications: $sourceStaff->qualifications,
+            );
+        }
+
+        return new StaffMemberRecord(
+            id: $sourceStaffId,
+            displayName: 'Abgeordnete Fachkraft',
+            personnelNumber: null,
+            areaId: $targetAreaId,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 39.0,
+            annualLeaveDays: 0.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 9999,
+            isActive: true,
+            inactivePeriods: $inactiveDays,
         );
     }
 }

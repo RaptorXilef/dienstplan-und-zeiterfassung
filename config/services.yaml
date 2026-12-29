@@ -13,6 +13,8 @@ services:
     _instanceof:
         App\Contracts\Security\SecretRotationParticipantInterface:
             tags: ['app.secret_rotation_participant']
+        App\Contracts\Workspace\StaffTransferRequestCleanupInterface:
+            tags: ['app.staff_transfer_request_cleanup']
         App\Notifications\Infrastructure\Mail\MailDriverSenderInterface:
             tags: ['app.mail_driver_sender']
 
@@ -85,6 +87,7 @@ services:
     App\Contracts\Reporting\AnnualSummaryExportProviderInterface: '@App\Reporting\Application\Export\AnnualSummaryExportProvider'
     App\Contracts\Reporting\StaffBalanceProjectionProviderInterface: '@App\Reporting\Application\Projection\ReportingStaffBalanceProjectionAdapter'
     App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface: '@App\Reporting\Infrastructure\Persistence\DoctrineTimesheetSignatureChangeNotifier'
+    App\Contracts\Reporting\TimesheetSignaturePresenceLookupInterface: '@App\Reporting\Infrastructure\Persistence\DoctrineTimesheetSignatureRepository'
     App\Reporting\Application\Port\TimesheetSignatureRepositoryInterface: '@App\Reporting\Infrastructure\Persistence\DoctrineTimesheetSignatureRepository'
     App\Reporting\Infrastructure\Pdf\PdfDocumentRendererInterface: '@App\Reporting\Infrastructure\Pdf\DompdfDocumentRenderer'
     App\Reporting\Infrastructure\Pdf\DompdfDocumentRenderer:

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Facility\Application\ManageScheduleCodes;
 
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Facility\Application\Port\ScheduleCodeTemplateRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\ScheduleCodeTemplateEntity;
 use App\SharedKernel\Domain\CarrierId;
@@ -19,6 +21,8 @@ final readonly class ScheduleCodeTemplateManager
         private ScheduleCodeTemplateRepositoryInterface $repository,
         private IdGeneratorInterface $idGenerator,
         private ?ClockInterface $clock = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
+        private ?FacilityDirectoryInterface $facilityDirectory = null,
     ) {
     }
 
@@ -98,6 +102,7 @@ final readonly class ScheduleCodeTemplateManager
         );
 
         $this->repository->save($entity);
+        $this->notifyCarrierFacilities($carrierId, 'facility.carrier_schedule_code_updated', $entity->getCode());
 
         return $entity;
     }
@@ -108,6 +113,7 @@ final readonly class ScheduleCodeTemplateManager
         $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $entity->setActive(!$entity->isActive(), $now);
         $this->repository->save($entity);
+        $this->notifyCarrierFacilities($carrierId, 'facility.carrier_schedule_code_toggled', $entity->getCode());
 
         return $entity;
     }
@@ -115,7 +121,9 @@ final readonly class ScheduleCodeTemplateManager
     public function deleteForCarrier(CarrierId $carrierId, string $templateId): void
     {
         $entity = $this->requireCarrierOwnedTemplate($carrierId, $templateId);
+        $code = $entity->getCode();
         $this->repository->remove($entity);
+        $this->notifyCarrierFacilities($carrierId, 'facility.carrier_schedule_code_deleted', $code);
     }
 
     public function createForFacility(
@@ -214,6 +222,11 @@ final readonly class ScheduleCodeTemplateManager
         );
 
         $this->repository->save($entity);
+        $this->signatureChangeNotifier?->notifyFacilitySignedMonthsChanged(
+            facilityId: $facilityId,
+            source: 'facility.schedule_code_updated',
+            metadata: ['code' => $entity->getCode()],
+        );
 
         return $entity;
     }
@@ -224,6 +237,11 @@ final readonly class ScheduleCodeTemplateManager
         $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $entity->setActive(!$entity->isActive(), $now);
         $this->repository->save($entity);
+        $this->signatureChangeNotifier?->notifyFacilitySignedMonthsChanged(
+            facilityId: $facilityId,
+            source: 'facility.schedule_code_toggled',
+            metadata: ['code' => $entity->getCode()],
+        );
 
         return $entity;
     }
@@ -231,7 +249,28 @@ final readonly class ScheduleCodeTemplateManager
     public function deleteForFacility(FacilityId $facilityId, string $templateId): void
     {
         $entity = $this->requireFacilityOwnedTemplate($facilityId, $templateId);
+        $code = $entity->getCode();
         $this->repository->remove($entity);
+        $this->signatureChangeNotifier?->notifyFacilitySignedMonthsChanged(
+            facilityId: $facilityId,
+            source: 'facility.schedule_code_deleted',
+            metadata: ['code' => $code],
+        );
+    }
+
+    private function notifyCarrierFacilities(CarrierId $carrierId, string $source, string $code): void
+    {
+        if ($this->signatureChangeNotifier === null || $this->facilityDirectory === null) {
+            return;
+        }
+
+        foreach ($this->facilityDirectory->findSummariesByCarrierId($carrierId) as $facilitySummary) {
+            $this->signatureChangeNotifier->notifyFacilitySignedMonthsChanged(
+                facilityId: $facilitySummary->id,
+                source: $source,
+                metadata: ['code' => $code],
+            );
+        }
     }
 
     private function requireCarrierOwnedTemplate(CarrierId $carrierId, string $templateId): ScheduleCodeTemplateEntity

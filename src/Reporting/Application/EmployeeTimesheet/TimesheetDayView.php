@@ -68,6 +68,7 @@ final readonly class TimesheetDayView
         public bool $isUnpunchedPastWorkday = false,
         public bool $continuesNextDay = false,
         public bool $continuesFromPreviousDay = false,
+        public bool $isAdjacentPeriodBoundaryDay = false,
     ) {
     }
 }
