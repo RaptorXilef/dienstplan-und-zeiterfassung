@@ -25,6 +25,7 @@ use App\TimeTracking\Application\TimeTrackingDisabledException;
 use App\TimeTracking\Application\TimeTrackingNotFoundException;
 use App\TimeTracking\Domain\BillingTimeChoice;
 use App\TimeTracking\Domain\BillingTimeChoiceEvaluator;
+use App\TimeTracking\Domain\InvalidPunchTransitionException;
 use App\TimeTracking\Domain\OvernightShiftPolicy;
 use App\TimeTracking\Domain\PunchAction;
 use App\TimeTracking\Domain\PunchState;
@@ -79,18 +80,7 @@ final readonly class ClockActionHandler
 
         try {
             return $this->timeRecordRepository->runInTransaction(function () use ($command, $facility, $linkedStaffId, $now, $today): TimeRecordEntity {
-                // Bind automatically to an active overnight shift from yesterday (<= 16h) after midnight.
-                $activeOvernightRecord = $this->findActiveOvernightRecord($command->facilityId, $linkedStaffId, $today, $now);
-                if ($activeOvernightRecord !== null) {
-                    $this->timeRecordRepository->lockForUpdate($activeOvernightRecord);
-                    $record = $activeOvernightRecord;
-                } else {
-                    $record = $this->timeRecordRepository->findByFacilityStaffAndDateForUpdate(
-                        $command->facilityId,
-                        $linkedStaffId,
-                        $today,
-                    );
-                }
+                $record = $this->resolveTargetRecordForTransaction($command, $linkedStaffId, $today, $now);
 
                 $record ??= new TimeRecordEntity(
                     id: $this->idGenerator->generateUuidV7(),
@@ -407,6 +397,72 @@ final readonly class ClockActionHandler
         return null;
     }
 
+    private function resolveTargetRecordForTransaction(
+        ClockActionCommand $command,
+        StaffId $linkedStaffId,
+        \DateTimeImmutable $today,
+        \DateTimeImmutable $now,
+    ): ?TimeRecordEntity {
+        if ($command->targetRecordId !== null) {
+            if ($command->action !== PunchAction::CheckOut && $command->action !== PunchAction::EndBreak) {
+                throw new InvalidPunchTransitionException('Fuer eine offene Vortags-Stempelung sind nur "Pause beenden" oder "Auschecken" moeglich.');
+            }
+
+            $targetRecord = $this->timeRecordRepository->findById($command->targetRecordId);
+            if (
+                $targetRecord === null
+                || !$targetRecord->getFacilityId()->equals($command->facilityId)
+                || !$targetRecord->getStaffId()->equals($linkedStaffId)
+            ) {
+                throw new TimeTrackingNotFoundException('Die gewaehlte offene Stempelung wurde nicht gefunden.');
+            }
+
+            $this->timeRecordRepository->lockForUpdate($targetRecord);
+
+            if (!$this->overnightPolicy->canExplicitlyCloseOpenYesterdayFromIntervals(
+                status: $targetRecord->getStatus(),
+                workDate: $targetRecord->getWorkDate(),
+                physicalSegments: $targetRecord->getPhysicalSegments(),
+                billedSegments: $targetRecord->getSegments(),
+                now: $now,
+            )) {
+                throw new InvalidPunchTransitionException('Diese offene Vortags-Stempelung kann nicht mehr direkt abgeschlossen werden. Bitte beantragen Sie eine Zeitkorrektur.');
+            }
+
+            return $targetRecord;
+        }
+
+        // Bind automatically to an active overnight shift from yesterday (<= 16h) after midnight.
+        $activeOvernightRecord = $this->findActiveOvernightRecord($command->facilityId, $linkedStaffId, $today, $now);
+        if ($activeOvernightRecord !== null) {
+            $this->timeRecordRepository->lockForUpdate($activeOvernightRecord);
+
+            return $activeOvernightRecord;
+        }
+
+        $todayRecord = $this->timeRecordRepository->findByFacilityStaffAndDateForUpdate(
+            $command->facilityId,
+            $linkedStaffId,
+            $today,
+        );
+
+        // Stale open tab safety net: if the employee kept the clock open past midnight (> 16h)
+        // and submits CheckOut or EndBreak before today has started, close yesterday's open shift.
+        if (
+            $todayRecord === null
+            && ($command->action === PunchAction::CheckOut || $command->action === PunchAction::EndBreak)
+        ) {
+            $yesterdayRecord = $this->findExplicitlyClosableYesterdayRecord($command->facilityId, $linkedStaffId, $today, $now);
+            if ($yesterdayRecord !== null) {
+                $this->timeRecordRepository->lockForUpdate($yesterdayRecord);
+
+                return $yesterdayRecord;
+            }
+        }
+
+        return $todayRecord;
+    }
+
     private function findActiveOvernightRecord(
         FacilityId $facilityId,
         StaffId $staffId,
@@ -415,6 +471,27 @@ final readonly class ClockActionHandler
     ): ?TimeRecordEntity {
         foreach ($this->timeRecordRepository->findOpenBeforeDateForStaff($facilityId, $staffId, $today) as $openRecord) {
             if ($this->overnightPolicy->isActiveOvernightFromIntervals(
+                status: $openRecord->getStatus(),
+                workDate: $openRecord->getWorkDate(),
+                physicalSegments: $openRecord->getPhysicalSegments(),
+                billedSegments: $openRecord->getSegments(),
+                now: $now,
+            )) {
+                return $openRecord;
+            }
+        }
+
+        return null;
+    }
+
+    private function findExplicitlyClosableYesterdayRecord(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        \DateTimeImmutable $today,
+        \DateTimeImmutable $now,
+    ): ?TimeRecordEntity {
+        foreach ($this->timeRecordRepository->findOpenBeforeDateForStaff($facilityId, $staffId, $today) as $openRecord) {
+            if ($this->overnightPolicy->canExplicitlyCloseOpenYesterdayFromIntervals(
                 status: $openRecord->getStatus(),
                 workDate: $openRecord->getWorkDate(),
                 physicalSegments: $openRecord->getPhysicalSegments(),

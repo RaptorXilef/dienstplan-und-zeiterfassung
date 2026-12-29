@@ -28,6 +28,7 @@ final readonly class EmployeeClockDashboardView
      * @param list<string>                    $sameDayAdjustmentReasonPresets
      * @param list<OvertimeCreditItemView>    $ownOvertimeCredits
      * @param list<OpenPastTimeRecordSummary> $openPastPunches
+     * @param list<string>                    $checkoutableOpenPastRecordIds
      */
     public function __construct(
         public string $facilityId,
@@ -78,6 +79,7 @@ final readonly class EmployeeClockDashboardView
         public bool $isActiveOvernightShift = false,
         public ?string $activeOvernightBadgeLabel = null,
         public ?string $restPeriodWarningMessage = null,
+        public array $checkoutableOpenPastRecordIds = [],
     ) {
     }
 }

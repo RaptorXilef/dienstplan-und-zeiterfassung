@@ -512,6 +512,350 @@ final class OvernightPunchWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('20:00-04:30 (+1 Tag)', $tcAccepted->text());
     }
 
+    public function testMultiBlockOvernightAndExplicitYesterdayCheckoutPastSixteenHours(): void
+    {
+        $this->client->disableReboot();
+
+        $berlin = new \DateTimeZone('Europe/Berlin');
+        /** @var MutableClock $clock */
+        $clock = static::getContainer()->get(MutableClock::class);
+        $clock->setNow(new \DateTimeImmutable('2026-12-28 07:30:00', $berlin));
+
+        $carrier = $this->createCarrier('Traeger Overnight Fix');
+        $facility = $this->createFacility(
+            name: 'Kita Mitternacht Fix',
+            planningYear: 2026,
+            carrierId: $carrier->getId(),
+        );
+        $facility->updateSettings(
+            name: $facility->getName(),
+            type: $facility->getType(),
+            planningYear: 2026,
+            breakCalculationMode: BreakCalculationSetting::MinuteExact->value,
+            defaultViewDetailLevel: 3,
+            timeTrackingEnabled: true,
+            overtimeCalculationSource: OvertimeCalculationSource::TrackedTime,
+        );
+        /** @var FacilityRepositoryInterface $facilityRepo */
+        $facilityRepo = static::getContainer()->get(FacilityRepositoryInterface::class);
+        $facilityRepo->save($facility);
+
+        $staff1Id = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000029a01');
+        $staff2Id = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000029a02');
+        $staff3Id = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000029a03');
+
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
+        $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+        $workspaceRepo->save(new WorkspaceSnapshot(
+            facilityId: $facility->getId(),
+            planningYear: 2026,
+            facilityName: $facility->getName(),
+            facilityType: $facility->getType(),
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [],
+            staffMembers: [
+                new StaffMemberRecord(
+                    id: $staff1Id,
+                    displayName: 'Mina Mehrfachblock',
+                    personnelNumber: 'PN-29A1',
+                    areaId: null,
+                    isMinor: false,
+                    weeklyWorkDays: 5,
+                    weeklyHours: 40.0,
+                    annualLeaveDays: 30.0,
+                    carryoverLeaveDays: 0.0,
+                    overtimeCarryoverMinutes: 0,
+                    azvDays: 0.0,
+                    regenerationDays: 0.0,
+                    sortOrder: 0,
+                    isActive: true,
+                ),
+                new StaffMemberRecord(
+                    id: $staff2Id,
+                    displayName: 'Lukas Langschicht',
+                    personnelNumber: 'PN-29A2',
+                    areaId: null,
+                    isMinor: false,
+                    weeklyWorkDays: 5,
+                    weeklyHours: 40.0,
+                    annualLeaveDays: 30.0,
+                    carryoverLeaveDays: 0.0,
+                    overtimeCarryoverMinutes: 0,
+                    azvDays: 0.0,
+                    regenerationDays: 0.0,
+                    sortOrder: 1,
+                    isActive: true,
+                ),
+                new StaffMemberRecord(
+                    id: $staff3Id,
+                    displayName: 'Tanja TabOffen',
+                    personnelNumber: 'PN-29A3',
+                    areaId: null,
+                    isMinor: false,
+                    weeklyWorkDays: 5,
+                    weeklyHours: 40.0,
+                    annualLeaveDays: 30.0,
+                    carryoverLeaveDays: 0.0,
+                    overtimeCarryoverMinutes: 0,
+                    azvDays: 0.0,
+                    regenerationDays: 0.0,
+                    sortOrder: 2,
+                    isActive: true,
+                ),
+            ],
+            weeks: [],
+        ));
+
+        $emp1 = $this->createUser(
+            email: 'mina.29a@example.test',
+            displayName: 'Mina Mehrfachblock',
+            plainPassword: 'TestPassword29A!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            carrierId: $carrier->getId(),
+            linkedStaffId: $staff1Id,
+        );
+        $emp2 = $this->createUser(
+            email: 'lukas.29a@example.test',
+            displayName: 'Lukas Langschicht',
+            plainPassword: 'TestPassword29A!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            carrierId: $carrier->getId(),
+            linkedStaffId: $staff2Id,
+        );
+        $emp3 = $this->createUser(
+            email: 'tanja.29a@example.test',
+            displayName: 'Tanja TabOffen',
+            plainPassword: 'TestPassword29A!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            carrierId: $carrier->getId(),
+            linkedStaffId: $staff3Id,
+        );
+
+        $facilityIdStr = $facility->getId()->toString();
+
+        // 1. Employee 1 works Block 1 (07:30-12:00) and then checks in for Block 2 (22:00) on 2026-12-28
+        $this->client->loginUser($emp1);
+        $c1 = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $this->extractFormToken($c1, 'check_in'),
+            'action' => 'check_in',
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+
+        // Employee 2 checks in at 07:30 (single long shift > 16h after midnight)
+        $this->client->getCookieJar()->clear();
+        $this->client->loginUser($emp2);
+        $c2 = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $this->extractFormToken($c2, 'check_in'),
+            'action' => 'check_in',
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+
+        // Employee 3 checks in at 07:30 (will leave browser tab open past midnight and submit normal check_out)
+        $this->client->getCookieJar()->clear();
+        $this->client->loginUser($emp3);
+        $c3 = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $this->extractFormToken($c3, 'check_in'),
+            'action' => 'check_in',
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+
+        // Employee 1 checks out Block 1 at 12:00
+        $clock->setNow(new \DateTimeImmutable('2026-12-28 12:00:00', $berlin));
+        $this->client->getCookieJar()->clear();
+        $this->client->loginUser($emp1);
+        $c1Mid = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $this->extractFormToken($c1Mid, 'check_out'),
+            'action' => 'check_out',
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+
+        // Employee 1 checks in Block 2 at 22:00
+        $clock->setNow(new \DateTimeImmutable('2026-12-28 22:00:00', $berlin));
+        $c1Eve = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $this->extractFormToken($c1Eve, 'check_in'),
+            'action' => 'check_in',
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+
+        // Employee 2 starts a break at 23:50
+        $clock->setNow(new \DateTimeImmutable('2026-12-28 23:50:00', $berlin));
+        $this->client->getCookieJar()->clear();
+        $this->client->loginUser($emp2);
+        $c2Brk = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $this->extractFormToken($c2Brk, 'start_break'),
+            'action' => 'start_break',
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+
+        // 2. Advance past midnight to 2026-12-29 02:42 (19h 12m since 07:30, 4h 42m since 22:00!)
+        $clock->setNow(new \DateTimeImmutable('2026-12-29 02:42:00', $berlin));
+
+        // Scenario A: Employee 1 (multi-block) automatically binds to Block 2 (22:00) on BOTH personal clock and Kiosk!
+        $this->client->getCookieJar()->clear();
+        $this->client->loginUser($emp1);
+        $c1Night = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $c1Night->filter('[data-open-past-punches-banner]'));
+        self::assertStringContainsString(
+            'Nachtschicht vom 28.12.2026 (laeuft seit 22:00)',
+            $c1Night->filter('[data-active-overnight-badge]')->text(),
+        );
+        $c1CheckoutBtn = $c1Night->filter('form input[name="action"][value="check_out"]')->ancestors()->filter('form')->filter('button[type="submit"]');
+        self::assertNull($c1CheckoutBtn->attr('disabled'), 'Multi-block overnight checkout button must be enabled.');
+
+        $kiosk1 = $this->client->request('GET', '/kiosk/'.$facilityIdStr.'/punch');
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString(
+            'Nachtschicht vom 28.12.2026 (laeuft seit 22:00)',
+            $kiosk1->filter('[data-active-overnight-badge]')->text(),
+        );
+
+        // Employee 1 checks out cleanly at 02:42
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $this->extractFormToken($c1Night, 'check_out'),
+            'action' => 'check_out',
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+
+        // Verify Employee 1's timesheet splits Dec 28 (07:30-12:00 + 22:00-24:00) and Dec 29 (00:00-02:42)
+        $ts1 = $this->client->request(
+            'GET',
+            sprintf('/facilities/%s/reports/timesheet/%s/2026/12', $facilityIdStr, $staff1Id->toString()),
+        );
+        self::assertResponseIsSuccessful();
+        $dec28Row = $this->findTableRowText($ts1, '28.12.2026');
+        self::assertStringContainsString('07:30-12:00', $dec28Row);
+        self::assertStringContainsString('22:00-24:00', $dec28Row);
+        $dec29Row = $this->findTableRowText($ts1, '29.12.2026');
+        self::assertStringContainsString('00:00-02:42', $dec29Row);
+
+        // Scenario B: Employee 2 (> 16h single block, currently OnBreak) gets explicit end_break & check_out actions!
+        $this->client->getCookieJar()->clear();
+        $this->client->loginUser($emp2);
+        $c2Night = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $c2Night->filter('[data-open-past-punches-banner]'));
+        self::assertCount(1, $c2Night->filter('[data-past-overnight-end-break]'));
+
+        $emp2PastForm = $c2Night->filter('[data-past-overnight-end-break]')->ancestors()->filter('form')->first();
+        $emp2TargetRecordId = (string) $emp2PastForm->filter('input[name="target_record_id"]')->attr('value');
+        self::assertNotSame('', $emp2TargetRecordId);
+
+        // Kiosk also exposes the explicit past end_break button with ZERO external links (Kiosk Hard Firewall!)
+        $kiosk2 = $this->client->request('GET', '/kiosk/'.$facilityIdStr.'/punch');
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $kiosk2->filter('.kiosk-punch-shell a[href*="/schedule"], .kiosk-punch-shell a[href*="/requests"]'));
+        self::assertCount(1, $kiosk2->filter('[data-past-overnight-end-break]'));
+        $kiosk2EndBreakForm = $kiosk2->filter('[data-past-overnight-end-break]')->ancestors()->filter('form')->first();
+        $this->client->request('POST', '/kiosk/'.$facilityIdStr.'/punch', [
+            '_token' => (string) $kiosk2EndBreakForm->filter('input[name="_token"]')->attr('value'),
+            'action' => 'end_break',
+            'target_record_id' => $emp2TargetRecordId,
+        ]);
+        self::assertResponseRedirects('/kiosk/'.$facilityIdStr.'/punch');
+
+        // IDOR protection: Employee 1 MUST NOT be able to close Employee 2's open yesterday record!
+        $this->client->getCookieJar()->clear();
+        $this->client->loginUser($emp1);
+        $c1TokenPage = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        $emp1Csrf = $this->extractFormToken($c1TokenPage, 'check_in');
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $emp1Csrf,
+            'action' => 'check_out',
+            'target_record_id' => $emp2TargetRecordId,
+        ]);
+        self::assertResponseStatusCodeSame(404);
+
+        // Employee 2 now sees [data-past-overnight-checkout], invalid action=check_in with target_record_id is rejected
+        $this->client->getCookieJar()->clear();
+        $this->client->loginUser($emp2);
+        $c2WorkingPast = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        self::assertCount(1, $c2WorkingPast->filter('[data-past-overnight-checkout]'));
+        $c2CheckoutForm = $c2WorkingPast->filter('[data-past-overnight-checkout]')->ancestors()->filter('form')->first();
+        $c2Token = (string) $c2CheckoutForm->filter('input[name="_token"]')->attr('value');
+
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $c2Token,
+            'action' => 'check_in',
+            'target_record_id' => $emp2TargetRecordId,
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+        $afterInvalidAction = $this->client->followRedirect();
+        self::assertCount(1, $afterInvalidAction->filter('[data-past-overnight-checkout]'));
+
+        // Employee 2 clicks "Vortag jetzt auschecken" -> closes yesterday's shift cleanly!
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $c2Token,
+            'action' => 'check_out',
+            'target_record_id' => $emp2TargetRecordId,
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+        $afterEmp2Checkout = $this->client->followRedirect();
+        self::assertCount(0, $afterEmp2Checkout->filter('[data-open-past-punches-banner]'));
+
+        // Scenario C: Employee 3 kept tab open before midnight (> 16h) and clicks regular check_out without target_record_id
+        $clock->setNow(new \DateTimeImmutable('2026-12-28 23:55:00', $berlin));
+        $this->client->getCookieJar()->clear();
+        $this->client->loginUser($emp3);
+        $c3BeforeMidnight = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        self::assertResponseIsSuccessful();
+        $staleTabCheckoutToken = $this->extractFormToken($c3BeforeMidnight, 'check_out');
+
+        $clock->setNow(new \DateTimeImmutable('2026-12-29 02:42:00', $berlin));
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $staleTabCheckoutToken,
+            'action' => 'check_out',
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+        $afterEmp3Checkout = $this->client->followRedirect();
+        self::assertCount(0, $afterEmp3Checkout->filter('[data-open-past-punches-banner]'));
+        self::assertStringContainsString('erfolgreich gespeichert', $afterEmp3Checkout->text());
+
+        // Scenario D: Open record from 2+ days ago (2026-12-26) MUST NOT expose checkout button and MUST reject direct POST
+        /** @var TimeRecordRepositoryInterface $timeRecordRepo */
+        $timeRecordRepo = static::getContainer()->get(TimeRecordRepositoryInterface::class);
+        $staleOldRecord = new TimeRecordEntity(
+            id: '0194a3b2-c4d5-7e8f-9a0b-000000029a99',
+            facilityId: $facility->getId(),
+            staffId: $staff3Id,
+            workDate: new \DateTimeImmutable('2026-12-26 00:00:00', $berlin),
+            now: new \DateTimeImmutable('2026-12-26 20:00:00', $berlin),
+        );
+        $staleOldRecord->applyPunchTransition(
+            newState: new PunchState(
+                PunchSessionStatus::Working,
+                [new TimeInterval(new \DateTimeImmutable('2026-12-26 20:00:00', $berlin), null)],
+                [],
+            ),
+            calculation: (new TrackedWorkTimeCalculator())->calculate([], [], false, BreakCalculationMode::MinuteExact),
+            now: new \DateTimeImmutable('2026-12-26 20:00:00', $berlin),
+        );
+        $timeRecordRepo->save($staleOldRecord);
+
+        $c3OldCheck = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        self::assertCount(1, $c3OldCheck->filter('[data-open-past-punches-banner]'));
+        self::assertCount(0, $c3OldCheck->filter('[data-past-overnight-checkout]'));
+
+        $c3FreshToken = $this->extractFormToken($c3OldCheck, 'check_in');
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $c3FreshToken,
+            'action' => 'check_out',
+            'target_record_id' => $staleOldRecord->getId(),
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+        $afterStaleReject = $this->client->followRedirect();
+        self::assertStringContainsString('nicht mehr direkt abgeschlossen werden', $afterStaleReject->text());
+    }
+
     private function extractFormToken(Crawler $crawler, string $actionValue): string
     {
         $input = $crawler->filter(sprintf('input[name="action"][value="%s"]', $actionValue));

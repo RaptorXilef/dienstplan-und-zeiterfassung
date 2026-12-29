@@ -89,6 +89,83 @@ final class OvernightShiftAndMidnightSplitUnitTest extends TestCase
         );
     }
 
+    public function testMultiBlockPreviousDayUsesOpenSegmentStartAndExplicitYesterdayCheckoutBounds(): void
+    {
+        $policy = new OvernightShiftPolicy();
+        $tz = new \DateTimeZone('Europe/Berlin');
+        $workDate = new \DateTimeImmutable('2026-12-28 00:00:00', $tz);
+
+        // Multi-block day: Block 1 07:30-12:00 (already checked out), Block 2 22:00-open
+        $morningBlock = new TimeInterval(
+            new \DateTimeImmutable('2026-12-28 07:30:00', $tz),
+            new \DateTimeImmutable('2026-12-28 12:00:00', $tz),
+        );
+        $eveningOpenBlock = new TimeInterval(
+            new \DateTimeImmutable('2026-12-28 22:00:00', $tz),
+            null,
+        );
+
+        $resolvedStart = $policy->resolveShiftStartAt([$morningBlock, $eveningOpenBlock], []);
+        self::assertNotNull($resolvedStart);
+        self::assertSame('22:00', $resolvedStart->format('H:i'));
+
+        // At 02:42 next morning: 19h 12m since 07:30, but only 4h 42m since open block 22:00 -> MUST be active overnight!
+        $afterMidnight = new \DateTimeImmutable('2026-12-29 02:42:00', $tz);
+        self::assertTrue($policy->isActiveOvernightFromIntervals(
+            status: PunchSessionStatus::Working,
+            workDate: $workDate,
+            physicalSegments: [$morningBlock, $eveningOpenBlock],
+            billedSegments: [$morningBlock, $eveningOpenBlock],
+            now: $afterMidnight,
+        ));
+
+        // Badge normalizes UTC start timestamps to local display timezone
+        $utcStart = new \DateTimeImmutable('2026-12-28 21:00:00', new \DateTimeZone('UTC'));
+        self::assertSame(
+            'Nachtschicht vom 28.12.2026 (laeuft seit 22:00)',
+            $policy->formatActiveOvernightBadge($workDate, $utcStart, $tz),
+        );
+
+        // Single long block from 07:30 yesterday at 02:42 today (19h 12m > 16h):
+        // Automatic 16h takeover expired, but explicit yesterday checkout is allowed up to 36h.
+        $longSingleBlock = [new TimeInterval(new \DateTimeImmutable('2026-12-28 07:30:00', $tz), null)];
+        self::assertFalse($policy->isActiveOvernightFromIntervals(
+            status: PunchSessionStatus::Working,
+            workDate: $workDate,
+            physicalSegments: $longSingleBlock,
+            billedSegments: $longSingleBlock,
+            now: $afterMidnight,
+        ));
+        self::assertTrue($policy->canExplicitlyCloseOpenYesterdayFromIntervals(
+            status: PunchSessionStatus::Working,
+            workDate: $workDate,
+            physicalSegments: $longSingleBlock,
+            billedSegments: $longSingleBlock,
+            now: $afterMidnight,
+        ));
+
+        // Exact 36h boundary (129600s) allowed, 36h 01s (129601s) rejected, 2+ days old rejected
+        $earlyStart = new \DateTimeImmutable('2026-12-28 00:05:00', $tz);
+        self::assertTrue($policy->canExplicitlyCloseOpenYesterdayShift(
+            status: PunchSessionStatus::OnBreak,
+            workDate: $workDate,
+            shiftStartAt: $earlyStart,
+            now: $earlyStart->modify('+129600 seconds'),
+        ));
+        self::assertFalse($policy->canExplicitlyCloseOpenYesterdayShift(
+            status: PunchSessionStatus::OnBreak,
+            workDate: $workDate,
+            shiftStartAt: $earlyStart,
+            now: $earlyStart->modify('+129601 seconds'),
+        ));
+        self::assertFalse($policy->canExplicitlyCloseOpenYesterdayShift(
+            status: PunchSessionStatus::Working,
+            workDate: new \DateTimeImmutable('2026-12-27 00:00:00', $tz),
+            shiftStartAt: new \DateTimeImmutable('2026-12-27 20:00:00', $tz),
+            now: $afterMidnight,
+        ));
+    }
+
     public function testContinuousOvernightShiftBreakComplianceWithoutAutoDeduction(): void
     {
         $calculator = new TrackedWorkTimeCalculator();

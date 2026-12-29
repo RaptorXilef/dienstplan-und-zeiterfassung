@@ -35,8 +35,29 @@
                 <div class="banner banner-warning open-punch-banner" role="status" data-open-past-punches-banner>
                     <div>
                         <strong>Offene Stempelung vom {{ punch.workDateLabel }} (ab {{ punch.openBlockStartFormatted }} Uhr)</strong>
-                        - bitte im regulaeren Browser eine Zeitkorrektur beantragen oder Leitung informieren.
+                        {% if dashboard.canClockOwn and punch.recordId in dashboard.checkoutableOpenPastRecordIds %}
+                            - falls die Schicht noch laeuft, jetzt direkt abschliessen; sonst im regulaeren Browser eine Zeitkorrektur beantragen oder Leitung informieren.
+                        {% else %}
+                            - bitte im regulaeren Browser eine Zeitkorrektur beantragen oder Leitung informieren.
+                        {% endif %}
                     </div>
+                    {% if dashboard.canClockOwn and punch.recordId in dashboard.checkoutableOpenPastRecordIds %}
+                        <form method="post" action="{{ path('app_kiosk_punch_action', {facilityId: dashboard.facilityId}) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
+                            <input type="hidden" name="target_record_id" value="{{ punch.recordId }}">
+                            {% if punch.status.value == 'on_break' %}
+                                <input type="hidden" name="action" value="end_break">
+                                <button type="submit" class="btn btn-secondary touch-action" data-past-overnight-end-break>
+                                    Pause vom Vortag beenden
+                                </button>
+                            {% else %}
+                                <input type="hidden" name="action" value="check_out">
+                                <button type="submit" class="btn btn-danger touch-action" data-past-overnight-checkout>
+                                    Vortag jetzt auschecken
+                                </button>
+                            {% endif %}
+                        </form>
+                    {% endif %}
                 </div>
             {% endfor %}
         {% endif %}

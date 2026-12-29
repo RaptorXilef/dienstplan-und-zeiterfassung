@@ -180,6 +180,8 @@ final class TimeTrackingController extends AbstractController
         $rawEarlyReason = trim($request->request->getString('early_start_reason'));
         $rawWorkLocation = trim($request->request->getString('work_location'));
         $workLocation = $rawWorkLocation !== '' ? WorkLocation::tryFrom($rawWorkLocation) : null;
+        $rawTargetRecordId = trim($request->request->getString('target_record_id'));
+        $targetRecordId = $rawTargetRecordId !== '' ? $rawTargetRecordId : null;
 
         try {
             $record = $this->clockActionHandler->handle(new ClockActionCommand(
@@ -195,6 +197,7 @@ final class TimeTrackingController extends AbstractController
                 spontaneousOvertimeReasonPreset: $rawSpontaneousPreset !== '' ? $rawSpontaneousPreset : null,
                 workLocation: $workLocation,
                 isKioskRequest: false,
+                targetRecordId: $targetRecordId,
             ));
 
             $this->addFlash('success', sprintf('Aktion "%s" wurde erfolgreich gespeichert.', $action->label()));

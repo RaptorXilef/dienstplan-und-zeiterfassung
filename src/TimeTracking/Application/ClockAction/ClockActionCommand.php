@@ -25,6 +25,7 @@ final readonly class ClockActionCommand
         public ?string $spontaneousOvertimeReasonPreset = null,
         public ?WorkLocation $workLocation = null,
         public bool $isKioskRequest = false,
+        public ?string $targetRecordId = null,
     ) {
     }
 }

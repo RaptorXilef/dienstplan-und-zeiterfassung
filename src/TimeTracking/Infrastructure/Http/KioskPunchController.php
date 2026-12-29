@@ -172,6 +172,8 @@ final class KioskPunchController extends AbstractController
         $rawEarlyReason = trim($request->request->getString('early_start_reason'));
         $rawWorkLocation = trim($request->request->getString('work_location'));
         $workLocation = $rawWorkLocation !== '' ? WorkLocation::tryFrom($rawWorkLocation) : null;
+        $rawTargetRecordId = trim($request->request->getString('target_record_id'));
+        $targetRecordId = $rawTargetRecordId !== '' ? $rawTargetRecordId : null;
 
         try {
             $record = $this->clockActionHandler->handle(new ClockActionCommand(
@@ -187,6 +189,7 @@ final class KioskPunchController extends AbstractController
                 spontaneousOvertimeReasonPreset: $rawSpontaneousPreset !== '' ? $rawSpontaneousPreset : null,
                 workLocation: $workLocation,
                 isKioskRequest: true,
+                targetRecordId: $targetRecordId,
             ));
 
             $this->addFlash('success', sprintf('%s wurde erfolgreich erfasst.', $action->label()));
@@ -212,6 +215,8 @@ final class KioskPunchController extends AbstractController
             }
         } catch (TimeTrackingAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (TimeTrackingNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
         } catch (TimeTrackingDisabledException|InvalidPunchTransitionException|\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }

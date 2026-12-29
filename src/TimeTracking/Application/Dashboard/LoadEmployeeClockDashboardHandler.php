@@ -161,6 +161,7 @@ final readonly class LoadEmployeeClockDashboardHandler
             $today,
         );
         $openPastPunches = [];
+        $checkoutableOpenPastRecordIds = [];
         $activeOvernightEntity = null;
         foreach ($openPastEntities as $openEntity) {
             if ($this->overnightPolicy->isActiveOvernightFromIntervals(
@@ -177,6 +178,18 @@ final readonly class LoadEmployeeClockDashboardHandler
             $openSummary = DoctrineTrackedWorkTimeProvider::toOpenPastSummary($openEntity);
             if ($openSummary !== null) {
                 $openPastPunches[] = $openSummary;
+                if (
+                    $canClockOwn
+                    && $this->overnightPolicy->canExplicitlyCloseOpenYesterdayFromIntervals(
+                        status: $openEntity->getStatus(),
+                        workDate: $openEntity->getWorkDate(),
+                        physicalSegments: $openEntity->getPhysicalSegments(),
+                        billedSegments: $openEntity->getSegments(),
+                        now: $now,
+                    )
+                ) {
+                    $checkoutableOpenPastRecordIds[] = $openEntity->getId();
+                }
             }
         }
 
@@ -209,6 +222,7 @@ final readonly class LoadEmployeeClockDashboardHandler
                 $activeOvernightBadgeLabel = $this->overnightPolicy->formatActiveOvernightBadge(
                     $activeOvernightEntity->getWorkDate(),
                     $shiftStartAt,
+                    $now->getTimezone(),
                 );
             }
         }
@@ -486,6 +500,7 @@ final readonly class LoadEmployeeClockDashboardHandler
             isActiveOvernightShift: $isActiveOvernightShift,
             activeOvernightBadgeLabel: $activeOvernightBadgeLabel,
             restPeriodWarningMessage: $restPeriodWarningMessage,
+            checkoutableOpenPastRecordIds: $checkoutableOpenPastRecordIds,
         );
     }
 

@@ -121,8 +121,10 @@ final class TimeTrackingDomainHardeningTest extends TestCase
         self::assertFalse($policy->isActiveOvernightShift(PunchSessionStatus::Working, new \DateTimeImmutable('2026-06-09', $tz), $start, new \DateTimeImmutable('2026-06-11 02:00:00', $tz)));
 
         $segLate = new TimeInterval(new \DateTimeImmutable('2026-06-10 23:00', $tz), null);
+        $segLateClosed = new TimeInterval(new \DateTimeImmutable('2026-06-10 23:00', $tz), new \DateTimeImmutable('2026-06-10 23:30', $tz));
         $segEarly = new TimeInterval($start, new \DateTimeImmutable('2026-06-10 22:30', $tz));
-        self::assertSame('22:00', $policy->resolveShiftStartAt([$segLate, $segEarly], [])?->format('H:i'));
+        self::assertSame('23:00', $policy->resolveShiftStartAt([$segLate, $segEarly], [])?->format('H:i'));
+        self::assertSame('22:00', $policy->resolveShiftStartAt([$segLateClosed, $segEarly], [])?->format('H:i'));
         self::assertSame('22:00', $policy->resolveShiftStartAt([], [$segEarly])?->format('H:i'));
         self::assertNull($policy->resolveShiftStartAt([], []));
         self::assertTrue($policy->isActiveOvernightFromIntervals(PunchSessionStatus::OnBreak, $workDate, [$segEarly], [], $start->modify('+3 hours')));
