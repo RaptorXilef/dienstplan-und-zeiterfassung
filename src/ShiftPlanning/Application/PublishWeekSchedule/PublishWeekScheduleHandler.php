@@ -11,6 +11,7 @@ use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Notifications\ReportingNotificationDispatcherInterface;
 use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\PublishedWeekSnapshot;
@@ -87,10 +88,25 @@ final readonly class PublishWeekScheduleHandler
         }
         $weekRecord = $existingWeek ?? new WeekScheduleRecord($command->weekNumber);
 
-        $diff = $this->diffEvaluator->evaluate($weekRecord);
+        /** @var array<string, StaffMemberRecord> $staffById */
+        $staffById = [];
+        foreach ($snapshot->staffMembers as $member) {
+            $staffById[$member->id->toString()] = $member;
+        }
 
-        // No-Op Guard: already published with zero unpublished changes (unless explicit resend requested)
-        if ($diff->status === WeekPublicationStatus::Published && !$command->forceResend) {
+        $wasPreviouslyPublished = $weekRecord->isPublished();
+        $previousPublishedSnapshot = $weekRecord->publishedSnapshot;
+        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+
+        ['publishedWeek' => $publishedWeek, 'hasChanges' => $hasScopedChanges] = $this->publishForActor(
+            weekRecord: $weekRecord,
+            staffById: $staffById,
+            actor: $command->actor,
+            now: $now,
+        );
+
+        // No-Op Guard: already published (within actor's scope) with zero unpublished changes (unless explicit resend requested)
+        if (!$hasScopedChanges && !$command->forceResend) {
             return new PublishWeekScheduleResult(
                 weekNumber: $command->weekNumber,
                 year: $command->year,
@@ -100,27 +116,28 @@ final readonly class PublishWeekScheduleHandler
             );
         }
 
-        $wasPreviouslyPublished = $weekRecord->isPublished();
-        $previousPublishedSnapshot = $weekRecord->publishedSnapshot;
-
-        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-
-        // Freeze current working draft into the published snapshot and persist immediately
-        $publishedWeek = $weekRecord->markPublished(
-            publishedAt: $now,
-            publishedByUserId: $command->actor->getActorUserId()->toString(),
-        );
+        if ($publishedWeek === null) {
+            return new PublishWeekScheduleResult(
+                weekNumber: $command->weekNumber,
+                year: $command->year,
+                notificationsCreated: 0,
+                emailsDelivered: 0,
+                alreadyPublishedNoChanges: true,
+            );
+        }
 
         $updatedWeeks = $otherWeeks;
         $updatedWeeks[] = $publishedWeek;
         $this->workspaceRepository->save($snapshot->withWeeks($updatedWeeks));
 
-        if ($diff->status->hasUnpublishedChanges() && $this->signatureChangeNotifier !== null) {
+        $effectivePublishedWeek = $publishedWeek->publishedAsWeekRecord() ?? $publishedWeek;
+
+        if ($hasScopedChanges && $this->signatureChangeNotifier !== null) {
             $this->notifyChangedMonthsAfterPublish(
                 facilityId: $facility->id,
                 isoWeek: $isoWeek,
                 previousPublishedSnapshot: $previousPublishedSnapshot,
-                publishedWeek: $publishedWeek,
+                publishedWeek: $effectivePublishedWeek,
                 staffMembers: $snapshot->staffMembers,
                 actor: $command->actor,
             );
@@ -130,10 +147,20 @@ final readonly class PublishWeekScheduleHandler
 
         /** @var array<string, string> $changeSummariesByStaffId */
         $changeSummariesByStaffId = $isDiffRepublish
-            ? $this->diffEvaluator->detectPerEmployeeChangeSummaries($previousPublishedSnapshot, $publishedWeek)
+            ? $this->diffEvaluator->detectPerEmployeeChangeSummaries($previousPublishedSnapshot, $effectivePublishedWeek)
             : [];
 
-        $changedNoticeDays = $isDiffRepublish ? $diff->changedNoticeDays : [];
+        /** @var array<int, true> $changedNoticeDays */
+        $changedNoticeDays = [];
+        if ($isDiffRepublish) {
+            $prevNotices = $previousPublishedSnapshot->facilityDayNotices;
+            $nextNotices = $effectivePublishedWeek->facilityDayNotices;
+            for ($day = 1; $day <= 7; ++$day) {
+                if (($prevNotices[$day] ?? null) !== ($nextNotices[$day] ?? null)) {
+                    $changedNoticeDays[$day] = true;
+                }
+            }
+        }
 
         /** @var array<string, true> $changedAreaIds */
         $changedAreaIds = [];
@@ -147,7 +174,7 @@ final readonly class PublishWeekScheduleHandler
 
         /** @var array<string, EmployeeWeekRecord> $rowsByStaffId */
         $rowsByStaffId = [];
-        foreach ($publishedWeek->employeeRows as $row) {
+        foreach ($effectivePublishedWeek->employeeRows as $row) {
             $rowsByStaffId[$row->staffId->toString()] = $row;
         }
 
@@ -208,7 +235,7 @@ final readonly class PublishWeekScheduleHandler
                 allStaffMembers: $snapshot->staffMembers,
                 areas: $areas,
                 rowsByStaffId: $rowsByStaffId,
-                facilityDayNotices: $publishedWeek->facilityDayNotices,
+                facilityDayNotices: $effectivePublishedWeek->facilityDayNotices,
                 publishNote: $publishNote,
                 publisherName: $command->actor->getDisplayName(),
                 changeSummary: $ownChangeSummary,
@@ -288,6 +315,126 @@ final readonly class PublishWeekScheduleHandler
             notificationsCreated: $report->notificationsCreated,
             emailsDelivered: $report->emailsDelivered,
             wasRepublish: $isDiffRepublish,
+        );
+    }
+
+    /**
+     * Freezes only the actor's authorized scope into publishedSnapshot:
+     * - Unrestricted roles (Leitung/Admin/unrestricted Planer) publish the entire week as before.
+     * - Area-restricted ROLE_PLANER merges ONLY their allowedAreaIds rows into publishedSnapshot,
+     *   preserving out-of-scope rows' prior published state and draft autoGenerated flags untouched.
+     *
+     * @param array<string, StaffMemberRecord> $staffById
+     *
+     * @return array{publishedWeek: ?WeekScheduleRecord, hasChanges: bool}
+     */
+    private function publishForActor(
+        WeekScheduleRecord $weekRecord,
+        array $staffById,
+        AuthenticatedActorInterface $actor,
+        \DateTimeImmutable $now,
+    ): array {
+        $isAreaRestrictedPlaner = $actor->highestRole() === UserRole::Planer && $actor->getAllowedAreaIds() !== [];
+        if (!$isAreaRestrictedPlaner) {
+            $diff = $this->diffEvaluator->evaluate($weekRecord);
+            $hasChanges = $diff->status !== WeekPublicationStatus::Published;
+            $publishedWeek = $weekRecord->markPublished(
+                publishedAt: $now,
+                publishedByUserId: $actor->getActorUserId()->toString(),
+            );
+
+            return ['publishedWeek' => $publishedWeek, 'hasChanges' => $hasChanges];
+        }
+
+        $prevPub = $weekRecord->publishedSnapshot;
+        $canEditNotices = $this->policy->canEditFacilityNotices($actor);
+        $publishedNotices = $canEditNotices ? $weekRecord->facilityDayNotices : ($prevPub->facilityDayNotices ?? []);
+
+        /** @var array<string, EmployeeWeekRecord> $draftRowsByStaff */
+        $draftRowsByStaff = [];
+        foreach ($weekRecord->employeeRows as $row) {
+            $draftRowsByStaff[$row->staffId->toString()] = $row;
+        }
+
+        /** @var array<string, EmployeeWeekRecord> $prevPubRowsByStaff */
+        $prevPubRowsByStaff = [];
+        if ($prevPub !== null) {
+            foreach ($prevPub->employeeRows as $row) {
+                $prevPubRowsByStaff[$row->staffId->toString()] = $row;
+            }
+        }
+
+        $allStaffIds = array_values(array_unique(array_merge(
+            array_keys($draftRowsByStaff),
+            array_keys($prevPubRowsByStaff),
+        )));
+
+        /** @var array<string, EmployeeWeekRecord> $nextDraftRows */
+        $nextDraftRows = [];
+        /** @var array<string, EmployeeWeekRecord> $nextPublishedRows */
+        $nextPublishedRows = [];
+
+        foreach ($allStaffIds as $staffIdKey) {
+            $staff = $staffById[$staffIdKey] ?? null;
+            if ($staff !== null && $this->policy->canEditStaffRow($actor, $staff)) {
+                if (isset($draftRowsByStaff[$staffIdKey])) {
+                    $finalizedRow = $this->finalizeRow($draftRowsByStaff[$staffIdKey]);
+                    $nextDraftRows[$staffIdKey] = $finalizedRow;
+                    $nextPublishedRows[$staffIdKey] = $finalizedRow;
+                }
+            } else {
+                if (isset($draftRowsByStaff[$staffIdKey])) {
+                    $nextDraftRows[$staffIdKey] = $draftRowsByStaff[$staffIdKey];
+                }
+                if (isset($prevPubRowsByStaff[$staffIdKey])) {
+                    $nextPublishedRows[$staffIdKey] = $prevPubRowsByStaff[$staffIdKey];
+                }
+            }
+        }
+
+        $nextPublishedSnapshot = new PublishedWeekSnapshot(
+            facilityDayNotices: $publishedNotices,
+            employeeRows: array_values($nextPublishedRows),
+        );
+
+        $scopedDiff = $this->diffEvaluator->evaluate(
+            draftWeek: $nextPublishedSnapshot->toWeekScheduleRecord($weekRecord->weekNumber),
+            publishedSnapshotOverride: $prevPub,
+            usePublishedOverride: true,
+        );
+        $hasChanges = $scopedDiff->status->hasUnpublishedChanges();
+
+        if ($prevPub === null && !$hasChanges) {
+            return ['publishedWeek' => null, 'hasChanges' => false];
+        }
+
+        $utcPublishedAt = $now->setTimezone(new \DateTimeZone('UTC'));
+
+        return [
+            'publishedWeek' => new WeekScheduleRecord(
+                weekNumber: $weekRecord->weekNumber,
+                facilityDayNotices: $weekRecord->facilityDayNotices,
+                employeeRows: array_values($nextDraftRows),
+                publishedAt: $utcPublishedAt,
+                publishedByUserId: $actor->getActorUserId()->toString(),
+                publishedSnapshot: $nextPublishedSnapshot,
+            ),
+            'hasChanges' => $hasChanges,
+        ];
+    }
+
+    private function finalizeRow(EmployeeWeekRecord $row): EmployeeWeekRecord
+    {
+        $updatedDays = [];
+        foreach ($row->days as $dayOfWeek => $dayEntry) {
+            $updatedDays[$dayOfWeek] = $dayEntry->withAutoGenerated(false);
+        }
+
+        return new EmployeeWeekRecord(
+            staffId: $row->staffId,
+            days: $updatedDays,
+            weeklyWorkDaysOverride: $row->weeklyWorkDaysOverride,
+            extraRowVisible: $row->extraRowVisible,
         );
     }
 

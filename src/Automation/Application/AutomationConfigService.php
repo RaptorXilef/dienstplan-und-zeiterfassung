@@ -24,6 +24,8 @@ use App\Contracts\Workspace\ShiftTypeRecord;
 use App\Contracts\Workspace\StaffingRuleRecord;
 use App\Contracts\Workspace\StaffingRuleScopeMode;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
+use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WeekTemplateRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
@@ -44,6 +46,7 @@ final readonly class AutomationConfigService
         private ScheduleApplicationEngine $applicationEngine = new ScheduleApplicationEngine(),
         private AutomationAccessPolicy $accessPolicy = new AutomationAccessPolicy(),
         private EffectiveEmployeeRulesResolver $employeeRulesResolver = new EffectiveEmployeeRulesResolver(),
+        private ?StaffSecondmentLookupInterface $secondmentLookup = null,
     ) {
     }
 
@@ -596,6 +599,7 @@ final readonly class AutomationConfigService
             toWeek: $toWeek,
             conflictMode: $conflictMode,
             allowedAreaIds: $this->accessPolicy->allowedAreaIdsForActor($actor),
+            outgoingSecondmentsByStaff: $this->loadOutgoingSecondmentsByStaff($facilityId, $snapshot->planningYear, $fromWeek, $toWeek),
         );
 
         $this->workspaceRepository->save($result->snapshot);
@@ -735,6 +739,7 @@ final readonly class AutomationConfigService
             toWeek: $toWeek,
             conflictMode: $conflictMode,
             allowedAreaIds: $this->accessPolicy->allowedAreaIdsForActor($actor),
+            outgoingSecondmentsByStaff: $this->loadOutgoingSecondmentsByStaff($facilityId, $snapshot->planningYear, $fromWeek, $toWeek),
         );
 
         $this->workspaceRepository->save($result->snapshot);
@@ -926,11 +931,42 @@ final readonly class AutomationConfigService
             toWeek: $toWeek,
             conflictMode: $conflictMode,
             allowedAreaIds: $this->accessPolicy->allowedAreaIdsForActor($actor),
+            outgoingSecondmentsByStaff: $this->loadOutgoingSecondmentsByStaff($facilityId, $snapshot->planningYear, $fromWeek, $toWeek),
         );
 
         $this->workspaceRepository->save($result->snapshot);
 
         return $result->summary;
+    }
+
+    /**
+     * @return array<string, list<StaffSecondmentRecord>>
+     */
+    private function loadOutgoingSecondmentsByStaff(
+        FacilityId $facilityId,
+        int $planningYear,
+        int $fromWeek,
+        int $toWeek,
+    ): array {
+        if ($this->secondmentLookup === null) {
+            return [];
+        }
+
+        $maxWeeks = IsoWeek::weeksInYear($planningYear);
+        if ($fromWeek < 1 || $toWeek < 1 || $fromWeek > $maxWeeks || $toWeek > $maxWeeks || $fromWeek > $toWeek) {
+            return [];
+        }
+
+        $fromIso = (new IsoWeek($planningYear, $fromWeek))->weekday(1)->format('Y-m-d');
+        $toIso = (new IsoWeek($planningYear, $toWeek))->weekday(7)->format('Y-m-d');
+
+        /** @var array<string, list<StaffSecondmentRecord>> $byStaff */
+        $byStaff = [];
+        foreach ($this->secondmentLookup->findActiveForSourceFacilityInRange($facilityId, $fromIso, $toIso) as $secondment) {
+            $byStaff[$secondment->staffId][] = $secondment;
+        }
+
+        return $byStaff;
     }
 
     /**

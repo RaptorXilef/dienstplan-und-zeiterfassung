@@ -67,6 +67,7 @@ final readonly class ShiftChangeCoverageWarningFormatter
             staffMembers: $simulatedSnapshot->staffMembers,
             rules: $rules,
             areaNamesById: $areaNamesById,
+            planningYear: $isoWeek->year,
         );
 
         if ($report->violationCount === 0) {

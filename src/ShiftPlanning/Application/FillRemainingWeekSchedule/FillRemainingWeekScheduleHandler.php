@@ -299,6 +299,12 @@ final readonly class FillRemainingWeekScheduleHandler
 
         // Merge filled week into in-memory snapshot for full metric, rolling balance, and validation calculation
         $filledWeek = $fillResult->filledWeek;
+        if ($existingWeek !== null && $existingWeek->isPublished() && !$filledWeek->isPublished()) {
+            $filledWeek = $existingWeek->withDraftContent(
+                facilityDayNotices: $filledWeek->facilityDayNotices,
+                employeeRows: $filledWeek->employeeRows,
+            );
+        }
         if ($incomingSecondmentsByStaff !== []) {
             $cleanedRows = [];
             foreach ($filledWeek->employeeRows as $filledRow) {

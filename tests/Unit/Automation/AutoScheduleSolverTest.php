@@ -1397,6 +1397,10 @@ final class AutoScheduleSolverTest extends TestCase
                 new StaffingRuleRecord('rule-mofr', 'Kernzeit Mo-Fr', $group1, [1, 2, 3, 4, 5], null, 8, 0, 15, 0, 1, null, null, 1),
                 new StaffingRuleRecord('rule-sat', 'Sommerfest Samstag', $group1, [6], null, 9, 0, 14, 0, 2, null, null, 1),
             ])
+            ->withEmployeeProfiles([
+                // Staff2 works 4 weekdays Mo-Do so 1 contractual workday remains available for Saturday opt-in (S3-09)
+                new EmployeeSchedulingProfileRecord($staff2->id, allowedWeekdays: [1, 2, 3, 4]),
+            ])
             ->withFairnessPolicy(new FairnessPolicyRecord(
                 enforceMinRestPeriod: true,
                 enforceMaxDailyWorkTime: true,

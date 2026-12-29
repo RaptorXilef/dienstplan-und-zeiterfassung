@@ -8,8 +8,10 @@ use App\AbsenceRequests\Application\AbsenceRequestsAccessDeniedException;
 use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
 use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
 use App\AbsenceRequests\Application\Port\AbsenceRequestRepositoryInterface;
+use App\AbsenceRequests\Application\Port\SickLeaveRecordRepositoryInterface;
 use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
 use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
+use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
@@ -20,6 +22,8 @@ use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\FacilityId;
+use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 
 final readonly class DecideAbsenceRequestHandler
 {
@@ -34,6 +38,9 @@ final readonly class DecideAbsenceRequestHandler
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?SecurityAuditRecorderInterface $auditRecorder = null,
         private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
+        private ?SickLeaveRecordRepositoryInterface $sickLeaveRepository = null,
+        private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
+        private WorkdayRangeExpander $rangeExpander = new WorkdayRangeExpander(),
     ) {
     }
 
@@ -62,6 +69,8 @@ final readonly class DecideAbsenceRequestHandler
 
         try {
             if ($command->decision === DecideAbsenceRequestCommand::DECISION_APPROVE) {
+                $this->assertNoApprovalOverlaps($facility->id, $request);
+
                 $request->approve(
                     decidedByUserId: $command->actor->getActorUserId(),
                     decidedByDisplayName: $command->actor->getDisplayName(),
@@ -152,5 +161,72 @@ final readonly class DecideAbsenceRequestHandler
         }
 
         return $request;
+    }
+
+    private function assertNoApprovalOverlaps(FacilityId $facilityId, AbsenceRequestEntity $request): void
+    {
+        if ($this->sickLeaveRepository !== null) {
+            $overlappingSickLeaves = $this->sickLeaveRepository->findOverlappingForStaff(
+                facilityId: $facilityId,
+                staffId: $request->getStaffId(),
+                fromDate: $request->getStartDate(),
+                toDate: $request->getEndDate(),
+            );
+            if ($overlappingSickLeaves !== []) {
+                $firstSick = $overlappingSickLeaves[0];
+                throw new AbsenceRequestsValidationException(sprintf('Genehmigung nicht moeglich: Im Zeitraum %s - %s liegt bereits eine aktive Krankmeldung vor.', $firstSick->getStartDate()->format('d.m.Y'), $firstSick->getEndDate()->format('d.m.Y')));
+            }
+        }
+
+        $approvedOverlapping = $this->absenceRequestRepository->findApprovedOverlappingRange(
+            facilityId: $facilityId,
+            fromDate: $request->getStartDate(),
+            toDate: $request->getEndDate(),
+        );
+        foreach ($approvedOverlapping as $existing) {
+            if ($existing->getId() === $request->getId()) {
+                continue;
+            }
+            if (!$existing->getStaffId()->equals($request->getStaffId())) {
+                continue;
+            }
+
+            throw new AbsenceRequestsValidationException(sprintf('Genehmigung nicht moeglich: Es existiert bereits ein genehmigter Antrag (%s) fuer %s - %s.', $existing->getEffectiveLabel(), $existing->getStartDate()->format('d.m.Y'), $existing->getEndDate()->format('d.m.Y')));
+        }
+
+        $isoYears = $this->rangeExpander->resolveIsoYears($request->getStartDateIso(), $request->getEndDateIso());
+        $snapshotsByYear = $this->workspaceSupport->loadSnapshotsForYears($facilityId, $isoYears);
+        if ($snapshotsByYear === []) {
+            return;
+        }
+
+        $notices = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);
+        $workdays = $this->rangeExpander->expand($request->getStartDateIso(), $request->getEndDateIso(), $notices);
+        $staffKey = $request->getStaffIdString();
+
+        foreach ($workdays as $slot) {
+            $snapshot = $snapshotsByYear[$slot->isoYear] ?? null;
+            if ($snapshot === null) {
+                continue;
+            }
+
+            foreach ($snapshot->weeks as $week) {
+                if ($week->weekNumber !== $slot->weekNumber) {
+                    continue;
+                }
+
+                foreach ($week->employeeRows as $row) {
+                    if ($row->staffId->toString() !== $staffKey) {
+                        continue;
+                    }
+
+                    $entry = $row->days[$slot->dayOfWeek] ?? null;
+                    if ($entry !== null && $entry->dayNote !== null && $this->absenceCatalog->isSickLeaveNote($entry->dayNote)) {
+                        $dateFormatted = WorkdayRangeExpander::parseIsoDate($slot->dateIso, 'Datum')->format('d.m.Y');
+                        throw new AbsenceRequestsValidationException(sprintf('Genehmigung nicht moeglich: Am %s ist bereits eine Krankmeldung ("%s") im Dienstplan eingetragen.', $dateFormatted, $entry->dayNote));
+                    }
+                }
+            }
+        }
     }
 }

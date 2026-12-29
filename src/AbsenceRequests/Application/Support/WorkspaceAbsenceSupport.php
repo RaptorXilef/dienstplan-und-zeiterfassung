@@ -20,9 +20,11 @@ use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
+use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
-use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
@@ -50,6 +52,8 @@ final readonly class WorkspaceAbsenceSupport
         private WeeklyBalanceCalculator $balanceCalculator = new WeeklyBalanceCalculator(),
         private ?SickLeaveRecordRepositoryInterface $sickLeaveRepository = null,
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
+        private ?StaffSecondmentLookupInterface $secondmentLookup = null,
+        private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
     ) {
     }
 
@@ -103,13 +107,21 @@ final readonly class WorkspaceAbsenceSupport
         array $snapshotsByYear,
         array $facilityDayNoticesByYearWeek,
     ): array {
-        $occupied = $this->quotaEvaluator->extractScheduleAbsences($snapshotsByYear);
+        /** @var array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff */
+        $outgoingSecondmentsByStaff = [];
+        if ($this->secondmentLookup !== null) {
+            foreach ($this->secondmentLookup->findActiveForSourceFacilityInRange($facilityId, $fromDateIso, $toDateIso) as $sec) {
+                $outgoingSecondmentsByStaff[$sec->staffId][] = $sec;
+            }
+        }
 
-        /** @var array<string, ?AreaId> $areaByStaff */
-        $areaByStaff = [];
+        $occupied = $this->quotaEvaluator->extractScheduleAbsences($snapshotsByYear, $outgoingSecondmentsByStaff);
+
+        /** @var array<string, StaffMemberRecord> $staffById */
+        $staffById = [];
         foreach ($snapshotsByYear as $snapshot) {
             foreach ($snapshot->staffMembers as $member) {
-                $areaByStaff[$member->id->toString()] = $member->areaId;
+                $staffById[$member->id->toString()] = $member;
             }
         }
 
@@ -118,6 +130,12 @@ final readonly class WorkspaceAbsenceSupport
         $approvedRequests = $this->absenceRequestRepository->findApprovedOverlappingRange($facilityId, $fromDate, $toDate);
 
         foreach ($approvedRequests as $request) {
+            $staffKey = $request->getStaffIdString();
+            $staff = $staffById[$staffKey] ?? null;
+            if ($staff !== null && !$staff->isActive) {
+                continue;
+            }
+
             $clampedStart = max($request->getStartDateIso(), $fromDateIso);
             $clampedEnd = min($request->getEndDateIso(), $toDateIso);
             if ($clampedEnd < $clampedStart) {
@@ -125,9 +143,26 @@ final readonly class WorkspaceAbsenceSupport
             }
 
             $slots = $this->rangeExpander->expand($clampedStart, $clampedEnd, $facilityDayNoticesByYearWeek);
-            $staffAreaId = $areaByStaff[$request->getStaffIdString()] ?? null;
+            $staffAreaId = $staff?->areaId;
+            $secondments = $outgoingSecondmentsByStaff[$staffKey] ?? [];
 
             foreach ($slots as $slot) {
+                $slotDate = WorkdayRangeExpander::parseIsoDate($slot->dateIso, 'Datum');
+                if ($staff !== null && !$this->employmentResolver->isEmployedAndActiveOnDate($staff, $slotDate)) {
+                    continue;
+                }
+
+                $isSecondedOut = false;
+                foreach ($secondments as $sec) {
+                    if ($sec->coversDate($slot->dateIso)) {
+                        $isSecondedOut = true;
+                        break;
+                    }
+                }
+                if ($isSecondedOut) {
+                    continue;
+                }
+
                 $occupied[] = new OccupiedAbsenceRecord(
                     dateIso: $slot->dateIso,
                     staffId: $request->getStaffId(),

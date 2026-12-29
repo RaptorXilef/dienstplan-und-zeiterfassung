@@ -11,6 +11,7 @@ use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Notifications\ReportingNotificationDispatcherInterface;
 use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\PublishedWeekSnapshot;
@@ -21,6 +22,7 @@ use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\ScheduleCodeDefinition;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
@@ -78,7 +80,6 @@ final readonly class PublishMultipleWeeksHandler
         }
 
         $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-        $publisherUserId = $command->actor->getActorUserId()->toString();
 
         /** @var list<IsoWeek> $publishedWeeks */
         $publishedWeeks = [];
@@ -106,6 +107,12 @@ final readonly class PublishMultipleWeeksHandler
                 throw WorkspaceNotLoadedException::forFacilityYear($command->facilityId, $year);
             }
 
+            /** @var array<string, StaffMemberRecord> $staffById */
+            $staffById = [];
+            foreach ($snapshot->staffMembers as $member) {
+                $staffById[$member->id->toString()] = $member;
+            }
+
             /** @var array<int, WeekScheduleRecord> $weeksMap */
             $weeksMap = [];
             foreach ($snapshot->weeks as $existing) {
@@ -116,30 +123,44 @@ final readonly class PublishMultipleWeeksHandler
 
             foreach ($yearWeeks as $isoWeek) {
                 $weekRecord = $weeksMap[$isoWeek->week] ?? new WeekScheduleRecord($isoWeek->week);
-                $diff = $this->diffEvaluator->evaluate($weekRecord);
-
-                if (!$diff->status->hasUnpublishedChanges()) {
-                    $skippedWeeks[] = $isoWeek;
-                    continue;
-                }
 
                 $wasPreviouslyPublished = $weekRecord->isPublished();
                 $previousPublishedSnapshot = $weekRecord->publishedSnapshot;
 
-                $publishedWeek = $weekRecord->markPublished(
-                    publishedAt: $now,
-                    publishedByUserId: $publisherUserId,
+                ['publishedWeek' => $publishedWeek, 'hasChanges' => $hasScopedChanges] = $this->publishForActor(
+                    weekRecord: $weekRecord,
+                    staffById: $staffById,
+                    actor: $command->actor,
+                    now: $now,
                 );
+
+                if (!$hasScopedChanges || $publishedWeek === null) {
+                    $skippedWeeks[] = $isoWeek;
+                    continue;
+                }
 
                 $weeksMap[$isoWeek->week] = $publishedWeek;
                 $yearModified = true;
                 $publishedWeeks[] = $isoWeek;
 
+                $effectivePublishedWeek = $publishedWeek->publishedAsWeekRecord() ?? $publishedWeek;
+
                 $isDiffRepublish = $wasPreviouslyPublished && $previousPublishedSnapshot !== null;
                 $changeSummariesByStaffId = $isDiffRepublish
-                    ? $this->diffEvaluator->detectPerEmployeeChangeSummaries($previousPublishedSnapshot, $publishedWeek)
+                    ? $this->diffEvaluator->detectPerEmployeeChangeSummaries($previousPublishedSnapshot, $effectivePublishedWeek)
                     : [];
-                $changedNoticeDays = $isDiffRepublish ? $diff->changedNoticeDays : [];
+
+                /** @var array<int, true> $changedNoticeDays */
+                $changedNoticeDays = [];
+                if ($isDiffRepublish) {
+                    $prevNotices = $previousPublishedSnapshot->facilityDayNotices;
+                    $nextNotices = $effectivePublishedWeek->facilityDayNotices;
+                    for ($day = 1; $day <= 7; ++$day) {
+                        if (($prevNotices[$day] ?? null) !== ($nextNotices[$day] ?? null)) {
+                            $changedNoticeDays[$day] = true;
+                        }
+                    }
+                }
 
                 /** @var array<string, true> $changedAreaIds */
                 $changedAreaIds = [];
@@ -153,7 +174,7 @@ final readonly class PublishMultipleWeeksHandler
 
                 /** @var array<string, EmployeeWeekRecord> $rowsByStaffId */
                 $rowsByStaffId = [];
-                foreach ($publishedWeek->employeeRows as $row) {
+                foreach ($effectivePublishedWeek->employeeRows as $row) {
                     $rowsByStaffId[$row->staffId->toString()] = $row;
                 }
 
@@ -161,7 +182,7 @@ final readonly class PublishMultipleWeeksHandler
                     'isoWeek' => $isoWeek,
                     'snapshot' => $snapshot,
                     'previousPublishedSnapshot' => $previousPublishedSnapshot,
-                    'publishedWeek' => $publishedWeek,
+                    'publishedWeek' => $effectivePublishedWeek,
                     'rowsByStaffId' => $rowsByStaffId,
                     'isDiffRepublish' => $isDiffRepublish,
                     'changeSummariesByStaffId' => $changeSummariesByStaffId,
@@ -210,6 +231,7 @@ final readonly class PublishMultipleWeeksHandler
          *     userId: UserId,
          *     recipientStaff: StaffMemberRecord,
          *     allStaffMembers: list<StaffMemberRecord>,
+         *     scheduleCodeTemplates: array<string, ScheduleCodeDefinition>,
          *     sections: list<PublishedWeekEmailSection>,
          * }> $recipientBundles
          */
@@ -272,13 +294,21 @@ final readonly class PublishMultipleWeeksHandler
                 );
 
                 if (!isset($recipientBundles[$recipientKey])) {
+                    $templatesByCode = [];
+                    foreach ($snapshot->scheduleCodeTemplates as $template) {
+                        $templatesByCode[mb_strtolower($template->code)] = $template;
+                    }
                     $recipientBundles[$recipientKey] = [
                         'userId' => $recipientUserId,
                         'recipientStaff' => $staff,
                         'allStaffMembers' => $snapshot->staffMembers,
+                        'scheduleCodeTemplates' => $templatesByCode,
                         'sections' => [$section],
                     ];
                 } else {
+                    foreach ($snapshot->scheduleCodeTemplates as $template) {
+                        $recipientBundles[$recipientKey]['scheduleCodeTemplates'][mb_strtolower($template->code)] = $template;
+                    }
                     $recipientBundles[$recipientKey]['sections'][] = $section;
                 }
             }
@@ -315,7 +345,7 @@ final readonly class PublishMultipleWeeksHandler
                 areas: $areas,
                 publishNote: $publishNote,
                 publisherName: $command->actor->getDisplayName(),
-                customCatalog: $facility->effectiveScheduleCodeCatalog(),
+                customCatalog: $facility->effectiveScheduleCodeCatalog(array_values($bundle['scheduleCodeTemplates'])),
             );
 
             if (count($sections) === 1) {
@@ -598,5 +628,122 @@ final readonly class PublishMultipleWeeksHandler
         );
 
         return $uniqueWeeks;
+    }
+
+    /**
+     * @param array<string, StaffMemberRecord> $staffById
+     *
+     * @return array{publishedWeek: ?WeekScheduleRecord, hasChanges: bool}
+     */
+    private function publishForActor(
+        WeekScheduleRecord $weekRecord,
+        array $staffById,
+        AuthenticatedActorInterface $actor,
+        \DateTimeImmutable $now,
+    ): array {
+        $isAreaRestrictedPlaner = $actor->highestRole() === UserRole::Planer && $actor->getAllowedAreaIds() !== [];
+        if (!$isAreaRestrictedPlaner) {
+            $diff = $this->diffEvaluator->evaluate($weekRecord);
+            if (!$diff->status->hasUnpublishedChanges()) {
+                return ['publishedWeek' => null, 'hasChanges' => false];
+            }
+
+            return [
+                'publishedWeek' => $weekRecord->markPublished(
+                    publishedAt: $now,
+                    publishedByUserId: $actor->getActorUserId()->toString(),
+                ),
+                'hasChanges' => true,
+            ];
+        }
+
+        $prevPub = $weekRecord->publishedSnapshot;
+        $canEditNotices = $this->policy->canEditFacilityNotices($actor);
+        $publishedNotices = $canEditNotices ? $weekRecord->facilityDayNotices : ($prevPub->facilityDayNotices ?? []);
+
+        /** @var array<string, EmployeeWeekRecord> $draftRowsByStaff */
+        $draftRowsByStaff = [];
+        foreach ($weekRecord->employeeRows as $row) {
+            $draftRowsByStaff[$row->staffId->toString()] = $row;
+        }
+
+        /** @var array<string, EmployeeWeekRecord> $prevPubRowsByStaff */
+        $prevPubRowsByStaff = [];
+        if ($prevPub !== null) {
+            foreach ($prevPub->employeeRows as $row) {
+                $prevPubRowsByStaff[$row->staffId->toString()] = $row;
+            }
+        }
+
+        $allStaffIds = array_values(array_unique(array_merge(
+            array_keys($draftRowsByStaff),
+            array_keys($prevPubRowsByStaff),
+        )));
+
+        /** @var array<string, EmployeeWeekRecord> $nextDraftRows */
+        $nextDraftRows = [];
+        /** @var array<string, EmployeeWeekRecord> $nextPublishedRows */
+        $nextPublishedRows = [];
+
+        foreach ($allStaffIds as $staffIdKey) {
+            $staff = $staffById[$staffIdKey] ?? null;
+            if ($staff !== null && $this->policy->canEditStaffRow($actor, $staff)) {
+                if (isset($draftRowsByStaff[$staffIdKey])) {
+                    $finalizedRow = $this->finalizeRow($draftRowsByStaff[$staffIdKey]);
+                    $nextDraftRows[$staffIdKey] = $finalizedRow;
+                    $nextPublishedRows[$staffIdKey] = $finalizedRow;
+                }
+            } else {
+                if (isset($draftRowsByStaff[$staffIdKey])) {
+                    $nextDraftRows[$staffIdKey] = $draftRowsByStaff[$staffIdKey];
+                }
+                if (isset($prevPubRowsByStaff[$staffIdKey])) {
+                    $nextPublishedRows[$staffIdKey] = $prevPubRowsByStaff[$staffIdKey];
+                }
+            }
+        }
+
+        $nextPublishedSnapshot = new PublishedWeekSnapshot(
+            facilityDayNotices: $publishedNotices,
+            employeeRows: array_values($nextPublishedRows),
+        );
+
+        $scopedDiff = $this->diffEvaluator->evaluate(
+            draftWeek: $nextPublishedSnapshot->toWeekScheduleRecord($weekRecord->weekNumber),
+            publishedSnapshotOverride: $prevPub,
+            usePublishedOverride: true,
+        );
+        if (!$scopedDiff->status->hasUnpublishedChanges()) {
+            return ['publishedWeek' => null, 'hasChanges' => false];
+        }
+
+        $utcPublishedAt = $now->setTimezone(new \DateTimeZone('UTC'));
+
+        return [
+            'publishedWeek' => new WeekScheduleRecord(
+                weekNumber: $weekRecord->weekNumber,
+                facilityDayNotices: $weekRecord->facilityDayNotices,
+                employeeRows: array_values($nextDraftRows),
+                publishedAt: $utcPublishedAt,
+                publishedByUserId: $actor->getActorUserId()->toString(),
+                publishedSnapshot: $nextPublishedSnapshot,
+            ),
+            'hasChanges' => true,
+        ];
+    }
+
+    private function finalizeRow(EmployeeWeekRecord $row): EmployeeWeekRecord
+    {
+        $updatedDays = [];
+        foreach ($row->days as $dayOfWeek => $dayEntry) {
+            $updatedDays[$dayOfWeek] = $dayEntry->withAutoGenerated(false);
+        }
+
+        return new EmployeeWeekRecord(
+            staffId: $row->staffId,
+            days: $updatedDays,
+            weeklyWorkDaysOverride: $row->weeklyWorkDaysOverride,
+            extraRowVisible: $row->extraRowVisible,
+        );
     }
 }

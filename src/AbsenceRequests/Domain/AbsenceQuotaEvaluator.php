@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\AbsenceRequests\Domain;
 
+use App\Contracts\Workspace\StaffEmploymentResolver;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\IsoWeek;
@@ -24,6 +27,7 @@ final readonly class AbsenceQuotaEvaluator
 
     public function __construct(
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
+        private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
     ) {
     }
 
@@ -263,20 +267,24 @@ final readonly class AbsenceQuotaEvaluator
 
     /**
      * Extracts existing quota-relevant absences (Urlaub/AZV/RT/Mehrzeit/Ueberstunden) from workspace snapshots.
+     * Excludes inactive staff, staff outside employment/active periods on that date, and staff with outgoing secondments.
      *
-     * @param array<int, WorkspaceSnapshot> $snapshotsByYear
+     * @param array<int, WorkspaceSnapshot>              $snapshotsByYear
+     * @param array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff
      *
      * @return list<OccupiedAbsenceRecord>
      */
-    public function extractScheduleAbsences(array $snapshotsByYear): array
-    {
+    public function extractScheduleAbsences(
+        array $snapshotsByYear,
+        array $outgoingSecondmentsByStaff = [],
+    ): array {
         $records = [];
 
         foreach ($snapshotsByYear as $year => $snapshot) {
-            /** @var array<string, ?AreaId> $areaByStaff */
-            $areaByStaff = [];
+            /** @var array<string, StaffMemberRecord> $staffById */
+            $staffById = [];
             foreach ($snapshot->staffMembers as $staff) {
-                $areaByStaff[$staff->id->toString()] = $staff->areaId;
+                $staffById[$staff->id->toString()] = $staff;
             }
 
             foreach ($snapshot->weeks as $week) {
@@ -289,7 +297,13 @@ final readonly class AbsenceQuotaEvaluator
 
                 foreach ($week->employeeRows as $row) {
                     $staffKey = $row->staffId->toString();
-                    $areaId = $areaByStaff[$staffKey] ?? null;
+                    $staff = $staffById[$staffKey] ?? null;
+                    if ($staff !== null && !$staff->isActive) {
+                        continue;
+                    }
+
+                    $areaId = $staff?->areaId;
+                    $secondments = $outgoingSecondmentsByStaff[$staffKey] ?? [];
 
                     foreach ($row->days as $dayOfWeek => $dayEntry) {
                         if ($dayOfWeek < 1 || $dayOfWeek > 5) {
@@ -300,8 +314,25 @@ final readonly class AbsenceQuotaEvaluator
                             continue;
                         }
 
+                        $dayDate = $workdays[$dayOfWeek - 1];
+                        if ($staff !== null && !$this->employmentResolver->isEmployedAndActiveOnDate($staff, $dayDate)) {
+                            continue;
+                        }
+
+                        $dateIso = $dayDate->format('Y-m-d');
+                        $isSecondedOut = false;
+                        foreach ($secondments as $secondment) {
+                            if ($secondment->coversDate($dateIso)) {
+                                $isSecondedOut = true;
+                                break;
+                            }
+                        }
+                        if ($isSecondedOut) {
+                            continue;
+                        }
+
                         $records[] = new OccupiedAbsenceRecord(
-                            dateIso: $workdays[$dayOfWeek - 1]->format('Y-m-d'),
+                            dateIso: $dateIso,
                             staffId: $row->staffId,
                             areaId: $areaId,
                         );
@@ -345,6 +376,8 @@ final readonly class AbsenceQuotaEvaluator
     /**
      * Resolves the winning active quota rule for a date:
      * Specific date-bounded period rules take precedence over default facility rules.
+     * When multiple rules overlap at the same precedence tier, the strictest cap is enforced
+     * independently for BOTH maxPerArea and maxPerFacility.
      *
      * @param list<QuotaRuleDefinition> $rules
      */
@@ -365,27 +398,48 @@ final readonly class AbsenceQuotaEvaluator
             }
         }
 
+        $tierRules = $matchingSpecific !== [] ? $matchingSpecific : $matchingDefaults;
+        if ($tierRules === []) {
+            return null;
+        }
+
+        if (count($tierRules) === 1) {
+            return $tierRules[0];
+        }
+
+        usort(
+            $tierRules,
+            static fn (QuotaRuleDefinition $left, QuotaRuleDefinition $right): int => [$left->maxPerFacility, $left->maxPerArea, $left->id]
+                <=> [$right->maxPerFacility, $right->maxPerArea, $right->id],
+        );
+
+        $minArea = min(array_map(static fn (QuotaRuleDefinition $r): int => $r->maxPerArea, $tierRules));
+        $minFacility = min(array_map(static fn (QuotaRuleDefinition $r): int => $r->maxPerFacility, $tierRules));
+        $names = array_values(array_unique(array_map(static fn (QuotaRuleDefinition $r): string => $r->name, $tierRules)));
+
+        $startDateIso = null;
+        $endDateIso = null;
         if ($matchingSpecific !== []) {
-            usort(
-                $matchingSpecific,
-                static fn (QuotaRuleDefinition $left, QuotaRuleDefinition $right): int => [$left->maxPerArea, $left->maxPerFacility, $left->id]
-                    <=> [$right->maxPerArea, $right->maxPerFacility, $right->id],
-            );
-
-            return $matchingSpecific[0];
+            $starts = array_values(array_filter(
+                array_map(static fn (QuotaRuleDefinition $r): ?string => $r->startDateIso, $tierRules),
+                static fn (?string $d): bool => $d !== null,
+            ));
+            $ends = array_values(array_filter(
+                array_map(static fn (QuotaRuleDefinition $r): ?string => $r->endDateIso, $tierRules),
+                static fn (?string $d): bool => $d !== null,
+            ));
+            $startDateIso = $starts !== [] ? max($starts) : null;
+            $endDateIso = $ends !== [] ? min($ends) : null;
         }
 
-        if ($matchingDefaults !== []) {
-            usort(
-                $matchingDefaults,
-                static fn (QuotaRuleDefinition $left, QuotaRuleDefinition $right): int => [$left->maxPerArea, $left->maxPerFacility, $left->id]
-                    <=> [$right->maxPerArea, $right->maxPerFacility, $right->id],
-            );
-
-            return $matchingDefaults[0];
-        }
-
-        return null;
+        return new QuotaRuleDefinition(
+            id: $tierRules[0]->id,
+            name: implode(' / ', $names),
+            startDateIso: $startDateIso,
+            endDateIso: $endDateIso,
+            maxPerArea: $minArea,
+            maxPerFacility: $minFacility,
+        );
     }
 
     /**

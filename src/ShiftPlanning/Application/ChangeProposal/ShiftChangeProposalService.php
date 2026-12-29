@@ -11,6 +11,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
@@ -20,6 +21,7 @@ use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
@@ -36,6 +38,7 @@ use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
 use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
 use App\ShiftPlanning\Application\ScheduleInputValidationException;
 use App\ShiftPlanning\Application\ScheduleViewPolicy;
+use App\ShiftPlanning\Domain\AbsenceCategory;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
 use App\ShiftPlanning\Domain\BreakCalculator;
@@ -63,6 +66,8 @@ final readonly class ShiftChangeProposalService
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?SecurityAuditRecorderInterface $auditRecorder = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
+        private ?StaffSecondmentLookupInterface $secondmentLookup = null,
     ) {
     }
 
@@ -232,7 +237,21 @@ final readonly class ShiftChangeProposalService
     {
         $facility = $this->requireFacility($command->facilityId);
         $workDate = $this->parseWorkDate($command->workDateIso);
-        $snapshot = $this->requireSnapshot($facility, IsoWeek::fromDate($workDate)->year);
+        $initiatorYear = IsoWeek::fromDate($workDate)->year;
+        $snapshot = $this->requireSnapshot($facility, $initiatorYear);
+
+        $partnerWorkDate = null;
+        if ($command->type === ShiftChangeProposalType::ShiftSwap && $command->partnerWorkDateIso !== null && trim($command->partnerWorkDateIso) !== '') {
+            $parsedPartnerDate = $this->parseWorkDate($command->partnerWorkDateIso);
+            if ($parsedPartnerDate->format('Y-m-d') !== $workDate->format('Y-m-d')) {
+                $partnerWorkDate = $parsedPartnerDate;
+            }
+        }
+        $effectivePartnerDate = $partnerWorkDate ?? $workDate;
+        $partnerYear = IsoWeek::fromDate($effectivePartnerDate)->year;
+        $partnerSnapshot = ($command->type === ShiftChangeProposalType::ShiftSwap && $partnerYear !== $initiatorYear)
+            ? $this->requireSnapshot($facility, $partnerYear)
+            : $snapshot;
 
         $isPlannerOrManager = !$command->personalHomeOnly && $this->policy->canEditAny($command->actor);
         $linkedStaffId = $command->actor->getLinkedStaffId();
@@ -259,7 +278,8 @@ final readonly class ShiftChangeProposalService
 
         $partnerStaff = null;
         if ($command->partnerStaffId !== null) {
-            $partnerStaff = $this->findStaffById($snapshot, $command->partnerStaffId);
+            $partnerStaff = $this->findStaffById($partnerSnapshot, $command->partnerStaffId)
+                ?? $this->findStaffById($snapshot, $command->partnerStaffId);
             if ($partnerStaff === null || !$partnerStaff->isActive || !$partnerStaff->isScheduledInRoster) {
                 throw new ScheduleInputValidationException('Der ausgewaehlte Kollege wurde nicht gefunden, ist inaktiv oder nicht im Wochen-Dienstplan eingeplant.');
             }
@@ -294,17 +314,8 @@ final readonly class ShiftChangeProposalService
             $partnerRange2 = $this->parseOptionalTimeRange($command->partnerBlock2Start, $command->partnerBlock2End, 'Neue Zeit Tauschpartner (Block 2)');
         }
 
-        $partnerWorkDate = null;
-        if ($command->type === ShiftChangeProposalType::ShiftSwap && $command->partnerWorkDateIso !== null && trim($command->partnerWorkDateIso) !== '') {
-            $parsedPartnerDate = $this->parseWorkDate($command->partnerWorkDateIso);
-            if ($parsedPartnerDate->format('Y-m-d') !== $workDate->format('Y-m-d')) {
-                $partnerWorkDate = $parsedPartnerDate;
-            }
-        }
-        $effectivePartnerDate = $partnerWorkDate ?? $workDate;
-
         $readPublishedOnly = $command->personalHomeOnly || $command->actor->highestRole() === UserRole::Mitarbeiter;
-        $partnerEntry = $partnerStaff !== null ? $this->findDayEntry($snapshot, $partnerStaff->id, $effectivePartnerDate, publishedOnly: $readPublishedOnly) : null;
+        $partnerEntry = $partnerStaff !== null ? $this->findDayEntry($partnerSnapshot, $partnerStaff->id, $effectivePartnerDate, publishedOnly: $readPublishedOnly) : null;
         $initiatorEntry = $this->findDayEntry($snapshot, $initiatorStaff->id, $workDate, publishedOnly: $readPublishedOnly);
 
         $initiatorOriginalDurationMinutes = $this->calculateEntryNetMinutes($facility, $initiatorStaff, $initiatorEntry);
@@ -378,9 +389,9 @@ final readonly class ShiftChangeProposalService
         $partnerBlock1 = $partnerRange1 !== null ? $this->rangeToBlock($partnerRange1) : null;
         $partnerBlock2 = $partnerRange2 !== null ? $this->rangeToBlock($partnerRange2) : null;
 
-        // Simulate resulting week to calculate non-blocking staffing coverage warnings
-        $simulatedSnapshot = $this->applier->apply(
-            snapshot: $snapshot,
+        // Validate live conflicts (active absences/sick leaves, outgoing secondments) and simulate resulting week(s)
+        $applied = $this->applyProposalAcrossYears(
+            facility: $facility,
             type: $command->type,
             workDate: $workDate,
             initiatorStaffId: $initiatorStaff->id,
@@ -390,8 +401,10 @@ final readonly class ShiftChangeProposalService
             partnerBlock1: $partnerBlock1,
             partnerBlock2: $partnerBlock2,
             partnerWorkDate: $partnerWorkDate,
+            initiatorSnapshot: $snapshot,
+            partnerSnapshot: $partnerYear !== $initiatorYear ? $partnerSnapshot : null,
         );
-        $coverageWarning = $this->coverageWarningFormatter->evaluateWarningForDate($simulatedSnapshot, $workDate);
+        $coverageWarning = $applied['coverageWarning'];
 
         $now = $this->clock->now();
         $initialStatus = match ($command->type) {
@@ -437,7 +450,11 @@ final readonly class ShiftChangeProposalService
                 decisionReason: 'Direkt durch Planung/Leitung uebernommen',
                 updatedCoverageWarningSummary: $coverageWarning,
             );
-            $this->workspaceRepository->save($simulatedSnapshot);
+            $this->workspaceRepository->save($applied['initiatorSnapshot']);
+            if ($applied['partnerSnapshot'] !== null) {
+                $this->workspaceRepository->save($applied['partnerSnapshot']);
+            }
+            $this->notifyChangedMonthsForProposal($facility->id, $proposal, $command->actor);
         }
 
         $this->proposalRepository->save($proposal);
@@ -472,9 +489,17 @@ final readonly class ShiftChangeProposalService
             throw new ScheduleInputValidationException('Dieser Diensttausch wartet nicht mehr auf die Zustimmung des Tauschpartners.');
         }
 
-        $snapshot = $this->requireSnapshot($facility, IsoWeek::fromDate($proposal->getWorkDate())->year);
-        $updatedSnapshot = $this->applier->apply(
-            snapshot: $snapshot,
+        $initiatorYear = IsoWeek::fromDate($proposal->getWorkDate())->year;
+        $effectivePartnerDate = $proposal->getPartnerWorkDate() ?? $proposal->getWorkDate();
+        $partnerYear = IsoWeek::fromDate($effectivePartnerDate)->year;
+
+        $snapshot = $this->requireSnapshot($facility, $initiatorYear);
+        $partnerSnapshot = $partnerYear !== $initiatorYear
+            ? $this->requireSnapshot($facility, $partnerYear)
+            : null;
+
+        $applied = $this->applyProposalAcrossYears(
+            facility: $facility,
             type: $proposal->getType(),
             workDate: $proposal->getWorkDate(),
             initiatorStaffId: $proposal->getInitiatorStaffId(),
@@ -484,8 +509,10 @@ final readonly class ShiftChangeProposalService
             partnerBlock1: $proposal->getPartnerProposedBlock1(),
             partnerBlock2: $proposal->getPartnerProposedBlock2(),
             partnerWorkDate: $proposal->getPartnerWorkDate(),
+            initiatorSnapshot: $snapshot,
+            partnerSnapshot: $partnerSnapshot,
         );
-        $coverageWarning = $this->coverageWarningFormatter->evaluateWarningForDate($updatedSnapshot, $proposal->getWorkDate());
+        $coverageWarning = $applied['coverageWarning'];
 
         if ($this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $partnerStaffId)) {
             $proposal->acceptByPartnerPendingApproval(
@@ -503,7 +530,10 @@ final readonly class ShiftChangeProposalService
             return $proposal;
         }
 
-        $this->workspaceRepository->save($updatedSnapshot);
+        $this->workspaceRepository->save($applied['initiatorSnapshot']);
+        if ($applied['partnerSnapshot'] !== null) {
+            $this->workspaceRepository->save($applied['partnerSnapshot']);
+        }
         $proposal->acceptByPartnerAndApprove(
             partnerUserId: $actor->getActorUserId(),
             partnerDisplayName: $actor->getDisplayName(),
@@ -512,6 +542,7 @@ final readonly class ShiftChangeProposalService
         );
         $this->proposalRepository->flush();
 
+        $this->notifyChangedMonthsForProposal($facility->id, $proposal, $actor);
         $this->notifyOnProposalDecided($facility, $proposal, approved: true, deciderName: $actor->getDisplayName(), decisionReason: null);
 
         return $proposal;
@@ -530,19 +561,29 @@ final readonly class ShiftChangeProposalService
             throw new ScheduleInputValidationException('Dieser Aenderungsvorschlag wurde bereits abgeschlossen.');
         }
 
-        $snapshot = $this->requireSnapshot($facility, IsoWeek::fromDate($proposal->getWorkDate())->year);
-        $initiatorStaff = $this->findStaffById($snapshot, $proposal->getInitiatorStaffId());
-        $partnerStaff = $proposal->getPartnerStaffId() !== null
-            ? $this->findStaffById($snapshot, $proposal->getPartnerStaffId())
+        $initiatorYear = IsoWeek::fromDate($proposal->getWorkDate())->year;
+        $effectivePartnerDate = $proposal->getPartnerWorkDate() ?? $proposal->getWorkDate();
+        $partnerYear = IsoWeek::fromDate($effectivePartnerDate)->year;
+
+        $snapshot = $this->requireSnapshot($facility, $initiatorYear);
+        $partnerSnapshot = ($proposal->getType() === ShiftChangeProposalType::ShiftSwap && $partnerYear !== $initiatorYear)
+            ? $this->requireSnapshot($facility, $partnerYear)
             : null;
+
+        $initiatorStaff = $this->findStaffById($snapshot, $proposal->getInitiatorStaffId());
+        $partnerStaff = null;
+        if ($proposal->getPartnerStaffId() !== null) {
+            $partnerStaff = ($partnerSnapshot !== null ? $this->findStaffById($partnerSnapshot, $proposal->getPartnerStaffId()) : null)
+                ?? $this->findStaffById($snapshot, $proposal->getPartnerStaffId());
+        }
 
         $requiresLeadApproval = $this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $proposal->getPartnerStaffId());
         if (!$this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff)) {
             throw new ScheduleAccessDeniedException($requiresLeadApproval ? 'Schichtaenderungen der Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber entschieden werden.' : 'Keine Planungs- oder Leitungsberechtigung fuer die betroffenen Mitarbeitenden/Bereiche.');
         }
 
-        $updatedSnapshot = $this->applier->apply(
-            snapshot: $snapshot,
+        $applied = $this->applyProposalAcrossYears(
+            facility: $facility,
             type: $proposal->getType(),
             workDate: $proposal->getWorkDate(),
             initiatorStaffId: $proposal->getInitiatorStaffId(),
@@ -552,10 +593,15 @@ final readonly class ShiftChangeProposalService
             partnerBlock1: $proposal->getPartnerProposedBlock1(),
             partnerBlock2: $proposal->getPartnerProposedBlock2(),
             partnerWorkDate: $proposal->getPartnerWorkDate(),
+            initiatorSnapshot: $snapshot,
+            partnerSnapshot: $partnerSnapshot,
         );
-        $coverageWarning = $this->coverageWarningFormatter->evaluateWarningForDate($updatedSnapshot, $proposal->getWorkDate());
+        $coverageWarning = $applied['coverageWarning'];
 
-        $this->workspaceRepository->save($updatedSnapshot);
+        $this->workspaceRepository->save($applied['initiatorSnapshot']);
+        if ($applied['partnerSnapshot'] !== null) {
+            $this->workspaceRepository->save($applied['partnerSnapshot']);
+        }
         $proposal->approveByPlannerOrManager(
             approverUserId: $actor->getActorUserId(),
             approverDisplayName: $actor->getDisplayName(),
@@ -564,6 +610,8 @@ final readonly class ShiftChangeProposalService
             updatedCoverageWarningSummary: $coverageWarning,
         );
         $this->proposalRepository->flush();
+
+        $this->notifyChangedMonthsForProposal($facility->id, $proposal, $actor);
 
         if ($requiresLeadApproval) {
             $this->auditRecorder?->recordAuditEvent(
@@ -1384,5 +1432,182 @@ final readonly class ShiftChangeProposalService
         }
 
         return new TimeRange($start, $end);
+    }
+
+    /**
+     * Validates live absences/secondments and applies a shift change proposal cleanly,
+     * supporting cross-year ShiftSwaps across two separate planning-year WorkspaceSnapshots.
+     *
+     * @return array{
+     *     initiatorSnapshot: WorkspaceSnapshot,
+     *     partnerSnapshot: ?WorkspaceSnapshot,
+     *     coverageWarning: ?string,
+     * }
+     */
+    private function applyProposalAcrossYears(
+        FacilitySummary $facility,
+        ShiftChangeProposalType $type,
+        \DateTimeImmutable $workDate,
+        StaffId $initiatorStaffId,
+        ?StaffId $partnerStaffId,
+        ShiftBlockRecord $initiatorBlock1,
+        ?ShiftBlockRecord $initiatorBlock2,
+        ?ShiftBlockRecord $partnerBlock1,
+        ?ShiftBlockRecord $partnerBlock2,
+        ?\DateTimeImmutable $partnerWorkDate,
+        WorkspaceSnapshot $initiatorSnapshot,
+        ?WorkspaceSnapshot $partnerSnapshot,
+    ): array {
+        $effectivePartnerDate = $partnerWorkDate ?? $workDate;
+        $resolvedPartnerSnapshot = $partnerSnapshot ?? $initiatorSnapshot;
+
+        $this->assertNoLiveConflictForDate($facility->id, $initiatorSnapshot, $initiatorStaffId, $workDate, 'Initiator');
+        if ($type === ShiftChangeProposalType::ShiftSwap && $partnerStaffId !== null) {
+            $this->assertNoLiveConflictForDate($facility->id, $resolvedPartnerSnapshot, $partnerStaffId, $effectivePartnerDate, 'Tauschpartner');
+        }
+
+        try {
+            if ($type === ShiftChangeProposalType::ShiftSwap && $partnerSnapshot !== null) {
+                if ($partnerStaffId === null || $partnerBlock1 === null) {
+                    throw new \InvalidArgumentException('Ein Diensttausch benoetigt Tauschpartner und dessen neue Dienstzeiten.');
+                }
+
+                $updatedInitiator = $this->applier->applySingle(
+                    snapshot: $initiatorSnapshot,
+                    workDate: $workDate,
+                    staffId: $initiatorStaffId,
+                    block1: $initiatorBlock1,
+                    block2: $initiatorBlock2,
+                );
+                $updatedPartner = $this->applier->applySingle(
+                    snapshot: $partnerSnapshot,
+                    workDate: $effectivePartnerDate,
+                    staffId: $partnerStaffId,
+                    block1: $partnerBlock1,
+                    block2: $partnerBlock2,
+                );
+
+                $warningParts = array_values(array_filter([
+                    $this->coverageWarningFormatter->evaluateWarningForDate($updatedInitiator, $workDate),
+                    $this->coverageWarningFormatter->evaluateWarningForDate($updatedPartner, $effectivePartnerDate),
+                ], static fn (?string $w): bool => $w !== null && $w !== ''));
+
+                return [
+                    'initiatorSnapshot' => $updatedInitiator,
+                    'partnerSnapshot' => $updatedPartner,
+                    'coverageWarning' => $warningParts !== [] ? implode(' | ', array_unique($warningParts)) : null,
+                ];
+            }
+
+            $updatedSnapshot = $this->applier->apply(
+                snapshot: $initiatorSnapshot,
+                type: $type,
+                workDate: $workDate,
+                initiatorStaffId: $initiatorStaffId,
+                partnerStaffId: $partnerStaffId,
+                initiatorBlock1: $initiatorBlock1,
+                initiatorBlock2: $initiatorBlock2,
+                partnerBlock1: $partnerBlock1,
+                partnerBlock2: $partnerBlock2,
+                partnerWorkDate: $partnerWorkDate,
+            );
+
+            $warningParts = [];
+            $primaryWarning = $this->coverageWarningFormatter->evaluateWarningForDate($updatedSnapshot, $workDate);
+            if ($primaryWarning !== null && $primaryWarning !== '') {
+                $warningParts[] = $primaryWarning;
+            }
+            if ($type === ShiftChangeProposalType::ShiftSwap && $partnerWorkDate !== null) {
+                $partnerWarning = $this->coverageWarningFormatter->evaluateWarningForDate($updatedSnapshot, $partnerWorkDate);
+                if ($partnerWarning !== null && $partnerWarning !== '') {
+                    $warningParts[] = $partnerWarning;
+                }
+            }
+
+            return [
+                'initiatorSnapshot' => $updatedSnapshot,
+                'partnerSnapshot' => null,
+                'coverageWarning' => $warningParts !== [] ? implode(' | ', array_unique($warningParts)) : null,
+            ];
+        } catch (\InvalidArgumentException $exception) {
+            throw new ScheduleInputValidationException($exception->getMessage(), previous: $exception);
+        }
+    }
+
+    private function assertNoLiveConflictForDate(
+        FacilityId $facilityId,
+        WorkspaceSnapshot $snapshot,
+        StaffId $staffId,
+        \DateTimeImmutable $date,
+        string $roleLabel,
+    ): void {
+        $dateIso = $date->format('Y-m-d');
+        if ($this->secondmentLookup !== null) {
+            foreach ($this->secondmentLookup->findActiveForSourceFacilityInRange($facilityId, $dateIso, $dateIso) as $sec) {
+                if ($sec->staffId === $staffId->toString() && $sec->coversDate($dateIso)) {
+                    throw new ScheduleInputValidationException(sprintf('Schichtaenderung nicht moeglich: %s ist am %s an eine andere Einrichtung abgeordnet.', $roleLabel, $date->format('d.m.Y')));
+                }
+            }
+        }
+
+        $entry = $this->findDayEntry($snapshot, $staffId, $date, publishedOnly: false);
+        if ($entry !== null && $entry->dayNote !== null) {
+            $category = $this->absenceCatalog->classify($entry->dayNote);
+            if (
+                $this->absenceCatalog->isSickLeaveNote($entry->dayNote)
+                || in_array($category, [AbsenceCategory::FullPaid, AbsenceCategory::UnpaidNoTargetReduction, AbsenceCategory::NonWorkingDayTargetReduction], true)
+            ) {
+                throw new ScheduleInputValidationException(sprintf('Schichtaenderung nicht moeglich: Fuer %s liegt am %s eine aktive Abwesenheit/Krankmeldung vor.', $roleLabel, $date->format('d.m.Y')));
+            }
+        }
+    }
+
+    private function notifyChangedMonthsForProposal(
+        FacilityId $facilityId,
+        ShiftChangeProposalEntity $proposal,
+        AuthenticatedActorInterface $actor,
+    ): void {
+        if ($this->signatureChangeNotifier === null) {
+            return;
+        }
+
+        /** @var array<string, array{staffId: StaffId, year: int, month: int}> $targets */
+        $targets = [];
+        $workDate = $proposal->getWorkDate();
+        $initY = (int) $workDate->format('Y');
+        $initM = (int) $workDate->format('n');
+        $targets[sprintf('%s:%04d-%02d', $proposal->getInitiatorStaffIdString(), $initY, $initM)] = [
+            'staffId' => $proposal->getInitiatorStaffId(),
+            'year' => $initY,
+            'month' => $initM,
+        ];
+
+        if ($proposal->getType() === ShiftChangeProposalType::ShiftSwap && $proposal->getPartnerStaffId() !== null) {
+            $partnerDate = $proposal->getPartnerWorkDate() ?? $workDate;
+            $partY = (int) $partnerDate->format('Y');
+            $partM = (int) $partnerDate->format('n');
+            $targets[sprintf('%s:%04d-%02d', $proposal->getPartnerStaffId()->toString(), $partY, $partM)] = [
+                'staffId' => $proposal->getPartnerStaffId(),
+                'year' => $partY,
+                'month' => $partM,
+            ];
+        }
+
+        foreach ($targets as $target) {
+            $this->signatureChangeNotifier->notifyMonthDataChanged(
+                facilityId: $facilityId,
+                staffId: $target['staffId'],
+                year: $target['year'],
+                month: $target['month'],
+                source: 'shift_planning.shift_change_applied',
+                actor: $actor,
+                metadata: [
+                    'proposal_id' => $proposal->getId(),
+                    'proposal_type' => $proposal->getType()->value,
+                    'work_date' => $proposal->getWorkDateIso(),
+                    'partner_work_date' => $proposal->getPartnerWorkDateIso(),
+                ],
+            );
+        }
     }
 }

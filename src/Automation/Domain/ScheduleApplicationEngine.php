@@ -7,10 +7,13 @@ namespace App\Automation\Domain;
 use App\Automation\Domain\AutoSchedule\RollingRosterResolver;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\PlanningCellState;
 use App\Contracts\Workspace\RecurringPatternRecord;
 use App\Contracts\Workspace\RollingRotationRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WeekTemplateRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -34,11 +37,13 @@ final readonly class ScheduleApplicationEngine
     public function __construct(
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
         private RollingRosterResolver $rollingRosterResolver = new RollingRosterResolver(),
+        private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
     ) {
     }
 
     /**
-     * @param list<AreaId> $allowedAreaIds Empty list means unrestricted facility-wide scope
+     * @param list<AreaId>                               $allowedAreaIds             Empty list means unrestricted facility-wide scope
+     * @param array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff
      */
     public function applyWeekTemplate(
         WorkspaceSnapshot $snapshot,
@@ -47,6 +52,7 @@ final readonly class ScheduleApplicationEngine
         int $toWeek,
         ApplyConflictMode $conflictMode = ApplyConflictMode::PreserveAbsencesAndExisting,
         array $allowedAreaIds = [],
+        array $outgoingSecondmentsByStaff = [],
     ): AutomationApplyResult {
         $this->assertValidWeekRange($snapshot->planningYear, $fromWeek, $toWeek);
 
@@ -61,6 +67,7 @@ final readonly class ScheduleApplicationEngine
         $warnings = [];
 
         for ($weekNumber = $fromWeek; $weekNumber <= $toWeek; ++$weekNumber) {
+            $isoWeek = new IsoWeek($snapshot->planningYear, $weekNumber);
             $week = $weeksByNumber[$weekNumber] ?? new WeekScheduleRecord($weekNumber);
             $rowsByStaff = $this->indexRows($week->employeeRows);
 
@@ -86,6 +93,11 @@ final readonly class ScheduleApplicationEngine
                         continue;
                     }
 
+                    $dayDate = $isoWeek->weekday($dayOfWeek);
+                    if (!$this->isStaffEligibleOnDate($staff, $dayDate, $outgoingSecondmentsByStaff[$staffKey] ?? [])) {
+                        continue;
+                    }
+
                     if ($this->absenceCatalog->isFacilityFreeDay($week->facilityDayNotices[$dayOfWeek] ?? null)) {
                         ++$skippedHolidayDays;
                         continue;
@@ -94,6 +106,11 @@ final readonly class ScheduleApplicationEngine
                     $existingDay = $updatedDays[$dayOfWeek] ?? null;
                     if ($this->isProtectedAbsence($existingDay)) {
                         ++$skippedAbsenceDays;
+                        continue;
+                    }
+
+                    if ($existingDay !== null && $existingDay->planningState === PlanningCellState::Pinned) {
+                        ++$skippedExistingDays;
                         continue;
                     }
 
@@ -108,8 +125,8 @@ final readonly class ScheduleApplicationEngine
                         block2: $templateDay->block2,
                         dayNote: $templateDay->dayNote,
                         manualBreakCorrectionMinutes: $templateDay->manualBreakCorrectionMinutes,
-                        manualOvertimeCorrectionDecimal: 0.0,
-                        manualOvertimeCorrectionMinutes: 0,
+                        manualOvertimeCorrectionDecimal: $existingDay->manualOvertimeCorrectionDecimal ?? 0.0,
+                        manualOvertimeCorrectionMinutes: $existingDay->manualOvertimeCorrectionMinutes ?? 0,
                         weeklyHoursOverride: $templateDay->weeklyHoursOverride,
                         timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
                         actualBlock1: $existingDay?->actualBlock1,
@@ -117,7 +134,7 @@ final readonly class ScheduleApplicationEngine
                         actualBreakCorrectionMinutes: $existingDay?->actualBreakCorrectionMinutes,
                         actualCorrectionReason: $existingDay?->actualCorrectionReason,
                         actualRecordedByDisplayName: $existingDay?->actualRecordedByDisplayName,
-                        dayEvents: $existingDay->dayEvents ?? $templateDay->dayEvents,
+                        dayEvents: ($existingDay !== null && $existingDay->dayEvents !== []) ? $existingDay->dayEvents : $templateDay->dayEvents,
                         additionalBlocks: $templateDay->additionalBlocks,
                         actualAdditionalBlocks: $existingDay->actualAdditionalBlocks ?? [],
                         employeeTimesheetNote: $existingDay?->employeeTimesheetNote,
@@ -158,8 +175,9 @@ final readonly class ScheduleApplicationEngine
     }
 
     /**
-     * @param list<RecurringPatternRecord> $patterns
-     * @param list<AreaId>                 $allowedAreaIds
+     * @param list<RecurringPatternRecord>               $patterns
+     * @param list<AreaId>                               $allowedAreaIds
+     * @param array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff
      */
     public function applyRecurringPatterns(
         WorkspaceSnapshot $snapshot,
@@ -168,6 +186,7 @@ final readonly class ScheduleApplicationEngine
         int $toWeek,
         ApplyConflictMode $conflictMode = ApplyConflictMode::PreserveAbsencesAndExisting,
         array $allowedAreaIds = [],
+        array $outgoingSecondmentsByStaff = [],
     ): AutomationApplyResult {
         $this->assertValidWeekRange($snapshot->planningYear, $fromWeek, $toWeek);
 
@@ -187,6 +206,7 @@ final readonly class ScheduleApplicationEngine
         ));
 
         for ($weekNumber = $fromWeek; $weekNumber <= $toWeek; ++$weekNumber) {
+            $isoWeek = new IsoWeek($snapshot->planningYear, $weekNumber);
             $week = $weeksByNumber[$weekNumber] ?? new WeekScheduleRecord($weekNumber);
             $rowsByStaff = $this->indexRows($week->employeeRows);
 
@@ -212,6 +232,11 @@ final readonly class ScheduleApplicationEngine
                         continue;
                     }
 
+                    $dayDate = $isoWeek->weekday($dayOfWeek);
+                    if (!$this->isStaffEligibleOnDate($staff, $dayDate, $outgoingSecondmentsByStaff[$staffKey] ?? [])) {
+                        continue;
+                    }
+
                     if ($this->absenceCatalog->isFacilityFreeDay($week->facilityDayNotices[$dayOfWeek] ?? null)) {
                         ++$skippedHolidayDays;
                         continue;
@@ -220,6 +245,11 @@ final readonly class ScheduleApplicationEngine
                     $existingDay = $updatedDays[$dayOfWeek] ?? null;
                     if ($this->isProtectedAbsence($existingDay)) {
                         ++$skippedAbsenceDays;
+                        continue;
+                    }
+
+                    if ($existingDay !== null && $existingDay->planningState === PlanningCellState::Pinned) {
+                        ++$skippedExistingDays;
                         continue;
                     }
 
@@ -234,8 +264,8 @@ final readonly class ScheduleApplicationEngine
                         block2: $patternDay->block2,
                         dayNote: $patternDay->dayNote,
                         manualBreakCorrectionMinutes: $patternDay->manualBreakCorrectionMinutes,
-                        manualOvertimeCorrectionDecimal: 0.0,
-                        manualOvertimeCorrectionMinutes: 0,
+                        manualOvertimeCorrectionDecimal: $existingDay->manualOvertimeCorrectionDecimal ?? 0.0,
+                        manualOvertimeCorrectionMinutes: $existingDay->manualOvertimeCorrectionMinutes ?? 0,
                         weeklyHoursOverride: $patternDay->weeklyHoursOverride,
                         timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
                         actualBlock1: $existingDay?->actualBlock1,
@@ -243,7 +273,7 @@ final readonly class ScheduleApplicationEngine
                         actualBreakCorrectionMinutes: $existingDay?->actualBreakCorrectionMinutes,
                         actualCorrectionReason: $existingDay?->actualCorrectionReason,
                         actualRecordedByDisplayName: $existingDay?->actualRecordedByDisplayName,
-                        dayEvents: $existingDay->dayEvents ?? $patternDay->dayEvents,
+                        dayEvents: ($existingDay !== null && $existingDay->dayEvents !== []) ? $existingDay->dayEvents : $patternDay->dayEvents,
                         additionalBlocks: $patternDay->additionalBlocks,
                         actualAdditionalBlocks: $existingDay->actualAdditionalBlocks ?? [],
                         employeeTimesheetNote: $existingDay?->employeeTimesheetNote,
@@ -284,7 +314,8 @@ final readonly class ScheduleApplicationEngine
     }
 
     /**
-     * @param list<AreaId> $allowedAreaIds
+     * @param list<AreaId>                               $allowedAreaIds
+     * @param array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff
      */
     public function applyRollingRotation(
         WorkspaceSnapshot $snapshot,
@@ -293,6 +324,7 @@ final readonly class ScheduleApplicationEngine
         int $toWeek,
         ApplyConflictMode $conflictMode = ApplyConflictMode::PreserveAbsencesAndExisting,
         array $allowedAreaIds = [],
+        array $outgoingSecondmentsByStaff = [],
     ): AutomationApplyResult {
         $this->assertValidWeekRange($snapshot->planningYear, $fromWeek, $toWeek);
 
@@ -315,6 +347,7 @@ final readonly class ScheduleApplicationEngine
         $rotationNote = $rotation->dayNote !== '' ? $rotation->dayNote : null;
 
         for ($weekNumber = $fromWeek; $weekNumber <= $toWeek; ++$weekNumber) {
+            $isoWeek = new IsoWeek($snapshot->planningYear, $weekNumber);
             $assignedStaffId = $this->resolveParticipantForWeek($rotation, $weekNumber, $snapshot->planningYear);
             $staffKey = $assignedStaffId->toString();
             $staff = $activeStaffById[$staffKey] ?? null;
@@ -336,6 +369,11 @@ final readonly class ScheduleApplicationEngine
             $rowChanged = false;
 
             foreach ($rotation->weekdays as $dayOfWeek) {
+                $dayDate = $isoWeek->weekday($dayOfWeek);
+                if (!$this->isStaffEligibleOnDate($staff, $dayDate, $outgoingSecondmentsByStaff[$staffKey] ?? [])) {
+                    continue;
+                }
+
                 if ($this->absenceCatalog->isFacilityFreeDay($week->facilityDayNotices[$dayOfWeek] ?? null)) {
                     ++$skippedHolidayDays;
                     continue;
@@ -351,6 +389,11 @@ final readonly class ScheduleApplicationEngine
                         $staff->displayName,
                         $existingDay->dayNote ?? 'Abwesend',
                     );
+                    continue;
+                }
+
+                if ($existingDay !== null && $existingDay->planningState === PlanningCellState::Pinned) {
+                    ++$skippedExistingDays;
                     continue;
                 }
 
@@ -457,12 +500,36 @@ final readonly class ScheduleApplicationEngine
     {
         $indexed = [];
         foreach ($staffMembers as $staff) {
-            if ($staff->isActive) {
+            if ($staff->isActive && $staff->isScheduledInRoster) {
                 $indexed[$staff->id->toString()] = $staff;
             }
         }
 
         return $indexed;
+    }
+
+    /**
+     * @param list<StaffSecondmentRecord> $outgoingSecondments
+     */
+    private function isStaffEligibleOnDate(
+        StaffMemberRecord $staff,
+        \DateTimeImmutable $dayDate,
+        array $outgoingSecondments,
+    ): bool {
+        if (!$this->employmentResolver->isEmployedAndActiveOnDate($staff, $dayDate)) {
+            return false;
+        }
+
+        if ($outgoingSecondments !== []) {
+            $dateIso = $dayDate->format('Y-m-d');
+            foreach ($outgoingSecondments as $secondment) {
+                if ($secondment->coversDate($dateIso)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -542,6 +609,6 @@ final readonly class ScheduleApplicationEngine
 
     private function hasExistingShift(?DayEntryRecord $entry): bool
     {
-        return $entry !== null && ($entry->block1 !== null || $entry->block2 !== null || $entry->additionalBlocks !== []);
+        return $entry !== null && ($entry->block1 !== null || $entry->block2 !== null || $entry->additionalBlocks !== [] || $entry->isFlextimeDay);
     }
 }

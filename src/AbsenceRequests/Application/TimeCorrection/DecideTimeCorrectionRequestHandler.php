@@ -129,6 +129,26 @@ final readonly class DecideTimeCorrectionRequestHandler
                     'correction_request_id' => $request->getId(),
                 ],
             );
+
+            if ($request->isProposedEndsNextDay()) {
+                $nextDay = $workDate->modify('+1 day');
+                if ($nextDay->format('Y-m') !== $workDate->format('Y-m')) {
+                    $this->signatureChangeNotifier?->notifyMonthDataChanged(
+                        facilityId: $command->facilityId,
+                        staffId: $request->getStaffId(),
+                        year: (int) $nextDay->format('Y'),
+                        month: (int) $nextDay->format('n'),
+                        source: 'absence_requests.time_correction_approved',
+                        actor: $command->actor,
+                        metadata: [
+                            'work_date' => $request->getWorkDateIso(),
+                            'spillover_date' => $nextDay->format('Y-m-d'),
+                            'overnight_spillover' => true,
+                            'correction_request_id' => $request->getId(),
+                        ],
+                    );
+                }
+            }
         }
         if ($requiresLeadApproval) {
             $this->auditRecorder?->recordAuditEvent(
