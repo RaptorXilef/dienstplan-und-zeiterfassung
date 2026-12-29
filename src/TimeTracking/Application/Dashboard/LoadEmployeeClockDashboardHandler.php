@@ -160,8 +160,27 @@ final readonly class LoadEmployeeClockDashboardHandler
             $linkedStaffId,
             $today,
         );
+        $todayEntity = null;
+        $allIds = [];
+        foreach ($recentEntities as $entity) {
+            $allIds[$entity->getId()] = $entity->getId();
+            if ($entity->getWorkDateIso() === $todayIso) {
+                $todayEntity = $entity;
+            }
+        }
+        foreach ($pendingEntities as $entity) {
+            $allIds[$entity->getId()] = $entity->getId();
+        }
+
+        $hasTodayPunch = $todayEntity !== null && (
+            $todayEntity->getStatus() !== PunchSessionStatus::NotStarted
+            || $todayEntity->getSegments() !== []
+            || $todayEntity->getPhysicalSegments() !== []
+        );
+
         $openPastPunches = [];
         $checkoutableOpenPastRecordIds = [];
+        $overlapBlockedOpenPastRecordIds = [];
         $activeOvernightEntity = null;
         foreach ($openPastEntities as $openEntity) {
             if ($this->overnightPolicy->isActiveOvernightFromIntervals(
@@ -178,32 +197,26 @@ final readonly class LoadEmployeeClockDashboardHandler
             $openSummary = DoctrineTrackedWorkTimeProvider::toOpenPastSummary($openEntity);
             if ($openSummary !== null) {
                 $openPastPunches[] = $openSummary;
-                if (
-                    $canClockOwn
-                    && $this->overnightPolicy->canExplicitlyCloseOpenYesterdayFromIntervals(
+                if ($canClockOwn) {
+                    $wouldBeExplicitlyClosable = $this->overnightPolicy->canExplicitlyCloseOpenYesterdayFromIntervals(
                         status: $openEntity->getStatus(),
                         workDate: $openEntity->getWorkDate(),
                         physicalSegments: $openEntity->getPhysicalSegments(),
                         billedSegments: $openEntity->getSegments(),
                         now: $now,
-                    )
-                ) {
-                    $checkoutableOpenPastRecordIds[] = $openEntity->getId();
+                        hasTodayPunch: false,
+                    );
+                    if ($wouldBeExplicitlyClosable) {
+                        if ($hasTodayPunch) {
+                            $overlapBlockedOpenPastRecordIds[] = $openEntity->getId();
+                        } else {
+                            $checkoutableOpenPastRecordIds[] = $openEntity->getId();
+                        }
+                    }
                 }
             }
         }
 
-        $todayEntity = null;
-        $allIds = [];
-        foreach ($recentEntities as $entity) {
-            $allIds[$entity->getId()] = $entity->getId();
-            if ($entity->getWorkDateIso() === $todayIso) {
-                $todayEntity = $entity;
-            }
-        }
-        foreach ($pendingEntities as $entity) {
-            $allIds[$entity->getId()] = $entity->getId();
-        }
         if ($activeOvernightEntity !== null) {
             $allIds[$activeOvernightEntity->getId()] = $activeOvernightEntity->getId();
         }
@@ -501,6 +514,7 @@ final readonly class LoadEmployeeClockDashboardHandler
             activeOvernightBadgeLabel: $activeOvernightBadgeLabel,
             restPeriodWarningMessage: $restPeriodWarningMessage,
             checkoutableOpenPastRecordIds: $checkoutableOpenPastRecordIds,
+            overlapBlockedOpenPastRecordIds: $overlapBlockedOpenPastRecordIds,
         );
     }
 

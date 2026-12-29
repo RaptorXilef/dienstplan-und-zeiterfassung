@@ -28,6 +28,7 @@ use App\TimeTracking\Domain\BillingTimeChoiceEvaluator;
 use App\TimeTracking\Domain\InvalidPunchTransitionException;
 use App\TimeTracking\Domain\OvernightShiftPolicy;
 use App\TimeTracking\Domain\PunchAction;
+use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\PunchState;
 use App\TimeTracking\Domain\PunchStateMachine;
 use App\TimeTracking\Domain\RestPeriodEvaluator;
@@ -419,12 +420,23 @@ final readonly class ClockActionHandler
 
             $this->timeRecordRepository->lockForUpdate($targetRecord);
 
+            $todayRecord = $this->timeRecordRepository->findByFacilityStaffAndDateForUpdate(
+                $command->facilityId,
+                $linkedStaffId,
+                $today,
+            );
+            $hasTodayPunch = $this->hasRecordedPunch($todayRecord);
+            if ($hasTodayPunch) {
+                throw new InvalidPunchTransitionException('Fuer heute wurde bereits eine neue Stempelung begonnen. Bitte korrigieren Sie den offenen Vortag ueber eine Zeitkorrektur (bzw. ueber Ihre Leitung).');
+            }
+
             if (!$this->overnightPolicy->canExplicitlyCloseOpenYesterdayFromIntervals(
                 status: $targetRecord->getStatus(),
                 workDate: $targetRecord->getWorkDate(),
                 physicalSegments: $targetRecord->getPhysicalSegments(),
                 billedSegments: $targetRecord->getSegments(),
                 now: $now,
+                hasTodayPunch: false,
             )) {
                 throw new InvalidPunchTransitionException('Diese offene Vortags-Stempelung kann nicht mehr direkt abgeschlossen werden. Bitte beantragen Sie eine Zeitkorrektur.');
             }
@@ -447,9 +459,9 @@ final readonly class ClockActionHandler
         );
 
         // Stale open tab safety net: if the employee kept the clock open past midnight (> 16h)
-        // and submits CheckOut or EndBreak before today has started, close yesterday's open shift.
+        // and submits CheckOut or EndBreak before today has any punch, close yesterday's open shift.
         if (
-            $todayRecord === null
+            !$this->hasRecordedPunch($todayRecord)
             && ($command->action === PunchAction::CheckOut || $command->action === PunchAction::EndBreak)
         ) {
             $yesterdayRecord = $this->findExplicitlyClosableYesterdayRecord($command->facilityId, $linkedStaffId, $today, $now);
@@ -461,6 +473,17 @@ final readonly class ClockActionHandler
         }
 
         return $todayRecord;
+    }
+
+    private function hasRecordedPunch(?TimeRecordEntity $record): bool
+    {
+        if ($record === null) {
+            return false;
+        }
+
+        return $record->getStatus() !== PunchSessionStatus::NotStarted
+            || $record->getSegments() !== []
+            || $record->getPhysicalSegments() !== [];
     }
 
     private function findActiveOvernightRecord(

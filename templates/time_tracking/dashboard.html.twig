@@ -55,28 +55,38 @@
         {% if dashboard.openPastPunches is not empty %}
             <div class="dashboard-callout-stack" aria-label="Offene Stempelungen aus Vortagen">
                 {% for punch in dashboard.openPastPunches %}
+                    {% set canClosePastPunch = dashboard.canClockOwn and punch.recordId in dashboard.checkoutableOpenPastRecordIds %}
+                    {% set isOverlapBlocked = punch.recordId in dashboard.overlapBlockedOpenPastRecordIds %}
                     <div class="banner banner-warning open-punch-banner" role="status" data-open-past-punches-banner>
                         <div>
                             <strong>Offene Stempelung vom {{ punch.workDateLabel }} (eingestempelt ab {{ punch.openBlockStartFormatted }} Uhr - nicht ausgestempelt)</strong>
-                            <p class="text-muted">Dieser Arbeitstag kann erst genau abgerechnet werden, wenn die fehlende Ausstempelzeit korrigiert oder die laufende Schicht jetzt abgeschlossen wurde.</p>
+                            {% if isOverlapBlocked %}
+                                <p class="text-muted" data-past-overnight-overlap-hint>Fuer heute wurde bereits eine neue Stempelung begonnen. Bitte korrigieren Sie den offenen Vortag ueber eine Zeitkorrektur.</p>
+                            {% else %}
+                                <p class="text-muted">Dieser Arbeitstag kann erst genau abgerechnet werden, wenn die fehlende Ausstempelzeit korrigiert oder die laufende Schicht jetzt abgeschlossen wurde.</p>
+                            {% endif %}
                         </div>
                         <div class="form-actions">
-                            {% if dashboard.canClockOwn and punch.recordId in dashboard.checkoutableOpenPastRecordIds %}
-                                <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
-                                    <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
-                                    <input type="hidden" name="target_record_id" value="{{ punch.recordId }}">
-                                    {% if punch.status.value == 'on_break' %}
-                                        <input type="hidden" name="action" value="end_break">
-                                        <button type="submit" class="btn btn-secondary touch-action" data-past-overnight-end-break>
-                                            Pause vom Vortag beenden
-                                        </button>
-                                    {% else %}
-                                        <input type="hidden" name="action" value="check_out">
-                                        <button type="submit" class="btn btn-danger touch-action" data-past-overnight-checkout>
-                                            Vortag jetzt auschecken
-                                        </button>
-                                    {% endif %}
-                                </form>
+                            {% if canClosePastPunch %}
+                                {% if punch.status.value == 'on_break' %}
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary touch-action"
+                                        data-dialog-open="tt-past-overnight-close-dialog-{{ loop.index }}"
+                                        data-past-overnight-end-break-trigger
+                                    >
+                                        Pause vom Vortag beenden
+                                    </button>
+                                {% else %}
+                                    <button
+                                        type="button"
+                                        class="btn btn-danger touch-action"
+                                        data-dialog-open="tt-past-overnight-close-dialog-{{ loop.index }}"
+                                        data-past-overnight-checkout-trigger
+                                    >
+                                        Vortag jetzt auschecken
+                                    </button>
+                                {% endif %}
                             {% endif %}
                             {% if canSubmitTimeCorrection %}
                                 <a class="btn btn-primary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId, date: punch.workDateIso, _fragment: 'time-correction-form'}) }}">Zeitkorrektur beantragen</a>
@@ -840,6 +850,47 @@
                     </div>
                 </form>
             </dialog>
+        {% endif %}
+
+        {% if dashboard.canClockOwn and dashboard.checkoutableOpenPastRecordIds is not empty %}
+            {% for punch in dashboard.openPastPunches %}
+                {% if punch.recordId in dashboard.checkoutableOpenPastRecordIds %}
+                    {% set isPastBreak = punch.status.value == 'on_break' %}
+                    <dialog
+                        id="tt-past-overnight-close-dialog-{{ loop.index }}"
+                        class="app-dialog"
+                        aria-labelledby="tt-past-overnight-close-title-{{ loop.index }}"
+                        data-past-overnight-close-dialog
+                    >
+                        <h2 id="tt-past-overnight-close-title-{{ loop.index }}">
+                            {{ isPastBreak ? 'Pause vom Vortag wirklich jetzt beenden?' : 'Vortag wirklich zur aktuellen Uhrzeit auschecken?' }}
+                        </h2>
+                        <p class="text-muted">
+                            Offene Stempelung vom <strong>{{ punch.workDateLabel }}</strong> (eingestempelt ab <strong>{{ punch.openBlockStartFormatted }} Uhr</strong>).
+                        </p>
+                        <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}" class="form-stack">
+                            <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
+                            <input type="hidden" name="target_record_id" value="{{ punch.recordId }}">
+                            <input type="hidden" name="action" value="{{ isPastBreak ? 'end_break' : 'check_out' }}">
+                            <div class="banner banner-warning" role="status">
+                                <div>
+                                    Diese Aktion {{ isPastBreak ? 'beendet die laufende Pause vom Vortag erst zur jetzigen Uhrzeit' : 'stempelt den Vortag erst zur jetzigen Uhrzeit aus' }} (Nacht-/Ueberlaengenschicht). Falls Sie gestern einfach vergessen haben auszustempeln, brechen Sie ab und nutzen Sie stattdessen eine Zeitkorrektur.
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button
+                                    type="submit"
+                                    class="btn {{ isPastBreak ? 'btn-primary' : 'btn-danger' }} touch-action"
+                                    {{ isPastBreak ? 'data-past-overnight-end-break' : 'data-past-overnight-checkout' }}
+                                >
+                                    {{ isPastBreak ? 'Ja, Pause jetzt beenden' : 'Ja, jetzt auschecken' }}
+                                </button>
+                                <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
+                            </div>
+                        </form>
+                    </dialog>
+                {% endif %}
+            {% endfor %}
         {% endif %}
     {% endif %}
 {% endblock %}

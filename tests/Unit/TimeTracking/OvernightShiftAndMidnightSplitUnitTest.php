@@ -144,6 +144,44 @@ final class OvernightShiftAndMidnightSplitUnitTest extends TestCase
             now: $afterMidnight,
         ));
 
+        // Multiple open segments tie-breaker -> picks latest open segment start
+        $openEarlier = new TimeInterval(new \DateTimeImmutable('2026-12-28 20:00:00', $tz), null);
+        $openLater = new TimeInterval(new \DateTimeImmutable('2026-12-28 22:30:00', $tz), null);
+        self::assertSame('22:30', $policy->resolveShiftStartAt([$openEarlier, $openLater], [])?->format('H:i'));
+        self::assertSame('22:30', $policy->resolveShiftStartAt([$openLater, $openEarlier], [])?->format('H:i'));
+
+        // Exact 0s elapsed allowed, negative elapsed (-1s) rejected
+        $exactMidnight = new \DateTimeImmutable('2026-12-29 00:00:00', $tz);
+        self::assertTrue($policy->isActiveOvernightShift(
+            status: PunchSessionStatus::Working,
+            workDate: $workDate,
+            shiftStartAt: $exactMidnight,
+            now: $exactMidnight,
+        ));
+        self::assertFalse($policy->isActiveOvernightShift(
+            status: PunchSessionStatus::Working,
+            workDate: $workDate,
+            shiftStartAt: $exactMidnight->modify('+1 second'),
+            now: $exactMidnight,
+        ));
+
+        // Today-punch overlap guard blocks explicit yesterday close whenever today already has any punch
+        self::assertFalse($policy->canExplicitlyCloseOpenYesterdayShift(
+            status: PunchSessionStatus::Working,
+            workDate: $workDate,
+            shiftStartAt: new \DateTimeImmutable('2026-12-28 07:30:00', $tz),
+            now: $afterMidnight,
+            hasTodayPunch: true,
+        ));
+        self::assertFalse($policy->canExplicitlyCloseOpenYesterdayFromIntervals(
+            status: PunchSessionStatus::Working,
+            workDate: $workDate,
+            physicalSegments: $longSingleBlock,
+            billedSegments: $longSingleBlock,
+            now: $afterMidnight,
+            hasTodayPunch: true,
+        ));
+
         // Exact 36h boundary (129600s) allowed, 36h 01s (129601s) rejected, 2+ days old rejected
         $earlyStart = new \DateTimeImmutable('2026-12-28 00:05:00', $tz);
         self::assertTrue($policy->canExplicitlyCloseOpenYesterdayShift(

@@ -33,7 +33,12 @@ final readonly class OvernightShiftPolicy
         \DateTimeImmutable $workDate,
         ?\DateTimeImmutable $shiftStartAt,
         \DateTimeImmutable $now,
+        bool $hasTodayPunch = false,
     ): bool {
+        if ($hasTodayPunch) {
+            return false;
+        }
+
         return $this->isWithinYesterdayWindow($status, $workDate, $shiftStartAt, $now, self::MAX_EXPLICIT_OVERNIGHT_CHECKOUT_SECONDS);
     }
 
@@ -101,12 +106,14 @@ final readonly class OvernightShiftPolicy
         array $physicalSegments,
         array $billedSegments,
         \DateTimeImmutable $now,
+        bool $hasTodayPunch = false,
     ): bool {
         return $this->canExplicitlyCloseOpenYesterdayShift(
             status: $status,
             workDate: $workDate,
             shiftStartAt: $this->resolveShiftStartAt($physicalSegments, $billedSegments),
             now: $now,
+            hasTodayPunch: $hasTodayPunch,
         );
     }
 

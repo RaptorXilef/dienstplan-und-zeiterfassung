@@ -738,24 +738,42 @@ final class OvernightPunchWorkflowTest extends DatabaseWebTestCase
         $dec29Row = $this->findTableRowText($ts1, '29.12.2026');
         self::assertStringContainsString('00:00-02:42', $dec29Row);
 
-        // Scenario B: Employee 2 (> 16h single block, currently OnBreak) gets explicit end_break & check_out actions!
+        // Scenario B: Employee 2 (> 16h single block, currently OnBreak) gets explicit end_break & check_out via accessible <dialog>!
         $this->client->getCookieJar()->clear();
         $this->client->loginUser($emp2);
         $c2Night = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
         self::assertResponseIsSuccessful();
         self::assertCount(1, $c2Night->filter('[data-open-past-punches-banner]'));
-        self::assertCount(1, $c2Night->filter('[data-past-overnight-end-break]'));
+        $c2EndBreakTrigger = $c2Night->filter('[data-past-overnight-end-break-trigger]');
+        self::assertCount(1, $c2EndBreakTrigger);
+        $c2DialogId = (string) $c2EndBreakTrigger->attr('data-dialog-open');
+        self::assertNotSame('', $c2DialogId);
+        $c2Dialog = $c2Night->filter('dialog#'.$c2DialogId.'.app-dialog[data-past-overnight-close-dialog]');
+        self::assertCount(1, $c2Dialog);
+        self::assertStringContainsString('Pause vom Vortag wirklich jetzt beenden?', $c2Dialog->text());
+        self::assertStringContainsString('28.12.2026', $c2Dialog->text());
+        self::assertStringContainsString('vergessen haben auszustempeln', $c2Dialog->text());
+        self::assertStringContainsString('Zeitkorrektur', $c2Dialog->text());
+        self::assertCount(1, $c2Dialog->filter('button[data-dialog-close]'));
+        self::assertCount(1, $c2Dialog->filter('[data-past-overnight-end-break]'));
 
-        $emp2PastForm = $c2Night->filter('[data-past-overnight-end-break]')->ancestors()->filter('form')->first();
+        $emp2PastForm = $c2Dialog->filter('form')->first();
         $emp2TargetRecordId = (string) $emp2PastForm->filter('input[name="target_record_id"]')->attr('value');
         self::assertNotSame('', $emp2TargetRecordId);
 
-        // Kiosk also exposes the explicit past end_break button with ZERO external links (Kiosk Hard Firewall!)
+        // Kiosk also exposes the accessible <dialog> for explicit past end_break with ZERO external links (Kiosk Hard Firewall!)
         $kiosk2 = $this->client->request('GET', '/kiosk/'.$facilityIdStr.'/punch');
         self::assertResponseIsSuccessful();
+        self::assertCount(0, $kiosk2->filter('.kiosk-punch-surface a[href], [data-open-past-punches-banner] a[href], [data-past-overnight-close-dialog] a[href]'));
         self::assertCount(0, $kiosk2->filter('.kiosk-punch-shell a[href*="/schedule"], .kiosk-punch-shell a[href*="/requests"]'));
-        self::assertCount(1, $kiosk2->filter('[data-past-overnight-end-break]'));
-        $kiosk2EndBreakForm = $kiosk2->filter('[data-past-overnight-end-break]')->ancestors()->filter('form')->first();
+        $kiosk2Trigger = $kiosk2->filter('[data-past-overnight-end-break-trigger]');
+        self::assertCount(1, $kiosk2Trigger);
+        $kiosk2Dialog = $kiosk2->filter('dialog#'.$kiosk2Trigger->attr('data-dialog-open').'.app-dialog[data-past-overnight-close-dialog]');
+        self::assertCount(1, $kiosk2Dialog);
+        self::assertStringContainsString('Pause vom Vortag wirklich jetzt beenden?', $kiosk2Dialog->text());
+        self::assertStringContainsString('melden Sie sich bei Ihrer Leitung', $kiosk2Dialog->text());
+        self::assertCount(0, $kiosk2Dialog->filter('a[href]'));
+        $kiosk2EndBreakForm = $kiosk2Dialog->filter('form')->first();
         $this->client->request('POST', '/kiosk/'.$facilityIdStr.'/punch', [
             '_token' => (string) $kiosk2EndBreakForm->filter('input[name="_token"]')->attr('value'),
             'action' => 'end_break',
@@ -775,13 +793,29 @@ final class OvernightPunchWorkflowTest extends DatabaseWebTestCase
         ]);
         self::assertResponseStatusCodeSame(404);
 
-        // Employee 2 now sees [data-past-overnight-checkout], invalid action=check_in with target_record_id is rejected
+        // Employee 2 now sees checkout trigger & confirmation dialog on both personal clock and Kiosk; invalid action=check_in with target_record_id is rejected
         $this->client->getCookieJar()->clear();
         $this->client->loginUser($emp2);
         $c2WorkingPast = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
-        self::assertCount(1, $c2WorkingPast->filter('[data-past-overnight-checkout]'));
-        $c2CheckoutForm = $c2WorkingPast->filter('[data-past-overnight-checkout]')->ancestors()->filter('form')->first();
+        $c2CheckoutTrigger = $c2WorkingPast->filter('[data-past-overnight-checkout-trigger]');
+        self::assertCount(1, $c2CheckoutTrigger);
+        $c2CheckoutDialog = $c2WorkingPast->filter('dialog#'.$c2CheckoutTrigger->attr('data-dialog-open').'.app-dialog[data-past-overnight-close-dialog]');
+        self::assertCount(1, $c2CheckoutDialog);
+        self::assertStringContainsString('Vortag wirklich zur aktuellen Uhrzeit auschecken?', $c2CheckoutDialog->text());
+        self::assertStringContainsString('vergessen haben auszustempeln', $c2CheckoutDialog->text());
+        self::assertCount(1, $c2CheckoutDialog->filter('[data-past-overnight-checkout]'));
+        $c2CheckoutForm = $c2CheckoutDialog->filter('form')->first();
         $c2Token = (string) $c2CheckoutForm->filter('input[name="_token"]')->attr('value');
+
+        $kiosk2WorkingPast = $this->client->request('GET', '/kiosk/'.$facilityIdStr.'/punch');
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $kiosk2WorkingPast->filter('.kiosk-punch-surface a[href], [data-open-past-punches-banner] a[href], [data-past-overnight-close-dialog] a[href]'));
+        self::assertCount(0, $kiosk2WorkingPast->filter('.kiosk-punch-shell a[href*="/schedule"], .kiosk-punch-shell a[href*="/requests"]'));
+        $kiosk2CheckoutDialog = $kiosk2WorkingPast->filter('dialog.app-dialog[data-past-overnight-close-dialog]');
+        self::assertCount(1, $kiosk2CheckoutDialog);
+        self::assertStringContainsString('Vortag wirklich zur aktuellen Uhrzeit auschecken?', $kiosk2CheckoutDialog->text());
+        self::assertStringContainsString('melden Sie sich bei Ihrer Leitung', $kiosk2CheckoutDialog->text());
+        self::assertCount(1, $kiosk2CheckoutDialog->filter('[data-past-overnight-checkout]'));
 
         $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
             '_token' => $c2Token,
@@ -792,7 +826,7 @@ final class OvernightPunchWorkflowTest extends DatabaseWebTestCase
         $afterInvalidAction = $this->client->followRedirect();
         self::assertCount(1, $afterInvalidAction->filter('[data-past-overnight-checkout]'));
 
-        // Employee 2 clicks "Vortag jetzt auschecken" -> closes yesterday's shift cleanly!
+        // Employee 2 confirms "Ja, jetzt auschecken" -> closes yesterday's shift cleanly!
         $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
             '_token' => $c2Token,
             'action' => 'check_out',
@@ -854,6 +888,144 @@ final class OvernightPunchWorkflowTest extends DatabaseWebTestCase
         self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
         $afterStaleReject = $this->client->followRedirect();
         self::assertStringContainsString('nicht mehr direkt abgeschlossen werden', $afterStaleReject->text());
+    }
+
+    public function testOverlapGuardBlocksYesterdayCloseOnceTodayHasAnyPunch(): void
+    {
+        $this->client->disableReboot();
+
+        $berlin = new \DateTimeZone('Europe/Berlin');
+        /** @var MutableClock $clock */
+        $clock = static::getContainer()->get(MutableClock::class);
+        $clock->setNow(new \DateTimeImmutable('2026-12-28 08:00:00', $berlin));
+
+        $carrier = $this->createCarrier('Traeger Overlap Guard');
+        $facility = $this->createFacility(
+            name: 'Kita Ueberlappungsschutz',
+            planningYear: 2026,
+            carrierId: $carrier->getId(),
+        );
+        $facility->updateSettings(
+            name: $facility->getName(),
+            type: $facility->getType(),
+            planningYear: 2026,
+            breakCalculationMode: BreakCalculationSetting::MinuteExact->value,
+            defaultViewDetailLevel: 3,
+            timeTrackingEnabled: true,
+            overtimeCalculationSource: OvertimeCalculationSource::TrackedTime,
+        );
+        /** @var FacilityRepositoryInterface $facilityRepo */
+        $facilityRepo = static::getContainer()->get(FacilityRepositoryInterface::class);
+        $facilityRepo->save($facility);
+
+        $staffId = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000029b01');
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
+        $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+        $workspaceRepo->save(new WorkspaceSnapshot(
+            facilityId: $facility->getId(),
+            planningYear: 2026,
+            facilityName: $facility->getName(),
+            facilityType: $facility->getType(),
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [],
+            staffMembers: [
+                new StaffMemberRecord(
+                    id: $staffId,
+                    displayName: 'Oskar Overlap',
+                    personnelNumber: 'PN-29B1',
+                    areaId: null,
+                    isMinor: false,
+                    weeklyWorkDays: 5,
+                    weeklyHours: 40.0,
+                    annualLeaveDays: 30.0,
+                    carryoverLeaveDays: 0.0,
+                    overtimeCarryoverMinutes: 0,
+                    azvDays: 0.0,
+                    regenerationDays: 0.0,
+                    sortOrder: 0,
+                    isActive: true,
+                ),
+            ],
+            weeks: [],
+        ));
+
+        $employee = $this->createUser(
+            email: 'oskar.29b@example.test',
+            displayName: 'Oskar Overlap',
+            plainPassword: 'TestPassword29B!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            carrierId: $carrier->getId(),
+            linkedStaffId: $staffId,
+        );
+
+        $facilityIdStr = $facility->getId()->toString();
+
+        // 1. Employee clocks in yesterday at 08:00 and forgets to clock out
+        $this->client->loginUser($employee);
+        $day1Page = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $this->extractFormToken($day1Page, 'check_in'),
+            'action' => 'check_in',
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+
+        // 2. Next morning at 08:30 (24.5h elapsed -> > 16h, <= 36h): dialog is visible before today starts
+        $clock->setNow(new \DateTimeImmutable('2026-12-29 08:30:00', $berlin));
+        $morningBeforeCheckIn = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking');
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $morningBeforeCheckIn->filter('[data-past-overnight-checkout-trigger]'));
+        $dialogBefore = $morningBeforeCheckIn->filter('dialog.app-dialog[data-past-overnight-close-dialog]');
+        self::assertCount(1, $dialogBefore);
+        $yesterdayRecordId = (string) $dialogBefore->filter('input[name="target_record_id"]')->attr('value');
+        self::assertNotSame('', $yesterdayRecordId);
+
+        // 3. Employee clocks in for TODAY at 08:30
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $this->extractFormToken($morningBeforeCheckIn, 'check_in'),
+            'action' => 'check_in',
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+
+        // 4. Personal Clock: direct checkout trigger & dialog MUST disappear, overlap hint MUST appear!
+        $afterTodayCheckIn = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $afterTodayCheckIn->filter('[data-open-past-punches-banner]'));
+        self::assertCount(0, $afterTodayCheckIn->filter('[data-past-overnight-checkout-trigger]'));
+        self::assertCount(0, $afterTodayCheckIn->filter('[data-past-overnight-close-dialog]'));
+        self::assertCount(1, $afterTodayCheckIn->filter('[data-past-overnight-overlap-hint]'));
+        self::assertStringContainsString('Zeitkorrektur', $afterTodayCheckIn->filter('[data-past-overnight-overlap-hint]')->text());
+
+        // 5. Kiosk: direct checkout trigger & dialog MUST disappear, Leitung hint appears, ZERO external links!
+        $kioskAfterCheckIn = $this->client->request('GET', '/kiosk/'.$facilityIdStr.'/punch');
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $kioskAfterCheckIn->filter('.kiosk-punch-surface a[href], [data-open-past-punches-banner] a[href], [data-past-overnight-close-dialog] a[href]'));
+        self::assertCount(0, $kioskAfterCheckIn->filter('.kiosk-punch-shell a[href*="/schedule"], .kiosk-punch-shell a[href*="/requests"]'));
+        self::assertCount(1, $kioskAfterCheckIn->filter('[data-open-past-punches-banner]'));
+        self::assertCount(0, $kioskAfterCheckIn->filter('[data-past-overnight-checkout-trigger]'));
+        self::assertCount(0, $kioskAfterCheckIn->filter('[data-past-overnight-close-dialog]'));
+        self::assertCount(1, $kioskAfterCheckIn->filter('[data-past-overnight-overlap-hint]'));
+        self::assertStringContainsString('Leitung', $kioskAfterCheckIn->filter('[data-past-overnight-overlap-hint]')->text());
+
+        // 6. Direct crafted POST targeting yesterday's open record MUST be rejected cleanly!
+        $todayCheckoutToken = $this->extractFormToken($afterTodayCheckIn, 'check_out');
+        $this->client->request('POST', '/facilities/'.$facilityIdStr.'/time-tracking/punch', [
+            '_token' => $todayCheckoutToken,
+            'action' => 'check_out',
+            'target_record_id' => $yesterdayRecordId,
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facilityIdStr.'/time-tracking');
+        $afterCraftedReject = $this->client->followRedirect();
+        self::assertStringContainsString('Fuer heute wurde bereits eine neue Stempelung begonnen.', $afterCraftedReject->text());
+
+        // Verify yesterday's record remained untouched (still open Working, zero overlapping checkout recorded)
+        /** @var TimeRecordRepositoryInterface $timeRecordRepo */
+        $timeRecordRepo = static::getContainer()->get(TimeRecordRepositoryInterface::class);
+        $yesterdayEntity = $timeRecordRepo->findById($yesterdayRecordId);
+        self::assertNotNull($yesterdayEntity);
+        self::assertSame(PunchSessionStatus::Working, $yesterdayEntity->getStatus());
+        self::assertCount(1, $yesterdayEntity->getSegments());
+        self::assertTrue($yesterdayEntity->getSegments()[0]->isOpen());
     }
 
     private function extractFormToken(Crawler $crawler, string $actionValue): string
