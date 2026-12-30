@@ -205,8 +205,8 @@ final class OvertimeCreditController extends AbstractController
     {
         try {
             return FacilityId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.', previous: $e);
         }
     }
 
@@ -214,8 +214,8 @@ final class OvertimeCreditController extends AbstractController
     {
         try {
             return StaffId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Mitarbeiter-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Mitarbeiter-ID.', previous: $e);
         }
     }
 

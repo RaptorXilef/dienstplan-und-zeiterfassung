@@ -44,6 +44,7 @@ use App\AbsenceRequests\Application\TimeCorrection\SubmitTimeCorrectionRequestHa
 use App\AbsenceRequests\Domain\AbsenceEmployeeConfirmationStatus;
 use App\AbsenceRequests\Domain\AbsenceRequestStatus;
 use App\AbsenceRequests\Domain\AbsenceRequestType;
+use App\AbsenceRequests\Domain\QuotaRuleDefinition;
 use App\AbsenceRequests\Domain\SickLeaveType;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
@@ -495,6 +496,22 @@ final class AbsenceRequestsController extends AbstractController
 
         $actor = $this->actorProvider->requireCurrentActor();
         $ruleId = trim($request->request->getString('rule_id'));
+        $ruleScope = trim($request->request->getString('rule_scope'));
+        if ($ruleScope === '') {
+            $ruleScope = QuotaRuleDefinition::SCOPE_LEGACY_COMBINED;
+        }
+        $targetAreaId = trim($request->request->getString('target_area_id'));
+        $rawMaxArea = trim($request->request->getString('max_per_area'));
+        $rawMaxFacility = trim($request->request->getString('max_per_facility'));
+        $maxPerArea = $ruleScope === QuotaRuleDefinition::SCOPE_GLOBAL_FACILITY
+            ? null
+            : ($rawMaxArea !== '' ? (int) $rawMaxArea : null);
+        $maxPerFacility = in_array($ruleScope, [
+            QuotaRuleDefinition::SCOPE_GENERAL_AREA,
+            QuotaRuleDefinition::SCOPE_AREA_SPECIFIC,
+        ], true)
+            ? null
+            : ($rawMaxFacility !== '' ? (int) $rawMaxFacility : null);
 
         try {
             $this->quotaRuleHandler->save(new SaveQuotaRuleCommand(
@@ -503,10 +520,12 @@ final class AbsenceRequestsController extends AbstractController
                 name: $request->request->getString('name'),
                 startDateIso: $request->request->getString('start_date') !== '' ? $request->request->getString('start_date') : null,
                 endDateIso: $request->request->getString('end_date') !== '' ? $request->request->getString('end_date') : null,
-                maxPerArea: $request->request->getInt('max_per_area', 1),
-                maxPerFacility: $request->request->getInt('max_per_facility', 2),
+                maxPerArea: $maxPerArea,
+                maxPerFacility: $maxPerFacility,
                 isActive: $request->request->getBoolean('is_active', true),
                 actor: $actor,
+                scope: $ruleScope,
+                targetAreaId: $targetAreaId !== '' ? $targetAreaId : null,
             ));
 
             $this->addFlash('success', 'Kontingent-Regel wurde gespeichert.');
@@ -975,8 +994,8 @@ final class AbsenceRequestsController extends AbstractController
     {
         try {
             return FacilityId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.', previous: $e);
         }
     }
 
@@ -984,8 +1003,8 @@ final class AbsenceRequestsController extends AbstractController
     {
         try {
             return StaffId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Mitarbeiter-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Mitarbeiter-ID.', previous: $e);
         }
     }
 

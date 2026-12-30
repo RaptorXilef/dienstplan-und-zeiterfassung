@@ -800,6 +800,16 @@ Alle 11 Befunde der Etappe 4 sowie die 3 Live-Kiosk-Funde sind in Phase 29F umge
   - `tests/E2E/accessibility-axe.spec.ts`: erweitert den WCAG 2.1 AA `@axe-core/playwright`-Audit in Light **und** Dark Mode um `/requests?tab=approvals` (`#ar-direct-record-card`), `/requests?tab=calendar&year=<jahr>` (12 `.mgmt-cal-month-card`-Elemente) sowie den geoeffneten `#annual-calendar-day-dialog` (inkl. `Escape`-Schliessen).
   - `tests/E2E/mobile-overflow.spec.ts`: prueft `360px` ohne horizontalen Overflow zusaetzlich auf `/requests?tab=approvals` und `/requests?tab=calendar&year=<jahr>` (12 Monate).
 
+### Phase 30D: 3-stufiges `?tab=quotas`-UI, Jahreskalender-Regellabels & deterministischer Kiosk-Idle-Test
+
+- **Progressive-Disclosure-Formular (`templates/absence_requests/index.html.twig`, `assets/absence-requests/requests-ui.ts`):**
+  - `initQuotaRuleForm()` erweitert um die 3-stufige Ebenen-Auswahl (`[data-quota-tier-radio]`: `global_facility`, `general_area`, `area_specific` sowie nur im Bearbeitungsmodus sichtbares `legacy_combined`). Versteckte Felder (`target_area_id`, `max_per_area`, `max_per_facility`, `start_date`, `end_date`) werden synchron auf `hidden`, `required = false` **und** `disabled = true` gesetzt, sodass niemals veraltete Werte abgesendet oder versteckte Pflichtfelder blockieren (`S4-03`).
+  - Die Regel-Tabelle nutzt ausschliesslich bestehende semantische Variante-A-Badges (`badge-info`, `badge-warning`, `badge-muted`, `badge-success-soft`) ohne `!important`, ohne hartcodierte Hex-Farben und ohne Inline-`style=`.
+- **Jahreskalender-Regellabels (`assets/absence-requests/annual-calendar.ts`):**
+  - `AnnualCalendarRuleStatusPayload` unterstuetzt nullable `areaMaxAllowed`/`areaRemainingSlots`/`facilityMaxAllowed`/`facilityRemainingSlots` sowie optionale `areaRuleName`, `facilityRuleName` und `isAreaSpecificOverride`. `formatAnnualCalendarRuleLines()` kennzeichnet Stufe-3-Ausnahmen explizit mit **`(Bereichs-Ausnahme)`** und baut den Dialog-DOM weiterhin rein ueber `createElement()`/`textContent` auf (0 `innerHTML`).
+- **Deterministischer Kiosk-Idle-E2E-Test (`tests/E2E/kiosk.spec.ts`):**
+  - Ersetzt die starren `49_000`/`1_000` ms `fastForward`-Spruenge durch die serverseitigen Zeitstempel-Attribute `data-idle-expires-at-ms` und `data-idle-server-now-ms` (`remainingMs = expiresAtMs - serverNowMs`; erst `remainingMs - 12_000` -> Dialog versteckt, dann `+2_500` -> Dialog sichtbar), um 1-Sekunden-Rundungs-Flakes dauerhaft auszuschliessen.
+
 ---
 
 **Zurueck:** [03 - Sicherheit & Verschluesselung](03-sicherheit-authentifizierung-und-verschluesselung.md) | **Weiter:** [05 - Entwicklung, Tests, Migrationen & Deployment](05-entwicklung-tests-migrationen-und-deployment.md)

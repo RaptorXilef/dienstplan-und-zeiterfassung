@@ -413,13 +413,13 @@ final class Phase26BWorkflowTest extends DatabaseWebTestCase
         );
         $this->loginUserWithMfa($admin);
 
-        // 1. /facilities shows Kiosk AND Einstellungen AND Freigabekette simultaneously (elseif bug fixed!)
+        // 1. /facilities shows Kiosk AND Einstellungen simultaneously; standalone Freigabekette button is deduplicated into Settings
         $this->client->request('GET', '/facilities');
         self::assertResponseIsSuccessful();
         $facIndexHtml = (string) $this->client->getResponse()->getContent();
         self::assertStringContainsString('Kiosk', $facIndexHtml);
         self::assertStringContainsString('Einstellungen', $facIndexHtml);
-        self::assertStringContainsString('Freigabekette', $facIndexHtml);
+        self::assertStringNotContainsString('Freigabekette', $facIndexHtml);
 
         // 2. /carriers is decluttered (list at top, create/assign in dialogs, action popover) + subnav on carrier pages
         $carriersCrawler = $this->client->request('GET', '/carriers');

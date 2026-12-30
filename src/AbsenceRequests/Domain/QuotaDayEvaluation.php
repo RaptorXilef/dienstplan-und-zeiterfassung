@@ -14,6 +14,9 @@ final readonly class QuotaDayEvaluation
         public ?int $facilityMaxAllowed,
         public bool $isAreaOverQuota,
         public bool $isFacilityOverQuota,
+        public ?string $areaRuleName = null,
+        public ?string $facilityRuleName = null,
+        public bool $isAreaOverride = false,
     ) {
     }
 }

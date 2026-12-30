@@ -162,8 +162,8 @@ final class ScheduleController extends AbstractController
                 year: $targetYear,
                 actor: $actor,
             ));
-        } catch (ScheduleFacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleFacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (ScheduleAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage());
         }
@@ -221,8 +221,8 @@ final class ScheduleController extends AbstractController
                 $result->publishedCount() > 0 ? 'success' : 'info',
                 $result->summaryMessage(),
             );
-        } catch (ScheduleFacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleFacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (ScheduleAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage());
         } catch (ScheduleInputValidationException|WorkspaceNotLoadedException $exception) {
@@ -316,8 +316,8 @@ final class ScheduleController extends AbstractController
                 requestedShowWeekend: $requestedShowWeekend,
                 personalHomeOnly: $isPersonalHomeOnly,
             ));
-        } catch (ScheduleFacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleFacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         }
 
         $canViewAutomation = !$isPersonalHomeOnly && (
@@ -876,8 +876,8 @@ final class ScheduleController extends AbstractController
                 $result->alreadyPublishedNoChanges ? 'info' : 'success',
                 $result->summaryMessage(),
             );
-        } catch (ScheduleFacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleFacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (ScheduleAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage());
         } catch (ScheduleInputValidationException|WorkspaceNotLoadedException $exception) {
@@ -1312,8 +1312,8 @@ final class ScheduleController extends AbstractController
     {
         try {
             return FacilityId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.', previous: $e);
         }
     }
 
@@ -1321,8 +1321,8 @@ final class ScheduleController extends AbstractController
     {
         try {
             return AreaId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Bereichs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Bereichs-ID.', previous: $e);
         }
     }
 
@@ -1330,8 +1330,8 @@ final class ScheduleController extends AbstractController
     {
         try {
             new IsoWeek($year, $week);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Kalenderwoche.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Kalenderwoche.', previous: $e);
         }
     }
 }

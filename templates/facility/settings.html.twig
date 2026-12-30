@@ -4,11 +4,18 @@
 
 {% block body %}
     {% set terms = org_terms(facility.idString) %}
+    {% set isLeadApprovalOnly = leadApprovalOnlyMode ?? false %}
     <div class="settings-container">
         <section class="page-header">
             <div>
                 <h1>{{ facility.name }}</h1>
-                <p class="text-muted">{{ terms.isDefault ? 'Einrichtungseinstellungen, Zeiterfassung, Bereiche, Kataloge und Datenexport-Passwort' : (terms.unitSingular ~ '-Einstellungen, Zeiterfassung, Bereiche, Kataloge und Datenexport-Passwort') }}</p>
+                <p class="text-muted">
+                    {% if isLeadApprovalOnly %}
+                        Freigabekette fuer {{ terms.isDefault ? 'Einrichtungsleitung' : (terms.unitSingular ~ 'sleitung') }}
+                    {% else %}
+                        {{ terms.isDefault ? 'Einrichtungseinstellungen, Zeiterfassung, Bereiche, Kataloge und Datenexport-Passwort' : (terms.unitSingular ~ '-Einstellungen, Zeiterfassung, Bereiche, Kataloge und Datenexport-Passwort') }}
+                    {% endif %}
+                </p>
             </div>
             {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
                 <div class="card-actions">
@@ -17,12 +24,18 @@
             {% endif %}
         </section>
 
+        {% if not isLeadApprovalOnly %}
         <div class="settings-shortcut-bar" aria-label="{{ terms.isDefault ? 'Weiterfuehrende Einrichtungsbereiche' : ('Weiterfuehrende ' ~ terms.unitSingular ~ '-Bereiche') }}">
             <span class="settings-shortcut-label">{{ terms.isDefault ? 'Weitere Einrichtungs-Bereiche' : ('Weitere ' ~ terms.unitSingular ~ '-Bereiche') }}</span>
             <div class="settings-shortcut-links">
                 <a class="btn btn-secondary" href="{{ path('app_facility_schedule_codes_index', {facilityId: facility.idString}) }}">
                     Notiz- &amp; Code-Vorlagen
                 </a>
+                {% if canManageAbsenceRequests ?? false %}
+                    <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: facility.idString, tab: 'quotas'}) }}">
+                        Kontingent-Regeln verwalten
+                    </a>
+                {% endif %}
                 {% if canManageMailSettings %}
                     <a class="btn btn-secondary" href="{{ path('app_facility_mail_settings_index', {facilityId: facility.idString}) }}">
                         E-Mail-Ausgang
@@ -35,9 +48,11 @@
                 {% endif %}
             </div>
         </div>
+        {% endif %}
 
         <div class="section-tabs-root" data-section-tabs="facility-settings" data-unsaved-root>
             <div class="section-tabs" role="tablist" aria-label="Einstellungsbereiche der Einrichtung">
+                {% if not isLeadApprovalOnly %}
                 <button
                     type="button"
                     id="facility-tab-btn-general"
@@ -104,22 +119,24 @@
                 >
                     Export-Passwort
                 </button>
+                {% endif %}
                 <button
                     type="button"
                     id="facility-tab-btn-lead-approval"
                     class="section-tab"
                     role="tab"
-                    aria-selected="false"
+                    aria-selected="{{ isLeadApprovalOnly ? 'true' : 'false' }}"
                     aria-controls="facility-tab-lead-approval"
                     data-tab-target="facility-tab-lead-approval"
                     data-tab-key="freigabekette"
-                    tabindex="-1"
+                    tabindex="{{ isLeadApprovalOnly ? '0' : '-1' }}"
                 >
                     <span>Freigabekette</span>
                     {% if leadApprovalRequired %}
                         <span class="section-tab-count">Aktiv</span>
                     {% endif %}
                 </button>
+                {% if not isLeadApprovalOnly %}
                 <button
                     type="button"
                     id="facility-tab-btn-logo"
@@ -136,8 +153,10 @@
                         <span class="section-tab-count">Aktiv</span>
                     {% endif %}
                 </button>
+                {% endif %}
             </div>
 
+            {% if not isLeadApprovalOnly %}
             <form
                 id="facility-settings-form"
                 method="post"
@@ -1743,12 +1762,14 @@
                 </section>
             </section>
 
+            {% endif %}
+
             <section
                 id="facility-tab-lead-approval"
                 class="section-tab-panel"
                 role="tabpanel"
                 aria-labelledby="facility-tab-btn-lead-approval"
-                hidden
+                {% if not isLeadApprovalOnly %}hidden{% endif %}
             >
                 {{ include('facility/_lead_approval_section.html.twig', {
                     facility: facility,
@@ -1762,6 +1783,7 @@
                 }, with_context: false) }}
             </section>
 
+            {% if not isLeadApprovalOnly %}
             <section
                 id="facility-tab-logo"
                 class="section-tab-panel"
@@ -1886,6 +1908,7 @@
                     {% endif %}
                 </section>
             </section>
+            {% endif %}
 
             {{ include('_partials/_unsaved_changes_dialog.html.twig', with_context: false) }}
         </div>

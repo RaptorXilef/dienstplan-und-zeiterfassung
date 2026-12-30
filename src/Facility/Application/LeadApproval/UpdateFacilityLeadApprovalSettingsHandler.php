@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Facility\Application\LeadApproval;
 
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\LeadApproverManagerInterface;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Contracts\Security\UserRole;
 use App\Facility\Application\FacilityNotFoundException;
@@ -18,6 +20,8 @@ final readonly class UpdateFacilityLeadApprovalSettingsHandler
         private FacilityRepositoryInterface $facilityRepository,
         private LeadApproverManagerInterface $leadApproverManager,
         private ?SecurityAuditRecorderInterface $auditRecorder = null,
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
     ) {
     }
 
@@ -30,20 +34,10 @@ final readonly class UpdateFacilityLeadApprovalSettingsHandler
 
         $actor = $command->actor;
         $carrierId = $facility->getCarrierId();
-        $isAllowedActor = $actor->isActive() && (
-            $actor->isSystemAdmin()
-            || (
-                $actor->highestRole() === UserRole::Carrier
-                && $carrierId !== null
-                && $actor->carrierId()?->equals($carrierId) === true
-            )
-        );
-
-        if (!$isAllowedActor) {
-            throw LeadApprovalConfigurationForbiddenException::forActor();
-        }
-
         if ($carrierId === null) {
+            if (!$actor->isActive() || !$actor->isSystemAdmin()) {
+                throw LeadApprovalConfigurationForbiddenException::forActor();
+            }
             if ($command->leadApprovalRequired || $command->approverUserIds !== []) {
                 throw new \InvalidArgumentException('Die Freigabepflicht fuer Einrichtungsleitungen kann fuer eigenstaendige Einrichtungen ohne Organisation nicht aktiviert werden.');
             }
@@ -53,6 +47,12 @@ final readonly class UpdateFacilityLeadApprovalSettingsHandler
             $this->leadApproverManager->clearForFacility($facility->getId());
 
             return $facility;
+        }
+
+        $isAllowedActor = $this->leadApprovalPolicy?->canConfigureFacilityLeadApproval($actor, $command->facilityId) ?? $actor->isActive() && ($actor->isSystemAdmin() || $actor->carrierId()?->equals($carrierId) === true && ($actor->highestRole() === UserRole::Carrier || $actor->highestRole() === UserRole::RegionalLead && ($this->regionalLeadScopeLookup?->isFacilityAssigned($actor->getActorUserId(), $command->facilityId) ?? false)));
+
+        if (!$isAllowedActor) {
+            throw LeadApprovalConfigurationForbiddenException::forActor();
         }
 
         /** @var array<string, UserId> $deduped */

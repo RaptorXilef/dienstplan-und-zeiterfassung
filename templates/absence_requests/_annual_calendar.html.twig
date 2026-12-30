@@ -70,6 +70,13 @@
           <button type="submit" class="btn btn-secondary touch-action">Filtern</button>
         </form>
       {% endif %}
+
+      {% if hub.canManageRequests %}
+        <a
+          class="btn btn-secondary touch-action"
+          href="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId, tab: 'quotas'}) }}"
+        >Kontingent-Regeln verwalten</a>
+      {% endif %}
     </div>
   </div>
 

@@ -57,8 +57,8 @@ final class ShiftChangeController extends AbstractController
                 selectedDateIso: $rawDate !== '' ? $rawDate : null,
                 personalHomeOnly: $personalHomeOnly,
             );
-        } catch (ScheduleFacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleFacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         }
 
         $timeCorrectionOverview = $this->timeCorrectionOverviewProvider->loadForActor($parsedFacilityId, $actor);
@@ -192,8 +192,8 @@ final class ShiftChangeController extends AbstractController
             }
         } catch (ScheduleAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage());
-        } catch (ScheduleFacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleFacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (ScheduleInputValidationException|ShiftChangeDatabaseRequiredException|WorkspaceNotLoadedException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -346,8 +346,8 @@ final class ShiftChangeController extends AbstractController
     {
         try {
             return FacilityId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.', previous: $e);
         }
     }
 
@@ -355,8 +355,8 @@ final class ShiftChangeController extends AbstractController
     {
         try {
             return StaffId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new ScheduleInputValidationException('Ungueltige Mitarbeiter-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new ScheduleInputValidationException('Ungueltige Mitarbeiter-ID.', previous: $e);
         }
     }
 

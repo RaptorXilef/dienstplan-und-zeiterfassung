@@ -1,5 +1,5 @@
 {% set terms = org_terms(facility.idString) %}
-{% set formRedirectTo = redirectTo ?? 'lead_approval' %}
+{% set formRedirectTo = redirectTo ?? 'settings' %}
 <section class="card">
   <div class="card-header">
     <div>
@@ -154,9 +154,9 @@
           <p class="setting-effect">
             <strong>Auswirkung:</strong>
             {% if leadApprovalRequired %}
-              Eigene Antraege, Zeitkorrekturen und Schichtanpassungen der {{ terms.isDefault ? 'Einrichtungsleitung' : (terms.unitSingular ~ 'sleitung') }} muessen durch eine zugewiesene Person freigegeben werden. Aenderungen an dieser Einstellung koennen ausschliesslich durch {{ terms.orgSingular }} oder die System-Administration vorgenommen werden.
+              Eigene Antraege, Zeitkorrekturen und Schichtanpassungen der {{ terms.isDefault ? 'Einrichtungsleitung' : (terms.unitSingular ~ 'sleitung') }} muessen durch eine zugewiesene Person freigegeben werden. Aenderungen an dieser Einstellung koennen ausschliesslich durch {{ terms.regionSingular }}, {{ terms.orgSingular }} oder die System-Administration vorgenommen werden.
             {% else %}
-              Fuer diese {{ terms.unitSingular }} ist aktuell keine verpflichtende Freigabekette fuer die {{ terms.isDefault ? 'Einrichtungsleitung' : (terms.unitSingular ~ 'sleitung') }} aktiviert. Aenderungen koennen ausschliesslich durch {{ terms.orgSingular }} oder die System-Administration vorgenommen werden.
+              Fuer diese {{ terms.unitSingular }} ist aktuell keine verpflichtende Freigabekette fuer die {{ terms.isDefault ? 'Einrichtungsleitung' : (terms.unitSingular ~ 'sleitung') }} aktiviert. Aenderungen koennen ausschliesslich durch {{ terms.regionSingular }}, {{ terms.orgSingular }} oder die System-Administration vorgenommen werden.
             {% endif %}
           </p>
         </div>

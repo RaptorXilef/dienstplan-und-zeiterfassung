@@ -46,8 +46,8 @@ final readonly class ChangeOwnEmailHandler
 
         try {
             $normalizedEmail = UserEntity::normalizeEmail($command->newEmail);
-        } catch (\InvalidArgumentException) {
-            throw new \InvalidArgumentException('Bitte geben Sie eine gueltige E-Mail-Adresse ein.');
+        } catch (\InvalidArgumentException $e) {
+            throw new \InvalidArgumentException('Bitte geben Sie eine gueltige E-Mail-Adresse ein.', previous: $e);
         }
 
         $oldEmail = $user->getEmail();

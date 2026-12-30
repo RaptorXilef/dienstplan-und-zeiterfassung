@@ -877,7 +877,6 @@ final readonly class AppShellNavigationBuilder
         $canEditTimeTrackingRetroactive = $this->authorizationChecker->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject)
             || ($canViewFacility && $actor->hasEffectivePermission(Permission::TimeTrackingEditRetroactive));
         $canManageSettings = $this->authorizationChecker->isGranted(Permission::FacilityManageSettings->value, $subject);
-        $canConfigureLeadApproval = $this->leadApprovalPolicy?->canConfigureFacilityLeadApproval($actor, $facility->id) ?? false;
         $canManageMailSettings = $this->authorizationChecker->isGranted(Permission::FacilityManageMailSettings->value, $subject);
         $canExportData = $this->authorizationChecker->isGranted(Permission::FacilityExportData->value, $subject);
         $canManageFacilityAccounts = $this->authorizationChecker->isGranted(Permission::AccountManageFacilityUsers->value, $subject)
@@ -1030,7 +1029,7 @@ final readonly class AppShellNavigationBuilder
             ], true)
                 || str_starts_with($route, 'app_facility_area_')
                 || str_starts_with($route, 'app_facility_custom_')
-                || (!$canConfigureLeadApproval && str_starts_with($route, 'app_facility_lead_approval_settings'));
+                || str_starts_with($route, 'app_facility_lead_approval_settings');
 
             $items[] = new NavItem(
                 key: 'facility_settings',
@@ -1051,16 +1050,6 @@ final readonly class AppShellNavigationBuilder
                 href: $this->urlGenerator->generate('app_facility_schedule_codes_index', ['facilityId' => $facilityId]),
                 icon: 'tag',
                 isActive: str_starts_with($route, 'app_facility_schedule_codes_'),
-            );
-        }
-
-        if ($canConfigureLeadApproval) {
-            $moreItems[] = new NavItem(
-                key: 'facility_lead_approval',
-                label: 'Freigabekette',
-                href: $this->urlGenerator->generate('app_facility_lead_approval_settings', ['id' => $facilityId]),
-                icon: 'shield',
-                isActive: str_starts_with($route, 'app_facility_lead_approval_settings'),
             );
         }
 
@@ -1637,18 +1626,12 @@ final readonly class AppShellNavigationBuilder
         }
 
         if (in_array($route, ['app_facility_lead_approval_settings', 'app_facility_lead_approval_settings_update'], true)) {
-            $canConfigureLeadApproval = $actor->isSystemAdmin()
-                || ($actor->highestRole() === UserRole::Carrier
-                    && $summary->carrierId !== null
-                    && $actor->carrierId()?->equals($summary->carrierId) === true);
-
-            if ($canConfigureLeadApproval) {
-                return $this->urlGenerator->generate('app_facility_lead_approval_settings', ['id' => $id]);
+            $canConfigureLeadApproval = $this->leadApprovalPolicy?->canConfigureFacilityLeadApproval($actor, $summary->id) ?? false;
+            if ($this->authorizationChecker->isGranted(Permission::FacilityManageSettings->value, $subject) || $canConfigureLeadApproval) {
+                return $this->urlGenerator->generate('app_facility_settings', ['id' => $id, '_fragment' => 'freigabekette']);
             }
 
-            return $this->authorizationChecker->isGranted(Permission::FacilityManageSettings->value, $subject)
-                ? $this->urlGenerator->generate('app_facility_settings', ['id' => $id])
-                : $this->urlGenerator->generate('app_facility_dashboard', ['facilityId' => $id]);
+            return $this->urlGenerator->generate('app_facility_dashboard', ['facilityId' => $id]);
         }
 
         if (str_starts_with($route, 'app_reporting_annual')) {

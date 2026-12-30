@@ -742,8 +742,8 @@ JS;
 
         try {
             $parsedUserId = UserId::fromString($userId);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Avatar nicht gefunden.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Avatar nicht gefunden.', previous: $e);
         }
 
         $now = $this->clock->now();
@@ -857,8 +857,8 @@ JS;
     {
         try {
             $parsedId = FacilityId::fromString($facilityId);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         }
 
         $facility = $this->facilityDirectory->findSummaryById($parsedId);

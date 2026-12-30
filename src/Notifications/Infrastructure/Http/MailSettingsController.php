@@ -493,8 +493,8 @@ final class MailSettingsController extends AbstractController
 
         try {
             $carrierId = CarrierId::fromString($carrierIdRaw);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Traeger nicht gefunden.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Traeger nicht gefunden.', previous: $e);
         }
 
         if (!$actor->isSystemAdmin()) {
@@ -525,8 +525,8 @@ final class MailSettingsController extends AbstractController
 
         try {
             $facilityId = FacilityId::fromString($facilityIdRaw);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Einrichtung nicht gefunden.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Einrichtung nicht gefunden.', previous: $e);
         }
 
         $facility = $this->facilityDirectory->findSummaryById($facilityId);

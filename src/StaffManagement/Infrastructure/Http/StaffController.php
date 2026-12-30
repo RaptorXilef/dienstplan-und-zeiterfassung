@@ -450,8 +450,8 @@ final class StaffController extends AbstractController
                 $this->addFlash('success', 'Mitarbeiterdaten wurden gespeichert.');
 
                 return $this->redirectToRoute('app_staff_index', ['id' => $facility->id->toString()]);
-            } catch (StaffMemberNotFoundException) {
-                throw new NotFoundHttpException('Mitarbeiter wurde nicht gefunden.');
+            } catch (StaffMemberNotFoundException $e) {
+                throw new NotFoundHttpException('Mitarbeiter wurde nicht gefunden.', previous: $e);
             } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
                 $error = $exception->getMessage();
             }
@@ -502,8 +502,8 @@ final class StaffController extends AbstractController
                 $updated->displayName,
                 $updated->isActive ? 'aktiv' : 'inaktiv',
             ));
-        } catch (StaffMemberNotFoundException) {
-            throw new NotFoundHttpException('Mitarbeiter wurde nicht gefunden.');
+        } catch (StaffMemberNotFoundException $e) {
+            throw new NotFoundHttpException('Mitarbeiter wurde nicht gefunden.', previous: $e);
         } catch (StaffHasSignedTimesheetsException|WorkspaceNotLoadedException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -527,8 +527,8 @@ final class StaffController extends AbstractController
             ));
 
             $this->addFlash('success', 'Mitarbeiter wurde entfernt.');
-        } catch (StaffMemberNotFoundException) {
-            throw new NotFoundHttpException('Mitarbeiter wurde nicht gefunden.');
+        } catch (StaffMemberNotFoundException $e) {
+            throw new NotFoundHttpException('Mitarbeiter wurde nicht gefunden.', previous: $e);
         } catch (StaffHasSignedTimesheetsException|WorkspaceNotLoadedException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -1638,8 +1638,8 @@ final class StaffController extends AbstractController
     {
         try {
             return FacilityId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.', previous: $e);
         }
     }
 
@@ -1647,8 +1647,8 @@ final class StaffController extends AbstractController
     {
         try {
             return StaffId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Mitarbeiter-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Mitarbeiter-ID.', previous: $e);
         }
     }
 

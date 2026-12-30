@@ -419,23 +419,33 @@ final readonly class LoadAbsenceRequestsHubHandler
 
             if ($canManageRequests) {
                 $quotaRules = array_map(
-                    static fn (AbsenceQuotaRuleEntity $rule): QuotaRuleItemView => new QuotaRuleItemView(
-                        id: $rule->getId(),
-                        name: $rule->getName(),
-                        startDateIso: $rule->getStartDateIso(),
-                        endDateIso: $rule->getEndDateIso(),
-                        periodLabel: $rule->isDefaultRule()
-                            ? 'Standard (alle Tage ohne Sonderzeitraum)'
-                            : sprintf(
-                                '%s - %s',
-                                $rule->getStartDate()?->format('d.m.Y') ?? '',
-                                $rule->getEndDate()?->format('d.m.Y') ?? '',
-                            ),
-                        isDefaultRule: $rule->isDefaultRule(),
-                        maxPerArea: $rule->getMaxPerArea(),
-                        maxPerFacility: $rule->getMaxPerFacility(),
-                        isActive: $rule->isActive(),
-                    ),
+                    static function (AbsenceQuotaRuleEntity $rule) use ($areaNamesById): QuotaRuleItemView {
+                        $targetAreaId = $rule->getTargetAreaId();
+                        $targetAreaName = $targetAreaId !== null ? ($areaNamesById[$targetAreaId] ?? 'Unbekannter Bereich') : null;
+                        $scope = $rule->getScope();
+
+                        return new QuotaRuleItemView(
+                            id: $rule->getId(),
+                            name: $rule->getName(),
+                            startDateIso: $rule->getStartDateIso(),
+                            endDateIso: $rule->getEndDateIso(),
+                            periodLabel: $rule->isDefaultRule()
+                                ? 'Standard (alle Tage ohne Sonderzeitraum)'
+                                : sprintf(
+                                    '%s - %s',
+                                    $rule->getStartDate()?->format('d.m.Y') ?? '',
+                                    $rule->getEndDate()?->format('d.m.Y') ?? '',
+                                ),
+                            isDefaultRule: $rule->isDefaultRule(),
+                            maxPerArea: $rule->getMaxPerArea(),
+                            maxPerFacility: $rule->getMaxPerFacility(),
+                            isActive: $rule->isActive(),
+                            scope: $scope,
+                            targetAreaId: $targetAreaId,
+                            targetAreaName: $targetAreaName,
+                            tierLabel: QuotaRuleDefinition::scopeLabel($scope),
+                        );
+                    },
                     $this->quotaRuleRepository->findByFacility($query->facilityId),
                 );
 
@@ -497,6 +507,12 @@ final readonly class LoadAbsenceRequestsHubHandler
         /** @var list<array{id: string, name: string}> $annualCalendarAreas */
         $annualCalendarAreas = [];
         $selectedCalendarAreaId = null;
+
+        if ($activeTab === LoadAbsenceRequestsHubQuery::TAB_QUOTAS && $canManageRequests) {
+            foreach ($areaNamesById as $areaIdStr => $areaName) {
+                $annualCalendarAreas[] = ['id' => $areaIdStr, 'name' => $areaName];
+            }
+        }
 
         if ($activeTab === LoadAbsenceRequestsHubQuery::TAB_CALENDAR && $canAccessAnnualCalendar) {
             foreach ($areaNamesById as $areaIdStr => $areaName) {

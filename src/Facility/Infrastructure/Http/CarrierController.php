@@ -307,8 +307,8 @@ final class CarrierController extends AbstractController
             }
 
             $this->addFlash('success', 'Traeger wurde aktualisiert.');
-        } catch (CarrierNotFoundException) {
-            throw new NotFoundHttpException('Traeger wurde nicht gefunden.');
+        } catch (CarrierNotFoundException $e) {
+            throw new NotFoundHttpException('Traeger wurde nicht gefunden.', previous: $e);
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -382,8 +382,8 @@ final class CarrierController extends AbstractController
                 );
                 $this->addFlash('success', 'Traeger-Export-Passwort wurde verschluesselt gespeichert.');
             }
-        } catch (CarrierNotFoundException) {
-            throw new NotFoundHttpException('Traeger wurde nicht gefunden.');
+        } catch (CarrierNotFoundException $e) {
+            throw new NotFoundHttpException('Traeger wurde nicht gefunden.', previous: $e);
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -435,8 +435,8 @@ final class CarrierController extends AbstractController
             );
 
             $this->addFlash('success', 'Bezeichnungen wurden gespeichert.');
-        } catch (CarrierNotFoundException) {
-            throw new NotFoundHttpException('Traeger wurde nicht gefunden.');
+        } catch (CarrierNotFoundException $e) {
+            throw new NotFoundHttpException('Traeger wurde nicht gefunden.', previous: $e);
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -517,8 +517,8 @@ final class CarrierController extends AbstractController
     {
         try {
             return CarrierId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Traeger-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Traeger-ID.', previous: $e);
         }
     }
 
@@ -526,8 +526,8 @@ final class CarrierController extends AbstractController
     {
         try {
             return FacilityId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.', previous: $e);
         }
     }
 

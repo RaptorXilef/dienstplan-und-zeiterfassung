@@ -1015,8 +1015,8 @@ final class AccountManagementController extends AbstractController
 
         try {
             return StaffId::fromString($trimmed);
-        } catch (\InvalidArgumentException) {
-            throw new BadRequestHttpException('Ungueltige Mitarbeiter-ID (UUID erwartet).');
+        } catch (\InvalidArgumentException $e) {
+            throw new BadRequestHttpException('Ungueltige Mitarbeiter-ID (UUID erwartet).', previous: $e);
         }
     }
 
@@ -1032,8 +1032,8 @@ final class AccountManagementController extends AbstractController
             if (is_string($rawAreaId) && trim($rawAreaId) !== '') {
                 try {
                     $areaIds[] = AreaId::fromString($rawAreaId);
-                } catch (\InvalidArgumentException) {
-                    throw new BadRequestHttpException('Ungueltige Bereichs-ID.');
+                } catch (\InvalidArgumentException $e) {
+                    throw new BadRequestHttpException('Ungueltige Bereichs-ID.', previous: $e);
                 }
             }
         }
@@ -1053,8 +1053,8 @@ final class AccountManagementController extends AbstractController
             if (is_string($rawFacilityId) && trim($rawFacilityId) !== '') {
                 try {
                     $facilityIds[] = FacilityId::fromString(trim($rawFacilityId));
-                } catch (\InvalidArgumentException) {
-                    throw new BadRequestHttpException('Ungueltige Einrichtungs-ID in Regionalzuordnung.');
+                } catch (\InvalidArgumentException $e) {
+                    throw new BadRequestHttpException('Ungueltige Einrichtungs-ID in Regionalzuordnung.', previous: $e);
                 }
             }
         }
@@ -1090,8 +1090,8 @@ final class AccountManagementController extends AbstractController
     {
         try {
             return FacilityId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.', previous: $e);
         }
     }
 
@@ -1099,8 +1099,8 @@ final class AccountManagementController extends AbstractController
     {
         try {
             return CarrierId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Traeger-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Traeger-ID.', previous: $e);
         }
     }
 
@@ -1108,8 +1108,8 @@ final class AccountManagementController extends AbstractController
     {
         try {
             return UserId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Benutzer-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Benutzer-ID.', previous: $e);
         }
     }
 

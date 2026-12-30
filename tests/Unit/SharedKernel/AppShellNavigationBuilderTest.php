@@ -947,10 +947,10 @@ final class AppShellNavigationBuilderTest extends TestCase
             $mailNav->switcherItems[1]->href,
         );
 
-        // 3. Lead approval settings preserved with id parameter (NOT facilityId!)
+        // 3. Lead approval settings now redirect cleanly to /settings#freigabekette
         $leadNav = $superBuilder->build($this->makeRequest('app_facility_lead_approval_settings', ['id' => self::FACILITY_A]));
         self::assertSame(
-            '/app_facility_lead_approval_settings?id='.self::FACILITY_B,
+            '/app_facility_settings?_fragment=freigabekette&id='.self::FACILITY_B,
             $leadNav->switcherItems[1]->href,
         );
 
@@ -970,7 +970,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         $carrierBuilder = $this->createBuilder($carrierMinimal, [$facilityA, $facilityB]);
 
         self::assertSame(
-            '/app_facility_lead_approval_settings?id='.self::FACILITY_B,
+            '/app_facility_dashboard?facilityId='.self::FACILITY_B,
             $carrierBuilder->build($this->makeRequest('app_facility_lead_approval_settings', ['id' => self::FACILITY_A]))->switcherItems[1]->href,
         );
         self::assertSame(
@@ -986,7 +986,7 @@ final class AppShellNavigationBuilderTest extends TestCase
             $carrierBuilder->build($this->makeRequest('app_reporting_annual_default', ['facilityId' => self::FACILITY_A]))->switcherItems[1]->href,
         );
 
-        // 6. RegionalLead cannot access lead approval settings -> falls back safely to settings or dashboard
+        // 6. RegionalLead has FacilityManageSettings -> redirects to /settings#freigabekette
         $lookup = new readonly class($facilityA->id, $facilityB->id) implements RegionalLeadScopeLookupInterface {
             public function __construct(private FacilityId $facA, private FacilityId $facB)
             {
@@ -1014,7 +1014,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         );
         $regionalBuilder = $this->createBuilder($regionalLead, [$facilityA, $facilityB], regionalLeadScopeLookup: $lookup);
         self::assertSame(
-            '/app_facility_settings?id='.self::FACILITY_B,
+            '/app_facility_settings?_fragment=freigabekette&id='.self::FACILITY_B,
             $regionalBuilder->build($this->makeRequest('app_facility_lead_approval_settings', ['id' => self::FACILITY_A]))->switcherItems[1]->href,
         );
     }

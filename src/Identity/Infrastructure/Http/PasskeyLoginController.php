@@ -124,8 +124,8 @@ final class PasskeyLoginController extends AbstractController
     {
         try {
             $decoded = json_decode($request->getContent(), true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            throw new BadRequestHttpException('Ungueltiger JSON-Request.');
+        } catch (\JsonException $e) {
+            throw new BadRequestHttpException('Ungueltiger JSON-Request.', previous: $e);
         }
 
         if (!is_array($decoded)) {

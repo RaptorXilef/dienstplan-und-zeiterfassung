@@ -228,8 +228,8 @@ final class KioskPunchController extends AbstractController
     {
         try {
             $parsedId = FacilityId::fromString($facilityId);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         }
 
         $facility = $this->facilityDirectory->findSummaryById($parsedId);

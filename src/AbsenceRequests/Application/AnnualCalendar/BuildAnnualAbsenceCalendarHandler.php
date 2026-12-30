@@ -310,8 +310,8 @@ final readonly class BuildAnnualAbsenceCalendarHandler
 
         try {
             $areaId = AreaId::fromString($trimmed);
-        } catch (\InvalidArgumentException) {
-            throw new AbsenceRequestsValidationException('Ungueltige Bereichs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new AbsenceRequestsValidationException('Ungueltige Bereichs-ID.', previous: $e);
         }
 
         if ($allowedAreaIds !== []) {
@@ -352,6 +352,9 @@ final readonly class BuildAnnualAbsenceCalendarHandler
         if ($day->ruleStatus !== null) {
             $ruleStatusPayload = [
                 'ruleName' => $day->ruleStatus->ruleName,
+                'areaRuleName' => $day->ruleStatus->areaRuleName,
+                'facilityRuleName' => $day->ruleStatus->facilityRuleName,
+                'isAreaSpecificOverride' => $day->ruleStatus->isAreaSpecificOverride,
                 'areaName' => $day->ruleStatus->areaName,
                 'areaCurrentCount' => $day->ruleStatus->areaCurrentCount,
                 'areaMaxAllowed' => $day->ruleStatus->areaMaxAllowed,

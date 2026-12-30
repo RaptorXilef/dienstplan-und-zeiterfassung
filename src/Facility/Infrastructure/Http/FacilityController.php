@@ -319,14 +319,19 @@ final class FacilityController extends AbstractController
         $facilityId = $this->parseFacilityId($id);
         $facility = $this->facilityRepository->findById($facilityId);
         $subject = FacilityAccessSubject::forFacility($facilityId, $facility?->getCarrierId());
-        $this->denyAccessUnlessGranted(Permission::FacilityManageSettings->value, $subject);
+        $actor = $this->actorProvider->requireCurrentActor();
+        $canManageSettings = $this->isGranted(Permission::FacilityManageSettings->value, $subject);
+        $canConfigureLeadApproval = $this->leadApprovalPolicy?->canConfigureFacilityLeadApproval($actor, $facilityId) ?? false;
+
+        if (!$canManageSettings && !$canConfigureLeadApproval) {
+            throw new AccessDeniedHttpException('Keine Berechtigung zum Zugriff auf die Einrichtungseinstellungen.');
+        }
 
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $actor = $this->actorProvider->requireCurrentActor();
-        $canConfigureLeadApproval = $this->leadApprovalPolicy?->canConfigureFacilityLeadApproval($actor, $facilityId) ?? false;
+        $leadApprovalOnlyMode = !$canManageSettings;
         $leadApprovalAssignedUserIds = array_map(
             static fn (UserId $userId): string => $userId->toString(),
             $this->leadApproverManager?->findPersistedApproverUserIds($facilityId) ?? [],
@@ -336,6 +341,23 @@ final class FacilityController extends AbstractController
             : [];
         $leadApprovalActiveApprovers = $this->leadApproverManager?->findActiveApproverSummaries($facilityId) ?? [];
         $leadApprovalEmergencyFallbackActive = $this->leadApprovalPolicy?->isEmergencyFallbackActive($facilityId) ?? false;
+
+        if ($leadApprovalOnlyMode) {
+            return $this->render('facility/settings.html.twig', [
+                'facility' => $facility,
+                'leadApprovalOnlyMode' => true,
+                'canConfigureLeadApproval' => $canConfigureLeadApproval,
+                'leadApprovalRequired' => $facility->isLeadApprovalRequired(),
+                'leadApprovalEligibleCandidates' => $leadApprovalEligibleCandidates,
+                'leadApprovalAssignedUserIds' => $leadApprovalAssignedUserIds,
+                'leadApprovalActiveApprovers' => $leadApprovalActiveApprovers,
+                'leadApprovalEmergencyFallbackActive' => $leadApprovalEmergencyFallbackActive,
+                'canManageAbsenceRequests' => false,
+                'canManageMailSettings' => false,
+                'canExportData' => false,
+                'areas' => [],
+            ]);
+        }
 
         $canManageCarriers = $this->isGranted(Permission::CarrierManage->value);
         $assignedCarrier = $facility->getCarrierId() !== null
@@ -416,6 +438,8 @@ final class FacilityController extends AbstractController
             'minExportPasswordLength' => ExportPasswordPolicy::MIN_LENGTH,
             'canExportData' => $this->isGranted(Permission::FacilityExportData->value, $subject),
             'canManageMailSettings' => $this->isGranted(Permission::FacilityManageMailSettings->value, $subject),
+            'canManageAbsenceRequests' => $this->isGranted(Permission::AbsenceRequestManage->value, $subject),
+            'leadApprovalOnlyMode' => false,
             'idleTimeoutSettings' => $this->idleTimeoutSettingsProvider->getSettings(),
             'effectiveKioskIdleTimeoutSeconds' => IdleTimeoutPolicy::resolveEffectiveKioskTimeout(
                 $facility->getKioskIdleTimeoutSecondsOverride(),
@@ -440,40 +464,17 @@ final class FacilityController extends AbstractController
         }
 
         $actor = $this->actorProvider->requireCurrentActor();
-        $carrierId = $facility->getCarrierId();
-        $isAllowedActor = $actor->isActive() && (
-            $actor->isSystemAdmin()
-            || (
-                $actor->highestRole() === UserRole::Carrier
-                && $carrierId !== null
-                && $actor->carrierId()?->equals($carrierId) === true
-            )
-        );
-        if (!$isAllowedActor) {
+        $subject = FacilityAccessSubject::forFacility($facilityId, $facility->getCarrierId());
+        $canManageSettings = $this->isGranted(Permission::FacilityManageSettings->value, $subject);
+        $canConfigureLeadApproval = $this->leadApprovalPolicy?->canConfigureFacilityLeadApproval($actor, $facilityId) ?? false;
+
+        if (!$canManageSettings && !$canConfigureLeadApproval) {
             throw new AccessDeniedHttpException('Keine Berechtigung zum Konfigurieren der Freigabekette.');
         }
 
-        $subject = FacilityAccessSubject::forFacility($facilityId, $carrierId);
-        $canConfigureLeadApproval = $this->leadApprovalPolicy?->canConfigureFacilityLeadApproval($actor, $facilityId) ?? false;
-        $leadApprovalAssignedUserIds = array_map(
-            static fn (UserId $userId): string => $userId->toString(),
-            $this->leadApproverManager?->findPersistedApproverUserIds($facilityId) ?? [],
-        );
-        $leadApprovalEligibleCandidates = $canConfigureLeadApproval
-            ? ($this->leadApproverManager?->findEligibleApproverCandidates($facilityId) ?? [])
-            : [];
-        $leadApprovalActiveApprovers = $this->leadApproverManager?->findActiveApproverSummaries($facilityId) ?? [];
-        $leadApprovalEmergencyFallbackActive = $this->leadApprovalPolicy?->isEmergencyFallbackActive($facilityId) ?? false;
-
-        return $this->render('facility/lead_approval_settings.html.twig', [
-            'facility' => $facility,
-            'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
-            'canConfigureLeadApproval' => $canConfigureLeadApproval,
-            'leadApprovalRequired' => $facility->isLeadApprovalRequired(),
-            'leadApprovalEligibleCandidates' => $leadApprovalEligibleCandidates,
-            'leadApprovalAssignedUserIds' => $leadApprovalAssignedUserIds,
-            'leadApprovalActiveApprovers' => $leadApprovalActiveApprovers,
-            'leadApprovalEmergencyFallbackActive' => $leadApprovalEmergencyFallbackActive,
+        return $this->redirectToRoute('app_facility_settings', [
+            'id' => $facilityId->toString(),
+            '_fragment' => 'freigabekette',
         ]);
     }
 
@@ -487,23 +488,14 @@ final class FacilityController extends AbstractController
         }
 
         $actor = $this->actorProvider->requireCurrentActor();
-        $carrierId = $facility->getCarrierId();
-        $isAllowedActor = $actor->isActive() && (
-            $actor->isSystemAdmin()
-            || (
-                $actor->highestRole() === UserRole::Carrier
-                && $carrierId !== null
-                && $actor->carrierId()?->equals($carrierId) === true
-            )
-        );
+        $isAllowedActor = $this->leadApprovalPolicy?->canConfigureFacilityLeadApproval($actor, $facilityId) ?? false;
         if (!$isAllowedActor) {
             throw new AccessDeniedHttpException('Keine Berechtigung zum Konfigurieren der Freigabekette.');
         }
 
         $this->assertValidCsrfToken('facility_lead_approval_settings_'.$facilityId->toString(), $request->request->getString('_token'));
 
-        $redirectToSettings = $request->request->getString('redirect_to') === 'settings'
-            && $this->isGranted(Permission::FacilityManageSettings->value, FacilityAccessSubject::forFacility($facilityId, $carrierId));
+        $redirectToSettings = true;
 
         $leadApprovalRequired = $request->request->getBoolean('lead_approval_required', false);
         $rawApproverIds = $request->request->all('approver_user_ids');
@@ -816,8 +808,8 @@ final class FacilityController extends AbstractController
             }
 
             $this->addFlash('success', 'Einrichtungseinstellungen wurden gespeichert.');
-        } catch (FacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (FacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (\InvalidArgumentException|CarrierNotFoundException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -857,8 +849,8 @@ final class FacilityController extends AbstractController
                 );
                 $this->addFlash('success', 'Einrichtungs-Export-Passwort wurde verschluesselt gespeichert.');
             }
-        } catch (FacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (FacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -888,8 +880,8 @@ final class FacilityController extends AbstractController
             ));
 
             $this->addFlash('success', 'Bereich wurde angelegt.');
-        } catch (FacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (FacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -917,8 +909,8 @@ final class FacilityController extends AbstractController
             ));
 
             $this->addFlash('success', 'Bereich wurde umbenannt.');
-        } catch (FacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (FacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -945,8 +937,8 @@ final class FacilityController extends AbstractController
             ));
 
             $this->addFlash('success', 'Bereich wurde entfernt.');
-        } catch (FacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (FacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -983,8 +975,8 @@ final class FacilityController extends AbstractController
             ));
 
             $this->addFlash('success', 'Reihenfolge der Bereiche wurde aktualisiert.');
-        } catch (FacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (FacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -1014,8 +1006,8 @@ final class FacilityController extends AbstractController
             ));
 
             $this->addFlash('success', sprintf('Eigene Qualifikation "%s" wurde hinzugefuegt.', $created->name));
-        } catch (FacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (FacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -1041,8 +1033,8 @@ final class FacilityController extends AbstractController
             ));
 
             $this->addFlash('success', 'Eigene Qualifikation wurde aus dem Katalog entfernt. Bestehende Zuordnungen bei Mitarbeitenden bleiben erhalten.');
-        } catch (FacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (FacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -1068,8 +1060,8 @@ final class FacilityController extends AbstractController
             ));
 
             $this->addFlash('success', sprintf('Eigene Kita-Zusatzfunktion "%s" wurde hinzugefuegt.', $created->name));
-        } catch (FacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (FacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -1095,8 +1087,8 @@ final class FacilityController extends AbstractController
             ));
 
             $this->addFlash('success', 'Eigene Kita-Zusatzfunktion wurde aus dem Katalog entfernt. Bestehende Zuordnungen bei Mitarbeitenden bleiben erhalten.');
-        } catch (FacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (FacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -1133,8 +1125,8 @@ final class FacilityController extends AbstractController
     {
         try {
             return FacilityId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.', previous: $e);
         }
     }
 
@@ -1142,8 +1134,8 @@ final class FacilityController extends AbstractController
     {
         try {
             return AreaId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Bereichs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Bereichs-ID.', previous: $e);
         }
     }
 

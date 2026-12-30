@@ -97,12 +97,17 @@ test.describe('Kiosk PIN punch UI and hard firewall', () => {
     await expect(idleDialog).toHaveAttribute('data-idle-timeout-seconds', '60');
     await expect(idleDialog).toHaveAttribute('data-idle-warning-seconds', '10');
 
-    // At 49s elapsed (11s remaining), dialog must STILL be hidden
-    await page.clock.fastForward(49_000);
+    const expiresAtMs = Number(await idleDialog.getAttribute('data-idle-expires-at-ms'));
+    const serverNowMs = Number(await idleDialog.getAttribute('data-idle-server-now-ms'));
+    const remainingMs = expiresAtMs - serverNowMs;
+    expect(remainingMs).toBeGreaterThan(12_000);
+
+    // Stop safely before the 10s warning threshold (12s remaining): dialog must STILL be hidden
+    await page.clock.fastForward(remainingMs - 12_000);
     await expect(idleDialog).toBeHidden();
 
-    // At 50s elapsed (10s remaining), dialog MUST open visibly
-    await page.clock.fastForward(1_000);
+    // Advance past the 10s warning threshold (<= 10s remaining): dialog MUST open visibly
+    await page.clock.fastForward(2_500);
     await expect(idleDialog).toBeVisible();
 
     await guard.assertZeroErrors();

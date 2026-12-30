@@ -75,7 +75,7 @@ final readonly class AbsenceQuotaEvaluator
 
         foreach ($requestedWorkdays as $slot) {
             $dateIso = $slot->dateIso;
-            $rule = $this->resolveActiveRuleForDate($dateIso, $rules);
+            $caps = $this->resolveCapsForDateAndArea($dateIso, $requesterAreaId, $rules);
 
             $dateOccupancy = $occupancyByDate[$dateIso] ?? [];
             $facilityCurrent = count($dateOccupancy);
@@ -89,7 +89,7 @@ final readonly class AbsenceQuotaEvaluator
                 }
             }
 
-            if ($rule === null) {
+            if ($caps === null) {
                 $evaluations[] = new QuotaDayEvaluation(
                     activeRuleName: null,
                     areaCurrentCount: $areaCurrent,
@@ -103,34 +103,41 @@ final readonly class AbsenceQuotaEvaluator
                 continue;
             }
 
-            $isAreaOver = $requesterAreaId !== null && ($areaCurrent + 1) > $rule->maxPerArea;
-            $isFacilityOver = ($facilityCurrent + 1) > $rule->maxPerFacility;
+            $isAreaOver = $requesterAreaId !== null && $caps->areaMaxAllowed !== null && ($areaCurrent + 1) > $caps->areaMaxAllowed;
+            $isFacilityOver = $caps->facilityMaxAllowed !== null && ($facilityCurrent + 1) > $caps->facilityMaxAllowed;
             $isOver = $isAreaOver || $isFacilityOver;
+            $combinedName = $caps->combinedRuleName();
 
             $evaluations[] = new QuotaDayEvaluation(
-                activeRuleName: $rule->name,
+                activeRuleName: $combinedName !== '' ? $combinedName : null,
                 areaCurrentCount: $areaCurrent,
-                areaMaxAllowed: $rule->maxPerArea,
+                areaMaxAllowed: $caps->areaMaxAllowed,
                 facilityCurrentCount: $facilityCurrent,
-                facilityMaxAllowed: $rule->maxPerFacility,
+                facilityMaxAllowed: $caps->facilityMaxAllowed,
                 isAreaOverQuota: $isAreaOver,
                 isFacilityOverQuota: $isFacilityOver,
+                areaRuleName: $caps->areaRuleName,
+                facilityRuleName: $caps->facilityRuleName,
+                isAreaOverride: $caps->isAreaSpecificOverride,
             );
 
             if ($isOver) {
                 $dateFormatted = WorkdayRangeExpander::parseIsoDate($dateIso, 'Datum')->format('d.m.Y');
                 $parts = [];
-                if ($requesterAreaId !== null) {
+                if ($requesterAreaId !== null && $caps->areaMaxAllowed !== null) {
                     $areaDisplay = ($requesterAreaName !== null && trim($requesterAreaName) !== '')
                         ? trim($requesterAreaName)
                         : 'Bereich';
-                    $parts[] = sprintf('Bereich %s (%d/%d belegt)', $areaDisplay, $areaCurrent, $rule->maxPerArea);
+                    $overrideHint = $caps->isAreaSpecificOverride ? ' (Bereichs-Ausnahme)' : '';
+                    $parts[] = sprintf('Bereich %s%s (%d/%d belegt)', $areaDisplay, $overrideHint, $areaCurrent, $caps->areaMaxAllowed);
                 }
-                $parts[] = sprintf('Haus gesamt (%d/%d)', $facilityCurrent, $rule->maxPerFacility);
+                if ($caps->facilityMaxAllowed !== null) {
+                    $parts[] = sprintf('Haus gesamt (%d/%d)', $facilityCurrent, $caps->facilityMaxAllowed);
+                }
 
                 $conflictMessages[] = sprintf(
                     '%s-Kontingent ueberschritten am %s: %s',
-                    $rule->name,
+                    $combinedName !== '' ? $combinedName : 'Abwesenheits',
                     $dateFormatted,
                     implode(', ', $parts),
                 );
@@ -211,7 +218,7 @@ final readonly class AbsenceQuotaEvaluator
                     continue;
                 }
 
-                $rule = $this->resolveActiveRuleForDate($dateIso, $rules);
+                $caps = $this->resolveCapsForDateAndArea($dateIso, $viewerAreaId, $rules);
                 $dateOccupancy = $occupancyByDate[$dateIso] ?? [];
                 $facilityCurrent = count($dateOccupancy);
                 $areaCurrent = 0;
@@ -224,7 +231,7 @@ final readonly class AbsenceQuotaEvaluator
                     }
                 }
 
-                if ($rule === null) {
+                if ($caps === null) {
                     $days[] = new CapacityCalendarDay(
                         date: $dateIso,
                         dateLabel: $dateLabel,
@@ -241,11 +248,16 @@ final readonly class AbsenceQuotaEvaluator
                     continue;
                 }
 
-                $facilityFree = max(0, $rule->maxPerFacility - $facilityCurrent);
-                $areaFree = $viewerAreaId !== null ? max(0, $rule->maxPerArea - $areaCurrent) : null;
+                $facilityFree = $caps->facilityMaxAllowed !== null ? max(0, $caps->facilityMaxAllowed - $facilityCurrent) : null;
+                $areaFree = ($viewerAreaId !== null && $caps->areaMaxAllowed !== null) ? max(0, $caps->areaMaxAllowed - $areaCurrent) : null;
 
-                $effectiveFree = $areaFree !== null ? min($areaFree, $facilityFree) : $facilityFree;
-                if ($effectiveFree <= 0) {
+                if ($areaFree !== null && $facilityFree !== null) {
+                    $effectiveFree = min($areaFree, $facilityFree);
+                } else {
+                    $effectiveFree = $areaFree ?? $facilityFree;
+                }
+
+                if ($effectiveFree !== null && $effectiveFree <= 0) {
                     $status = CapacityCalendarDay::STATUS_FULL;
                 } elseif ($effectiveFree === 1) {
                     $status = CapacityCalendarDay::STATUS_TIGHT;
@@ -254,29 +266,34 @@ final readonly class AbsenceQuotaEvaluator
                 }
 
                 if ($areaFree !== null) {
+                    $areaMaxVal = $caps->areaMaxAllowed ?? 0;
                     if ($areaFree === 0) {
-                        $label = sprintf('0 von %d frei in deinem Bereich (Anfrage mit Hinweis moeglich)', $rule->maxPerArea);
+                        $label = sprintf('0 von %d frei in deinem Bereich (Anfrage mit Hinweis moeglich)', $areaMaxVal);
                     } elseif ($facilityFree === 0) {
-                        $label = sprintf('Haus-Kontingent ausgeschoepft (0 von %d im Haus)', $rule->maxPerFacility);
+                        $label = sprintf('Haus-Kontingent ausgeschoepft (0 von %d im Haus)', $caps->facilityMaxAllowed ?? 0);
                     } else {
-                        $label = sprintf('%d von %d frei in deinem Bereich', $areaFree, $rule->maxPerArea);
+                        $label = sprintf('%d von %d frei in deinem Bereich', $areaFree, $areaMaxVal);
                     }
-                } else {
+                } elseif ($facilityFree !== null) {
+                    $facMaxVal = $caps->facilityMaxAllowed ?? 0;
                     $label = $facilityFree === 0
-                        ? sprintf('0 von %d frei im Haus (Anfrage mit Hinweis moeglich)', $rule->maxPerFacility)
-                        : sprintf('%d von %d frei im Haus', $facilityFree, $rule->maxPerFacility);
+                        ? sprintf('0 von %d frei im Haus (Anfrage mit Hinweis moeglich)', $facMaxVal)
+                        : sprintf('%d von %d frei im Haus', $facilityFree, $facMaxVal);
+                } else {
+                    $label = 'Frei (kein Kontingent hinterlegt)';
                 }
 
+                $combinedRuleName = $caps->combinedRuleName();
                 $days[] = new CapacityCalendarDay(
                     date: $dateIso,
                     dateLabel: $dateLabel,
                     weekdayShort: $weekdayShort,
                     status: $status,
-                    activeRuleName: $rule->name,
+                    activeRuleName: $combinedRuleName !== '' ? $combinedRuleName : null,
                     areaFreeSlots: $areaFree,
-                    areaMaxAllowed: $viewerAreaId !== null ? $rule->maxPerArea : null,
+                    areaMaxAllowed: ($viewerAreaId !== null) ? $caps->areaMaxAllowed : null,
                     facilityFreeSlots: $facilityFree,
-                    facilityMaxAllowed: $rule->maxPerFacility,
+                    facilityMaxAllowed: $caps->facilityMaxAllowed,
                     availabilityLabel: $label,
                 );
             }
@@ -299,10 +316,14 @@ final readonly class AbsenceQuotaEvaluator
     public function extractScheduleAbsences(
         array $snapshotsByYear,
         array $outgoingSecondmentsByStaff = [],
+        ?ScheduleCodeCatalog $effectiveScheduleCodeCatalog = null,
     ): array {
         $records = [];
 
         foreach ($snapshotsByYear as $year => $snapshot) {
+            $scheduleCatalog = $effectiveScheduleCodeCatalog ?? ScheduleCodeCatalog::merge(facilityCodes: $snapshot->scheduleCodeTemplates);
+            $effectiveCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog($scheduleCatalog);
+
             /** @var array<string, StaffMemberRecord> $staffById */
             $staffById = [];
             foreach ($snapshot->staffMembers as $staff) {
@@ -332,7 +353,7 @@ final readonly class AbsenceQuotaEvaluator
                             continue;
                         }
 
-                        if (!$this->isQuotaRelevantScheduleNote($dayEntry->dayNote)) {
+                        if (!$this->isQuotaRelevantScheduleNote($dayEntry->dayNote, $effectiveCatalog, $scheduleCatalog)) {
                             continue;
                         }
 
@@ -366,22 +387,30 @@ final readonly class AbsenceQuotaEvaluator
         return $records;
     }
 
-    public function isQuotaRelevantScheduleNote(?string $note): bool
-    {
-        $tokens = $this->absenceCatalog->splitTokens($note);
+    public function isQuotaRelevantScheduleNote(
+        ?string $note,
+        ?AbsenceCodeCatalog $catalogOverride = null,
+        ?ScheduleCodeCatalog $scheduleCatalog = null,
+    ): bool {
+        $catalog = $catalogOverride ?? $this->absenceCatalog;
+        $tokens = $catalog->splitTokens($note);
         if ($tokens === []) {
             return false;
         }
 
-        $rollingAccount = $this->absenceCatalog->rollingAccountType($note);
+        $rollingAccount = $catalog->rollingAccountType($note);
         if (
             in_array($rollingAccount, [RollingAccountType::Vacation, RollingAccountType::Azv, RollingAccountType::Regeneration], true)
         ) {
             return true;
         }
 
+        if ($catalog->annualCounterType($note) === AnnualCounterType::Bildungsurlaub) {
+            return true;
+        }
+
         foreach ($tokens as $token) {
-            $normalized = $this->absenceCatalog->normalize($token);
+            $normalized = $catalog->normalize($token);
             if (
                 $normalized === 'mehrzeit'
                 || str_starts_with($normalized, 'mehrzeit ')
@@ -390,16 +419,163 @@ final readonly class AbsenceQuotaEvaluator
             ) {
                 return true;
             }
+
+            if ($scheduleCatalog !== null && !$catalog->isSickLeaveNote($token)) {
+                $customDef = $scheduleCatalog->matchCustomToken($token);
+                if (
+                    $customDef !== null
+                    && !in_array($customDef->effect, [ScheduleCodeEffect::HintOnly, ScheduleCodeEffect::NoBreakOverride], true)
+                ) {
+                    return true;
+                }
+            }
         }
 
         return false;
     }
 
     /**
-     * Resolves the winning active quota rule for a date:
-     * Specific date-bounded period rules take precedence over default facility rules.
-     * When multiple rules overlap at the same precedence tier, the strictest cap is enforced
-     * independently for BOTH maxPerArea and maxPerFacility.
+     * Resolves the effective 3-tier quota caps for ($dateIso, $areaId):
+     * - Tier 1 (global_facility / legacy_combined maxPerFacility): global house cap, never bypassed.
+     * - Tier 2 (general_area / legacy_combined maxPerArea): default cap for every area.
+     * - Tier 3 (area_specific matching $areaId): overrides Tier 2 ONLY for $areaId; Tier 1 remains binding.
+     *
+     * Within each tier, date-bounded period rules take precedence over year-round default rules,
+     * and overlapping rules at the same precedence enforce the strictest (lowest) numeric cap.
+     *
+     * @param list<QuotaRuleDefinition> $rules
+     */
+    public function resolveCapsForDateAndArea(string $dateIso, ?AreaId $areaId, array $rules): ?ResolvedQuotaCaps
+    {
+        $facilityWinner = $this->resolveWinningTierCap(
+            dateIso: $dateIso,
+            rules: $rules,
+            matcher: static fn (QuotaRuleDefinition $rule): bool => in_array($rule->scope, [QuotaRuleDefinition::SCOPE_GLOBAL_FACILITY, QuotaRuleDefinition::SCOPE_LEGACY_COMBINED], true)
+                && $rule->maxPerFacility !== null,
+            capExtractor: static fn (QuotaRuleDefinition $rule): int => $rule->maxPerFacility ?? 0,
+        );
+
+        $specificAreaWinner = null;
+        if ($areaId !== null) {
+            $areaIdString = $areaId->toString();
+            $specificAreaWinner = $this->resolveWinningTierCap(
+                dateIso: $dateIso,
+                rules: $rules,
+                matcher: static fn (QuotaRuleDefinition $rule): bool => $rule->scope === QuotaRuleDefinition::SCOPE_AREA_SPECIFIC
+                    && $rule->targetAreaId === $areaIdString
+                    && $rule->maxPerArea !== null,
+                capExtractor: static fn (QuotaRuleDefinition $rule): int => $rule->maxPerArea ?? 0,
+            );
+        }
+
+        $areaWinner = $specificAreaWinner;
+        $isAreaSpecificOverride = $specificAreaWinner !== null;
+
+        if ($areaWinner === null) {
+            $generalAreaWinner = $this->resolveWinningTierCap(
+                dateIso: $dateIso,
+                rules: $rules,
+                matcher: static fn (QuotaRuleDefinition $rule): bool => in_array($rule->scope, [QuotaRuleDefinition::SCOPE_GENERAL_AREA, QuotaRuleDefinition::SCOPE_LEGACY_COMBINED], true)
+                    && $rule->targetAreaId === null
+                    && $rule->maxPerArea !== null,
+                capExtractor: static fn (QuotaRuleDefinition $rule): int => $rule->maxPerArea ?? 0,
+            );
+            if ($generalAreaWinner !== null) {
+                $areaWinner = $generalAreaWinner;
+            }
+        }
+
+        if ($facilityWinner === null && $areaWinner === null) {
+            return null;
+        }
+
+        $starts = array_values(array_filter(
+            [$facilityWinner['startDateIso'] ?? null, $areaWinner['startDateIso'] ?? null],
+            static fn (?string $d): bool => $d !== null,
+        ));
+        $ends = array_values(array_filter(
+            [$facilityWinner['endDateIso'] ?? null, $areaWinner['endDateIso'] ?? null],
+            static fn (?string $d): bool => $d !== null,
+        ));
+
+        return new ResolvedQuotaCaps(
+            facilityRuleName: $facilityWinner['name'] ?? null,
+            facilityMaxAllowed: $facilityWinner['cap'] ?? null,
+            areaRuleName: $areaWinner['name'] ?? null,
+            areaMaxAllowed: $areaWinner['cap'] ?? null,
+            isAreaSpecificOverride: $isAreaSpecificOverride,
+            startDateIso: $starts !== [] ? max($starts) : null,
+            endDateIso: $ends !== [] ? min($ends) : null,
+        );
+    }
+
+    /**
+     * @param list<QuotaRuleDefinition>           $rules
+     * @param callable(QuotaRuleDefinition): bool $matcher
+     * @param callable(QuotaRuleDefinition): int  $capExtractor
+     *
+     * @return ?array{cap: int, name: string, startDateIso: ?string, endDateIso: ?string}
+     */
+    private function resolveWinningTierCap(
+        string $dateIso,
+        array $rules,
+        callable $matcher,
+        callable $capExtractor,
+    ): ?array {
+        $matchingSpecific = [];
+        $matchingDefaults = [];
+
+        foreach ($rules as $rule) {
+            if (!$rule->appliesToDate($dateIso) || !$matcher($rule)) {
+                continue;
+            }
+
+            if ($rule->isDefaultRule()) {
+                $matchingDefaults[] = $rule;
+            } else {
+                $matchingSpecific[] = $rule;
+            }
+        }
+
+        $tierRules = $matchingSpecific !== [] ? $matchingSpecific : $matchingDefaults;
+        if ($tierRules === []) {
+            return null;
+        }
+
+        usort(
+            $tierRules,
+            static fn (QuotaRuleDefinition $left, QuotaRuleDefinition $right): int => [$capExtractor($left), $left->id]
+                <=> [$capExtractor($right), $right->id],
+        );
+
+        $minCap = min(array_map($capExtractor, $tierRules));
+        $names = array_values(array_unique(array_map(static fn (QuotaRuleDefinition $r): string => $r->name, $tierRules)));
+
+        $startDateIso = null;
+        $endDateIso = null;
+        if ($matchingSpecific !== []) {
+            $starts = array_values(array_filter(
+                array_map(static fn (QuotaRuleDefinition $r): ?string => $r->startDateIso, $tierRules),
+                static fn (?string $d): bool => $d !== null,
+            ));
+            $ends = array_values(array_filter(
+                array_map(static fn (QuotaRuleDefinition $r): ?string => $r->endDateIso, $tierRules),
+                static fn (?string $d): bool => $d !== null,
+            ));
+            $startDateIso = $starts !== [] ? max($starts) : null;
+            $endDateIso = $ends !== [] ? min($ends) : null;
+        }
+
+        return [
+            'cap' => $minCap,
+            'name' => implode(' / ', $names),
+            'startDateIso' => $startDateIso,
+            'endDateIso' => $endDateIso,
+        ];
+    }
+
+    /**
+     * Legacy helper preserved for combined rule lookups (Phase 29D S3-13 compatibility).
      *
      * @param list<QuotaRuleDefinition> $rules
      */
@@ -409,7 +585,7 @@ final readonly class AbsenceQuotaEvaluator
         $matchingDefaults = [];
 
         foreach ($rules as $rule) {
-            if (!$rule->appliesToDate($dateIso)) {
+            if (!$rule->appliesToDate($dateIso) || $rule->maxPerArea === null || $rule->maxPerFacility === null) {
                 continue;
             }
 
@@ -435,8 +611,8 @@ final readonly class AbsenceQuotaEvaluator
                 <=> [$right->maxPerFacility, $right->maxPerArea, $right->id],
         );
 
-        $minArea = min(array_map(static fn (QuotaRuleDefinition $r): int => $r->maxPerArea, $tierRules));
-        $minFacility = min(array_map(static fn (QuotaRuleDefinition $r): int => $r->maxPerFacility, $tierRules));
+        $minArea = min(array_map(static fn (QuotaRuleDefinition $r): int => $r->maxPerArea ?? 0, $tierRules));
+        $minFacility = min(array_map(static fn (QuotaRuleDefinition $r): int => $r->maxPerFacility ?? 0, $tierRules));
         $names = array_values(array_unique(array_map(static fn (QuotaRuleDefinition $r): string => $r->name, $tierRules)));
 
         $startDateIso = null;
@@ -685,6 +861,7 @@ final readonly class AbsenceQuotaEvaluator
             $areaName = $areaIdStr !== null ? ($areasById[$areaIdStr] ?? null) : null;
             [$category, $shortCode] = $this->classifyRequestType($req->type, $req->customCode);
             $isPending = $status === AbsenceRequestStatus::Pending;
+            $isQuotaRelevant = !$req->type->isHourly();
 
             foreach ($slots as $slot) {
                 $slotDate = WorkdayRangeExpander::parseIsoDate($slot->dateIso, 'Datum');
@@ -693,7 +870,9 @@ final readonly class AbsenceQuotaEvaluator
                 }
 
                 if ($isPending) {
-                    $facilityPendingQuotaByDate[$slot->dateIso][$staffKey] = $staff->areaId;
+                    if ($isQuotaRelevant) {
+                        $facilityPendingQuotaByDate[$slot->dateIso][$staffKey] = $staff->areaId;
+                    }
                     if ($visible) {
                         $visiblePendingByDate[$slot->dateIso][$staffKey] = new AnnualCalendarAbsenceEntry(
                             staffId: $staffKey,
@@ -705,7 +884,7 @@ final readonly class AbsenceQuotaEvaluator
                             shortCode: $shortCode,
                             isPending: true,
                             isSick: false,
-                            isQuotaRelevant: true,
+                            isQuotaRelevant: $isQuotaRelevant,
                             recordedByManagement: $req->recordedByManagement,
                             confirmationStatus: $req->employeeConfirmationStatus->value,
                             confirmationLabel: $req->employeeConfirmationStatus->label(),
@@ -714,7 +893,9 @@ final readonly class AbsenceQuotaEvaluator
                         );
                     }
                 } else {
-                    $facilityQuotaByDate[$slot->dateIso][$staffKey] = $staff->areaId;
+                    if ($isQuotaRelevant) {
+                        $facilityQuotaByDate[$slot->dateIso][$staffKey] = $staff->areaId;
+                    }
                     if ($visible) {
                         $visibleApprovedByDate[$slot->dateIso][$staffKey] = new AnnualCalendarAbsenceEntry(
                             staffId: $staffKey,
@@ -726,7 +907,7 @@ final readonly class AbsenceQuotaEvaluator
                             shortCode: $shortCode,
                             isPending: false,
                             isSick: false,
-                            isQuotaRelevant: true,
+                            isQuotaRelevant: $isQuotaRelevant,
                             recordedByManagement: $req->recordedByManagement,
                             confirmationStatus: $req->employeeConfirmationStatus->value,
                             confirmationLabel: $req->employeeConfirmationStatus->label(),
@@ -907,100 +1088,147 @@ final readonly class AbsenceQuotaEvaluator
                     ],
                 );
 
-                // Quota rule evaluation for this date
-                $activeRule = $this->resolveActiveRuleForDate($dateIso, $rules);
+                // 3-tier quota rule evaluation for this date
+                $globalFacilityCaps = $this->resolveCapsForDateAndArea($dateIso, null, $rules);
+                $facilityMaxAllowed = $globalFacilityCaps?->facilityMaxAllowed;
+                $facilityRuleName = $globalFacilityCaps?->facilityRuleName;
                 $ruleStatus = null;
 
-                if ($activeRule !== null) {
-                    $facilityDateOcc = $facilityQuotaByDate[$dateIso] ?? [];
-                    $facilityDatePending = $facilityPendingQuotaByDate[$dateIso] ?? [];
-                    $facilityCurrent = count($facilityDateOcc);
-                    $facilityPending = count($facilityDatePending);
+                $facilityDateOcc = $facilityQuotaByDate[$dateIso] ?? [];
+                $facilityDatePending = $facilityPendingQuotaByDate[$dateIso] ?? [];
+                $facilityCurrent = count($facilityDateOcc);
+                $facilityPending = count($facilityDatePending);
 
-                    // Area counts (respecting $selectedAreaId and $allowedAreaIds)
-                    $areaCurrent = 0;
-                    $areaPending = 0;
-                    $resolvedAreaName = null;
+                $areaCurrent = 0;
+                $areaPending = 0;
+                $areaMaxAllowed = null;
+                $areaRuleName = null;
+                $isAreaSpecificOverride = false;
+                $resolvedAreaName = null;
+                $isAreaReached = false;
+                $isAreaTight = false;
 
-                    if ($selectedAreaId !== null) {
-                        $selectedKey = $selectedAreaId->toString();
-                        $resolvedAreaName = $areasById[$selectedKey] ?? 'Bereich';
-                        foreach ($facilityDateOcc as $occAreaId) {
-                            if ($occAreaId !== null && $occAreaId->equals($selectedAreaId)) {
-                                ++$areaCurrent;
-                            }
+                if ($selectedAreaId !== null) {
+                    $selectedKey = $selectedAreaId->toString();
+                    $areaCaps = $this->resolveCapsForDateAndArea($dateIso, $selectedAreaId, $rules);
+                    $areaMaxAllowed = $areaCaps?->areaMaxAllowed;
+                    $areaRuleName = $areaCaps?->areaRuleName;
+                    $isAreaSpecificOverride = $areaCaps !== null && $areaCaps->isAreaSpecificOverride;
+                    $resolvedAreaName = $areaMaxAllowed !== null ? ($areasById[$selectedKey] ?? 'Bereich') : null;
+                    foreach ($facilityDateOcc as $occAreaId) {
+                        if ($occAreaId !== null && $occAreaId->equals($selectedAreaId)) {
+                            ++$areaCurrent;
                         }
-                        foreach ($facilityDatePending as $pendAreaId) {
-                            if ($pendAreaId !== null && $pendAreaId->equals($selectedAreaId)) {
-                                ++$areaPending;
-                            }
+                    }
+                    foreach ($facilityDatePending as $pendAreaId) {
+                        if ($pendAreaId !== null && $pendAreaId->equals($selectedAreaId)) {
+                            ++$areaPending;
                         }
-                    } else {
-                        /** @var array<string, int> $occByArea */
-                        $occByArea = [];
-                        /** @var array<string, int> $pendByArea */
-                        $pendByArea = [];
-                        foreach ($areasById as $aId => $aName) {
-                            if ($isAreaAllowed(AreaId::fromString($aId))) {
-                                $occByArea[$aId] = 0;
-                                $pendByArea[$aId] = 0;
-                            }
+                    }
+                    if ($areaMaxAllowed !== null) {
+                        $isAreaReached = $this->isQuotaReached($areaCurrent, $areaMaxAllowed);
+                        $isAreaTight = !$isAreaReached && $this->isQuotaTight($areaCurrent, $areaPending, $areaMaxAllowed);
+                    }
+                } else {
+                    /** @var array<string, int> $occByArea */
+                    $occByArea = [];
+                    /** @var array<string, int> $pendByArea */
+                    $pendByArea = [];
+                    foreach ($areasById as $aId => $aName) {
+                        if ($isAreaAllowed(AreaId::fromString($aId))) {
+                            $occByArea[$aId] = 0;
+                            $pendByArea[$aId] = 0;
                         }
-                        foreach ($facilityDateOcc as $occAreaId) {
-                            if ($occAreaId !== null && $isAreaAllowed($occAreaId)) {
-                                $k = $occAreaId->toString();
-                                $occByArea[$k] = ($occByArea[$k] ?? 0) + 1;
-                            }
+                    }
+                    foreach ($facilityDateOcc as $occAreaId) {
+                        if ($occAreaId !== null && $isAreaAllowed($occAreaId)) {
+                            $k = $occAreaId->toString();
+                            $occByArea[$k] = ($occByArea[$k] ?? 0) + 1;
                         }
-                        foreach ($facilityDatePending as $pendAreaId) {
-                            if ($pendAreaId !== null && $isAreaAllowed($pendAreaId)) {
-                                $k = $pendAreaId->toString();
-                                $pendByArea[$k] = ($pendByArea[$k] ?? 0) + 1;
-                            }
-                        }
-
-                        $worstAreaId = null;
-                        foreach ($occByArea as $aId => $cnt) {
-                            $pCnt = $pendByArea[$aId] ?? 0;
-                            if ($worstAreaId === null) {
-                                $worstAreaId = $aId;
-                                $areaCurrent = $cnt;
-                                $areaPending = $pCnt;
-                                continue;
-                            }
-                            if (
-                                $cnt > $areaCurrent
-                                || ($cnt === $areaCurrent && ($cnt + $pCnt) > ($areaCurrent + $areaPending))
-                                || ($cnt === $areaCurrent && ($cnt + $pCnt) === ($areaCurrent + $areaPending) && strcmp($areasById[$aId] ?? $aId, $areasById[$worstAreaId] ?? $worstAreaId) < 0)
-                            ) {
-                                $worstAreaId = $aId;
-                                $areaCurrent = $cnt;
-                                $areaPending = $pCnt;
-                            }
-                        }
-                        if ($worstAreaId !== null) {
-                            $resolvedAreaName = $areasById[$worstAreaId] ?? 'Bereich';
+                    }
+                    foreach ($facilityDatePending as $pendAreaId) {
+                        if ($pendAreaId !== null && $isAreaAllowed($pendAreaId)) {
+                            $k = $pendAreaId->toString();
+                            $pendByArea[$k] = ($pendByArea[$k] ?? 0) + 1;
                         }
                     }
 
-                    $isAreaReached = $resolvedAreaName !== null && $this->isQuotaReached($areaCurrent, $activeRule->maxPerArea);
-                    $isAreaTight = $resolvedAreaName !== null && !$isAreaReached && $this->isQuotaTight($areaCurrent, $areaPending, $activeRule->maxPerArea);
-                    $isFacilityReached = $this->isQuotaReached($facilityCurrent, $activeRule->maxPerFacility);
-                    $isFacilityTight = !$isFacilityReached && $this->isQuotaTight($facilityCurrent, $facilityPending, $activeRule->maxPerFacility);
+                    $worstScore = null;
+                    foreach ($occByArea as $aId => $cnt) {
+                        $aCaps = $this->resolveCapsForDateAndArea($dateIso, AreaId::fromString($aId), $rules);
+                        $aMax = $aCaps?->areaMaxAllowed;
+                        if ($aMax === null) {
+                            continue;
+                        }
+                        $pCnt = $pendByArea[$aId] ?? 0;
+                        $aReached = $this->isQuotaReached($cnt, $aMax);
+                        $aTight = !$aReached && $this->isQuotaTight($cnt, $pCnt, $aMax);
+                        $ratio = $aMax <= 0 ? \PHP_FLOAT_MAX : (($cnt + $pCnt) / $aMax);
+                        $nameForSort = $areasById[$aId] ?? $aId;
+
+                        $candidateScore = [
+                            $aReached ? 1 : 0,
+                            $aTight ? 1 : 0,
+                            $ratio,
+                            $cnt,
+                            $pCnt,
+                            $nameForSort,
+                        ];
+
+                        $isBetter = $worstScore === null;
+                        if (!$isBetter) {
+                            for ($idx = 0; $idx < 5; ++$idx) {
+                                if ($candidateScore[$idx] !== $worstScore[$idx]) {
+                                    $isBetter = $candidateScore[$idx] > $worstScore[$idx];
+                                    break;
+                                }
+                            }
+                            if (!$isBetter && array_slice($candidateScore, 0, 5) === array_slice($worstScore, 0, 5)) {
+                                $isBetter = strcmp($nameForSort, $worstScore[5]) < 0;
+                            }
+                        }
+
+                        if ($isBetter) {
+                            $worstScore = $candidateScore;
+                            $resolvedAreaName = $nameForSort;
+                            $areaCurrent = $cnt;
+                            $areaPending = $pCnt;
+                            $areaMaxAllowed = $aMax;
+                            $areaRuleName = $aCaps->areaRuleName;
+                            $isAreaSpecificOverride = $aCaps->isAreaSpecificOverride;
+                            $isAreaReached = $aReached;
+                            $isAreaTight = $aTight;
+                        }
+                    }
+                }
+
+                if ($areaMaxAllowed !== null || $facilityMaxAllowed !== null) {
+                    $isFacilityReached = $facilityMaxAllowed !== null && $this->isQuotaReached($facilityCurrent, $facilityMaxAllowed);
+                    $isFacilityTight = $facilityMaxAllowed !== null && !$isFacilityReached && $this->isQuotaTight($facilityCurrent, $facilityPending, $facilityMaxAllowed);
+
+                    $combinedNames = [];
+                    foreach ([$areaRuleName, $facilityRuleName] as $namePart) {
+                        if ($namePart !== null && trim($namePart) !== '' && !in_array($namePart, $combinedNames, true)) {
+                            $combinedNames[] = $namePart;
+                        }
+                    }
 
                     $ruleStatus = new AnnualCalendarRuleStatus(
-                        ruleName: $activeRule->name,
-                        startDateIso: $activeRule->startDateIso,
-                        endDateIso: $activeRule->endDateIso,
+                        ruleName: implode(' / ', $combinedNames),
+                        startDateIso: $globalFacilityCaps?->startDateIso,
+                        endDateIso: $globalFacilityCaps?->endDateIso,
                         areaCurrentCount: $areaCurrent,
-                        areaMaxAllowed: $activeRule->maxPerArea,
+                        areaMaxAllowed: $areaMaxAllowed,
                         areaName: $resolvedAreaName,
                         isAreaReached: $isAreaReached,
                         isAreaTight: $isAreaTight,
                         facilityCurrentCount: $facilityCurrent,
-                        facilityMaxAllowed: $activeRule->maxPerFacility,
+                        facilityMaxAllowed: $facilityMaxAllowed,
                         isFacilityReached: $isFacilityReached,
                         isFacilityTight: $isFacilityTight,
+                        areaRuleName: $areaRuleName,
+                        facilityRuleName: $facilityRuleName,
+                        isAreaSpecificOverride: $isAreaSpecificOverride,
                     );
 
                     if ($isAreaReached || $isFacilityReached) {
@@ -1186,23 +1414,28 @@ final readonly class AbsenceQuotaEvaluator
         if ($rolling === RollingAccountType::Regeneration) {
             return ['category' => AnnualCalendarAbsenceEntry::CATEGORY_RT, 'label' => 'Regenerationstag (RT)', 'shortCode' => 'RT', 'isQuotaRelevant' => true];
         }
-        if ($this->isQuotaRelevantScheduleNote($note)) {
-            return ['category' => AnnualCalendarAbsenceEntry::CATEGORY_OVERTIME_REDUCTION, 'label' => 'Mehrzeitabbau', 'shortCode' => 'MZ', 'isQuotaRelevant' => true];
-        }
-        if ($catalog->annualCounterType($note) === AnnualCounterType::Bildungsurlaub) {
-            return ['category' => AnnualCalendarAbsenceEntry::CATEGORY_BU, 'label' => 'Bildungsurlaub (BU)', 'shortCode' => 'BU', 'isQuotaRelevant' => false];
-        }
-
-        foreach ($catalog->splitTokens($note) as $token) {
-            $customDef = $scheduleCatalog->matchCustomToken($token);
-            if ($customDef !== null && !in_array($customDef->effect, [ScheduleCodeEffect::HintOnly, ScheduleCodeEffect::NoBreakOverride], true)) {
-                return [
-                    'category' => AnnualCalendarAbsenceEntry::CATEGORY_CUSTOM,
-                    'label' => $customDef->fullName,
-                    'shortCode' => $customDef->code,
-                    'isQuotaRelevant' => false,
-                ];
+        if ($this->isQuotaRelevantScheduleNote($note, $catalog, $scheduleCatalog)) {
+            if ($catalog->annualCounterType($note) === AnnualCounterType::Bildungsurlaub) {
+                return ['category' => AnnualCalendarAbsenceEntry::CATEGORY_BU, 'label' => 'Bildungsurlaub (BU)', 'shortCode' => 'BU', 'isQuotaRelevant' => true];
             }
+
+            foreach ($catalog->splitTokens($note) as $token) {
+                $customDef = $scheduleCatalog->matchCustomToken($token);
+                if (
+                    $customDef !== null
+                    && !$catalog->isSickLeaveNote($token)
+                    && !in_array($customDef->effect, [ScheduleCodeEffect::HintOnly, ScheduleCodeEffect::NoBreakOverride], true)
+                ) {
+                    return [
+                        'category' => AnnualCalendarAbsenceEntry::CATEGORY_CUSTOM,
+                        'label' => $customDef->fullName,
+                        'shortCode' => $customDef->code,
+                        'isQuotaRelevant' => true,
+                    ];
+                }
+            }
+
+            return ['category' => AnnualCalendarAbsenceEntry::CATEGORY_OVERTIME_REDUCTION, 'label' => 'Mehrzeitabbau', 'shortCode' => 'MZ', 'isQuotaRelevant' => true];
         }
 
         return null;
@@ -1235,14 +1468,17 @@ final readonly class AbsenceQuotaEvaluator
         bool $canViewSensitive,
     ): string {
         if ($ruleStatus !== null && ($status === AnnualCalendarDay::STATUS_REACHED || $status === AnnualCalendarDay::STATUS_TIGHT || $quotaCount > 0)) {
-            if ($selectedAreaId !== null && $ruleStatus->areaName !== null) {
+            if ($selectedAreaId !== null && $ruleStatus->areaName !== null && $ruleStatus->areaMaxAllowed !== null) {
                 return sprintf('%d/%d', $ruleStatus->areaCurrentCount, $ruleStatus->areaMaxAllowed);
             }
-            if (($ruleStatus->isAreaReached || $ruleStatus->isAreaTight) && $ruleStatus->areaName !== null) {
+            if (($ruleStatus->isAreaReached || $ruleStatus->isAreaTight) && $ruleStatus->areaName !== null && $ruleStatus->areaMaxAllowed !== null) {
                 return sprintf('%d/%d', $ruleStatus->areaCurrentCount, $ruleStatus->areaMaxAllowed);
             }
-            if ($ruleStatus->isFacilityReached || $ruleStatus->isFacilityTight || $quotaCount > 0) {
+            if ($ruleStatus->facilityMaxAllowed !== null && ($ruleStatus->isFacilityReached || $ruleStatus->isFacilityTight || $quotaCount > 0)) {
                 return sprintf('%d/%d', $ruleStatus->facilityCurrentCount, $ruleStatus->facilityMaxAllowed);
+            }
+            if ($ruleStatus->areaName !== null && $ruleStatus->areaMaxAllowed !== null && $quotaCount > 0) {
+                return sprintf('%d/%d', $ruleStatus->areaCurrentCount, $ruleStatus->areaMaxAllowed);
             }
         }
 
@@ -1274,12 +1510,14 @@ final readonly class AbsenceQuotaEvaluator
         $parts = [sprintf('%s, %s', $weekdayShort, $dateGerman)];
 
         if ($ruleStatus !== null) {
-            if ($ruleStatus->areaName !== null) {
+            if ($ruleStatus->areaName !== null && $ruleStatus->areaMaxAllowed !== null) {
                 $areaSuffix = $ruleStatus->isAreaReached ? ' - Limit erreicht' : ($ruleStatus->isAreaTight ? ' - knapp' : '');
                 $parts[] = sprintf('Bereich %s: %d von %d%s', $ruleStatus->areaName, $ruleStatus->areaCurrentCount, $ruleStatus->areaMaxAllowed, $areaSuffix);
             }
-            $facSuffix = $ruleStatus->isFacilityReached ? ' - Limit erreicht' : ($ruleStatus->isFacilityTight ? ' - knapp' : '');
-            $parts[] = sprintf('Haus: %d von %d%s', $ruleStatus->facilityCurrentCount, $ruleStatus->facilityMaxAllowed, $facSuffix);
+            if ($ruleStatus->facilityMaxAllowed !== null) {
+                $facSuffix = $ruleStatus->isFacilityReached ? ' - Limit erreicht' : ($ruleStatus->isFacilityTight ? ' - knapp' : '');
+                $parts[] = sprintf('Haus: %d von %d%s', $ruleStatus->facilityCurrentCount, $ruleStatus->facilityMaxAllowed, $facSuffix);
+            }
         } elseif ($status === AnnualCalendarDay::STATUS_NONE) {
             $parts[] = 'Keine Abwesenheiten';
         }

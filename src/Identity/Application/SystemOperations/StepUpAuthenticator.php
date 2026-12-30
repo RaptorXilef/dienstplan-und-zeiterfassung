@@ -71,10 +71,10 @@ final readonly class StepUpAuthenticator
 
             try {
                 $secret = $this->secretCipher->decrypt($encryptedSecret);
-            } catch (SecretCipherException) {
+            } catch (SecretCipherException $e) {
                 $this->recordFailure($actor, $action, 'totp_decrypt_failed');
 
-                throw new StepUpAuthenticationException('Das gespeicherte TOTP-Secret konnte nicht entschlusselt werden.');
+                throw new StepUpAuthenticationException('Das gespeicherte TOTP-Secret konnte nicht entschlusselt werden.', previous: $e);
             }
 
             $matchedSlice = $this->totpService->verifyCode(

@@ -485,4 +485,29 @@ Phase 30B erweitert den Slice `AbsenceRequests` um zwei zentrale Workflows samt 
 
 ---
 
+## 11. Phase 30D: 3-stufige Kontingent-Hierarchie & einheitliche Ganztags-Abwesenheitsdeckung
+
+- **Multi-Plattform-Migration `migrations/Version20270111100000.php` (Option B, sauber statt Name-Encoding):**
+  - Erweitert `absence_quota_rules` idempotent fuer MariaDB/MySQL und SQLite (inkl. `__temp__`-Rebuild im `down()`):
+    - `scope VARCHAR(24) NOT NULL DEFAULT 'legacy_combined'`
+    - `target_area_id VARCHAR(36) NULL`
+    - `max_per_area` und `max_per_facility` auf `NULL`bar (`INT DEFAULT NULL` / `INTEGER DEFAULT NULL`)
+    - Index `idx_absence_quota_facility_scope_area (facility_id, scope, target_area_id)`
+  - Bestehende Zeilen bleiben vollstaendig als `legacy_combined` mit beiden numerischen Obergrenzen erhalten (0 Datenverlust). `DoctrineAbsenceRequestsExportProvider` exportiert `scope` und `target_area_id` zusaetzlich in die AES-256-ZIP-Exporte.
+- **Abwaertskompatibles Domain-Modell (`QuotaRuleDefinition`, `ResolvedQuotaCaps`, `QuotaDayEvaluation`, `AnnualCalendarRuleStatus`):**
+  - Vier Scopes: `SCOPE_GLOBAL_FACILITY` (`global_facility`: nur `maxPerFacility`, `targetAreaId = null`), `SCOPE_GENERAL_AREA` (`general_area`: nur `maxPerArea`, `targetAreaId = null`), `SCOPE_AREA_SPECIFIC` (`area_specific`: `maxPerArea` + Pflicht-`targetAreaId`), `SCOPE_LEGACY_COMBINED` (`legacy_combined`: beide Limits, `targetAreaId = null`). `AbsenceQuotaRuleEntity::update()` delegiert die Invariantenpruefung direkt an `QuotaRuleDefinition`.
+  - `QuotaDayEvaluation` und `AnnualCalendarRuleStatus` fuehren `areaRuleName`, `facilityRuleName`, `isAreaSpecificOverride`/`isAreaOverride` sowie nullable `?int $areaMaxAllowed` / `?int $facilityMaxAllowed` (inkl. nullable `areaRemainingSlots()` / `facilityRemainingSlots()`).
+- **Deterministische 3-Ebenen-Aufloesung (`AbsenceQuotaEvaluator::resolveCapsForDateAndArea()`):**
+  1. **Stufe 1 (Haus-Obergrenze):** Aktive Regeln mit `scope in [global_facility, legacy_combined]` und `maxPerFacility !== null`. Zeitraumregeln schlagen ganzjaehrige Standardregeln; innerhalb der gewinnenden Ebene gilt `min(maxPerFacility)` (Tie-Break per `id`). Stufe 1 wird **niemals** durch Stufe 2 oder 3 gelockert.
+  2. **Stufe 2 (Allgemein pro Bereich):** Aktive Regeln mit `scope in [general_area, legacy_combined]`, `targetAreaId === null` und `maxPerArea !== null` (`date_range` vor `default`, `min`).
+  3. **Stufe 3 (Bereichsspezifische Ausnahme):** Aktive Regeln mit `scope === area_specific`, `targetAreaId === $areaId` und `maxPerArea !== null` (`date_range` vor `default`, `min`). Verdraengt Stufe 2 **nur** fuer den Ziel-Bereich.
+  - `resolveActiveRuleForDate()` bleibt unveraendert fuer Legacy-/S3-13-Kompatibilitaet erhalten (`Phase29DEngineRulesSwapsUnitTest`).
+  - `buildManagementAnnualCalendar()` bewertet ohne Bereichsfilter jeden erlaubten Bereich gegen seine **eigene** aufgeloeste Stufe-3/2-Obergrenze (Ranking: `isReached` > `isTight` > Auslastungsquote > `count` > `pending` > Bereichsname) und kombiniert dies unabhaengig mit der globalen Stufe-1-Hausgrenze. `BuildAnnualAbsenceCalendarHandler` liefert `areaRuleName`, `facilityRuleName` und `isAreaSpecificOverride` im `ruleStatus`-JSON.
+- **Einheitliche Ganztags-Abwesenheitsdeckung (`isQuotaRelevantScheduleNote()`, `extractScheduleAbsences()`, `classifyScheduleNote()`, `WorkspaceAbsenceSupport::collectOccupiedAbsences()`):**
+  - Zaehlt `Urlaub` (`U`), `AZV`, `RT`, ganztaegigen `Mehrzeitabbau` (`mehrzeit`/`ueberstunden`/`ues`), **`BU` (`Bildungsurlaub`)** sowie benutzerdefinierte ganztaegige nicht-krankheitsbedingte Schedule-Codes (ohne `HintOnly`/`NoBreakOverride`) konsistent ueber Antragspruefung, Direkteintragung und Jahreskalender (`extractScheduleAbsences()` nutzt den jeweiligen Snapshot-Katalog bzw. optional `$effectiveScheduleCodeCatalog`).
+  - Schliesst stundenweisen Mehrzeitabbau (`$req->type->isHourly()` / `$request->getType()->isHourly()`), Krankmeldungen, Feiertage und `Frei` aus den Kontingentzaehlern aus (stundenweise Antraege bleiben im Jahreskalender weiterhin sichtbar, jedoch mit `isQuotaRelevant: false`).
+- **Hub- & Verwaltungs-Integration:** `ManageAbsenceQuotaRuleHandler` validiert `scope` und prueft bei `area_specific` die Einrichtungszugehoerigkeit von `targetAreaId` ueber `FacilityDirectoryInterface::findAreasByFacilityId()`. `LoadAbsenceRequestsHubHandler` befuellt `QuotaRuleItemView` (`scope`, `targetAreaId`, `targetAreaName`, `tierLabel`) und `annualCalendarAreas` fuer `?tab=quotas` aus dem bereits geladenen `$areaNamesById` (+0 SQL-Queries, `NPlusOneQueryGuardTest` 12/12 OK).
+
+---
+
 **Zurueck:** [01 - Architektur & Vertical Slices](01-architektur-und-slices.md) | **Weiter:** [03 - Sicherheit, Authentifizierung & Verschluesselung](03-sicherheit-authentifizierung-und-verschluesselung.md)

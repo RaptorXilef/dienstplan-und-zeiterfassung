@@ -109,6 +109,7 @@ final readonly class WorkspaceAbsenceSupport
         string $toDateIso,
         array $snapshotsByYear,
         array $facilityDayNoticesByYearWeek,
+        ?ScheduleCodeCatalog $effectiveScheduleCodeCatalog = null,
     ): array {
         /** @var array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff */
         $outgoingSecondmentsByStaff = [];
@@ -118,7 +119,11 @@ final readonly class WorkspaceAbsenceSupport
             }
         }
 
-        $occupied = $this->quotaEvaluator->extractScheduleAbsences($snapshotsByYear, $outgoingSecondmentsByStaff);
+        $occupied = $this->quotaEvaluator->extractScheduleAbsences(
+            $snapshotsByYear,
+            $outgoingSecondmentsByStaff,
+            $effectiveScheduleCodeCatalog,
+        );
 
         /** @var array<string, StaffMemberRecord> $staffById */
         $staffById = [];
@@ -133,6 +138,10 @@ final readonly class WorkspaceAbsenceSupport
         $approvedRequests = $this->absenceRequestRepository->findApprovedOverlappingRange($facilityId, $fromDate, $toDate);
 
         foreach ($approvedRequests as $request) {
+            if ($request->getType()->isHourly()) {
+                continue;
+            }
+
             $staffKey = $request->getStaffIdString();
             $staff = $staffById[$staffKey] ?? null;
             if ($staff !== null && !$staff->isActive) {

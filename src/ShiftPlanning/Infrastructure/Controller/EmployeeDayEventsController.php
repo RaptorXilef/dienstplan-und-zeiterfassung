@@ -47,8 +47,8 @@ final class EmployeeDayEventsController extends AbstractController
 
         try {
             $view = $this->service->loadView($parsedFacilityId, $actor, $requestedYear, $requestedWeek, $requestedWeekend);
-        } catch (ScheduleFacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleFacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (ScheduleAccessDeniedException $exception) {
             throw new AccessDeniedHttpException($exception->getMessage(), $exception);
         }
@@ -108,8 +108,8 @@ final class EmployeeDayEventsController extends AbstractController
             }
 
             return $this->redirectToRoute('app_schedule_my_events', $redirectParams);
-        } catch (ScheduleFacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleFacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (ScheduleAccessDeniedException $exception) {
             throw new AccessDeniedHttpException($exception->getMessage(), $exception);
         } catch (ScheduleInputValidationException $exception) {
@@ -165,8 +165,8 @@ final class EmployeeDayEventsController extends AbstractController
             }
 
             return $this->redirectToRoute('app_schedule_my_events', $redirectParams);
-        } catch (ScheduleFacilityNotFoundException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleFacilityNotFoundException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         } catch (ScheduleAccessDeniedException $exception) {
             throw new AccessDeniedHttpException($exception->getMessage(), $exception);
         } catch (ScheduleInputValidationException $exception) {
@@ -189,8 +189,8 @@ final class EmployeeDayEventsController extends AbstractController
     {
         try {
             return FacilityId::fromString($raw);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.', previous: $e);
         }
     }
 }

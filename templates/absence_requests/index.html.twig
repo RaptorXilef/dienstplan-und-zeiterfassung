@@ -1370,7 +1370,7 @@
             <section class="card" aria-labelledby="ar-quota-form-title">
                 <h2 id="ar-quota-form-title" data-quota-form-title>Abwesenheits-Kontingent anlegen</h2>
                 <p class="text-muted">
-                    Definieren Sie maximale gleichzeitige Abwesenheiten (Urlaub, AZV, RT, Mehrzeitabbau) fuer Standardzeiten oder Ferienzeitraeume.
+                    Definieren Sie maximale gleichzeitige Ganztags-Abwesenheiten (Urlaub, AZV, RT, BU, ganztaegiger Mehrzeitabbau sowie eigene Ganztags-Abwesenheitscodes; ausgenommen Krank, Feiertage, Frei und stundenweiser Mehrzeitabbau). Stufe 1 (Global) bildet stets die verbindliche Haus-Obergrenze.
                 </p>
                 <form
                     method="post"
@@ -1383,11 +1383,41 @@
 
                     <div class="form-field">
                         <label for="quota-name">Regelname</label>
-                        <input id="quota-name" name="name" type="text" required maxlength="120" placeholder="z. B. Sommerferien oder Standard">
+                        <input id="quota-name" name="name" type="text" required maxlength="120" placeholder="z. B. Sommerferien, Haus-Limit oder Bereich Nord Oktober">
                     </div>
 
                     <fieldset class="ar-quota-scope-group">
-                        <legend class="form-label">Geltungsbereich</legend>
+                        <legend class="form-label">Regel-Ebene (3-stufige Hierarchie)</legend>
+                        <label class="ar-quota-scope-option">
+                            <input type="radio" name="rule_scope" value="global_facility" checked data-quota-tier-radio>
+                            <span><strong>Stufe 1: Global (Gesamtes Haus)</strong> - verbindliche Obergrenze fuer alle Bereiche</span>
+                        </label>
+                        <label class="ar-quota-scope-option">
+                            <input type="radio" name="rule_scope" value="general_area" data-quota-tier-radio>
+                            <span><strong>Stufe 2: Allgemein pro Bereich</strong> - Standardgrenze fuer jeden einzelnen Bereich</span>
+                        </label>
+                        <label class="ar-quota-scope-option">
+                            <input type="radio" name="rule_scope" value="area_specific" data-quota-tier-radio>
+                            <span><strong>Stufe 3: Bereichsspezifische Ausnahme</strong> - ueberschreibt Stufe 2 nur fuer den gewaehlten Bereich (Stufe 1 bleibt verbindlich)</span>
+                        </label>
+                        <label class="ar-quota-scope-option" data-quota-legacy-radio-wrap hidden>
+                            <input type="radio" name="rule_scope" value="legacy_combined" disabled data-quota-tier-radio>
+                            <span><strong>Kombi (Bestandsregel)</strong> - setzt Bereichs- und Haus-Grenze gemeinsam</span>
+                        </label>
+                    </fieldset>
+
+                    <div class="form-field" data-quota-target-area-wrap hidden>
+                        <label for="quota-target-area">Ziel-Bereich</label>
+                        <select id="quota-target-area" name="target_area_id" disabled>
+                            <option value="">Bitte Bereich waehlen</option>
+                            {% for area in hub.annualCalendarAreas %}
+                                <option value="{{ area.id }}">{{ area.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <fieldset class="ar-quota-scope-group">
+                        <legend class="form-label">Geltungszeitraum</legend>
                         <label class="ar-quota-scope-option">
                             <input type="radio" name="quota_scope_mode" value="default" checked data-quota-scope-radio>
                             <span>Ganzjaehrige Standardregel</span>
@@ -1401,20 +1431,20 @@
                     <div class="form-row" data-quota-period-fields hidden>
                         <div class="form-field">
                             <label for="quota-start-date">Von</label>
-                            <input id="quota-start-date" name="start_date" type="date">
+                            <input id="quota-start-date" name="start_date" type="date" disabled>
                         </div>
                         <div class="form-field">
                             <label for="quota-end-date">Bis</label>
-                            <input id="quota-end-date" name="end_date" type="date">
+                            <input id="quota-end-date" name="end_date" type="date" disabled>
                         </div>
                     </div>
 
                     <div class="form-row">
-                        <div class="form-field">
+                        <div class="form-field" data-quota-max-area-wrap hidden>
                             <label for="quota-max-area">Max. gleichzeitig pro Bereich</label>
-                            <input id="quota-max-area" name="max_per_area" type="number" min="0" max="100" required value="2">
+                            <input id="quota-max-area" name="max_per_area" type="number" min="0" max="100" value="2" disabled>
                         </div>
-                        <div class="form-field">
+                        <div class="form-field" data-quota-max-facility-wrap>
                             <label for="quota-max-facility">Max. gleichzeitig im gesamten Haus</label>
                             <input id="quota-max-facility" name="max_per_facility" type="number" min="0" max="200" required value="4">
                         </div>
@@ -1442,8 +1472,9 @@
                             <thead>
                                 <tr>
                                     <th scope="col">Name</th>
+                                    <th scope="col">Stufe / Ebene</th>
                                     <th scope="col">Zeitraum</th>
-                                    <th scope="col">Bereich / Haus</th>
+                                    <th scope="col">Obergrenze</th>
                                     <th scope="col">Status</th>
                                     <th scope="col">Aktion</th>
                                 </tr>
@@ -1452,8 +1483,29 @@
                                 {% for rule in hub.quotaRules %}
                                     <tr>
                                         <td><strong>{{ rule.name }}</strong></td>
+                                        <td>
+                                            {% if rule.scope == 'global_facility' %}
+                                                <span class="badge badge-info">{{ rule.tierLabel }}</span>
+                                            {% elseif rule.scope == 'area_specific' %}
+                                                <span class="badge badge-warning">{{ rule.tierLabel }}{% if rule.targetAreaName %}: {{ rule.targetAreaName }}{% endif %}</span>
+                                            {% elseif rule.scope == 'general_area' %}
+                                                <span class="badge badge-muted">{{ rule.tierLabel }}</span>
+                                            {% else %}
+                                                <span class="badge badge-muted">{{ rule.tierLabel }}</span>
+                                            {% endif %}
+                                        </td>
                                         <td class="tabular-nums">{{ rule.periodLabel }}</td>
-                                        <td class="tabular-nums">max. {{ rule.maxPerArea }} / Bereich, max. {{ rule.maxPerFacility }} / Haus</td>
+                                        <td class="tabular-nums">
+                                            {% if rule.scope == 'global_facility' %}
+                                                max. {{ rule.maxPerFacility }} / Haus
+                                            {% elseif rule.scope == 'general_area' %}
+                                                max. {{ rule.maxPerArea }} / Bereich
+                                            {% elseif rule.scope == 'area_specific' %}
+                                                max. {{ rule.maxPerArea }} in {{ rule.targetAreaName ?? 'Bereich' }}
+                                            {% else %}
+                                                max. {{ rule.maxPerArea }} / Bereich, max. {{ rule.maxPerFacility }} / Haus
+                                            {% endif %}
+                                        </td>
                                         <td>
                                             {% if rule.isActive %}
                                                 <span class="badge badge-success-soft">Aktiv</span>
@@ -1469,10 +1521,12 @@
                                                     data-quota-edit-trigger
                                                     data-rule-id="{{ rule.id }}"
                                                     data-rule-name="{{ rule.name }}"
+                                                    data-rule-scope="{{ rule.scope }}"
+                                                    data-rule-target-area-id="{{ rule.targetAreaId ?? '' }}"
                                                     data-rule-start="{{ rule.startDateIso ?? '' }}"
                                                     data-rule-end="{{ rule.endDateIso ?? '' }}"
-                                                    data-rule-max-area="{{ rule.maxPerArea }}"
-                                                    data-rule-max-facility="{{ rule.maxPerFacility }}"
+                                                    data-rule-max-area="{{ rule.maxPerArea ?? '' }}"
+                                                    data-rule-max-facility="{{ rule.maxPerFacility ?? '' }}"
                                                     data-rule-active="{{ rule.isActive ? '1' : '0' }}"
                                                 >Bearbeiten</button>
                                                 <button

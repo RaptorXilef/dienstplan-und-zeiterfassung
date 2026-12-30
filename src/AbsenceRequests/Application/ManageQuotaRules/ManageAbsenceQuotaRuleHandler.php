@@ -9,8 +9,10 @@ use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
 use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
 use App\AbsenceRequests\Application\Port\AbsenceQuotaRuleRepositoryInterface;
 use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
+use App\AbsenceRequests\Domain\QuotaRuleDefinition;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceQuotaRuleEntity;
+use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
@@ -39,6 +41,39 @@ final readonly class ManageAbsenceQuotaRuleHandler
 
         $trimmedStart = $command->startDateIso !== null ? trim($command->startDateIso) : '';
         $trimmedEnd = $command->endDateIso !== null ? trim($command->endDateIso) : '';
+        $scope = trim($command->scope);
+        $targetAreaId = $command->targetAreaId !== null && trim($command->targetAreaId) !== ''
+            ? trim($command->targetAreaId)
+            : null;
+
+        if (!in_array($scope, QuotaRuleDefinition::ALL_SCOPES, true)) {
+            throw new AbsenceRequestsValidationException('Ungueltige Kontingent-Regel-Ebene.');
+        }
+
+        if ($scope === QuotaRuleDefinition::SCOPE_AREA_SPECIFIC) {
+            if ($targetAreaId === null) {
+                throw new AbsenceRequestsValidationException('Fuer eine bereichsspezifische Ausnahme muss ein Bereich ausgewaehlt werden.');
+            }
+            $validAreaIds = array_map(
+                static fn (FacilityAreaSummary $area): string => $area->id->toString(),
+                $this->facilityDirectory->findAreasByFacilityId($command->facilityId),
+            );
+            if (!in_array($targetAreaId, $validAreaIds, true)) {
+                throw new AbsenceRequestsValidationException('Der ausgewaehlte Bereich gehoert nicht zu dieser Einrichtung.');
+            }
+        } else {
+            $targetAreaId = null;
+        }
+
+        $maxPerArea = match ($scope) {
+            QuotaRuleDefinition::SCOPE_GLOBAL_FACILITY => null,
+            default => $command->maxPerArea,
+        };
+        $maxPerFacility = match ($scope) {
+            QuotaRuleDefinition::SCOPE_GENERAL_AREA,
+            QuotaRuleDefinition::SCOPE_AREA_SPECIFIC => null,
+            default => $command->maxPerFacility,
+        };
 
         $startDate = null;
         $endDate = null;
@@ -62,9 +97,11 @@ final readonly class ManageAbsenceQuotaRuleHandler
                     name: $command->name,
                     startDate: $startDate,
                     endDate: $endDate,
-                    maxPerArea: $command->maxPerArea,
-                    maxPerFacility: $command->maxPerFacility,
+                    maxPerArea: $maxPerArea,
+                    maxPerFacility: $maxPerFacility,
                     isActive: $command->isActive,
+                    scope: $scope,
+                    targetAreaId: $targetAreaId,
                 );
             } else {
                 $rule = new AbsenceQuotaRuleEntity(
@@ -73,10 +110,12 @@ final readonly class ManageAbsenceQuotaRuleHandler
                     name: $command->name,
                     startDate: $startDate,
                     endDate: $endDate,
-                    maxPerArea: $command->maxPerArea,
-                    maxPerFacility: $command->maxPerFacility,
+                    maxPerArea: $maxPerArea,
+                    maxPerFacility: $maxPerFacility,
                     isActive: $command->isActive,
                     createdAt: $this->clock->now(),
+                    scope: $scope,
+                    targetAreaId: $targetAreaId,
                 );
             }
         } catch (\InvalidArgumentException $exception) {

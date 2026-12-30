@@ -653,8 +653,8 @@ final class AutoScheduleController extends AbstractController
 
             try {
                 $decoded = json_decode($rawJson, true, 16, JSON_THROW_ON_ERROR);
-            } catch (\JsonException) {
-                throw new \InvalidArgumentException('Fairness-Schichtgrenzen enthalten ungueltige JSON-Daten.');
+            } catch (\JsonException $e) {
+                throw new \InvalidArgumentException('Fairness-Schichtgrenzen enthalten ungueltige JSON-Daten.', previous: $e);
             }
 
             if (!is_array($decoded)) {
@@ -744,8 +744,8 @@ final class AutoScheduleController extends AbstractController
     {
         try {
             return FacilityId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.', previous: $e);
         }
     }
 

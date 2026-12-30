@@ -214,6 +214,8 @@ final readonly class DoctrineAbsenceRequestsExportProvider implements AbsenceReq
                 $quotaRules[] = [
                     'id' => $rule->getId(),
                     'name' => $rule->getName(),
+                    'scope' => $rule->getScope(),
+                    'target_area_id' => $rule->getTargetAreaId(),
                     'start_date' => $rule->getStartDateIso(),
                     'end_date' => $rule->getEndDateIso(),
                     'is_default_rule' => $rule->isDefaultRule(),

@@ -92,9 +92,6 @@
                         {% if perms.manageSettings %}
                             <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facility.idString}) }}">Einstellungen</a>
                         {% endif %}
-                        {% if perms.configureLeadApproval %}
-                            <a class="btn btn-secondary" href="{{ path('app_facility_lead_approval_settings', {id: facility.idString}) }}">Freigabekette</a>
-                        {% endif %}
                     </div>
                 </article>
             {% endfor %}

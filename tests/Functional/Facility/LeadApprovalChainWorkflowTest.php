@@ -117,9 +117,12 @@ final class LeadApprovalChainWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('Automatisch inaktiv', $html);
         self::assertCount(0, $crawler->filter('#facility-lead-approval-form'));
 
-        // Admin POSTing directly to lead-approval-settings cannot enable it on standalone
-        $leadPageCrawler = $this->client->request('GET', sprintf('/facilities/%s/lead-approval-settings', $standalone->getIdString()));
+        // Admin GET on legacy lead-approval-settings redirects to /settings#freigabekette (0 edit forms on standalone)
+        $this->client->request('GET', sprintf('/facilities/%s/lead-approval-settings', $standalone->getIdString()));
+        self::assertResponseRedirects(sprintf('/facilities/%s/settings#freigabekette', $standalone->getIdString()));
+        $leadPageCrawler = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Automatisch inaktiv', (string) $this->client->getResponse()->getContent());
         self::assertCount(0, $leadPageCrawler->filter('#facility-lead-approval-form'));
 
         /** @var UpdateFacilityLeadApprovalSettingsHandler $updateHandler */
@@ -193,10 +196,10 @@ final class LeadApprovalChainWorkflowTest extends DatabaseWebTestCase
         $rlUnassigned = $this->createUser('rl-unassigned@example.org', 'RL Andere Kita', 'RegionalPass123!', UserRole::RegionalLead, carrierId: $carrier1->getId(), regionalFacilityIds: [$facB->getId()]);
         $leadUser = $this->createUser('lead-a@example.org', 'Einrichtungsleitung Alpha', 'LeadPass123!', UserRole::Leitung, facilityId: $facA->getId());
 
-        // ROLE_LEITUNG cannot access or POST lead-approval-settings (403)
+        // ROLE_LEITUNG GET redirects to read-only /settings#freigabekette; POST is strictly forbidden (403)
         $this->client->loginUser($leadUser);
         $this->client->request('GET', sprintf('/facilities/%s/lead-approval-settings', $facA->getIdString()));
-        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+        self::assertResponseRedirects(sprintf('/facilities/%s/settings#freigabekette', $facA->getIdString()));
         $this->client->request('POST', sprintf('/facilities/%s/lead-approval-settings', $facA->getIdString()), [
             '_token' => 'ignored',
             'lead_approval_required' => '0',
@@ -209,19 +212,33 @@ final class LeadApprovalChainWorkflowTest extends DatabaseWebTestCase
         self::assertCount(0, $settingsCrawler->filter('#facility-lead-approval-form'));
         self::assertStringContainsString('Freigabekette', (string) $this->client->getResponse()->getContent());
 
-        // ROLE_REGIONAL_LEAD and foreign ROLE_CARRIER get 403 on lead-approval-settings
+        // Assigned ROLE_REGIONAL_LEAD redirects to editable /settings#freigabekette; unassigned RL & foreign CARRIER get 403
         $this->client->loginUser($rlAssigned);
         $this->client->request('GET', sprintf('/facilities/%s/lead-approval-settings', $facA->getIdString()));
+        self::assertResponseRedirects(sprintf('/facilities/%s/settings#freigabekette', $facA->getIdString()));
+        $rlCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $rlCrawler->filter('#facility-lead-approval-form'));
+
+        $this->client->loginUser($rlUnassigned);
+        $this->client->request('POST', sprintf('/facilities/%s/lead-approval-settings', $facA->getIdString()), [
+            '_token' => 'ignored',
+            'lead_approval_required' => '0',
+        ]);
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
         $this->client->loginUser($carrier2User);
         $this->client->request('GET', sprintf('/facilities/%s/lead-approval-settings', $facA->getIdString()));
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
-        // Own ROLE_CARRIER opens /facilities/{id}/lead-approval-settings
+        // Own ROLE_CARRIER without FacilityManageSettings redirects to Freigabekette-only /settings#freigabekette
         $this->client->loginUser($carrier1User);
-        $crawler = $this->client->request('GET', sprintf('/facilities/%s/lead-approval-settings', $facA->getIdString()));
+        $this->client->request('GET', sprintf('/facilities/%s/lead-approval-settings', $facA->getIdString()));
+        self::assertResponseRedirects(sprintf('/facilities/%s/settings#freigabekette', $facA->getIdString()));
+        $crawler = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('#facility-settings-form'));
+        self::assertCount(1, $crawler->filter('#facility-lead-approval-form'));
         $token = (string) $crawler->filter('#facility-lead-approval-form input[name="_token"]')->attr('value');
 
         // 1. Enabling with 0 approvers -> rejected cleanly, remains false
@@ -230,7 +247,7 @@ final class LeadApprovalChainWorkflowTest extends DatabaseWebTestCase
             'lead_approval_required' => '1',
             'approver_user_ids' => [],
         ]);
-        self::assertResponseRedirects(sprintf('/facilities/%s/lead-approval-settings', $facA->getIdString()));
+        self::assertResponseRedirects(sprintf('/facilities/%s/settings#freigabekette', $facA->getIdString()));
 
         $this->refreshEntityManager();
         /** @var FacilityRepositoryInterface $facilityRepo1 */
@@ -243,7 +260,7 @@ final class LeadApprovalChainWorkflowTest extends DatabaseWebTestCase
             'lead_approval_required' => '1',
             'approver_user_ids' => [$rlUnassigned->getIdString()],
         ]);
-        self::assertResponseRedirects(sprintf('/facilities/%s/lead-approval-settings', $facA->getIdString()));
+        self::assertResponseRedirects(sprintf('/facilities/%s/settings#freigabekette', $facA->getIdString()));
         $this->refreshEntityManager();
         /** @var FacilityRepositoryInterface $facilityRepo2 */
         $facilityRepo2 = static::getContainer()->get(FacilityRepositoryInterface::class);
@@ -254,7 +271,7 @@ final class LeadApprovalChainWorkflowTest extends DatabaseWebTestCase
             'lead_approval_required' => '1',
             'approver_user_ids' => [$carrier2User->getIdString()],
         ]);
-        self::assertResponseRedirects(sprintf('/facilities/%s/lead-approval-settings', $facA->getIdString()));
+        self::assertResponseRedirects(sprintf('/facilities/%s/settings#freigabekette', $facA->getIdString()));
         $this->refreshEntityManager();
         /** @var FacilityRepositoryInterface $facilityRepo3 */
         $facilityRepo3 = static::getContainer()->get(FacilityRepositoryInterface::class);
@@ -266,7 +283,7 @@ final class LeadApprovalChainWorkflowTest extends DatabaseWebTestCase
             'lead_approval_required' => '1',
             'approver_user_ids' => [$rlAssigned->getIdString(), $carrier1User->getIdString()],
         ]);
-        self::assertResponseRedirects(sprintf('/facilities/%s/lead-approval-settings', $facA->getIdString()));
+        self::assertResponseRedirects(sprintf('/facilities/%s/settings#freigabekette', $facA->getIdString()));
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('aktiviert und gespeichert', (string) $this->client->getResponse()->getContent());

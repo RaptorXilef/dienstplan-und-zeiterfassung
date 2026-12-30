@@ -10,6 +10,7 @@ use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\RoleDefaultPermissions;
 use App\Contracts\Security\UserRole;
 use App\Identity\Application\Port\UserRepositoryInterface;
@@ -88,6 +89,7 @@ final class DoctrineLeadApprovalPolicyTest extends TestCase
                     ['id' => $assignedCarrierId->toString(), 'displayName' => 'Carrier Assigned', 'roleValue' => UserRole::Carrier->value, 'roleLabel' => 'Traeger'],
                 ],
             ],
+            regionalAssignedByUser: [$assignedRlId->toString() => [$facilityId]],
         );
 
         self::assertTrue($policy->isLeadApprovalRequiredForFacility($facilityId));
@@ -111,11 +113,14 @@ final class DoctrineLeadApprovalPolicyTest extends TestCase
 
         // Configuration rights
         self::assertTrue($policy->canConfigureFacilityLeadApproval($this->createActor(UserRole::Carrier, $assignedCarrierId, carrierId: $carrierId), $facilityId));
+        self::assertTrue($policy->canConfigureFacilityLeadApproval($this->createActor(UserRole::RegionalLead, $assignedRlId, carrierId: $carrierId), $facilityId));
         self::assertTrue($policy->canConfigureFacilityLeadApproval($this->createActor(UserRole::Admin), $facilityId));
         self::assertTrue($policy->canConfigureFacilityLeadApproval($this->createActor(UserRole::SuperAdmin), $facilityId));
         self::assertFalse($policy->canConfigureFacilityLeadApproval($this->createActor(UserRole::Carrier, carrierId: $otherCarrierId), $facilityId));
-        self::assertFalse($policy->canConfigureFacilityLeadApproval($this->createActor(UserRole::RegionalLead, $assignedRlId, carrierId: $carrierId), $facilityId));
+        self::assertFalse($policy->canConfigureFacilityLeadApproval($this->createActor(UserRole::RegionalLead, $unassignedRlId, carrierId: $carrierId), $facilityId));
         self::assertFalse($policy->canConfigureFacilityLeadApproval($this->createActor(UserRole::Leitung, $leadUserId, facilityId: $facilityId), $facilityId));
+        self::assertFalse($policy->canConfigureFacilityLeadApproval($this->createActor(UserRole::Planer, facilityId: $facilityId), $facilityId));
+        self::assertFalse($policy->canConfigureFacilityLeadApproval($this->createActor(UserRole::Mitarbeiter, facilityId: $facilityId), $facilityId));
     }
 
     public function testEmergencyFallbackActiveWhenZeroActiveApproversRemain(): void
@@ -380,9 +385,14 @@ final class DoctrineLeadApprovalPolicyTest extends TestCase
      * @param list<FacilitySummary>                                                                             $facilities
      * @param list<UserEntity>                                                                                  $users
      * @param array<string, list<array{id: string, displayName: string, roleValue: string, roleLabel: string}>> $activeApproversByFacility
+     * @param array<string, list<FacilityId>>                                                                   $regionalAssignedByUser
      */
-    private function createPolicy(array $facilities, array $users, array $activeApproversByFacility): DoctrineLeadApprovalPolicy
-    {
+    private function createPolicy(
+        array $facilities,
+        array $users,
+        array $activeApproversByFacility,
+        array $regionalAssignedByUser = [],
+    ): DoctrineLeadApprovalPolicy {
         $facilityDir = new readonly class($facilities) implements FacilityDirectoryInterface {
             /** @param list<FacilitySummary> $facilities */
             public function __construct(private array $facilities)
@@ -573,7 +583,40 @@ final class DoctrineLeadApprovalPolicyTest extends TestCase
             }
         };
 
-        return new DoctrineLeadApprovalPolicy($facilityDir, $userRepo, $manager, $clock);
+        $regionalLookup = new readonly class($regionalAssignedByUser) implements RegionalLeadScopeLookupInterface {
+            /** @param array<string, list<FacilityId>> $assignedByUser */
+            public function __construct(private array $assignedByUser)
+            {
+            }
+
+            public function findAssignedFacilityIds(UserId $userId): array
+            {
+                return $this->assignedByUser[$userId->toString()] ?? [];
+            }
+
+            public function isFacilityAssigned(UserId $userId, FacilityId $facilityId): bool
+            {
+                foreach ($this->findAssignedFacilityIds($userId) as $assigned) {
+                    if ($assigned->equals($facilityId)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            public function findAssignedFacilityIdsByUserIds(array $userIds): array
+            {
+                $out = [];
+                foreach ($userIds as $userId) {
+                    $out[$userId->toString()] = $this->findAssignedFacilityIds($userId);
+                }
+
+                return $out;
+            }
+        };
+
+        return new DoctrineLeadApprovalPolicy($facilityDir, $userRepo, $manager, $clock, $regionalLookup);
     }
 
     private function createActor(

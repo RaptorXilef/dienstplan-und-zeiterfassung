@@ -8,6 +8,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\LeadApproverManagerInterface;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\SharedKernel\Domain\ClockInterface;
@@ -36,6 +37,7 @@ final class DoctrineLeadApprovalPolicy implements LeadApprovalPolicyInterface, R
         private readonly UserRepositoryInterface $userRepository,
         private readonly LeadApproverManagerInterface $leadApproverManager,
         private readonly ?ClockInterface $clock = null,
+        private readonly ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
     ) {
     }
 
@@ -183,8 +185,17 @@ final class DoctrineLeadApprovalPolicy implements LeadApprovalPolicyInterface, R
             return true;
         }
 
-        return $actor->highestRole() === UserRole::Carrier
-            && $actor->carrierId()?->equals($facility->carrierId) === true;
+        $role = $actor->highestRole();
+        if ($actor->carrierId()?->equals($facility->carrierId) !== true) {
+            return false;
+        }
+
+        if ($role === UserRole::Carrier) {
+            return true;
+        }
+
+        return $role === UserRole::RegionalLead
+            && ($this->regionalLeadScopeLookup?->isFacilityAssigned($actor->getActorUserId(), $facilityId) ?? false);
     }
 
     public function evaluatePermissionsForFacilities(AuthenticatedActorInterface $actor, array $facilityIds): array
@@ -211,6 +222,13 @@ final class DoctrineLeadApprovalPolicy implements LeadApprovalPolicyInterface, R
         $role = $actor->highestRole();
         $isSystemAdmin = $actor->isSystemAdmin();
         $actorCarrierId = $actor->carrierId();
+        /** @var array<string, true> $assignedRegionalFacilityMap */
+        $assignedRegionalFacilityMap = [];
+        if ($role === UserRole::RegionalLead && $this->regionalLeadScopeLookup !== null) {
+            foreach ($this->regionalLeadScopeLookup->findAssignedFacilityIds($actor->getActorUserId()) as $assignedId) {
+                $assignedRegionalFacilityMap[$assignedId->toString()] = true;
+            }
+        }
 
         /** @var list<FacilityId> $candidateApproveFacilityIds */
         $candidateApproveFacilityIds = [];
@@ -221,17 +239,16 @@ final class DoctrineLeadApprovalPolicy implements LeadApprovalPolicyInterface, R
                 continue;
             }
 
+            $sameCarrier = $actorCarrierId?->equals($summary->carrierId) === true;
             $canConfigure = $isSystemAdmin
-                || ($role === UserRole::Carrier && $actorCarrierId?->equals($summary->carrierId) === true);
+                || ($role === UserRole::Carrier && $sameCarrier)
+                || ($role === UserRole::RegionalLead && $sameCarrier && isset($assignedRegionalFacilityMap[$fid]));
 
             $canApprove = false;
             if ($summary->leadApprovalRequired) {
                 if ($isSystemAdmin) {
                     $canApprove = true;
-                } elseif (
-                    ($role === UserRole::Carrier || $role === UserRole::RegionalLead)
-                    && $actorCarrierId?->equals($summary->carrierId) === true
-                ) {
+                } elseif (($role === UserRole::Carrier || $role === UserRole::RegionalLead) && $sameCarrier) {
                     $candidateApproveFacilityIds[] = $facilityId;
                 }
             }

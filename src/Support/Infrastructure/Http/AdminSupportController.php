@@ -97,8 +97,8 @@ final class AdminSupportController extends AbstractController
 
         try {
             $data = $this->ticketService->buildAdminDetailData($id);
-        } catch (SupportTicketNotFoundException) {
-            throw new NotFoundHttpException('Support-Ticket wurde nicht gefunden.');
+        } catch (SupportTicketNotFoundException $e) {
+            throw new NotFoundHttpException('Support-Ticket wurde nicht gefunden.', previous: $e);
         }
 
         return $this->render('support/admin_detail.html.twig', [
@@ -159,8 +159,8 @@ final class AdminSupportController extends AbstractController
                     $ticket->getStatus()->label(),
                 ),
             );
-        } catch (SupportTicketNotFoundException) {
-            throw new NotFoundHttpException('Support-Ticket wurde nicht gefunden.');
+        } catch (SupportTicketNotFoundException $e) {
+            throw new NotFoundHttpException('Support-Ticket wurde nicht gefunden.', previous: $e);
         } catch (SupportTicketValidationException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -186,8 +186,8 @@ final class AdminSupportController extends AbstractController
                 rawBody: $request->request->getString('body', ''),
             );
             $this->addFlash('success', 'Rueckfrage / Antwort wurde an die meldende Person gesendet.');
-        } catch (SupportTicketNotFoundException) {
-            throw new NotFoundHttpException('Support-Ticket wurde nicht gefunden.');
+        } catch (SupportTicketNotFoundException $e) {
+            throw new NotFoundHttpException('Support-Ticket wurde nicht gefunden.', previous: $e);
         } catch (SupportTicketValidationException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -209,8 +209,8 @@ final class AdminSupportController extends AbstractController
         try {
             $tag = $this->ticketService->renameTag($actor, $id, $request->request->getString('name', ''));
             $this->addFlash('success', sprintf('Tag wurde in "%s" umbenannt.', $tag->getName()));
-        } catch (SupportTicketNotFoundException) {
-            throw new NotFoundHttpException('Tag wurde nicht gefunden.');
+        } catch (SupportTicketNotFoundException $e) {
+            throw new NotFoundHttpException('Tag wurde nicht gefunden.', previous: $e);
         } catch (SupportTicketValidationException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -232,8 +232,8 @@ final class AdminSupportController extends AbstractController
         try {
             $this->ticketService->deleteTag($actor, $id);
             $this->addFlash('success', 'Tag wurde dauerhaft geloescht.');
-        } catch (SupportTicketNotFoundException) {
-            throw new NotFoundHttpException('Tag wurde nicht gefunden.');
+        } catch (SupportTicketNotFoundException $e) {
+            throw new NotFoundHttpException('Tag wurde nicht gefunden.', previous: $e);
         }
 
         return $this->redirectToRoute('app_admin_support_index');

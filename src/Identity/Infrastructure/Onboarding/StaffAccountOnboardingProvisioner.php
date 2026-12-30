@@ -111,8 +111,8 @@ final readonly class StaffAccountOnboardingProvisioner implements StaffAccountOn
 
         try {
             $normalizedEmail = UserEntity::normalizeEmail($draft->email);
-        } catch (\InvalidArgumentException) {
-            throw new \InvalidArgumentException('Bitte geben Sie eine gueltige E-Mail- bzw. Login-Adresse fuer das Benutzerkonto ein.');
+        } catch (\InvalidArgumentException $e) {
+            throw new \InvalidArgumentException('Bitte geben Sie eine gueltige E-Mail- bzw. Login-Adresse fuer das Benutzerkonto ein.', previous: $e);
         }
 
         if ($this->userRepository->findByEmail($normalizedEmail) !== null) {

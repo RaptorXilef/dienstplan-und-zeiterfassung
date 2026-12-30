@@ -161,8 +161,8 @@ final readonly class UpdateUserHandler
         if ($command->email !== null) {
             try {
                 $candidateEmail = UserEntity::normalizeEmail($command->email);
-            } catch (\InvalidArgumentException) {
-                throw new \InvalidArgumentException('Bitte geben Sie eine gueltige E-Mail-Adresse ein.');
+            } catch (\InvalidArgumentException $e) {
+                throw new \InvalidArgumentException('Bitte geben Sie eine gueltige E-Mail-Adresse ein.', previous: $e);
             }
 
             if ($candidateEmail !== $oldEmail) {

@@ -1604,8 +1604,8 @@ final class ReportingController extends AbstractController
     {
         try {
             return FacilityId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.', previous: $e);
         }
     }
 
@@ -1613,8 +1613,8 @@ final class ReportingController extends AbstractController
     {
         try {
             return StaffId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Mitarbeiter-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Mitarbeiter-ID.', previous: $e);
         }
     }
 
@@ -1622,8 +1622,8 @@ final class ReportingController extends AbstractController
     {
         try {
             return AreaId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Bereichs-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Bereichs-ID.', previous: $e);
         }
     }
 

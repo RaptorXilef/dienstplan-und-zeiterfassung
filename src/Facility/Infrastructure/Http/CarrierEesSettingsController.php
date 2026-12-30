@@ -114,8 +114,8 @@ final class CarrierEesSettingsController extends AbstractController
     {
         try {
             return CarrierId::fromString($id);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Ungueltige Traeger-ID.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Ungueltige Traeger-ID.', previous: $e);
         }
     }
 

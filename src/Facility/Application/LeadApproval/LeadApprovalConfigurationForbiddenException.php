@@ -8,6 +8,6 @@ final class LeadApprovalConfigurationForbiddenException extends \RuntimeExceptio
 {
     public static function forActor(): self
     {
-        return new self('Nur die zugeordnete Organisation oder die System-Administration darf die Freigabekette fuer Einrichtungsleitungen konfigurieren.');
+        return new self('Nur die zugeordnete Regionalleitung, die Organisation oder die System-Administration darf die Freigabekette fuer Einrichtungsleitungen konfigurieren.');
     }
 }

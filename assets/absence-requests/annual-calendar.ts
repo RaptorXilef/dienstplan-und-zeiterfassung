@@ -1,14 +1,17 @@
 export interface AnnualCalendarRuleStatusPayload {
   ruleName: string;
+  areaRuleName?: string | null;
+  facilityRuleName?: string | null;
+  isAreaSpecificOverride?: boolean;
   areaName: string | null;
   areaCurrentCount: number;
-  areaMaxAllowed: number;
-  areaRemainingSlots: number;
+  areaMaxAllowed: number | null;
+  areaRemainingSlots: number | null;
   isAreaReached: boolean;
   isAreaTight: boolean;
   facilityCurrentCount: number;
-  facilityMaxAllowed: number;
-  facilityRemainingSlots: number;
+  facilityMaxAllowed: number | null;
+  facilityRemainingSlots: number | null;
   isFacilityReached: boolean;
   isFacilityTight: boolean;
 }
@@ -74,25 +77,34 @@ export function formatAnnualCalendarStatusLabel(status: string): string {
 export function formatAnnualCalendarRuleLines(rule: AnnualCalendarRuleStatusPayload): string[] {
   const lines: string[] = [];
 
-  if (rule.areaName !== null && rule.areaName !== '') {
+  if (rule.areaName !== null && rule.areaName !== '' && rule.areaMaxAllowed !== null) {
+    const areaRuleLabel = rule.areaRuleName && rule.areaRuleName !== '' ? rule.areaRuleName : rule.ruleName;
+    const overrideSuffix = rule.isAreaSpecificOverride ? ' (Bereichs-Ausnahme)' : '';
+    const areaRemaining = rule.areaRemainingSlots ?? Math.max(0, rule.areaMaxAllowed - rule.areaCurrentCount);
     const areaSuffix = rule.isAreaReached
       ? ' - Limit erreicht'
       : rule.isAreaTight
-        ? ` - knapp (${rule.areaRemainingSlots} frei)`
-        : ` (${rule.areaRemainingSlots} frei)`;
+        ? ` - knapp (${areaRemaining} frei)`
+        : ` (${areaRemaining} frei)`;
     lines.push(
-      `Regel "${rule.ruleName}" - Bereich ${rule.areaName}: ${rule.areaCurrentCount} / ${rule.areaMaxAllowed}${areaSuffix}`
+      `Regel "${areaRuleLabel}"${overrideSuffix} - Bereich ${rule.areaName}: ${rule.areaCurrentCount} / ${rule.areaMaxAllowed}${areaSuffix}`
     );
   }
 
-  const facilitySuffix = rule.isFacilityReached
-    ? ' - Limit erreicht'
-    : rule.isFacilityTight
-      ? ` - knapp (${rule.facilityRemainingSlots} frei)`
-      : ` (${rule.facilityRemainingSlots} frei)`;
-  lines.push(
-    `Regel "${rule.ruleName}" - Haus gesamt: ${rule.facilityCurrentCount} / ${rule.facilityMaxAllowed}${facilitySuffix}`
-  );
+  if (rule.facilityMaxAllowed !== null) {
+    const facilityRuleLabel =
+      rule.facilityRuleName && rule.facilityRuleName !== '' ? rule.facilityRuleName : rule.ruleName;
+    const facilityRemaining =
+      rule.facilityRemainingSlots ?? Math.max(0, rule.facilityMaxAllowed - rule.facilityCurrentCount);
+    const facilitySuffix = rule.isFacilityReached
+      ? ' - Limit erreicht'
+      : rule.isFacilityTight
+        ? ` - knapp (${facilityRemaining} frei)`
+        : ` (${facilityRemaining} frei)`;
+    lines.push(
+      `Regel "${facilityRuleLabel}" - Haus gesamt: ${rule.facilityCurrentCount} / ${rule.facilityMaxAllowed}${facilitySuffix}`
+    );
+  }
 
   return lines;
 }

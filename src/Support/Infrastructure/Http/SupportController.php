@@ -129,8 +129,8 @@ final class SupportController extends AbstractController
                 rawBody: $request->request->getString('body', ''),
             );
             $this->addFlash('success', 'Ihre Antwort wurde an den Support uebermittelt.');
-        } catch (SupportTicketNotFoundException) {
-            throw new NotFoundHttpException('Support-Ticket wurde nicht gefunden.');
+        } catch (SupportTicketNotFoundException $e) {
+            throw new NotFoundHttpException('Support-Ticket wurde nicht gefunden.', previous: $e);
         } catch (SupportTicketAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage());
         } catch (SupportTicketValidationException $exception) {
@@ -175,8 +175,8 @@ final class SupportController extends AbstractController
             $targetFilter = $activeFilter === 'all' ? 'all' : 'resolved';
 
             return $this->redirectBackToTicket($targetFilter, $preservedFrom, $id);
-        } catch (SupportTicketNotFoundException) {
-            throw new NotFoundHttpException('Support-Ticket wurde nicht gefunden.');
+        } catch (SupportTicketNotFoundException $e) {
+            throw new NotFoundHttpException('Support-Ticket wurde nicht gefunden.', previous: $e);
         } catch (SupportTicketAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage());
         } catch (SupportTicketValidationException $exception) {

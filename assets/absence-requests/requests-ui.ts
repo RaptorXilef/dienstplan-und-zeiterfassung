@@ -370,14 +370,51 @@ function initQuotaRuleForm(): void {
   const nameInput = form.querySelector<HTMLInputElement>('#quota-name');
   const startInput = form.querySelector<HTMLInputElement>('#quota-start-date');
   const endInput = form.querySelector<HTMLInputElement>('#quota-end-date');
+  const targetAreaWrap = form.querySelector<HTMLElement>('[data-quota-target-area-wrap]');
+  const targetAreaSelect = form.querySelector<HTMLSelectElement>('#quota-target-area');
+  const maxAreaWrap = form.querySelector<HTMLElement>('[data-quota-max-area-wrap]');
   const maxAreaInput = form.querySelector<HTMLInputElement>('#quota-max-area');
+  const maxFacilityWrap = form.querySelector<HTMLElement>('[data-quota-max-facility-wrap]');
   const maxFacilityInput = form.querySelector<HTMLInputElement>('#quota-max-facility');
   const activeCheckbox = form.querySelector<HTMLInputElement>('input[name="is_active"]');
   const periodWrap = form.querySelector<HTMLElement>('[data-quota-period-fields]');
   const scopeRadios = Array.from(form.querySelectorAll<HTMLInputElement>('[data-quota-scope-radio]'));
+  const tierRadios = Array.from(form.querySelectorAll<HTMLInputElement>('[data-quota-tier-radio]'));
+  const legacyRadioWrap = form.querySelector<HTMLElement>('[data-quota-legacy-radio-wrap]');
+  const legacyRadio = legacyRadioWrap?.querySelector<HTMLInputElement>('input[value="legacy_combined"]') ?? null;
   const formTitle = document.querySelector<HTMLElement>('[data-quota-form-title]');
   const submitBtn = form.querySelector<HTMLButtonElement>('[data-quota-submit-btn]');
   const cancelEditBtn = form.querySelector<HTMLButtonElement>('[data-quota-cancel-edit]');
+
+  type QuotaRuleTier = 'global_facility' | 'general_area' | 'area_specific' | 'legacy_combined';
+
+  const getSelectedTier = (): QuotaRuleTier => {
+    for (const radio of tierRadios) {
+      if (
+        radio.checked &&
+        (radio.value === 'global_facility' ||
+          radio.value === 'general_area' ||
+          radio.value === 'area_specific' ||
+          radio.value === 'legacy_combined')
+      ) {
+        return radio.value;
+      }
+    }
+    return 'global_facility';
+  };
+
+  const setSelectedTier = (tier: QuotaRuleTier): void => {
+    const isLegacy = tier === 'legacy_combined';
+    if (legacyRadioWrap) {
+      legacyRadioWrap.hidden = !isLegacy;
+    }
+    if (legacyRadio) {
+      legacyRadio.disabled = !isLegacy;
+    }
+    for (const radio of tierRadios) {
+      radio.checked = radio.value === tier;
+    }
+  };
 
   const getSelectedScopeMode = (): QuotaScopeMode => {
     for (const radio of scopeRadios) {
@@ -394,6 +431,46 @@ function initQuotaRuleForm(): void {
     }
   };
 
+  const syncTierFields = (clearHidden: boolean): void => {
+    const tier = getSelectedTier();
+    const showTargetArea = tier === 'area_specific';
+    const showAreaMax = tier === 'general_area' || tier === 'area_specific' || tier === 'legacy_combined';
+    const showFacilityMax = tier === 'global_facility' || tier === 'legacy_combined';
+
+    if (targetAreaWrap) {
+      targetAreaWrap.hidden = !showTargetArea;
+    }
+    if (targetAreaSelect) {
+      targetAreaSelect.disabled = !showTargetArea;
+      targetAreaSelect.required = showTargetArea;
+      if (!showTargetArea && clearHidden) {
+        targetAreaSelect.value = '';
+      }
+    }
+
+    if (maxAreaWrap) {
+      maxAreaWrap.hidden = !showAreaMax;
+    }
+    if (maxAreaInput) {
+      maxAreaInput.disabled = !showAreaMax;
+      maxAreaInput.required = showAreaMax;
+      if (showAreaMax && maxAreaInput.value === '') {
+        maxAreaInput.value = '2';
+      }
+    }
+
+    if (maxFacilityWrap) {
+      maxFacilityWrap.hidden = !showFacilityMax;
+    }
+    if (maxFacilityInput) {
+      maxFacilityInput.disabled = !showFacilityMax;
+      maxFacilityInput.required = showFacilityMax;
+      if (showFacilityMax && maxFacilityInput.value === '') {
+        maxFacilityInput.value = '4';
+      }
+    }
+  };
+
   const syncScopeFields = (clearOnDefault: boolean): void => {
     const mode = getSelectedScopeMode();
     const isPeriod = shouldRequireQuotaPeriodDates(mode);
@@ -401,12 +478,14 @@ function initQuotaRuleForm(): void {
       periodWrap.hidden = !isPeriod;
     }
     if (startInput) {
+      startInput.disabled = !isPeriod;
       startInput.required = isPeriod;
       if (!isPeriod && clearOnDefault) {
         startInput.value = '';
       }
     }
     if (endInput) {
+      endInput.disabled = !isPeriod;
       endInput.required = isPeriod;
       if (!isPeriod && clearOnDefault) {
         endInput.value = '';
@@ -427,6 +506,9 @@ function initQuotaRuleForm(): void {
     if (endInput) {
       endInput.value = '';
     }
+    if (targetAreaSelect) {
+      targetAreaSelect.value = '';
+    }
     if (maxAreaInput) {
       maxAreaInput.value = '2';
     }
@@ -436,7 +518,9 @@ function initQuotaRuleForm(): void {
     if (activeCheckbox) {
       activeCheckbox.checked = true;
     }
+    setSelectedTier('global_facility');
     setScopeMode('default');
+    syncTierFields(true);
     syncScopeFields(true);
     if (formTitle) {
       formTitle.textContent = 'Abwesenheits-Kontingent anlegen';
@@ -455,16 +539,32 @@ function initQuotaRuleForm(): void {
     });
   }
 
+  for (const radio of tierRadios) {
+    radio.addEventListener('change', () => {
+      syncTierFields(true);
+    });
+  }
+
   const editTriggers = document.querySelectorAll<HTMLButtonElement>('[data-quota-edit-trigger]');
   for (const trigger of editTriggers) {
     trigger.addEventListener('click', () => {
       const ruleId = trigger.dataset.ruleId ?? '';
       const ruleName = trigger.dataset.ruleName ?? '';
+      const ruleScopeRaw = trigger.dataset.ruleScope ?? 'legacy_combined';
+      const ruleTargetAreaId = trigger.dataset.ruleTargetAreaId ?? '';
       const ruleStart = trigger.dataset.ruleStart ?? '';
       const ruleEnd = trigger.dataset.ruleEnd ?? '';
-      const ruleMaxArea = trigger.dataset.ruleMaxArea ?? '2';
-      const ruleMaxFacility = trigger.dataset.ruleMaxFacility ?? '4';
+      const ruleMaxArea = trigger.dataset.ruleMaxArea ?? '';
+      const ruleMaxFacility = trigger.dataset.ruleMaxFacility ?? '';
       const ruleActive = trigger.dataset.ruleActive !== '0';
+
+      const tier: QuotaRuleTier =
+        ruleScopeRaw === 'global_facility' ||
+        ruleScopeRaw === 'general_area' ||
+        ruleScopeRaw === 'area_specific' ||
+        ruleScopeRaw === 'legacy_combined'
+          ? ruleScopeRaw
+          : 'legacy_combined';
 
       if (ruleIdInput) {
         ruleIdInput.value = ruleId;
@@ -478,6 +578,9 @@ function initQuotaRuleForm(): void {
       if (endInput) {
         endInput.value = ruleEnd;
       }
+      if (targetAreaSelect) {
+        targetAreaSelect.value = ruleTargetAreaId;
+      }
       if (maxAreaInput) {
         maxAreaInput.value = ruleMaxArea;
       }
@@ -488,8 +591,10 @@ function initQuotaRuleForm(): void {
         activeCheckbox.checked = ruleActive;
       }
 
+      setSelectedTier(tier);
       const mode = resolveQuotaScopeMode(ruleStart, ruleEnd);
       setScopeMode(mode);
+      syncTierFields(false);
       syncScopeFields(false);
 
       if (formTitle) {
@@ -512,6 +617,7 @@ function initQuotaRuleForm(): void {
     });
   }
 
+  syncTierFields(false);
   syncScopeFields(false);
 }
 

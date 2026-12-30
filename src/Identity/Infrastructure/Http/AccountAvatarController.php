@@ -38,8 +38,8 @@ final class AccountAvatarController extends AbstractController
 
         try {
             $parsedUserId = UserId::fromString($userId);
-        } catch (\InvalidArgumentException) {
-            throw new NotFoundHttpException('Profilbild wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $e) {
+            throw new NotFoundHttpException('Profilbild wurde nicht gefunden.', previous: $e);
         }
 
         $targetUser = $this->userRepository->findById($parsedUserId);

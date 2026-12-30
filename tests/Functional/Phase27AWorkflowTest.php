@@ -80,7 +80,7 @@ final class Phase27AWorkflowTest extends DatabaseWebTestCase
         $switcherChecks = [
             sprintf('/facilities/%s/settings/schedule-codes', $idA) => sprintf('/facilities/%s/settings/schedule-codes', $idB),
             sprintf('/facilities/%s/mail-settings', $idA) => sprintf('/facilities/%s/mail-settings', $idB),
-            sprintf('/facilities/%s/lead-approval-settings', $idA) => sprintf('/facilities/%s/lead-approval-settings', $idB),
+            sprintf('/facilities/%s/settings', $idA) => sprintf('/facilities/%s/settings', $idB),
             sprintf('/facilities/%s/reports/annual/2026', $idA) => sprintf('/facilities/%s/reports/annual-summary', $idB),
         ];
 

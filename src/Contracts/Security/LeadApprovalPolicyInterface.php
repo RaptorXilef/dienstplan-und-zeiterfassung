@@ -49,9 +49,9 @@ interface LeadApprovalPolicyInterface
     public function isEmergencyFallbackActive(FacilityId $facilityId): bool;
 
     /**
-     * True for ROLE_CARRIER (own carrier of facility), ROLE_ADMIN, ROLE_SUPER_ADMIN
+     * True for assigned ROLE_REGIONAL_LEAD, ROLE_CARRIER (own carrier of facility), ROLE_ADMIN, ROLE_SUPER_ADMIN
      * ONLY when facility belongs to a carrier (carrier_id !== null).
-     * STRICTLY false for ROLE_LEITUNG, ROLE_REGIONAL_LEAD, ROLE_PLANER, ROLE_MITARBEITER.
+     * STRICTLY false for ROLE_LEITUNG, unassigned ROLE_REGIONAL_LEAD, ROLE_PLANER, ROLE_MITARBEITER.
      */
     public function canConfigureFacilityLeadApproval(AuthenticatedActorInterface $actor, FacilityId $facilityId): bool;
 

@@ -81,9 +81,7 @@ final readonly class ClockActionHandler
 
         try {
             return $this->timeRecordRepository->runInTransaction(function () use ($command, $facility, $linkedStaffId, $now, $today): TimeRecordEntity {
-                $record = $this->resolveTargetRecordForTransaction($command, $linkedStaffId, $today, $now);
-
-                $record ??= new TimeRecordEntity(
+                $record = $this->resolveTargetRecordForTransaction($command, $linkedStaffId, $today, $now) ?? new TimeRecordEntity(
                     id: $this->idGenerator->generateUuidV7(),
                     facilityId: $command->facilityId,
                     staffId: $linkedStaffId,
