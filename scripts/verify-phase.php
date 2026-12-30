@@ -7,11 +7,10 @@ declare(strict_types=1);
  *
  * Erkennt geaenderte/ungetrackte Dateien via `git status --porcelain`, fuehrt die
  * Pflicht-Gates und bei Bedarf MariaDB-Paritaet sowie Mutation-Diff-Tests
- * sequenziell aus und erzeugt bei Fehlern eine kompakte Copy-Paste-Ausgabe
- * (max. 40 relevante Zeilen pro fehlgeschlagenem Schritt) nach stdout und
- * `var/log/verify-phase-failures.log`.
+ * sequenziell mit Live-Fortschrittsausgabe aus und erzeugt bei Fehlern eine
+ * kompakte Copy-Paste-Ausgabe (max. 40 relevante Zeilen pro fehlgeschlagenem Schritt)
+ * nach stdout und `var/log/verify-phase-failures.log`.
  */
-
 set_time_limit(0);
 ob_implicit_flush(true);
 
@@ -36,12 +35,13 @@ Optionen:
   --help           Zeigt diese Hilfe an und beendet mit Exit-Code 0.
   --with-mariadb   Erzwingt `composer test-mariadb` unabhaengig von geaenderten Dateien.
   --with-mutation  Erzwingt `composer test-mutation-diff` unabhaengig von geaenderten Dateien.
-  --skip-e2e       Ueberspringt `npm run test:e2e` (z. B. reine Backend-Hotfixes; klar als SKIP markiert).
+  --skip-e2e       Ueberspringt Test-Cache-Reset und `npm run test:e2e` (klar als SKIP markiert).
 
-Schritte:
+Schritte (mit Live-Fortschrittsausgabe):
   - Immer:       composer check-all (19/19)
   - Immer:       composer test-coverage-domain (>= 90%)
-  - Immer:       npm run test:e2e (Playwright + WCAG; ausser mit --skip-e2e)
+  - Immer:       php bin/console cache:clear --env=test --no-debug (vor E2E; ausser mit --skip-e2e)
+  - Immer:       npm run test:e2e (Playwright + WCAG, lokal retries=0; ausser mit --skip-e2e)
   - Auto/Flag:   composer test-mariadb (bei Aenderungen in migrations/ oder Infrastructure/Persistence/)
   - Auto/Flag:   composer test-mutation-diff (bei Aenderungen im Scope von infection.json5)
 
@@ -71,6 +71,10 @@ if ($unknownFlags !== []) {
 $forceMariadb = in_array('--with-mariadb', $args, true);
 $forceMutation = in_array('--with-mutation', $args, true);
 $skipE2e = in_array('--skip-e2e', $args, true);
+
+$php = extension_loaded('xdebug')
+    ? escapeshellarg(PHP_BINARY).' -d xdebug.mode=off'
+    : escapeshellarg(PHP_BINARY);
 
 $emitLine = static function (string $line): void {
     echo $line."\n";
@@ -246,7 +250,6 @@ $loadInfectionScope = static function (string $projectRoot) use ($stripJson5, $n
     }
 
     try {
-        /** @var mixed $decoded */
         $decoded = json_decode($stripJson5($raw), true, 512, JSON_THROW_ON_ERROR);
     } catch (JsonException $e) {
         return ['directories' => [], 'excludes' => [], 'error' => 'infection.json5 JSON5-Parse-Fehler: '.$e->getMessage()];
@@ -326,9 +329,105 @@ $matchesInfectionScope = static function (string $file, array $directories, arra
 };
 
 /**
- * Entfernt ANSI-Sequenzen, riesige HTML-Antworten und verdichtet auf max. 40 relevante Zeilen.
+ * Liest neue Bytes ab einem Byte-Offset aus einer wachsenden Temp-Datei (deadlock-frei unter Windows).
  */
-$compactFailureOutput = static function (string $rawOutput, int $maxLines = 40): string {
+$readAppendedBytes = static function (string $filePath, int &$offset): string {
+    clearstatcache(true, $filePath);
+    $size = @filesize($filePath);
+    if (!is_int($size) || $size <= $offset) {
+        return '';
+    }
+
+    $fh = @fopen($filePath, 'rb');
+    if (!is_resource($fh)) {
+        return '';
+    }
+
+    try {
+        if (@fseek($fh, $offset) !== 0) {
+            return '';
+        }
+        $chunk = @fread($fh, $size - $offset);
+        if (!is_string($chunk) || $chunk === '') {
+            return '';
+        }
+        $offset += strlen($chunk);
+
+        return $chunk;
+    } finally {
+        fclose($fh);
+    }
+};
+
+/**
+ * Erkennt Routine-Verbindungszeilen des PHP-Built-in-Servers (`Accepted`/`Closing`/`2xx`/`3xx`/`404`),
+ * laesst echte PHP-Fehler und 5xx-Meldungen aber unveraendert durch.
+ */
+$isRoutineWebServerNoise = static fn (string $line): bool => preg_match(
+    '/^\[WebServer\]\s+\[[^\]]+\]\s+(?:127\.0\.0\.1:\d+\s+(?:Accepted|Closing|\[(?:2\d\d|3\d\d|404)\]:)|PHP\s+\d+\.\d+\.\d+\s+Development Server\b)/',
+    trim($line),
+) === 1;
+
+/**
+ * Gibt neue vollstaendige Zeilen live aus (filtert HTML-Dumps & WebServer-Rauschen und kuerzt ueberlange Zeilen).
+ */
+$flushLiveBuffer = static function (string &$buffer, bool $flushRemainder, bool &$inHtmlDump, float &$lastOutputAt) use ($emitLine, $isRoutineWebServerNoise): void {
+    while (($nlPos = strpos($buffer, "\n")) !== false) {
+        $rawLine = substr($buffer, 0, $nlPos);
+        $buffer = substr($buffer, $nlPos + 1);
+
+        $clean = preg_replace('/\x1B\[[0-9;?]*[ -\/]*[@-~]/', '', $rawLine) ?? $rawLine;
+        $clean = rtrim($clean, "\r\n");
+
+        if (!$inHtmlDump && preg_match('/<!doctype\s+html\b|<html\b/i', $clean) === 1) {
+            $inHtmlDump = true;
+            $emitLine('    | [HTML-Antwort in Live-Ausgabe ausgeblendet]');
+            $lastOutputAt = microtime(true);
+            continue;
+        }
+
+        if ($inHtmlDump) {
+            if (preg_match('/<\/html>|^(---|===|Failures:|Errors:|Failed\b|Short summary\b)/i', trim($clean)) === 1) {
+                $inHtmlDump = false;
+                if (stripos($clean, '</html>') !== false) {
+                    continue;
+                }
+            } else {
+                continue;
+            }
+        }
+
+        $trimmed = trim($clean);
+        if ($trimmed === '' || $isRoutineWebServerNoise($trimmed)) {
+            continue;
+        }
+
+        if (strlen($clean) > 180) {
+            $clean = substr($clean, 0, 177).'...';
+        }
+
+        $emitLine('    | '.$clean);
+        $lastOutputAt = microtime(true);
+    }
+
+    if ($flushRemainder && trim($buffer) !== '') {
+        $clean = preg_replace('/\x1B\[[0-9;?]*[ -\/]*[@-~]/', '', $buffer) ?? $buffer;
+        $clean = trim($clean);
+        $buffer = '';
+        if (!$inHtmlDump && $clean !== '' && !$isRoutineWebServerNoise($clean)) {
+            if (strlen($clean) > 180) {
+                $clean = substr($clean, 0, 177).'...';
+            }
+            $emitLine('    | '.$clean);
+            $lastOutputAt = microtime(true);
+        }
+    }
+};
+
+/**
+ * Entfernt ANSI-Sequenzen, WebServer-Rauschen, riesige HTML-Antworten und verdichtet auf max. 40 relevante Zeilen.
+ */
+$compactFailureOutput = static function (string $rawOutput, int $maxLines = 40) use ($isRoutineWebServerNoise): string {
     $clean = preg_replace('/\x1B\[[0-9;?]*[ -\/]*[@-~]/', '', $rawOutput) ?? $rawOutput;
 
     // Grosse HTML-Antwortkoerper ersetzen
@@ -363,6 +462,10 @@ $compactFailureOutput = static function (string $rawOutput, int $maxLines = 40):
     $blankRun = 0;
 
     foreach ($rawLines as $line) {
+        if ($isRoutineWebServerNoise($line)) {
+            continue;
+        }
+
         $trimmedRight = rtrim($line);
 
         // Ueberlange HTML-/SVG-Zeilen kuerzen
@@ -483,6 +586,11 @@ $steps = [
         'skipReason' => null,
     ],
     [
+        'name' => 'Test-Cache leeren (vor Playwright E2E)',
+        'cmd' => $php.' bin/console cache:clear --env=test --no-debug --no-ansi --no-interaction',
+        'skipReason' => $skipE2e ? '--skip-e2e' : null,
+    ],
+    [
         'name' => 'npm run test:e2e (Playwright + WCAG)',
         'cmd' => 'npm run test:e2e',
         'skipReason' => $skipE2e ? '--skip-e2e' : null,
@@ -523,13 +631,13 @@ $emitLine(sprintf('=== VERIFY PHASE (%d Schritte, %d geaenderte/ungetrackte Date
 if ($gitResult['error'] !== null) {
     $emitLine('[WARN] '.$gitResult['error']);
 }
-$emitLine('  E2E:      '.($skipE2e ? 'SKIP (--skip-e2e)' : 'RUN'));
+$emitLine('  E2E:      '.($skipE2e ? 'SKIP (--skip-e2e)' : 'RUN (inkl. Test-Cache-Reset, retries=0)'));
 $emitLine('  MariaDB:  '.$mariadbReason);
 $emitLine('  Mutation: '.$mutationReason);
 $emitLine('');
 
 // -------------------------------------------------------------------------
-// 2. SCHRITTE SEQUENZIELL AUSFUEHREN
+// 2. SCHRITTE SEQUENZIELL MIT LIVE-FORTSCHRITT AUSFUEHREN
 // -------------------------------------------------------------------------
 $baseEnv = getenv();
 if (!is_array($baseEnv)) {
@@ -538,11 +646,11 @@ if (!is_array($baseEnv)) {
 $env = array_merge($baseEnv, [
     'XDEBUG_MODE' => 'off',
     'NO_COLOR' => '1',
-    'FORCE_COLOR' => '0',
-    'CI' => 'true',
     'COMPOSER_NO_INTERACTION' => '1',
     'COMPOSER_PROCESS_TIMEOUT' => '0',
 ]);
+// Lokal kein CI=true (sonst Playwright retries=1) und kein FORCE_COLOR neben NO_COLOR (vermeidet Node-Warnung).
+unset($env['CI'], $env['FORCE_COLOR']);
 
 $nullDevice = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
 $totalSteps = count($steps);
@@ -598,14 +706,69 @@ foreach ($steps as $index => $step) {
         2 => ['file', $errFile, 'w'],
     ];
 
+    $emitLine(sprintf('[%d/%d] [RUN ]         %s', $stepNo, $totalSteps, $step['name']));
     $start = microtime(true);
+    $lastLiveOutputAt = $start;
+    $outOffset = 0;
+    $errOffset = 0;
+    $outBuffer = '';
+    $errBuffer = '';
+    $inHtmlDumpOut = false;
+    $inHtmlDumpErr = false;
+
     try {
         $proc = proc_open($step['cmd'], $descriptors, $pipes, $root, $env);
         if (!is_resource($proc)) {
             $exitCode = 127;
             $raw = 'proc_open fehlgeschlagen fuer: '.$step['cmd'];
         } else {
-            $exitCode = proc_close($proc);
+            $exitCode = -1;
+            while (true) {
+                $status = proc_get_status($proc);
+
+                $outChunk = $readAppendedBytes($outFile, $outOffset);
+                if ($outChunk !== '') {
+                    $outBuffer .= $outChunk;
+                    $flushLiveBuffer($outBuffer, false, $inHtmlDumpOut, $lastLiveOutputAt);
+                }
+
+                $errChunk = $readAppendedBytes($errFile, $errOffset);
+                if ($errChunk !== '') {
+                    $errBuffer .= $errChunk;
+                    $flushLiveBuffer($errBuffer, false, $inHtmlDumpErr, $lastLiveOutputAt);
+                }
+
+                if (!$status['running']) {
+                    $exitCode = $status['exitcode'];
+                    break;
+                }
+
+                if (microtime(true) - $lastLiveOutputAt >= 15.0) {
+                    $emitLine(sprintf('    | ... laeuft noch (%.0fs)', microtime(true) - $start));
+                    $lastLiveOutputAt = microtime(true);
+                }
+
+                usleep(250_000);
+            }
+
+            $closeCode = proc_close($proc);
+            if ($exitCode === -1) {
+                $exitCode = $closeCode;
+            }
+
+            // Letzte geschriebene Bytes nach Prozessende noch live ausgeben
+            $outChunk = $readAppendedBytes($outFile, $outOffset);
+            if ($outChunk !== '') {
+                $outBuffer .= $outChunk;
+            }
+            $flushLiveBuffer($outBuffer, true, $inHtmlDumpOut, $lastLiveOutputAt);
+
+            $errChunk = $readAppendedBytes($errFile, $errOffset);
+            if ($errChunk !== '') {
+                $errBuffer .= $errChunk;
+            }
+            $flushLiveBuffer($errBuffer, true, $inHtmlDumpErr, $lastLiveOutputAt);
+
             $stdout = (string) (@file_get_contents($outFile) ?: '');
             $stderr = (string) (@file_get_contents($errFile) ?: '');
             $raw = trim($stdout.($stdout !== '' && $stderr !== '' ? "\n" : '').$stderr);

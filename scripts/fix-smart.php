@@ -7,7 +7,7 @@ declare(strict_types=1);
  *
  * Erkennt im Standardmodus geaenderte/ungetrackte Dateien via
  * `git -c core.quotepath=false status --porcelain -uall` und fuehrt nur die
- * jeweils passenden Tools in der richtigen Reihenfolge aus:
+ * jeweils passenden Tools in der richtigen Reihenfolge mit Live-Ausgabe aus:
  *   1. Rector (nur src/, tests/ ohne tests/bootstrap.php gemaess rector.php)
  *   2. PHP-CS-Fixer (nach Rector; Schnittmenge mit .php-cs-fixer.dist.php)
  *   3. Twig CS Fixer (nur templates/*.twig; in --all per --with-twig)
@@ -15,7 +15,6 @@ declare(strict_types=1);
  *
  * Alle PHP-Werkzeuge laufen mit XDEBUG_MODE=off bzw. `-d xdebug.mode=off`.
  */
-
 set_time_limit(0);
 ob_implicit_flush(true);
 
@@ -45,7 +44,7 @@ Optionen:
   --with-twig  Bezieht im Modus --all zusaetzlich `twig-cs-fixer` auf templates/ ein.
                (Im Standardmodus werden geaenderte templates/*.twig automatisch korrigiert.)
 
-Reihenfolge & Routing (alle PHP-Tools mit XDEBUG_MODE=off):
+Reihenfolge & Routing (alle PHP-Tools mit XDEBUG_MODE=off, Live-Ausgabe):
   1. Rector        (.php in src/, tests/ ohne tests/bootstrap.php gemaess rector.php)
   2. PHP-CS-Fixer  (.php in config/, public/, src/, tests/ gemaess .php-cs-fixer.dist.php)
   3. Twig CS Fixer (.twig in templates/ gemaess .twig-cs-fixer.dist.php)
@@ -213,6 +212,74 @@ $detectChangedFiles = static function (string $workDir) use ($normalizePath, $is
     sort($list);
 
     return ['files' => $list, 'error' => null];
+};
+
+/**
+ * Liest neue Bytes ab einem Byte-Offset aus einer wachsenden Temp-Datei (deadlock-frei unter Windows).
+ */
+$readAppendedBytes = static function (string $filePath, int &$offset): string {
+    clearstatcache(true, $filePath);
+    $size = @filesize($filePath);
+    if (!is_int($size) || $size <= $offset) {
+        return '';
+    }
+
+    $fh = @fopen($filePath, 'rb');
+    if (!is_resource($fh)) {
+        return '';
+    }
+
+    try {
+        if (@fseek($fh, $offset) !== 0) {
+            return '';
+        }
+        $chunk = @fread($fh, $size - $offset);
+        if (!is_string($chunk) || $chunk === '') {
+            return '';
+        }
+        $offset += strlen($chunk);
+
+        return $chunk;
+    } finally {
+        fclose($fh);
+    }
+};
+
+/**
+ * Gibt neue vollstaendige Zeilen live aus (entfernt ANSI-Codes und kuerzt ueberlange Zeilen).
+ */
+$flushLiveBuffer = static function (string &$buffer, bool $flushRemainder, float &$lastOutputAt) use ($emitLine): void {
+    while (($nlPos = strpos($buffer, "\n")) !== false) {
+        $rawLine = substr($buffer, 0, $nlPos);
+        $buffer = substr($buffer, $nlPos + 1);
+
+        $clean = preg_replace('/\x1B\[[0-9;?]*[ -\/]*[@-~]/', '', $rawLine) ?? $rawLine;
+        $clean = rtrim($clean, "\r\n");
+
+        if (trim($clean) === '') {
+            continue;
+        }
+
+        if (strlen($clean) > 180) {
+            $clean = substr($clean, 0, 177).'...';
+        }
+
+        $emitLine('    | '.$clean);
+        $lastOutputAt = microtime(true);
+    }
+
+    if ($flushRemainder && trim($buffer) !== '') {
+        $clean = preg_replace('/\x1B\[[0-9;?]*[ -\/]*[@-~]/', '', $buffer) ?? $buffer;
+        $clean = trim($clean);
+        $buffer = '';
+        if ($clean !== '') {
+            if (strlen($clean) > 180) {
+                $clean = substr($clean, 0, 177).'...';
+            }
+            $emitLine('    | '.$clean);
+            $lastOutputAt = microtime(true);
+        }
+    }
 };
 
 /**
@@ -539,7 +606,7 @@ if ($allMode) {
 }
 
 // -------------------------------------------------------------------------
-// 2. SCHRITTE SEQUENZIELL AUSFUEHREN
+// 2. SCHRITTE SEQUENZIELL MIT LIVE-FORTSCHRITT AUSFUEHREN
 // -------------------------------------------------------------------------
 $baseEnv = getenv();
 if (!is_array($baseEnv)) {
@@ -548,10 +615,11 @@ if (!is_array($baseEnv)) {
 $env = array_merge($baseEnv, [
     'XDEBUG_MODE' => 'off',
     'NO_COLOR' => '1',
-    'FORCE_COLOR' => '0',
     'COMPOSER_NO_INTERACTION' => '1',
     'COMPOSER_PROCESS_TIMEOUT' => '0',
 ]);
+// Kein FORCE_COLOR neben NO_COLOR setzen (vermeidet Node-Warnung bei Biome).
+unset($env['FORCE_COLOR']);
 
 $nullDevice = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
 $totalSteps = count($steps);
@@ -575,11 +643,19 @@ foreach ($steps as $index => $step) {
         continue;
     }
 
+    $emitLine(sprintf('[%d/%d] [RUN ]        %s', $stepNo, $totalSteps, $step['label']));
     $stepStart = microtime(true);
+    $lastLiveOutputAt = $stepStart;
     $stepExitCode = 0;
     $stepOutputParts = [];
+    $chunkTotal = count($step['commands']);
 
-    foreach ($step['commands'] as $cmd) {
+    foreach ($step['commands'] as $chunkIdx => $cmd) {
+        if ($chunkTotal > 1) {
+            $emitLine(sprintf('    | [Chunk %d/%d]', $chunkIdx + 1, $chunkTotal));
+            $lastLiveOutputAt = microtime(true);
+        }
+
         $outFile = tempnam(sys_get_temp_dir(), 'fs_out_');
         $errFile = tempnam(sys_get_temp_dir(), 'fs_err_');
 
@@ -601,13 +677,63 @@ foreach ($steps as $index => $step) {
             2 => ['file', $errFile, 'w'],
         ];
 
+        $outOffset = 0;
+        $errOffset = 0;
+        $outBuffer = '';
+        $errBuffer = '';
+
         try {
             $proc = proc_open($cmd, $descriptors, $pipes, $root, $env);
             if (!is_resource($proc)) {
                 $exitCode = 127;
                 $raw = 'proc_open fehlgeschlagen fuer: '.$cmd;
             } else {
-                $exitCode = proc_close($proc);
+                $exitCode = -1;
+                while (true) {
+                    $status = proc_get_status($proc);
+
+                    $outChunk = $readAppendedBytes($outFile, $outOffset);
+                    if ($outChunk !== '') {
+                        $outBuffer .= $outChunk;
+                        $flushLiveBuffer($outBuffer, false, $lastLiveOutputAt);
+                    }
+
+                    $errChunk = $readAppendedBytes($errFile, $errOffset);
+                    if ($errChunk !== '') {
+                        $errBuffer .= $errChunk;
+                        $flushLiveBuffer($errBuffer, false, $lastLiveOutputAt);
+                    }
+
+                    if (!$status['running']) {
+                        $exitCode = $status['exitcode'];
+                        break;
+                    }
+
+                    if (microtime(true) - $lastLiveOutputAt >= 15.0) {
+                        $emitLine(sprintf('    | ... laeuft noch (%.0fs)', microtime(true) - $stepStart));
+                        $lastLiveOutputAt = microtime(true);
+                    }
+
+                    usleep(150_000);
+                }
+
+                $closeCode = proc_close($proc);
+                if ($exitCode === -1) {
+                    $exitCode = $closeCode;
+                }
+
+                $outChunk = $readAppendedBytes($outFile, $outOffset);
+                if ($outChunk !== '') {
+                    $outBuffer .= $outChunk;
+                }
+                $flushLiveBuffer($outBuffer, true, $lastLiveOutputAt);
+
+                $errChunk = $readAppendedBytes($errFile, $errOffset);
+                if ($errChunk !== '') {
+                    $errBuffer .= $errChunk;
+                }
+                $flushLiveBuffer($errBuffer, true, $lastLiveOutputAt);
+
                 $stdout = (string) (@file_get_contents($outFile) ?: '');
                 $stderr = (string) (@file_get_contents($errFile) ?: '');
                 $raw = trim($stdout.($stdout !== '' && $stderr !== '' ? "\n" : '').$stderr);
