@@ -145,11 +145,13 @@
       "Composer\\Config::disableProcessTimeout",
       "@php scripts/test-mariadb.php"
     ],
+    "fix": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/fix-smart.php"
+    ],
     "fix-all": [
       "Composer\\Config::disableProcessTimeout",
-      "@rector-fix",
-      "@cs-fix",
-      "npm run fix:biome"
+      "@php scripts/fix-smart.php --all"
     ],
     "test": [
       "Composer\\Config::disableProcessTimeout",
