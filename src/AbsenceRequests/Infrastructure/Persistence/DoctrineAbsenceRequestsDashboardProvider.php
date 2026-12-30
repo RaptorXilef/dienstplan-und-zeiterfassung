@@ -7,6 +7,7 @@ namespace App\AbsenceRequests\Infrastructure\Persistence;
 use App\AbsenceRequests\Application\Port\AbsenceRequestRepositoryInterface;
 use App\AbsenceRequests\Application\Port\RemoteWorkRequestRepositoryInterface;
 use App\AbsenceRequests\Application\Port\TimeCorrectionRequestRepositoryInterface;
+use App\AbsenceRequests\Domain\AbsenceEmployeeConfirmationStatus;
 use App\AbsenceRequests\Domain\AbsenceRequestStatus;
 use App\AbsenceRequests\Domain\RemoteWorkRequestStatus;
 use App\AbsenceRequests\Domain\TimeCorrectionRequestStatus;
@@ -47,6 +48,7 @@ final readonly class DoctrineAbsenceRequestsDashboardProvider implements Absence
         $decidedCutoff = $today->modify(sprintf('-%d days', self::RECENT_DECIDED_WINDOW_DAYS));
 
         $employeePendingAbsence = 0;
+        $employeePendingAbsenceConfirmations = 0;
         $employeePendingTimeCorrection = 0;
         $employeePendingRemoteWork = 0;
         /** @var list<DashboardEmployeeRequestItem> $openItems */
@@ -69,6 +71,14 @@ final readonly class DoctrineAbsenceRequestsDashboardProvider implements Absence
             }
             if ($forEmployeeStaffIdStr === null || $request->getStaffIdString() !== $forEmployeeStaffIdStr) {
                 continue;
+            }
+
+            if (
+                $request->isRecordedByManagement()
+                && $status === AbsenceRequestStatus::Approved
+                && $request->getEmployeeConfirmationStatus() === AbsenceEmployeeConfirmationStatus::Pending
+            ) {
+                ++$employeePendingAbsenceConfirmations;
             }
 
             $dateLabel = self::formatDateRange($request->getStartDate(), $request->getEndDate());
@@ -198,6 +208,7 @@ final readonly class DoctrineAbsenceRequestsDashboardProvider implements Absence
             employeePendingRemoteWorkRequestsCount: $employeePendingRemoteWork,
             employeeOpenRequests: $openItems,
             employeeRecentDecidedRequests: $recentDecidedItems,
+            employeePendingAbsenceConfirmationsCount: $employeePendingAbsenceConfirmations,
         );
     }
 

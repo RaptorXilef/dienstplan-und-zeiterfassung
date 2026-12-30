@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AbsenceRequests\Application\Port;
 
+use App\AbsenceRequests\Domain\AbsenceRequestStatus;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
@@ -31,6 +32,20 @@ interface AbsenceRequestRepositoryInterface
         FacilityId $facilityId,
         \DateTimeImmutable $fromDate,
         \DateTimeImmutable $toDate,
+    ): array;
+
+    /**
+     * Batch-loads all facility absence requests overlapping [fromDate..toDate] matching any of the given statuses.
+     *
+     * @param list<AbsenceRequestStatus> $statuses
+     *
+     * @return list<AbsenceRequestEntity>
+     */
+    public function findOverlappingRangeByStatuses(
+        FacilityId $facilityId,
+        \DateTimeImmutable $fromDate,
+        \DateTimeImmutable $toDate,
+        array $statuses,
     ): array;
 
     /**

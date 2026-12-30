@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AbsenceRequests\Application\Security;
 
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Identity\StaffHomeFacilityLookupInterface;
@@ -87,7 +88,8 @@ final readonly class AbsenceRequestsAccessPolicy
 
         return $this->canManageRequests($actor, $facility)
             || $this->canDecideAnyTimeCorrection($actor, $facility)
-            || $this->canActAsLeadApprover($actor, $facility);
+            || $this->canActAsLeadApprover($actor, $facility)
+            || $this->canAccessAnnualCalendar($actor, $facility);
     }
 
     public function canSubmitOwn(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
@@ -113,6 +115,91 @@ final readonly class AbsenceRequestsAccessPolicy
     {
         return $this->isWithinTenantScope($actor, $facility)
             && $actor->hasEffectivePermission(Permission::AbsenceRequestManage);
+    }
+
+    public function canAccessAnnualCalendar(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
+    {
+        if (!$this->isWithinTenantScope($actor, $facility)) {
+            return false;
+        }
+
+        return $this->canManageRequests($actor, $facility)
+            || $this->canActAsLeadApprover($actor, $facility)
+            || $actor->hasEffectivePermission(Permission::ScheduleEdit);
+    }
+
+    public function isWithinPlanerAreaScope(AuthenticatedActorInterface $actor, ?AreaId $staffAreaId): bool
+    {
+        if ($actor->highestRole() !== UserRole::Planer) {
+            return true;
+        }
+
+        $allowedAreaIds = $actor->getAllowedAreaIds();
+        if ($allowedAreaIds === []) {
+            return true;
+        }
+
+        if ($staffAreaId === null) {
+            return false;
+        }
+
+        foreach ($allowedAreaIds as $allowedAreaId) {
+            if ($allowedAreaId->equals($staffAreaId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function canRecordDirectAbsenceForStaff(
+        AuthenticatedActorInterface $actor,
+        FacilitySummary $facility,
+        ?AreaId $staffAreaId,
+        ?StaffId $staffId = null,
+    ): bool {
+        if (!$this->canManageRequests($actor, $facility)) {
+            return false;
+        }
+
+        if (!$this->isWithinPlanerAreaScope($actor, $staffAreaId)) {
+            return false;
+        }
+
+        if (
+            $staffId !== null
+            && $this->leadApprovalPolicy !== null
+            && $this->leadApprovalPolicy->requiresLeadApprovalForStaff($facility->id, $staffId)
+        ) {
+            return $this->leadApprovalPolicy->canActorApproveFacilityLeadRequest($actor, $facility->id);
+        }
+
+        return true;
+    }
+
+    /**
+     * Strict Four-Eyes principle: ONLY the affected employee (matching linkedStaffId) may confirm
+     * or dispute a management-recorded absence, including cross-facility home leads via PersonalHomeFacilityGuard.
+     */
+    public function canRespondToAbsenceRequest(
+        AuthenticatedActorInterface $actor,
+        FacilitySummary $facility,
+        AbsenceRequestEntity $request,
+    ): bool {
+        $isPersonalHome = (new PersonalHomeFacilityGuard($this->staffHomeFacilityLookup, $this->facilityDirectory))
+            ->isPersonalHomeFacility($actor, $facility->id, $facility->carrierId);
+
+        if (!$this->isWithinTenantScope($actor, $facility) && !$isPersonalHome) {
+            return false;
+        }
+
+        if (!$request->getFacilityId()->equals($facility->id)) {
+            return false;
+        }
+
+        $linkedStaffId = $actor->getLinkedStaffId();
+
+        return $linkedStaffId !== null && $linkedStaffId->equals($request->getStaffId());
     }
 
     public function canDecideAbsenceRequestForStaff(

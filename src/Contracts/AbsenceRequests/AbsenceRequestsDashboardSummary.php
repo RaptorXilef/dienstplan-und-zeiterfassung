@@ -18,6 +18,7 @@ final readonly class AbsenceRequestsDashboardSummary
         public int $employeePendingRemoteWorkRequestsCount = 0,
         public array $employeeOpenRequests = [],
         public array $employeeRecentDecidedRequests = [],
+        public int $employeePendingAbsenceConfirmationsCount = 0,
     ) {
     }
 

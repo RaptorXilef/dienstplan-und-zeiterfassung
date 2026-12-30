@@ -779,6 +779,27 @@ Alle 11 Befunde der Etappe 4 sowie die 3 Live-Kiosk-Funde sind in Phase 29F umge
   - `src/Contracts/Security/IdleTimeoutPolicy.php` (`resolveDynamicWarningCap()`, `resolveEffectiveWarning(..., bool $isKiosk = false)`) sowie gespiegelt `assets/session/idle-timeout.ts` (`resolveDynamicWarningCap()`, `resolveIdleWarningSeconds()`) skalieren die Vorwarnzeit deterministisch: `<= 90 s -> 10 s`, `91..180 s -> 20 s`, `181..600 s -> 30 s`, `> 600 s -> 60 s` (zusaetzlich strikt unter der Haelfte: `max(5, floor((timeout - 1) / 2))`; Kiosk-Sitzungen nutzen den Systemstandard gedeckelt auf `30 s`, unabhaengig von der persoenlichen Desktop-Praeferenz).
   - `SessionIdleTimeoutContextProvider` und `SessionIdleTimeoutController` (`kioskStatus`, `kioskKeepalive`) uebergeben `isKiosk: true`. Bei `60 s` Kiosk-Timeout oeffnet `#idle-timeout-warning-dialog` daher exakt nach `50 s` mit `10 s` Restzeit. Abgesichert durch `tests/Unit/Security/IdleTimeoutPolicyTest.php` (100 % Mutation Code Coverage / 86,55 % MSI in Infection).
 
+### Phase 30B: CSP-sicherer 12-Monats-Jahreskalender, Direkteintragungs-UI & `<dialog>`-Rendering
+
+- **Neues Modul `assets/absence-requests/annual-calendar.ts` & Einbindung in `assets/absence-requests/requests-ui.ts`:**
+  - `initAbsenceRequestsUi()` verdrahtet `initDirectAbsenceRecordForm()`, `initAbsenceDisputeDialog()` (`#absence-dispute-dialog` fuer `Rueckfrage stellen` inkl. Vorbelegung bestehender Notizen) und `initAnnualCalendarDialog()`.
+  - `initDirectAbsenceRecordForm()` nutzt `resolveDirectAbsenceHourlyVisible()` (blendet `[data-direct-hourly-fields]` samt `required` ausschliesslich fuer `overtime_reduction_hourly` ein) und aktualisiert die Werktags-Vorschau `[data-direct-workdays-preview]` ueber `formatSickLeaveWorkdaysPreview()`.
+  - **100 % CSP-sicheres DOM-Rendering (0 `innerHTML`):** `renderAnnualCalendarDialogBody()` baut den Inhalt von `#annual-calendar-day-dialog` (`[data-annual-cal-dialog-body]`) ausschliesslich mit `document.createElement()`, `textContent` und `replaceChildren()` auf - XSS-Payloads in Namen oder Labels bleiben reiner Klartext. Parallele Klicks auf Kalendertage brechen laufende `fetch()`-Abrufe deterministisch per `AbortController` ab; `buildAnnualCalendarDialogSections()` blendet Krankmeldungen bei `canViewSensitive === false` komplett aus und zeigt den `approvalsUrl`-Link nur bei vorhandenen offenen Antraegen.
+- **Template `templates/absence_requests/_annual_calendar.html.twig` & Variante-A-Styles in `assets/styles/absence-requests.css`:**
+  - Responsive CSS-Grid `.mgmt-cal-year-grid`: `1` Spalte mobil (`360px` ohne horizontalen Overflow), `2` Spalten ab `48rem`, `3` Spalten ab `80rem`.
+  - **0 hartcodierte Hex-Farben, 0 `!important`, 0 Inline-Styles:** Saemtliche Statusfarben nutzen semantische Variante-A-Tokens aus `assets/styles/tokens.css` fuer WCAG 2.1 AA in Light und Dark Mode:
+    - `.mgmt-cal-status-none`: `--surface-card` / `--border-subtle` / `--text-primary`
+    - `.mgmt-cal-status-open`: `--status-success-bg` / `--status-success-border` / `--status-success-text`
+    - `.mgmt-cal-status-tight`: `--status-warning-bg` / `--status-warning-border` / `--status-warning-text`
+    - `.mgmt-cal-status-reached`: `--status-danger-bg` / `2px dashed var(--status-danger)` / `--status-danger-text`
+    - `.mgmt-cal-status-holiday`: `--status-neutral-bg` / `--status-neutral-border` / `--status-neutral-text`
+    - `.mgmt-cal-day-today`: `inset 0 0 0 2px var(--accent-primary)` sowie Karten-Akzente `.ar-confirm-card` (`--status-warning`), `.ar-dispute-card` (`--status-danger`) und `.ar-direct-record-card` (`--accent-primary`).
+    - `.mgmt-cal-area-form select`: `min-height: 2.75rem` (`44px` Touch-Ziel).
+- **Neue Frontend- & E2E-Tests (Phase 30B):**
+  - `tests/Frontend/absence-annual-calendar.test.ts` (Node 26 `node --test`): prueft `formatAnnualCalendarStatusLabel()`, `resolveDirectAbsenceHourlyVisible()`, `formatAnnualCalendarRuleLines()`, `buildAnnualCalendarDialogSections()`, `renderAnnualCalendarDialogBody()` inkl. XSS-Klartext-Absicherung und Art.-9-DSGVO-Maskierung (`canViewSensitive: false`).
+  - `tests/E2E/accessibility-axe.spec.ts`: erweitert den WCAG 2.1 AA `@axe-core/playwright`-Audit in Light **und** Dark Mode um `/requests?tab=approvals` (`#ar-direct-record-card`), `/requests?tab=calendar&year=<jahr>` (12 `.mgmt-cal-month-card`-Elemente) sowie den geoeffneten `#annual-calendar-day-dialog` (inkl. `Escape`-Schliessen).
+  - `tests/E2E/mobile-overflow.spec.ts`: prueft `360px` ohne horizontalen Overflow zusaetzlich auf `/requests?tab=approvals` und `/requests?tab=calendar&year=<jahr>` (12 Monate).
+
 ---
 
 **Zurueck:** [03 - Sicherheit & Verschluesselung](03-sicherheit-authentifizierung-und-verschluesselung.md) | **Weiter:** [05 - Entwicklung, Tests, Migrationen & Deployment](05-entwicklung-tests-migrationen-und-deployment.md)

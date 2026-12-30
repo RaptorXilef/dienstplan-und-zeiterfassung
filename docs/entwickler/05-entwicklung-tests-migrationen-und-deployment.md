@@ -310,6 +310,7 @@ Bei jeder Aenderung an Doctrine-Entities unter `src/*/Infrastructure/Persistence
   - `app_user`: `idx_app_user_facility_linked_staff (facility_id, linked_staff_id)` (`UserEntity`)
   - `security_audit_logs`: `idx_audit_log_target (target_type, target_id)` und `idx_audit_log_actor_occurred (actor_user_id, occurred_at)` (`SecurityAuditLogEntity`)
   - Zusaetzlich hebt die Migration auf MariaDB/MySQL alle bestehenden `BASE TABLE`-Tabellen (ausser `doctrine_migration_versions`), deren Engine nicht `InnoDB` ist, per `ALTER TABLE ... ENGINE = InnoDB` an, damit Transaktionen und `FOR UPDATE`-Zeilensperren zuverlaessig greifen.
+- **`migrations/Version20270110100000.php` (Phase 30B):** Erweitert die Tabelle `absence_requests` idempotent (`hasTable`/`hasColumn`/`hasIndex`-Guards, inklusive plattformspezifischer `down()`-Methode mit `__temp__`-Rebuild fuer SQLite) um die vier Spalten fuer Leitungs-Direkteintragungen und die Vier-Augen-Bestaetigung durch Mitarbeitende (`recorded_by_management` `TINYINT(1)`/`BOOLEAN DEFAULT 0 NOT NULL`, `employee_confirmation_status` `VARCHAR(32) DEFAULT 'not_required' NOT NULL`, `employee_confirmed_at` `DATETIME DEFAULT NULL`, `employee_confirmation_note` `LONGTEXT`/`CLOB DEFAULT NULL` mit `#[EncryptedField]`) sowie den Lookup-Index `idx_absence_request_emp_confirm` auf `(facility_id, staff_id, employee_confirmation_status)` (synchronisiert mit `AbsenceRequestEntity` und `AbsenceRequestsFieldEncryptionRotationParticipant`).
 
 ### Multi-Plattform-Migrations-Hygiene in fruehen Migrationen (Phase 29E, `S3-20`)
 

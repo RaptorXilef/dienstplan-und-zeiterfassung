@@ -26,6 +26,7 @@ final readonly class AbsenceRequestsFieldEncryptionRotationParticipant implement
                     'quota_warning_summary',
                     'cancellation_reason',
                     'cancellation_decision_reason',
+                    'employee_confirmation_note',
                 ],
                 'sick_leave_records' => ['note', 'certificate_request_note'],
                 'time_correction_requests' => ['reason', 'decision_reason'],

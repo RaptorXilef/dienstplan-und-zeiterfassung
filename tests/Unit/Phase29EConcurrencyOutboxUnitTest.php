@@ -101,6 +101,11 @@ final class Phase29EConcurrencyOutboxUnitTest extends TestCase
                 return [];
             }
 
+            public function findOverlappingRangeByStatuses(FacilityId $facilityId, \DateTimeImmutable $fromDate, \DateTimeImmutable $toDate, array $statuses): array
+            {
+                return [];
+            }
+
             public function findActiveOverlappingForStaff(FacilityId $facilityId, StaffId $staffId, \DateTimeImmutable $fromDate, \DateTimeImmutable $toDate): array
             {
                 return array_values(array_filter(

@@ -6,6 +6,8 @@ namespace App\AbsenceRequests\Application\Hub;
 
 use App\AbsenceRequests\Application\AbsenceRequestsAccessDeniedException;
 use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
+use App\AbsenceRequests\Application\AnnualCalendar\BuildAnnualAbsenceCalendarHandler;
+use App\AbsenceRequests\Application\AnnualCalendar\BuildAnnualAbsenceCalendarQuery;
 use App\AbsenceRequests\Application\Port\AbsenceQuotaRuleRepositoryInterface;
 use App\AbsenceRequests\Application\Port\AbsenceRequestRepositoryInterface;
 use App\AbsenceRequests\Application\Port\RemoteWorkRequestRepositoryInterface;
@@ -13,6 +15,7 @@ use App\AbsenceRequests\Application\Port\SickLeaveRecordRepositoryInterface;
 use App\AbsenceRequests\Application\Port\TimeCorrectionRequestRepositoryInterface;
 use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
 use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
+use App\AbsenceRequests\Domain\AbsenceEmployeeConfirmationStatus;
 use App\AbsenceRequests\Domain\AbsenceQuotaEvaluator;
 use App\AbsenceRequests\Domain\AbsenceRequestStatus;
 use App\AbsenceRequests\Domain\AbsenceRequestType;
@@ -29,10 +32,12 @@ use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Reporting\StaffBalanceProjectionProviderInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\ScheduleCodeDefinition;
@@ -78,6 +83,8 @@ final readonly class LoadAbsenceRequestsHubHandler
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?StaffBalanceProjectionProviderInterface $balanceProjectionProvider = null,
+        private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
+        private ?BuildAnnualAbsenceCalendarHandler $annualCalendarHandler = null,
     ) {
     }
 
@@ -96,6 +103,11 @@ final readonly class LoadAbsenceRequestsHubHandler
         $canManageRequests = $this->accessPolicy->canManageRequests($query->actor, $facility);
         $canApproveLeadRequests = $this->accessPolicy->canActAsLeadApprover($query->actor, $facility);
         $canDecideTimeCorrections = $this->accessPolicy->canDecideAnyTimeCorrection($query->actor, $facility);
+        $canAccessAnnualCalendar = $this->accessPolicy->canAccessAnnualCalendar($query->actor, $facility);
+
+        if ($query->requestedTab === LoadAbsenceRequestsHubQuery::TAB_CALENDAR && !$canAccessAnnualCalendar) {
+            throw new AbsenceRequestsAccessDeniedException('Kein Zugriff auf den Team-Jahreskalender.');
+        }
 
         $activeTab = $this->resolveActiveTab(
             requestedTab: $query->requestedTab,
@@ -103,6 +115,7 @@ final readonly class LoadAbsenceRequestsHubHandler
             canManageRequests: $canManageRequests,
             canApproveLeadRequests: $canApproveLeadRequests,
             canDecideTimeCorrections: $canDecideTimeCorrections,
+            canAccessAnnualCalendar: $canAccessAnnualCalendar,
         );
 
         $today = $this->clock->today();
@@ -156,6 +169,7 @@ final readonly class LoadAbsenceRequestsHubHandler
         $capacityCalendar = [];
         $capacityMonths = [];
         $ownAbsenceRequests = [];
+        $ownPendingConfirmationAbsences = [];
         $ownSickLeaves = [];
         $ownTimeCorrectionRequests = [];
         $ownRemoteWorkAllowed = false;
@@ -163,7 +177,7 @@ final readonly class LoadAbsenceRequestsHubHandler
         $ownRemoteWorkRequests = [];
 
         $linkedStaffId = $query->actor->getLinkedStaffId();
-        if ($canSubmitOwn && $linkedStaffId !== null) {
+        if ($canSubmitOwn && $linkedStaffId !== null && $activeTab !== LoadAbsenceRequestsHubQuery::TAB_CALENDAR) {
             $ownStaff = $staffById[$linkedStaffId->toString()] ?? null;
             $ownRemoteWorkAllowed = $ownStaff !== null && $ownStaff->remoteWorkAllowed;
             $ownAreaName = $ownStaff?->areaId !== null
@@ -287,6 +301,16 @@ final readonly class LoadAbsenceRequestsHubHandler
                 $ownRequestEntities,
             );
 
+            foreach ($ownAbsenceRequests as $ownItem) {
+                if (
+                    $ownItem->recordedByManagement
+                    && $ownItem->status === AbsenceRequestStatus::Approved
+                    && $ownItem->employeeConfirmationStatus->requiresAction()
+                ) {
+                    $ownPendingConfirmationAbsences[] = $ownItem;
+                }
+            }
+
             $ownSickLeaves = array_map(
                 fn (SickLeaveRecordEntity $entity): SickLeaveItemView => $this->mapSickLeave($entity, $staffById, $areaNamesById),
                 $ownSickEntities,
@@ -313,6 +337,7 @@ final readonly class LoadAbsenceRequestsHubHandler
         $pendingAbsenceRequests = [];
         $pendingCancellationRequests = [];
         $decidedAbsenceRequests = [];
+        $disputedDirectAbsences = [];
         $pendingTimeCorrectionRequests = [];
         $decidedTimeCorrectionRequests = [];
         $pendingRemoteWorkRequests = [];
@@ -324,19 +349,51 @@ final readonly class LoadAbsenceRequestsHubHandler
 
         if ($canManageRequests || $canApproveLeadRequests) {
             if ($canManageRequests && $primarySnapshot !== null) {
+                /** @var list<StaffMemberRecord> $eligibleStaff */
+                $eligibleStaff = [];
                 foreach ($primarySnapshot->staffMembers as $member) {
                     if (!$member->isActive) {
                         continue;
                     }
+                    if (!$this->accessPolicy->isWithinPlanerAreaScope($query->actor, $member->areaId)) {
+                        continue;
+                    }
+                    $eligibleStaff[] = $member;
+                }
+
+                /** @var array<string, bool> $linkedStaffLookup */
+                $linkedStaffLookup = [];
+                if (
+                    $activeTab === LoadAbsenceRequestsHubQuery::TAB_APPROVALS
+                    && $this->recipientLookup !== null
+                    && $eligibleStaff !== []
+                ) {
+                    $linkedUsersByStaffId = $this->recipientLookup->findUserIdsForLinkedStaffIds(
+                        $query->facilityId,
+                        array_map(static fn (StaffMemberRecord $m): StaffId => $m->id, $eligibleStaff),
+                    );
+                    foreach (array_keys($linkedUsersByStaffId) as $linkedKey) {
+                        $linkedStaffLookup[$linkedKey] = true;
+                    }
+                }
+
+                foreach ($eligibleStaff as $member) {
+                    $staffKey = $member->id->toString();
                     $staffOptions[] = [
-                        'id' => $member->id->toString(),
+                        'id' => $staffKey,
                         'displayName' => $member->displayName,
                         'areaName' => $member->areaId !== null ? ($areaNamesById[$member->areaId->toString()] ?? null) : null,
+                        'hasLinkedAccount' => isset($linkedStaffLookup[$staffKey]),
                     ];
                 }
             }
 
             foreach ($this->absenceRequestRepository->findByFacility($query->facilityId) as $entity) {
+                $staff = $staffById[$entity->getStaffIdString()] ?? null;
+                if (!$this->accessPolicy->isWithinPlanerAreaScope($query->actor, $staff?->areaId)) {
+                    continue;
+                }
+
                 $requiresLead = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $entity->getStaffId()) ?? false;
                 if (!$canManageRequests && !$requiresLead) {
                     continue;
@@ -350,6 +407,13 @@ final readonly class LoadAbsenceRequestsHubHandler
                     $pendingCancellationRequests[] = $item;
                 } else {
                     $decidedAbsenceRequests[] = $item;
+                    if (
+                        $entity->isRecordedByManagement()
+                        && $entity->getStatus() === AbsenceRequestStatus::Approved
+                        && $entity->getEmployeeConfirmationStatus() === AbsenceEmployeeConfirmationStatus::Disputed
+                    ) {
+                        $disputedDirectAbsences[] = $item;
+                    }
                 }
             }
 
@@ -429,6 +493,34 @@ final readonly class LoadAbsenceRequestsHubHandler
             }
         }
 
+        $annualCalendar = null;
+        /** @var list<array{id: string, name: string}> $annualCalendarAreas */
+        $annualCalendarAreas = [];
+        $selectedCalendarAreaId = null;
+
+        if ($activeTab === LoadAbsenceRequestsHubQuery::TAB_CALENDAR && $canAccessAnnualCalendar) {
+            foreach ($areaNamesById as $areaIdStr => $areaName) {
+                if (!$this->accessPolicy->isWithinPlanerAreaScope($query->actor, AreaId::fromString($areaIdStr))) {
+                    continue;
+                }
+                $annualCalendarAreas[] = ['id' => $areaIdStr, 'name' => $areaName];
+            }
+
+            if ($this->annualCalendarHandler !== null) {
+                $annualCalendar = $this->annualCalendarHandler->handle(
+                    query: new BuildAnnualAbsenceCalendarQuery(
+                        facilityId: $query->facilityId,
+                        actor: $query->actor,
+                        year: $selectedCapacityYear,
+                        requestedAreaId: $query->calendarAreaId,
+                    ),
+                    preloadedSnapshotsByYear: $snapshotsByYear,
+                    preloadedAreasById: $areaNamesById,
+                );
+                $selectedCalendarAreaId = $annualCalendar->selectedAreaId;
+            }
+        }
+
         $effectiveCatalog = $facility->effectiveScheduleCodeCatalog($primarySnapshot->scheduleCodeTemplates ?? []);
         $requestableCustomCodes = array_map(
             static fn (ScheduleCodeDefinition $def): array => [
@@ -489,6 +581,12 @@ final readonly class LoadAbsenceRequestsHubHandler
             showRtTile: $showRtTile,
             requestableCustomCodes: $requestableCustomCodes,
             canApproveLeadRequests: $canApproveLeadRequests,
+            canAccessAnnualCalendar: $canAccessAnnualCalendar,
+            ownPendingConfirmationAbsences: $ownPendingConfirmationAbsences,
+            disputedDirectAbsences: $disputedDirectAbsences,
+            annualCalendar: $annualCalendar,
+            annualCalendarAreas: $annualCalendarAreas,
+            selectedCalendarAreaId: $selectedCalendarAreaId,
         );
     }
 
@@ -498,6 +596,7 @@ final readonly class LoadAbsenceRequestsHubHandler
         bool $canManageRequests,
         bool $canApproveLeadRequests,
         bool $canDecideTimeCorrections,
+        bool $canAccessAnnualCalendar,
     ): string {
         $allowed = [];
         if ($canSubmitOwn) {
@@ -505,6 +604,9 @@ final readonly class LoadAbsenceRequestsHubHandler
         }
         if ($canManageRequests || $canApproveLeadRequests || $canDecideTimeCorrections) {
             $allowed[] = LoadAbsenceRequestsHubQuery::TAB_APPROVALS;
+        }
+        if ($canAccessAnnualCalendar) {
+            $allowed[] = LoadAbsenceRequestsHubQuery::TAB_CALENDAR;
         }
         if ($canManageRequests) {
             $allowed[] = LoadAbsenceRequestsHubQuery::TAB_QUOTAS;
@@ -805,6 +907,10 @@ final readonly class LoadAbsenceRequestsHubHandler
             customCodeLabel: $entity->getCustomCodeLabel(),
             canDecide: $canDecide,
             requiresLeadApproval: $requiresLeadApproval,
+            recordedByManagement: $entity->isRecordedByManagement(),
+            employeeConfirmationStatus: $entity->getEmployeeConfirmationStatus(),
+            employeeConfirmedAtLabel: $entity->getEmployeeConfirmedAt()?->format('d.m.Y H:i'),
+            employeeConfirmationNote: $entity->getEmployeeConfirmationNote(),
         );
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Persistence;
 
+use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
@@ -19,6 +20,7 @@ final readonly class DoctrineFacilityNotificationRecipientLookup implements Faci
     public function __construct(
         private UserRepositoryInterface $userRepository,
         private ?ClockInterface $clock = null,
+        private ?FacilityDirectoryInterface $facilityDirectory = null,
     ) {
     }
 
@@ -38,6 +40,8 @@ final readonly class DoctrineFacilityNotificationRecipientLookup implements Faci
         $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         /** @var array<string, UserId> $result */
         $result = [];
+        $facilityCarrierLoaded = false;
+        $facilityCarrierId = null;
 
         foreach ($this->userRepository->findByFacilityAndLinkedStaffIds($facilityId, $staffIds) as $user) {
             if (!$user->isEffectivelyActive($now)) {
@@ -47,6 +51,32 @@ final readonly class DoctrineFacilityNotificationRecipientLookup implements Faci
             $linkedStaffId = $user->getLinkedStaffId();
             if ($linkedStaffId === null) {
                 continue;
+            }
+
+            $userFacilityId = $user->getFacilityId();
+            if ($userFacilityId === null || !$userFacilityId->equals($facilityId)) {
+                $role = $user->highestRole();
+                if (!in_array($role, [UserRole::Leitung, UserRole::RegionalLead, UserRole::Carrier], true)) {
+                    continue;
+                }
+
+                if ($this->facilityDirectory !== null) {
+                    if (!$facilityCarrierLoaded) {
+                        $facilityCarrierId = $this->facilityDirectory->findSummaryById($facilityId)?->carrierId;
+                        $facilityCarrierLoaded = true;
+                    }
+                    if ($facilityCarrierId === null) {
+                        continue;
+                    }
+
+                    $userCarrierId = $role === UserRole::Leitung
+                        ? ($userFacilityId !== null ? $this->facilityDirectory->findSummaryById($userFacilityId)?->carrierId : null)
+                        : $user->carrierId();
+
+                    if ($userCarrierId === null || !$userCarrierId->equals($facilityCarrierId)) {
+                        continue;
+                    }
+                }
             }
 
             $staffKey = $linkedStaffId->toString();

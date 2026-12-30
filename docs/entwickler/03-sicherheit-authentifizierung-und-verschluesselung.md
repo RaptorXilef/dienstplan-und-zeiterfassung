@@ -1170,4 +1170,46 @@ Phase 29E haertet die Betriebssicherheit bei nebenlaeufigen Cronjobs, fehlerhaft
 
 ---
 
+## 24. Phase 30B: Art.-9-DSGVO-Maskierung im Jahreskalender, Bereichs-Isolation, `PersonalHomeFacilityGuard`-Paritaet & Verschluesselung
+
+Phase 30B sichert die Leitungs-Direkteintragung im Vier-Augen-Prinzip und den 12-Monats-Jahreskalender (`?tab=calendar`, `GET /facilities/{facilityId}/requests/calendar/day`) nach demselben Defense-in-Depth-Standard ab:
+
+### Art.-9-DSGVO-Maskierung im 12-Monats-Jahreskalender (`Permission::ScheduleViewSensitive`)
+
+- `BuildAnnualAbsenceCalendarHandler::computeProjection()` prueft `Permission::ScheduleViewSensitive` serverseitig sowohl fuer den HTML-Jahreskalender als auch fuer den JSON-Endpunkt `loadDayPayload()`.
+- Bei `$canViewSensitive === false` maskiert `AbsenceQuotaEvaluator::createSickCalendarEntry()` saemtliche Krankmeldungen (sowohl aus dem Dienstplan als auch aus `sick_leave_records`) bereits in der Domain-Schicht auf die neutrale Kategorie `AnnualCalendarAbsenceEntry::CATEGORY_ABSENT_NEUTRAL` (`typeLabel: 'Abwesend'`, `shortCode: 'A'`, `isSick: false`).
+- Im Kalender-Summenbild werden diese Tage in den neutralen `approvedCount` gefaltet (`sickCount` bleibt `0`); `serializeDayPayload()` gibt zusaetzlich explizit `canViewSensitive: false`, `sickCount: 0` und `isSick: false` je Eintrag aus. Die Legende blendet `K = Krankmeldung` aus, und `annual-calendar.ts` unterdrueckt die Krankmeldungs-Sektion im Tagesdialog (`!payload.canViewSensitive`).
+
+### RBAC-, Bereichs-Isolation (`ROLE_PLANER`) & Kiosk-Hard-Firewall
+
+- **`AbsenceRequestsAccessPolicy::canAccessAnnualCalendar()`:** Erfordert `isWithinTenantScope()` sowie mindestens eines von `canManageRequests()`, `canActAsLeadApprover()` oder `Permission::ScheduleEdit`. Unberechtigte Rollen (z. B. `ROLE_MITARBEITER`) erhalten bei `?tab=calendar` und `/calendar/day` strikt `HTTP 403 Forbidden`.
+- **Strikte Bereichs-Isolation fuer eingeschraenkte `ROLE_PLANER`:**
+  - `BuildAnnualAbsenceCalendarHandler::resolveEffectiveAllowedAreaIds()` gibt fuer `UserRole::Planer` die zugewiesenen `allowedAreaIds` weiter; `resolveSelectedAreaId()` weist fremde `areaId`-Query-Parameter mit `AbsenceRequestsAccessDeniedException` (`HTTP 403`) ab.
+  - In `AbsenceQuotaEvaluator::buildManagementAnnualCalendar()` prueft `$isStaffVisibleInScope()` jede Zeile gegen `$allowedAreaIds` (und blendet fremde Bereiche sowohl aus den Eintraegen als auch aus `worstAreaId` und `areaCount` aus).
+  - `AbsenceRequestsAccessPolicy::canRecordDirectAbsenceForStaff()` prueft neben `canManageRequests()` zwingend `isWithinPlanerAreaScope()` sowie bei aktiver Leitungs-Freigabepflicht `LeadApprovalPolicyInterface::canActorApproveFacilityLeadRequest()` (`HTTP 403` fuer Selbst-/Kollegen-Direkteintragung).
+- **CSRF & Cache-Header:** `POST /direct-record` prueft `absence_direct_record_<facilityId>`, `POST /{requestId}/confirm-response` prueft `absence_confirm_response_<requestId>`, und `GET /calendar/day` setzt `Cache-Control: no-store`. Keine der neuen Routen ist in der Kiosk-Allowlist von `KioskSessionRestrictionSubscriber` enthalten (`HTTP 403` in Kiosk-PIN-Sitzungen).
+
+### `PersonalHomeFacilityGuard`-Paritaet fuer Vier-Augen-Bestaetigungen
+
+- `AbsenceRequestsAccessPolicy::canRespondToAbsenceRequest()` erlaubt die Bestaetigung oder Rueckfrage ausschliesslich dann, wenn `$actor->getLinkedStaffId()` exakt `$request->getStaffId()` entspricht **und** entweder `isWithinTenantScope($actor, $facility)` oder `PersonalHomeFacilityGuard::isPersonalHomeFacility($actor, $facility->id, $facility->carrierId)` zutrifft.
+- Damit koennen auch `ROLE_LEITUNG`, `ROLE_REGIONAL_LEAD` und `ROLE_CARRIER` mit persoenlicher Mitarbeiter-Verknuepfung auf einer anderen Stamm-Einrichtung desselben Traegers ihre eigenen direkt eingetragenen Abwesenheiten bestaetigen oder rueckfragen; fremde Mitarbeitende oder Leitungen erhalten strikt `HTTP 403 Forbidden`.
+- `DoctrineFacilityNotificationRecipientLookup` prueft bei einrichtungsfremden verknuepften `ROLE_LEITUNG`/`ROLE_REGIONAL_LEAD`/`ROLE_CARRIER` explizit dieselbe `carrierId` ueber `FacilityDirectoryInterface::findSummaryById()` (Fail-Closed bei fehlendem Traeger oder abweichendem Mandanten).
+
+### `#[EncryptedField]`-Verschluesselung, Schluesselrotation, EES-Audit & neutrale E-Mails
+
+- **Verschluesselung & Key-Rotation:** `AbsenceRequestEntity::$employeeConfirmationNote` (`LONGTEXT` / `CLOB`, Migration `Version20270110100000.php`) traegt `#[EncryptedField]` und wird transparent im `v2:`-AES-256-GCM-Format gespeichert. `AbsenceRequestsFieldEncryptionRotationParticipant` registriert `'employee_confirmation_note'` unter `'absence_requests'` fuer `app:security:rotate-encryption-key` und `/admin/system`.
+- **EES- & Leitungs-Freigabe-Audit:** `RecordDirectAbsenceHandler` meldet post-commit jeden beruehrten Kalendermonat an `TimesheetSignatureChangeNotifierInterface::notifyMonthDataChanged()` (`source: 'absence_requests.direct_record'`, `recorded_by_management: true`) und protokolliert Direkteintragungen fuer freigabepflichtige Leitungs-Stammdatensaetze als `'lead_approval.direct_absence_recorded'` im Sicherheits-Audit-Log.
+- **Neutrale externe Benachrichtigungs-E-Mails (`NotificationEmailBridge` & `NotificationMailPolicy`):**
+  - Die drei neuen Typen `NotificationType::AbsenceRecordedConfirmationRequired` (`info`), `AbsenceRecordedDisputed` (`warning`) und `AbsenceRecordedConfirmed` (`success`) routen in `NotificationMailPolicy` ueber `MailTriggerType::Notifications`.
+  - `NotificationEmailBridge::resolveEmailSubject()` und `neutralHealthEmailCopy()` senden an externe Mailserver ausschliesslich neutrale Betreffs und Texte ohne Namen, Zeitraum, Abwesenheitsart oder verschluesselte Rueckfrage-Freitexte:
+    - `AbsenceRecordedConfirmationRequired`: `"[Dienstplan] Neuer Eintrag zur Bestaetigung"`
+    - `AbsenceRecordedDisputed`: `"[Dienstplan] Rueckfrage zu einem eingetragenen Zeitraum"`
+    - `AbsenceRecordedConfirmed`: `"[Dienstplan] Eingetragene Abwesenheit bestaetigt"`
+
+### Absicherung (Phase 30B)
+
+- `tests/Unit/AbsenceRequests/Phase30BAnnualCalendarAndLeadAbsenceUnitTest.php`, `tests/Functional/AbsenceRequests/Phase30BLeadAbsencesAndCalendarWorkflowTest.php`, Erweiterungen in `tests/Unit/Notifications/Domain/Mail/NotificationMailPolicyTest.php`, `tests/Unit/Phase29EConcurrencyOutboxUnitTest.php`, `tests/Unit/AbsenceRequests/SickReportOverrideAndOverlapUnitTest.php` und `tests/Functional/Performance/NPlusOneQueryGuardTest.php` (`testAnnualAbsenceCalendarScalesInConstantQueries`).
+
+---
+
 **Zurueck:** [02 - Domain-Rechenkern & Datenmodell](02-domain-rechenkern-und-datenmodell.md) | **Weiter:** [04 - Frontend, Styling & CSP](04-frontend-styling-und-csp.md)

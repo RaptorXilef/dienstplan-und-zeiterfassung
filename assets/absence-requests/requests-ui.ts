@@ -1,3 +1,5 @@
+import { initAnnualCalendarDialog, resolveDirectAbsenceHourlyVisible } from './annual-calendar.ts';
+
 const ABSENCE_LABELS: Record<string, string> = {
   urlaub: 'Urlaub beantragen',
   azv: 'AZV beantragen',
@@ -185,11 +187,90 @@ export function formatSickLeaveWorkdaysPreview(startIso: string, endIso: string)
 
 export function initAbsenceRequestsUi(): void {
   initHourlyOvertimeFields();
+  initDirectAbsenceRecordForm();
+  initAbsenceDisputeDialog();
+  initAnnualCalendarDialog();
   initRejectDialog();
   initRequireCertificateDialog();
   initFullYearCapacityCalendar();
   initQuotaRuleForm();
   initSickLeaveWizardForm();
+}
+
+function initDirectAbsenceRecordForm(): void {
+  const form = document.querySelector<HTMLFormElement>('[data-direct-absence-form]');
+  if (!form) {
+    return;
+  }
+
+  const typeSelect = form.querySelector<HTMLSelectElement>('[data-direct-type-select]');
+  const hourlyFields = form.querySelector<HTMLElement>('[data-direct-hourly-fields]');
+  const startTimeInput = hourlyFields?.querySelector<HTMLInputElement>('input[name="start_time"]') ?? null;
+  const endTimeInput = hourlyFields?.querySelector<HTMLInputElement>('input[name="end_time"]') ?? null;
+  const startDateInput = form.querySelector<HTMLInputElement>('#direct-start-date');
+  const endDateInput = form.querySelector<HTMLInputElement>('#direct-end-date');
+  const previewEl = form.querySelector<HTMLElement>('[data-direct-workdays-preview]');
+
+  const syncHourly = (): void => {
+    if (!typeSelect || !hourlyFields) {
+      return;
+    }
+    const isHourly = resolveDirectAbsenceHourlyVisible(typeSelect.value);
+    hourlyFields.hidden = !isHourly;
+    if (startTimeInput) {
+      startTimeInput.required = isHourly;
+    }
+    if (endTimeInput) {
+      endTimeInput.required = isHourly;
+    }
+  };
+
+  const syncPreview = (): void => {
+    if (!startDateInput || !endDateInput || !previewEl) {
+      return;
+    }
+    previewEl.textContent = formatSickLeaveWorkdaysPreview(startDateInput.value, endDateInput.value);
+  };
+
+  typeSelect?.addEventListener('change', syncHourly);
+  startDateInput?.addEventListener('change', syncPreview);
+  startDateInput?.addEventListener('input', syncPreview);
+  endDateInput?.addEventListener('change', syncPreview);
+  endDateInput?.addEventListener('input', syncPreview);
+
+  syncHourly();
+  syncPreview();
+}
+
+function initAbsenceDisputeDialog(): void {
+  const dialog = document.getElementById('absence-dispute-dialog');
+  if (!(dialog instanceof HTMLDialogElement)) {
+    return;
+  }
+
+  const form = dialog.querySelector<HTMLFormElement>('[data-dispute-absence-form]');
+  const tokenInput = dialog.querySelector<HTMLInputElement>('[data-dispute-absence-token]');
+  const summaryLabel = dialog.querySelector<HTMLElement>('[data-dispute-absence-summary]');
+  const noteField = dialog.querySelector<HTMLTextAreaElement>('textarea[name="note"]');
+
+  if (!form || !tokenInput || !summaryLabel) {
+    return;
+  }
+
+  const triggers = document.querySelectorAll<HTMLButtonElement>('[data-dispute-absence-trigger]');
+  for (const trigger of triggers) {
+    trigger.addEventListener('click', () => {
+      form.action = trigger.dataset.disputeAction ?? '';
+      tokenInput.value = trigger.dataset.disputeToken ?? '';
+      summaryLabel.textContent = trigger.dataset.disputeSummary ?? '-';
+      if (noteField) {
+        noteField.value = trigger.dataset.disputeExistingNote ?? '';
+      }
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    });
+  }
 }
 
 function initSickLeaveWizardForm(): void {

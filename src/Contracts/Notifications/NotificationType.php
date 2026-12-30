@@ -30,6 +30,9 @@ enum NotificationType: string
     case AbsenceCancellationApproved = 'absence_cancellation_approved';
     case AbsenceCancellationRejected = 'absence_cancellation_rejected';
     case AbsenceRequestSubmitted = 'absence_request_submitted';
+    case AbsenceRecordedConfirmationRequired = 'absence_recorded_confirmation_required';
+    case AbsenceRecordedDisputed = 'absence_recorded_disputed';
+    case AbsenceRecordedConfirmed = 'absence_recorded_confirmed';
     case TimeCorrectionRequested = 'time_correction_requested';
     case LeadApprovalEmergencyFallback = 'lead_approval_emergency_fallback';
     case SupportTicketCreated = 'support_ticket_created';
@@ -65,6 +68,9 @@ enum NotificationType: string
             self::AbsenceCancellationApproved => 'Ruecknahme genehmigt',
             self::AbsenceCancellationRejected => 'Ruecknahme abgelehnt',
             self::AbsenceRequestSubmitted => 'Antrag eingegangen',
+            self::AbsenceRecordedConfirmationRequired => 'Abwesenheit bestaetigen',
+            self::AbsenceRecordedDisputed => 'Rueckfrage zu Abwesenheit',
+            self::AbsenceRecordedConfirmed => 'Abwesenheit bestaetigt',
             self::TimeCorrectionRequested => 'Zeitkorrektur angefragt',
             self::LeadApprovalEmergencyFallback => 'Leitungs-Freigabe (Notfall-Fallback)',
             self::SupportTicketCreated => 'Neue Support-Meldung',
@@ -87,14 +93,17 @@ enum NotificationType: string
             self::SickCertificateRequested,
             self::AbsenceCancellationRequested,
             self::AbsenceRequestSubmitted,
+            self::AbsenceRecordedConfirmationRequired,
             self::TimeCorrectionRequested,
             self::SupportTicketAssigned,
             self::SupportTicketAdminReplied => 'info',
+            self::AbsenceRecordedDisputed,
             self::SupportTicketCreated,
             self::SupportTicketReporterReplied => 'warning',
             self::ShiftSwapApproved,
             self::ShiftAdjustmentApproved,
             self::AbsenceRequestApproved,
+            self::AbsenceRecordedConfirmed,
             self::TimeCorrectionApproved,
             self::SchedulePublished,
             self::OvertimeCreditGranted,

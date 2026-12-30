@@ -76,6 +76,10 @@ final readonly class DoctrineAbsenceRequestsExportProvider implements AbsenceReq
                 'cancellation_decided_by_display_name' => $entity->getCancellationDecidedByDisplayName(),
                 'cancellation_decision_reason' => $entity->getCancellationDecisionReason(),
                 'cancellation_decided_at' => $entity->getCancellationDecidedAt()?->format(\DateTimeInterface::ATOM),
+                'recorded_by_management' => $entity->isRecordedByManagement(),
+                'employee_confirmation_status' => $entity->getEmployeeConfirmationStatus()->value,
+                'employee_confirmed_at' => $entity->getEmployeeConfirmedAt()?->format(\DateTimeInterface::ATOM),
+                'employee_confirmation_note' => $entity->getEmployeeConfirmationNote(),
                 'created_at' => $entity->getCreatedAt()->format(\DateTimeInterface::ATOM),
             ];
         }

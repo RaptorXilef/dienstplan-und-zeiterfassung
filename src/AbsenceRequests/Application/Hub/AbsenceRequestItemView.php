@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AbsenceRequests\Application\Hub;
 
+use App\AbsenceRequests\Domain\AbsenceEmployeeConfirmationStatus;
 use App\AbsenceRequests\Domain\AbsenceRequestStatus;
 use App\AbsenceRequests\Domain\AbsenceRequestType;
 
@@ -36,6 +37,10 @@ final readonly class AbsenceRequestItemView
         public ?string $customCodeLabel = null,
         public bool $canDecide = true,
         public bool $requiresLeadApproval = false,
+        public bool $recordedByManagement = false,
+        public AbsenceEmployeeConfirmationStatus $employeeConfirmationStatus = AbsenceEmployeeConfirmationStatus::NotRequired,
+        public ?string $employeeConfirmedAtLabel = null,
+        public ?string $employeeConfirmationNote = null,
     ) {
     }
 

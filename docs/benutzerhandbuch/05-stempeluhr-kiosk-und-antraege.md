@@ -287,6 +287,41 @@ Auf derselben Seite `/facilities/{facilityId}/requests` (Tab **`Genehmigungen & 
   - Bei **mehrtaegigen** oder **rueckwirkenden** Eintraegen (Beginn liegt in der Vergangenheit) oeffnet sich vor dem Speichern der barrierefreie Bestaetigungsdialog **`#sick-leave-confirm-dialog`** (`<dialog class="app-dialog">`) mit Person, Art, Zeitraum, Werktagsanzahl und ggf. ausdruecklichem Hinweis auf den rueckwirkenden Eintrag.
   - Der Assistent traegt die Krankmeldung mit einem Klick ueber alle betroffenen Arbeitstage (auch wochenuebergreifend) im Dienstplan ein, aktualisiert die Jahreszaehler und weist auf nun unbesetzte Schichten hin.
 
+### Leitungs-Direkteintragung von Abwesenheiten (Vier-Augen-Prinzip) & Team-12-Monats-Jahreskalender (Phase 30B)
+
+#### Abwesenheit direkt eintragen (Leitung, `?tab=approvals#ar-direct-record-card`)
+
+Fuer spontane Absprachen, den abgestimmten Jahresurlaub oder Mitarbeitende ohne eigenen Portal-Zugang kann die Einrichtungsleitung (bzw. berechtigte Planer innerhalb ihrer zugewiesenen Bereiche) unter `/facilities/{facilityId}/requests?tab=approvals` Abwesenheiten direkt im Dienstplan erfassen:
+
+- **Auswahl aller aktiven Einrichtungs-Mitarbeitenden:** Das Dropdown `Mitarbeiter/in` listet alle aktiven Mitarbeitenden der Einrichtung inklusive Bereichsname; Profile ohne verknuepftes Benutzerkonto sind eindeutig mit **`(ohne Konto)`** gekennzeichnet. Unterstuetzt werden alle aktiven Antragsarten (`Urlaub`, optional `AZV`, `RT`, `BU`, `Mehrzeitabbau` ganztaegig und stundenweise inkl. `Von Uhrzeit` / `Bis Uhrzeit` sowie antragsfaehige eigene Code-Vorlagen).
+- **Ohne Benutzerkonto (`(ohne Konto)`) oder fuer das eigene Konto:** Der Eintrag wird unmittelbar und **sofort verbindlich** im Dienstplan und in den Kontingenten verbucht (`employee_confirmation_status = not_required`).
+- **Mit verknuepftem Benutzerkonto (Vier-Augen-Prinzip, auch rueckwirkend):**
+  - Die Abwesenheit wird sofort im Dienstplan und in den Kontingent-Zaehlern aktiv (inklusive EES-Aenderungshinweis, falls ein bereits unterschriebener Monat betroffen ist).
+  - Die betroffene Person erhaelt eine In-App-Benachrichtigung (sowie opt-in eine DSGVO-neutrale E-Mail ohne Details) und sieht auf dem **Heute-Dashboard** ein Hinweisbanner sowie unter `/facilities/{facilityId}/requests?tab=requests#ar-confirm-card` die Karte **"Von der Leitung eingetragene Abwesenheiten bestaetigen"** - auch bei rueckwirkend eingetragenen Zeitraeumen.
+  - Ueber **`Bestaetigen`** bestaetigt die betroffene Person den Eintrag im Vier-Augen-Prinzip (die Leitung erhaelt eine kurze Bestaetigungs-Meldung).
+  - Ueber **`Rueckfrage stellen`** oeffnet sich der barrierefreie Dialog `#absence-dispute-dialog` fuer eine optionale, AES-256-GCM-verschluesselte Rueckfrage-Notiz (max. 500 Zeichen). Der Eintrag bleibt bis zur Klaerung im Dienstplan bestehen; Leitung und zustaendige Planer erhalten eine Benachrichtigung und sehen alle offenen Rueckfragen gebuendelt im Bereich **"Rueckfragen zu direkt eingetragenen Abwesenheiten"** (`#ar-disputed-entries`) auf `?tab=approvals` (Tab-Zaehler wird automatisch mitgezaehlt). Auch nach einer offenen Rueckfrage kann die betroffene Person den Eintrag nach erfolgter Klaerung abschliessend ueber **`Bestaetigen`** freigeben.
+- **Konflikt- & Kontingentschutz:** Eine Live-Vorschau zeigt die berechneten Werktage (Mo-Fr ohne Feiertage). Vorhandene offene Antraege, genehmigte Abwesenheiten, Krankmeldungen, Dienstplan-Abwesenheiten oder aktive ausgehende Abordnungen blockieren doppelte Direkteintragungen. Ist ein Bereichs- oder Haus-Kontingent erreicht, verlangt das System das bewusste Setzen der Checkbox **"Kontingent-Ueberschreitung bewusst uebergehen"**.
+- **Leitungs-Freigabepflicht:** Unterliegt die Einrichtungsleitung der konfigurierten Freigabekette (`lead_approval_required`), duerfen Direkteintragungen fuer diese Person ausschliesslich durch die zugewiesenen Freigeber vorgenommen werden (inkl. Audit-Protokollierung als `lead_approval.direct_absence_recorded`).
+
+#### 12-Monats-Jahreskalender (`Jahreskalender (Team)`, `?tab=calendar`)
+
+Berechtigte Leitungs-, Regionalleitungs-, Traeger-, Admin- und Planer-Rollen erhalten auf `/facilities/{facilityId}/requests` den eigenen Tab **`Jahreskalender (Team)`** (`?tab=calendar&year=JJJJ&areaId=...`) als zentrale Kapazitaets- und Kontingent-Uebersicht ueber alle 12 Monate des Planungsjahres (3x4 auf Desktop, 2x6 auf Tablets, 1x12 auf Smartphones):
+
+- **Jahreswechsel & Bereichsfilter:** Navigation ueber Vor-/Zurueck-Buttons und Jahres-Pills (`?year=JJJJ`) sowie optionales Dropdown **`Bereich filtern`** (`Alle Bereiche` oder einzelner Bereich). Bereichseingeschraenkte `ROLE_PLANER` sehen ausschliesslich ihre zugewiesenen Bereiche.
+- **Jahreskennzahlen-Leiste:** Zeigt auf einen Blick in `tabular-nums`: `Genehmigte Abwesenheitstage`, `Offene Antragstage`, `Tage mit knappem Kontingent` und `Tage mit erreichtem Limit`.
+- **Farbcodierter Live-Kontingent- & Abwesenheitsstatus je Werktag:**
+  - **`Keine Abwesenheit`** (neutral)
+  - **`Im Limit (frei)`** (gruen): genehmigte Abwesenheiten (`Urlaub`, `AZV`, `RT`, `Mehrzeitabbau`, `BU` oder eigene Abwesenheitscodes) im Rahmen aktiver Kontingentregeln
+  - **`Knapp (Rest <= 1 / offen)`** (bernstein): hoechstens `1` Platz frei, `>= 75 %` Auslastung oder offene Antraege wuerden das Limit erreichen
+  - **`Limit erreicht`** (rot mit gestricheltem Rahmen): Bereichs- oder Haus-Kontingent vollstaendig ausgeschoepft (`Belegt/Max` kompakt direkt in der Zelle)
+  - **`Feiertag / Frei`** (grau) sowie kompaktes **`+N`** / **`+N?`** fuer offene Antraege
+- **DSGVO-sichere Krankmeldungs-Anzeige:** Nur Rollen mit `Permission::ScheduleViewSensitive` sehen Krankmeldungen getrennt mit **`K`** (`KO`, `KA`, `KK`, `K`) in der Legende und im Tagesdialog. Ohne diese Berechtigung werden Krankmeldungen strikt neutral als **`Abwesend`** (`A`) in den allgemeinen Abwesenheitszaehler gefaltet.
+- **Klickbarer Tagesdetail-Dialog (`#annual-calendar-day-dialog`):** Ein Klick auf einen Werktag oeffnet den barrierefreien `<dialog class="app-dialog">` und laedt tagesaktuelle Details (ohne Seitenwechsel):
+  - Tagesstatus und ggf. Feiertags-/Einrichtungsfrei-Banner
+  - **`Aktive Kontingent-Regeln`** mit exakter Belegung (`Aktuell / Max`, freie Plaetze, Status `knapp` / `Limit erreicht`) fuer Bereich und Gesamthaus
+  - Getrennte Listen fuer **`Genehmigte Abwesenheiten`** (inkl. Zeitfenster bei stdw. Mehrzeitabbau und Vier-Augen-Bestaetigungsbadge wie `Bestaetigung ausstehend`, `Bestaetigt` oder `Rueckfrage offen`), ggf. **`Krankmeldungen`** (nur mit `ScheduleViewSensitive`) und **`Offene Antraege`**
+  - Bei offenen Antraegen erscheint unten direkt der Link **`Offene Antraege in Genehmigungen pruefen`** (`?tab=approvals`).
+
 ### Freigabekette fuer Antraege und Aenderungen der Einrichtungsleitung (Phase 20-3)
 
 Hat der uebergeordnete Traeger (bzw. System-Admin/Superadmin) fuer eine Einrichtung die Option **`Antraege und Aenderungen der Einrichtungsleitung muessen freigegeben werden`** aktiviert (siehe [Kapitel 02](02-admin-traeger-und-einrichtungen.md)), gelten fuer alle eigenen Antraege und relevanten Zeit-/Abwesenheitsaenderungen von Personen mit der Rolle **`ROLE_LEITUNG`** in dieser Einrichtung verbindliche Freigabe- und Isolationsregeln. Bei eigenstaendigen Einrichtungen ohne Traeger ist diese Pflicht automatisch inaktiv.

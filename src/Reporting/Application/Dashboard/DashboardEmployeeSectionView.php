@@ -43,6 +43,7 @@ final readonly class DashboardEmployeeSectionView
         public string $myScheduleRouteName = 'app_schedule_index',
         public array $myScheduleRouteParams = [],
         public ?DashboardEmployeeLivePresenceView $livePresence = null,
+        public int $pendingAbsenceConfirmationsCount = 0,
     ) {
     }
 
@@ -59,6 +60,7 @@ final readonly class DashboardEmployeeSectionView
         return $this->eesReminders !== []
             || $this->openPastPunches !== []
             || $this->pendingEditConfirmationsCount > 0
+            || $this->pendingAbsenceConfirmationsCount > 0
             || $this->disputedEditsCount > 0
             || $this->incomingSwapsAwaitingConsentCount > 0
             || $this->pendingAbsenceRequestsCount > 0

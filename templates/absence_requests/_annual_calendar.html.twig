@@ -1,0 +1,189 @@
+{% set cal = hub.annualCalendar %}
+<section
+  class="card mgmt-cal-card"
+  aria-labelledby="mgmt-cal-title"
+  data-annual-calendar-root
+>
+  <div class="card-header mgmt-cal-header">
+    <div class="mgmt-cal-header-main">
+      <h2 id="mgmt-cal-title">Jahreskalender &amp; Kontingent-Auslastung ({{ cal.year }})</h2>
+      <p class="text-muted mgmt-cal-subtitle">
+        12-Monats-Uebersicht aller genehmigten Abwesenheiten, offenen Antraege und aktiven Kontingent-Regeln. Klicken Sie auf einen Tag fuer Details.
+      </p>
+    </div>
+
+    <div class="mgmt-cal-controls">
+      <nav class="ar-year-switcher" aria-label="Jahr wechseln">
+        <a
+          class="btn btn-secondary touch-action"
+          href="{{ path('app_absence_requests_hub', {
+            facilityId: hub.facilityId,
+            tab: 'calendar',
+            year: cal.year - 1,
+            areaId: hub.selectedCalendarAreaId,
+          }) }}"
+          aria-label="Vorheriges Jahr {{ cal.year - 1 }}"
+        >&larr; {{ cal.year - 1 }}</a>
+        <div class="ar-year-pills">
+          {% for yr in hub.availableCapacityYears %}
+            <a
+              class="ar-year-pill tabular-nums{% if yr == cal.year %} ar-year-pill-active{% endif %}"
+              href="{{ path('app_absence_requests_hub', {
+                facilityId: hub.facilityId,
+                tab: 'calendar',
+                year: yr,
+                areaId: hub.selectedCalendarAreaId,
+              }) }}"
+              {% if yr == cal.year %}aria-current="page"{% endif %}
+            >{{ yr }}</a>
+          {% endfor %}
+        </div>
+        <a
+          class="btn btn-secondary touch-action"
+          href="{{ path('app_absence_requests_hub', {
+            facilityId: hub.facilityId,
+            tab: 'calendar',
+            year: cal.year + 1,
+            areaId: hub.selectedCalendarAreaId,
+          }) }}"
+          aria-label="Naechstes Jahr {{ cal.year + 1 }}"
+        >{{ cal.year + 1 }} &rarr;</a>
+      </nav>
+
+      {% if hub.annualCalendarAreas is not empty %}
+        <form
+          method="get"
+          action="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId}) }}"
+          class="mgmt-cal-area-form"
+        >
+          <input type="hidden" name="tab" value="calendar">
+          <input type="hidden" name="year" value="{{ cal.year }}">
+          <label for="mgmt-cal-area-filter" class="sr-only">Bereich filtern</label>
+          <select id="mgmt-cal-area-filter" name="areaId">
+            <option value="">Alle Bereiche</option>
+            {% for area in hub.annualCalendarAreas %}
+              <option value="{{ area.id }}"{% if hub.selectedCalendarAreaId == area.id %} selected{% endif %}>
+                {{ area.name }}
+              </option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-secondary touch-action">Filtern</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <dl class="mgmt-cal-summary-strip" aria-label="Jahreskennzahlen">
+    <div class="mgmt-cal-summary-tile">
+      <dt>Genehmigte Abwesenheitstage</dt>
+      <dd class="tabular-nums">{{ cal.totalApprovedAbsenceDays }}</dd>
+    </div>
+    <div class="mgmt-cal-summary-tile">
+      <dt>Offene Antragstage</dt>
+      <dd class="tabular-nums">{{ cal.totalPendingRequestDays }}</dd>
+    </div>
+    <div class="mgmt-cal-summary-tile mgmt-cal-summary-tight">
+      <dt>Tage mit knappem Kontingent</dt>
+      <dd class="tabular-nums">{{ cal.tightDaysCount }}</dd>
+    </div>
+    <div class="mgmt-cal-summary-tile mgmt-cal-summary-reached">
+      <dt>Tage mit erreichtem Limit</dt>
+      <dd class="tabular-nums">{{ cal.reachedDaysCount }}</dd>
+    </div>
+  </dl>
+
+  <div class="ar-capacity-legend mgmt-cal-legend" aria-label="Kalender-Legende">
+    <span class="ar-cap-pill mgmt-cal-status-none">Keine Abwesenheit</span>
+    <span class="ar-cap-pill mgmt-cal-status-open">Im Limit (frei)</span>
+    <span class="ar-cap-pill mgmt-cal-status-tight">Knapp (Rest &le; 1 / offen)</span>
+    <span class="ar-cap-pill mgmt-cal-status-reached">Limit erreicht</span>
+    <span class="ar-cap-pill mgmt-cal-status-holiday">Feiertag / Frei</span>
+    <span class="ar-cap-pill mgmt-cal-pill-pending">+N? Offene Antraege</span>
+    {% if cal.canViewSensitive %}
+      <span class="ar-cap-pill mgmt-cal-pill-sick">K = Krankmeldung</span>
+    {% endif %}
+  </div>
+
+  <div class="mgmt-cal-year-grid" data-annual-calendar-grid>
+    {% for month in cal.months %}
+      <section class="cap-month-card mgmt-cal-month-card" aria-label="{{ month.monthName }} {{ cal.year }}">
+        <header class="cap-month-header">
+          <h3 class="cap-month-title">{{ month.monthName }}</h3>
+          <span class="cap-month-year tabular-nums">{{ cal.year }}</span>
+        </header>
+        <div class="cap-month-weekdays" aria-hidden="true">
+          <span>Mo</span>
+          <span>Di</span>
+          <span>Mi</span>
+          <span>Do</span>
+          <span>Fr</span>
+          <span>Sa</span>
+          <span>So</span>
+        </div>
+        <div class="cap-month-days">
+          {% if month.leadingEmptyDays > 0 %}
+            {% for _ in 1..month.leadingEmptyDays %}
+              <span class="cap-day-empty" aria-hidden="true"></span>
+            {% endfor %}
+          {% endif %}
+          {% for day in month.days %}
+            {% if day.isWeekend %}
+              <span
+                class="mgmt-cal-day mgmt-cal-day-weekend{% if day.isToday %} mgmt-cal-day-today{% endif %}"
+                title="{{ day.ariaLabel }}"
+              >
+                <span class="mgmt-cal-day-num tabular-nums">{{ day.dayOfMonth }}</span>
+              </span>
+            {% else %}
+              <button
+                type="button"
+                class="mgmt-cal-day mgmt-cal-status-{{ day.status }}{% if day.isToday %} mgmt-cal-day-today{% endif %}"
+                data-annual-cal-day="{{ day.dateIso }}"
+                data-annual-cal-status="{{ day.status }}"
+                data-annual-cal-url="{{ path('app_absence_requests_calendar_day', {
+                  facilityId: hub.facilityId,
+                  date: day.dateIso,
+                  areaId: hub.selectedCalendarAreaId,
+                }) }}"
+                title="{{ day.ariaLabel }}"
+              >
+                <span class="mgmt-cal-day-num tabular-nums">{{ day.dayOfMonth }}</span>
+                {% if day.compactBadgeText != '' %}
+                  <span class="mgmt-cal-day-badge tabular-nums">{{ day.compactBadgeText }}</span>
+                {% endif %}
+                {% if day.pendingCount > 0 and '+' not in day.compactBadgeText %}
+                  <span class="mgmt-cal-day-pending tabular-nums">+{{ day.pendingCount }}</span>
+                {% endif %}
+                <span class="sr-only"> - {{ day.ariaLabel }}</span>
+              </button>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </section>
+    {% endfor %}
+  </div>
+</section>
+
+<dialog
+  id="annual-calendar-day-dialog"
+  class="app-dialog mgmt-cal-day-dialog"
+  aria-labelledby="annual-cal-day-dialog-title"
+  data-annual-cal-dialog
+>
+  <div class="dialog-header">
+    <h2 id="annual-cal-day-dialog-title" data-annual-cal-dialog-title>Tagesdetails</h2>
+    <button type="button" class="btn btn-secondary touch-action" data-dialog-close aria-label="Dialog schliessen">Schliessen</button>
+  </div>
+  <div class="mgmt-cal-dialog-body" data-annual-cal-dialog-body role="region" aria-live="polite">
+    <p class="text-muted">Waehlen Sie einen Tag im Kalender aus.</p>
+  </div>
+  <div class="form-actions mgmt-cal-dialog-footer">
+    <a
+      class="btn btn-primary touch-action"
+      href="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId, tab: 'approvals'}) }}"
+      data-annual-cal-approvals-link
+      hidden
+    >Offene Antraege in Genehmigungen pruefen</a>
+    <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Schliessen</button>
+  </div>
+</dialog>

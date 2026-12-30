@@ -31,7 +31,7 @@
             </a>
         {% endif %}
         {% if hub.canManageRequests or hub.canApproveLeadRequests or hub.canDecideTimeCorrections %}
-            {% set pendingTotal = hub.pendingAbsenceRequests|length + hub.pendingCancellationRequests|length + hub.pendingTimeCorrectionRequests|length + hub.pendingRemoteWorkRequests|length %}
+            {% set pendingTotal = hub.pendingAbsenceRequests|length + hub.pendingCancellationRequests|length + hub.pendingTimeCorrectionRequests|length + hub.pendingRemoteWorkRequests|length + hub.disputedDirectAbsences|length %}
             <a
                 class="ar-tab{% if hub.activeTab == 'approvals' %} ar-tab-active{% endif %}"
                 href="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId, tab: 'approvals'}) }}"
@@ -41,6 +41,15 @@
                 {% if pendingTotal > 0 %}
                     <span class="badge badge-warning tabular-nums">{{ pendingTotal }}</span>
                 {% endif %}
+            </a>
+        {% endif %}
+        {% if hub.canAccessAnnualCalendar %}
+            <a
+                class="ar-tab{% if hub.activeTab == 'calendar' %} ar-tab-active{% endif %}"
+                href="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId, tab: 'calendar', year: hub.selectedCapacityYear}) }}"
+                {% if hub.activeTab == 'calendar' %}aria-current="page"{% endif %}
+            >
+                Jahreskalender (Team)
             </a>
         {% endif %}
         {% if hub.canManageRequests %}
@@ -62,6 +71,65 @@
     </nav>
 
     {% if hub.activeTab == 'requests' and hub.canSubmitOwn %}
+        {% if hub.ownPendingConfirmationAbsences is not empty %}
+            <section class="card ar-confirm-card" id="ar-confirm-card" aria-labelledby="ar-confirm-card-title" data-employee-absence-confirmations>
+                <div class="card-header">
+                    <div>
+                        <h2 id="ar-confirm-card-title">Von der Leitung eingetragene Abwesenheiten bestaetigen</h2>
+                        <p class="text-muted">
+                            Diese Abwesenheiten wurden von der Leitung direkt fuer Sie eingetragen und sind bereits im Dienstplan aktiv. Bitte bestaetigen Sie die Richtigkeit im Vier-Augen-Prinzip oder stellen Sie eine Rueckfrage.
+                        </p>
+                    </div>
+                    <span class="badge badge-warning tabular-nums">{{ hub.ownPendingConfirmationAbsences|length }} offen</span>
+                </div>
+                <div class="ar-queue-list">
+                    {% for item in hub.ownPendingConfirmationAbsences %}
+                        <article class="ar-queue-item{% if item.employeeConfirmationStatus.value == 'disputed' %} ar-queue-item-warning{% endif %}">
+                            <div class="ar-queue-head">
+                                <div class="ar-queue-title-group">
+                                    <strong>{{ item.displayLabel }}</strong>
+                                    <span class="tabular-nums">{{ item.dateRangeLabel }}</span>
+                                    {% if item.hourlyWindow %}
+                                        <span class="text-muted tabular-nums">({{ item.hourlyWindow }})</span>
+                                    {% endif %}
+                                    <span class="badge {{ item.employeeConfirmationStatus.value == 'disputed' ? 'badge-danger-soft' : 'badge-warning' }}">
+                                        {{ item.employeeConfirmationStatus.label }}
+                                    </span>
+                                </div>
+                                {% if item.decidedByDisplayName %}
+                                    <span class="text-muted ar-queue-submitted tabular-nums">
+                                        Eingetragen von {{ item.decidedByDisplayName }}{% if item.decidedAtLabel %} am {{ item.decidedAtLabel }}{% endif %}
+                                    </span>
+                                {% endif %}
+                            </div>
+                            {% if item.decisionReason %}
+                                <p class="text-muted ar-queue-note"><strong>Leitungsnotiz:</strong> {{ item.decisionReason }}</p>
+                            {% endif %}
+                            {% if item.employeeConfirmationNote %}
+                                <p class="text-muted ar-queue-note"><strong>Ihre Rueckfrage:</strong> {{ item.employeeConfirmationNote }}</p>
+                            {% endif %}
+                            <div class="form-actions ar-queue-actions">
+                                <form method="post" action="{{ path('app_absence_requests_confirm_response', {facilityId: hub.facilityId, requestId: item.id}) }}">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('absence_confirm_response_' ~ item.id) }}">
+                                    <input type="hidden" name="decision" value="confirm">
+                                    <button type="submit" class="btn btn-primary touch-action">Bestaetigen</button>
+                                </form>
+                                <button
+                                    type="button"
+                                    class="btn btn-secondary touch-action"
+                                    data-dispute-absence-trigger
+                                    data-dispute-action="{{ path('app_absence_requests_confirm_response', {facilityId: hub.facilityId, requestId: item.id}) }}"
+                                    data-dispute-token="{{ csrf_token('absence_confirm_response_' ~ item.id) }}"
+                                    data-dispute-summary="{{ item.displayLabel }} ({{ item.dateRangeLabel }})"
+                                    data-dispute-existing-note="{{ item.employeeConfirmationNote ?? '' }}"
+                                >Rueckfrage stellen</button>
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+
         {% if hub.ownSummary is not null %}
             <section class="card ar-balances-card" aria-labelledby="ar-own-balances-title">
                 <div class="card-header">
@@ -423,11 +491,21 @@
                                     <td data-label="Status">
                                         {% set stClass = item.status.value == 'approved' ? 'badge-success-soft' : (item.status.value == 'rejected' ? 'badge-danger-soft' : (item.status.value in ['pending', 'cancellation_requested'] ? 'badge-warning' : 'badge-muted')) %}
                                         <span class="badge {{ stClass }}">{{ item.status.label }}</span>
+                                        {% if item.recordedByManagement %}
+                                            <span class="badge badge-info">Von Leitung eingetragen</span>
+                                            {% if item.employeeConfirmationStatus.value != 'not_required' %}
+                                                {% set confClass = item.employeeConfirmationStatus.value == 'confirmed' ? 'badge-success-soft' : (item.employeeConfirmationStatus.value == 'disputed' ? 'badge-danger-soft' : 'badge-warning') %}
+                                                <span class="badge {{ confClass }}">{{ item.employeeConfirmationStatus.label }}</span>
+                                            {% endif %}
+                                        {% endif %}
                                         {% if item.quotaExceededAtSubmission %}
                                             <span class="badge badge-warning">Ueber Kontingent</span>
                                         {% endif %}
                                     </td>
                                     <td data-label="Rueckmeldung / Hinweis">
+                                        {% if item.employeeConfirmationNote %}
+                                            <div><strong>Ihre Rueckfrage:</strong> {{ item.employeeConfirmationNote }}</div>
+                                        {% endif %}
                                         {% if item.cancellationReason and item.status.value == 'cancellation_requested' %}
                                             <div><strong>Ruecknahme-Hinweis:</strong> {{ item.cancellationReason }}</div>
                                         {% endif %}
@@ -763,9 +841,164 @@
                 </div>
             </form>
         </dialog>
+
+        <dialog id="absence-dispute-dialog" class="app-dialog" aria-labelledby="absence-dispute-title">
+            <div class="dialog-header">
+                <h2 id="absence-dispute-title">Rueckfrage zu eingetragener Abwesenheit</h2>
+                <button type="button" class="btn btn-secondary touch-action" data-dialog-close aria-label="Dialog schliessen">Schliessen</button>
+            </div>
+            <p class="text-muted" data-dispute-absence-summary>-</p>
+            <p class="text-muted">
+                Die Leitung wird ueber Ihre Rueckfrage benachrichtigt. Der Eintrag bleibt bis zur Klaerung im Dienstplan bestehen.
+            </p>
+            <form method="post" action="" class="form-stack" data-dispute-absence-form>
+                <input type="hidden" name="_token" value="" data-dispute-absence-token>
+                <input type="hidden" name="decision" value="dispute">
+
+                <div class="form-field">
+                    <label for="ar-dispute-note">Hinweis / Rueckfrage fuer die Leitung (optional)</label>
+                    <textarea id="ar-dispute-note" name="note" rows="3" maxlength="500" placeholder="z. B. Zeitraum stimmt nicht oder andere Abwesenheitsart vereinbart"></textarea>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary touch-action">Rueckfrage absenden</button>
+                    <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
+        </dialog>
     {% endif %}
 
     {% if hub.activeTab == 'approvals' and (hub.canManageRequests or hub.canApproveLeadRequests or hub.canDecideTimeCorrections) %}
+        {% if hub.canManageRequests %}
+            <section class="card ar-direct-record-card" id="ar-direct-record-card" aria-labelledby="ar-direct-record-title">
+                <div class="card-header">
+                    <div>
+                        <h2 id="ar-direct-record-title">Abwesenheit direkt eintragen (Leitung)</h2>
+                        <p class="text-muted">
+                            Ohne Konto: sofort verbindlich im Plan. Mit verknuepftem Konto: sofort im Dienstplan und Kontingent aktiv, mit Benachrichtigung zur Vier-Augen-Bestaetigung.
+                        </p>
+                    </div>
+                </div>
+
+                {% if not hub.workspaceLoaded %}
+                    <p class="text-muted">
+                        Fuer das Planungsjahr {{ hub.planningYear }} ist aktuell kein Arbeitsbereich geladen.
+                    </p>
+                {% else %}
+                    <form
+                        method="post"
+                        action="{{ path('app_absence_requests_direct_record', {facilityId: hub.facilityId}) }}"
+                        class="form-stack"
+                        data-direct-absence-form
+                    >
+                        <input type="hidden" name="_token" value="{{ csrf_token('absence_direct_record_' ~ hub.facilityId) }}">
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="direct-staff-id">Mitarbeiter/in</label>
+                                <select id="direct-staff-id" name="staff_id" required>
+                                    <option value="">Bitte waehlen...</option>
+                                    {% for staff in hub.staffOptions %}
+                                        <option value="{{ staff.id }}">
+                                            {{ staff.displayName }}{% if staff.areaName %} ({{ staff.areaName }}){% endif %}{% if not staff.hasLinkedAccount %} (ohne Konto){% endif %}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="form-field">
+                                <label for="direct-absence-type">Abwesenheitsart</label>
+                                <select id="direct-absence-type" name="type" required data-direct-type-select>
+                                    {% for reqType in requestTypes %}
+                                        <option value="{{ reqType.value }}">{{ reqType.label }}</option>
+                                    {% endfor %}
+                                    {% for cc in hub.requestableCustomCodes %}
+                                        <option value="custom:{{ cc.code }}">{{ cc.fullName }} ({{ cc.code }})</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="direct-start-date">Von (Datum)</label>
+                                <input id="direct-start-date" name="start_date" type="date" required value="{{ hub.todayIso }}">
+                            </div>
+                            <div class="form-field">
+                                <label for="direct-end-date">Bis (Datum)</label>
+                                <input id="direct-end-date" name="end_date" type="date" required value="{{ hub.todayIso }}">
+                            </div>
+                        </div>
+
+                        <p class="form-help tabular-nums" data-direct-workdays-preview role="status" aria-live="polite"></p>
+
+                        <div class="form-row" data-direct-hourly-fields hidden>
+                            <div class="form-field">
+                                <label for="direct-start-time">Von Uhrzeit</label>
+                                <input id="direct-start-time" name="start_time" type="time">
+                            </div>
+                            <div class="form-field">
+                                <label for="direct-end-time">Bis Uhrzeit</label>
+                                <input id="direct-end-time" name="end_time" type="time">
+                            </div>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="direct-note">Interne Leitungsnotiz (optional)</label>
+                            <input id="direct-note" name="note" type="text" maxlength="500" placeholder="z. B. Muendlich abgestimmt / Urlaubsplan">
+                        </div>
+
+                        <label class="checkbox-field">
+                            <input type="checkbox" name="confirm_quota_override" value="1">
+                            Kontingent-Ueberschreitung bewusst uebergehen (falls das Bereichs- oder Haus-Limit bereits erreicht ist)
+                        </label>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary touch-action">Abwesenheit direkt eintragen</button>
+                        </div>
+                    </form>
+                {% endif %}
+            </section>
+        {% endif %}
+
+        {% if (hub.canManageRequests or hub.canApproveLeadRequests) and hub.disputedDirectAbsences is not empty %}
+            <section class="card ar-dispute-card" id="ar-disputed-entries" aria-labelledby="ar-disputed-entries-title">
+                <div class="card-header">
+                    <h2 id="ar-disputed-entries-title">Rueckfragen zu direkt eingetragenen Abwesenheiten</h2>
+                    <span class="badge badge-danger-soft tabular-nums">{{ hub.disputedDirectAbsences|length }} offen</span>
+                </div>
+                <div class="ar-queue-list">
+                    {% for item in hub.disputedDirectAbsences %}
+                        <article class="ar-queue-item ar-queue-item-warning">
+                            <div class="ar-queue-head">
+                                <div class="ar-queue-title-group">
+                                    <strong>{{ item.staffDisplayName }}</strong>
+                                    {% if item.areaName %}
+                                        <span class="badge">{{ item.areaName }}</span>
+                                    {% endif %}
+                                    <span class="badge badge-muted">{{ item.displayLabel }}</span>
+                                    <span class="badge badge-danger-soft">{{ item.employeeConfirmationStatus.label }}</span>
+                                </div>
+                                {% if item.employeeConfirmedAtLabel %}
+                                    <span class="text-muted ar-queue-submitted tabular-nums">Rueckfrage am {{ item.employeeConfirmedAtLabel }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="ar-queue-meta">
+                                <strong>Zeitraum:</strong> {{ item.dateRangeLabel }}
+                                {% if item.hourlyWindow %}
+                                    ({{ item.hourlyWindow }})
+                                {% endif %}
+                            </div>
+                            {% if item.employeeConfirmationNote %}
+                                <p class="text-muted ar-queue-note"><strong>Rueckfrage der Mitarbeitenden:</strong> {{ item.employeeConfirmationNote }}</p>
+                            {% else %}
+                                <p class="text-muted ar-queue-note">Rueckfrage ohne zusaetzlichen Kommentar gestellt.</p>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
         {% if hub.canManageRequests or hub.canApproveLeadRequests %}
             <section class="card" aria-labelledby="ar-pending-absence-title">
                 <div class="card-header">
@@ -1096,6 +1329,13 @@
                                     <td>
                                         {% set stClass = item.status.value == 'approved' ? 'badge-success-soft' : (item.status.value == 'rejected' ? 'badge-danger-soft' : 'badge-muted') %}
                                         <span class="badge {{ stClass }}">{{ item.status.label }}</span>
+                                        {% if item.recordedByManagement %}
+                                            <span class="badge badge-info">Direkteintragung</span>
+                                            {% if item.employeeConfirmationStatus.value != 'not_required' %}
+                                                {% set confClass = item.employeeConfirmationStatus.value == 'confirmed' ? 'badge-success-soft' : (item.employeeConfirmationStatus.value == 'disputed' ? 'badge-danger-soft' : 'badge-warning') %}
+                                                <span class="badge {{ confClass }}">{{ item.employeeConfirmationStatus.label }}</span>
+                                            {% endif %}
+                                        {% endif %}
                                     </td>
                                     <td>
                                         {% if item.cancellationDecidedByDisplayName %}
@@ -1119,6 +1359,10 @@
                 </div>
             </section>
         {% endif %}
+    {% endif %}
+
+    {% if hub.activeTab == 'calendar' and hub.canAccessAnnualCalendar and hub.annualCalendar is not null %}
+        {{ include('absence_requests/_annual_calendar.html.twig') }}
     {% endif %}
 
     {% if hub.activeTab == 'quotas' and hub.canManageRequests %}

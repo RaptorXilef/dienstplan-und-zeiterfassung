@@ -11,6 +11,7 @@ final readonly class LoadAbsenceRequestsHubQuery
 {
     public const string TAB_REQUESTS = 'requests';
     public const string TAB_APPROVALS = 'approvals';
+    public const string TAB_CALENDAR = 'calendar';
     public const string TAB_QUOTAS = 'quotas';
     public const string TAB_SICK_LEAVE = 'sick_leave';
 
@@ -20,6 +21,7 @@ final readonly class LoadAbsenceRequestsHubQuery
         public ?string $requestedTab = null,
         public ?string $capacityMonth = null,
         public ?int $capacityYear = null,
+        public ?string $calendarAreaId = null,
     ) {
     }
 }

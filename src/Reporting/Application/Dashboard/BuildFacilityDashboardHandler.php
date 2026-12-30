@@ -338,6 +338,7 @@ final readonly class BuildFacilityDashboardHandler
                 myScheduleRouteName: $myScheduleRouteName,
                 myScheduleRouteParams: $myScheduleRouteParams,
                 livePresence: $employeeLivePresence,
+                pendingAbsenceConfirmationsCount: $absenceRequestsSummary->employeePendingAbsenceConfirmationsCount,
             );
         }
 

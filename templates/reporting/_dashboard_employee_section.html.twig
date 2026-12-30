@@ -1,5 +1,5 @@
 {% set emp = dashboard.employeeSection %}
-{% set empActionCount = emp.pendingEditConfirmationsCount + emp.disputedEditsCount + emp.incomingSwapsAwaitingConsentCount + emp.eesReminders|length %}
+{% set empActionCount = emp.pendingEditConfirmationsCount + emp.pendingAbsenceConfirmationsCount + emp.disputedEditsCount + emp.incomingSwapsAwaitingConsentCount + emp.eesReminders|length %}
 {% set empOwnRequestsCount = emp.totalOwnOpenRequestsCount %}
 <section class="dashboard-section" aria-labelledby="dashboard-employee-heading" data-employee-cockpit>
   <div class="dashboard-section-header">
@@ -120,6 +120,16 @@
             <p class="text-muted">Bitte pruefe und bestaetige die nachtraeglich geaenderte Stempelzeit im Vier-Augen-Prinzip.</p>
           </div>
           <a class="btn btn-primary touch-action" href="{{ path('app_time_tracking_dashboard', {facilityId: dashboard.facilityId}) }}">Jetzt pruefen</a>
+        </div>
+      {% endif %}
+
+      {% if emp.pendingAbsenceConfirmationsCount > 0 %}
+        <div class="banner banner-warning dashboard-banner" data-pending-absence-confirmations-banner>
+          <div>
+            <strong>{{ emp.pendingAbsenceConfirmationsCount }} direkt eingetragene Abwesenheit(en) warten auf deine Bestaetigung</strong>
+            <p class="text-muted">Die Leitung hat eine Abwesenheit fuer dich eingetragen. Bitte pruefe und bestaetige den Eintrag im Vier-Augen-Prinzip.</p>
+          </div>
+          <a class="btn btn-primary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests', _fragment: 'ar-confirm-card'}) }}">Jetzt pruefen</a>
         </div>
       {% endif %}
 

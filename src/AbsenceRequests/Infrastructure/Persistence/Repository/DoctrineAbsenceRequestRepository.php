@@ -85,6 +85,24 @@ final readonly class DoctrineAbsenceRequestRepository implements AbsenceRequestR
         \DateTimeImmutable $fromDate,
         \DateTimeImmutable $toDate,
     ): array {
+        return $this->findOverlappingRangeByStatuses(
+            facilityId: $facilityId,
+            fromDate: $fromDate,
+            toDate: $toDate,
+            statuses: [AbsenceRequestStatus::Approved, AbsenceRequestStatus::CancellationRequested],
+        );
+    }
+
+    public function findOverlappingRangeByStatuses(
+        FacilityId $facilityId,
+        \DateTimeImmutable $fromDate,
+        \DateTimeImmutable $toDate,
+        array $statuses,
+    ): array {
+        if ($statuses === []) {
+            return [];
+        }
+
         /** @var list<AbsenceRequestEntity> $requests */
         $requests = $this->entityManager->createQueryBuilder()
             ->select('r')
@@ -94,7 +112,7 @@ final readonly class DoctrineAbsenceRequestRepository implements AbsenceRequestR
             ->andWhere('r.startDate <= :toDate')
             ->andWhere('r.endDate >= :fromDate')
             ->setParameter('facilityId', $facilityId->toString())
-            ->setParameter('statuses', [AbsenceRequestStatus::Approved, AbsenceRequestStatus::CancellationRequested])
+            ->setParameter('statuses', $statuses)
             ->setParameter('fromDate', $fromDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
             ->setParameter('toDate', $toDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
             ->orderBy('r.startDate', \SortDirection::Ascending)

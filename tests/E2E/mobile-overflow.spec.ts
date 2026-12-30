@@ -41,6 +41,14 @@ test.describe('Mobile 360px zero horizontal overflow and drawer guard', () => {
     await page.goto('/account/security');
     await assertNoHorizontalOverflow(page, 'account/security (360px)');
 
+    // 4b. Absence Requests Approvals & 12-Month Annual Calendar (360px)
+    await page.goto(`/facilities/${fixture.facilityId}/requests?tab=approvals`);
+    await assertNoHorizontalOverflow(page, 'requests/approvals (360px)');
+
+    await page.goto(`/facilities/${fixture.facilityId}/requests?tab=calendar&year=${fixture.year}`);
+    await expect(page.locator('.mgmt-cal-month-card')).toHaveCount(12);
+    await assertNoHorizontalOverflow(page, 'requests/calendar (360px)');
+
     // 5. Employee Mein Dienstplan (7-day cards)
     await logoutViaTopbar(page);
     await loginAs(page, fixture.employeeEmail, fixture.employeePassword);

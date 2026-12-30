@@ -109,13 +109,16 @@ final readonly class NotificationEmailBridge
         return match ($item->type) {
             NotificationType::SickReportSubmitted => '[Dienstplan] Neue Meldung in Ihrer Einrichtung',
             NotificationType::SickCertificateRequested => '[Dienstplan] Neuer Hinweis zu einer Meldung',
+            NotificationType::AbsenceRecordedConfirmationRequired => '[Dienstplan] Neuer Eintrag zur Bestaetigung',
+            NotificationType::AbsenceRecordedDisputed => '[Dienstplan] Rueckfrage zu einem eingetragenen Zeitraum',
+            NotificationType::AbsenceRecordedConfirmed => '[Dienstplan] Eingetragene Abwesenheit bestaetigt',
             default => sprintf('[Dienstplan] %s', $item->title),
         };
     }
 
     /**
-     * Returns neutral Art. 9 DSGVO-safe title + body for health-related notification types so
-     * external email servers never receive employee sick codes, medical wording, or AU details.
+     * Returns neutral Art. 9 DSGVO-safe title + body for sensitive/free-text notification types so
+     * external email servers never receive employee sick codes, medical wording, or free-text notes.
      *
      * @return ?array{title: string, body: string}
      */
@@ -129,6 +132,18 @@ final readonly class NotificationEmailBridge
             NotificationType::SickCertificateRequested => [
                 'title' => 'Neuer Hinweis zu einer Meldung',
                 'body' => 'Zu einer Ihrer Meldungen liegt ein neuer Hinweis vor. Bitte pruefen Sie die Details nach der Anmeldung im Portal.',
+            ],
+            NotificationType::AbsenceRecordedConfirmationRequired => [
+                'title' => 'Neuer Eintrag zur Bestaetigung',
+                'body' => 'Fuer Ihr Mitarbeiterkonto wurde eine neue Abwesenheit eingetragen. Bitte pruefen und bestaetigen Sie den Eintrag nach der Anmeldung im Portal.',
+            ],
+            NotificationType::AbsenceRecordedDisputed => [
+                'title' => 'Rueckfrage zu einem eingetragenen Zeitraum',
+                'body' => 'Zu einer eingetragenen Abwesenheit liegt eine Rueckfrage vor. Bitte pruefen Sie die Details nach der Anmeldung im Portal.',
+            ],
+            NotificationType::AbsenceRecordedConfirmed => [
+                'title' => 'Eingetragene Abwesenheit bestaetigt',
+                'body' => 'Eine direkt eingetragene Abwesenheit wurde im Portal bestaetigt.',
             ],
             default => null,
         };

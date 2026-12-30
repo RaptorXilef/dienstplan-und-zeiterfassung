@@ -376,6 +376,77 @@ final class NPlusOneQueryGuardTest extends DatabaseWebTestCase
         $this->assertConstantQueryBudget('Carrier dashboard (facilities + regional leads + batch rollups)', $qSmall, $qLarge, 28, $sqlSmall, $sqlLarge);
     }
 
+    public function testAnnualAbsenceCalendarScalesInConstantQueries(): void
+    {
+        $this->freezeClock('2026-06-15 09:00:00');
+        $carrier = $this->createCarrier('Traeger Annual Calendar Budget');
+        $facility = $this->createFacility('Kita Jahreskalender Budget', planningYear: 2026, carrierId: $carrier->getId());
+        $lead = $this->createUser(
+            email: 'lead-cal-budget@example.test',
+            displayName: 'Lead Cal Budget',
+            plainPassword: self::PASSWORD,
+            role: UserRole::Leitung,
+            facilityId: $facility->getId(),
+        );
+        $this->client->loginUser($lead);
+
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
+        $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+        $now = new \DateTimeImmutable('2026-06-15 09:00:00', new \DateTimeZone('UTC'));
+
+        $smallStaff = $this->seedFacilityStaff($workspaceRepo, $facility->getId(), 'Kita Jahreskalender Budget', 2);
+        foreach ($smallStaff as $idx => $member) {
+            $req = new AbsenceRequestEntity(
+                id: Uuid::v7()->toRfc4122(),
+                facilityId: $facility->getId(),
+                staffId: $member->id,
+                requestedByUserId: $lead->getId(),
+                type: AbsenceRequestType::Urlaub,
+                startDate: new \DateTimeImmutable(sprintf('2026-07-%02d', 6 + $idx)),
+                endDate: new \DateTimeImmutable(sprintf('2026-07-%02d', 7 + $idx)),
+                createdAt: $now,
+            );
+            $req->approve($lead->getId(), 'Lead Cal Budget', $now);
+            $this->entityManager->persist($req);
+        }
+        $this->entityManager->flush();
+
+        [$qSmall, $sqlSmall] = $this->measureGetQueries(sprintf('/facilities/%s/requests?tab=calendar&year=2026', $facility->getIdString()));
+
+        $largeStaff = $this->seedFacilityStaff($workspaceRepo, $facility->getId(), 'Kita Jahreskalender Budget', 8, $smallStaff);
+        foreach (array_slice($largeStaff, 2) as $idx => $member) {
+            $req = new AbsenceRequestEntity(
+                id: Uuid::v7()->toRfc4122(),
+                facilityId: $facility->getId(),
+                staffId: $member->id,
+                requestedByUserId: $lead->getId(),
+                type: AbsenceRequestType::Urlaub,
+                startDate: new \DateTimeImmutable(sprintf('2026-08-%02d', 3 + $idx)),
+                endDate: new \DateTimeImmutable(sprintf('2026-08-%02d', 4 + $idx)),
+                createdAt: $now,
+            );
+            if ($idx % 2 === 0) {
+                $req->approve($lead->getId(), 'Lead Cal Budget', $now);
+            }
+            $this->entityManager->persist($req);
+            $this->entityManager->persist(new SickLeaveRecordEntity(
+                id: Uuid::v7()->toRfc4122(),
+                facilityId: $facility->getId(),
+                staffId: $member->id,
+                sickLeaveType: SickLeaveType::KrankMitAttest,
+                startDate: new \DateTimeImmutable(sprintf('2026-09-%02d', 7 + $idx)),
+                endDate: new \DateTimeImmutable(sprintf('2026-09-%02d', 7 + $idx)),
+                recordedByUserId: $lead->getId(),
+                createdAt: $now,
+            ));
+        }
+        $this->entityManager->flush();
+
+        [$qLarge, $sqlLarge] = $this->measureGetQueries(sprintf('/facilities/%s/requests?tab=calendar&year=2026', $facility->getIdString()));
+
+        $this->assertConstantQueryBudget('Annual absence calendar (?tab=calendar, 12 months)', $qSmall, $qLarge, 26, $sqlSmall, $sqlLarge);
+    }
+
     /**
      * @return array{0: int, 1: list<string>}
      */

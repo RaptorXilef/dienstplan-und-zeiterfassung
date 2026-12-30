@@ -402,13 +402,27 @@ final class SickReportOverrideAndOverlapUnitTest extends TestCase
                 \DateTimeImmutable $fromDate,
                 \DateTimeImmutable $toDate,
             ): array {
+                return $this->findOverlappingRangeByStatuses(
+                    $facilityId,
+                    $fromDate,
+                    $toDate,
+                    [AbsenceRequestStatus::Approved, AbsenceRequestStatus::CancellationRequested],
+                );
+            }
+
+            public function findOverlappingRangeByStatuses(
+                FacilityId $facilityId,
+                \DateTimeImmutable $fromDate,
+                \DateTimeImmutable $toDate,
+                array $statuses,
+            ): array {
                 $fromIso = $fromDate->format('Y-m-d');
                 $toIso = $toDate->format('Y-m-d');
 
                 return array_values(array_filter(
                     $this->items,
                     static fn (AbsenceRequestEntity $r): bool => $r->getFacilityId()->equals($facilityId)
-                        && in_array($r->getStatus(), [AbsenceRequestStatus::Approved, AbsenceRequestStatus::CancellationRequested], true)
+                        && in_array($r->getStatus(), $statuses, true)
                         && $r->getStartDateIso() <= $toIso
                         && $r->getEndDateIso() >= $fromIso,
                 ));

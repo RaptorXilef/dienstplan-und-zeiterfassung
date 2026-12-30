@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AbsenceRequests\Infrastructure\Persistence\Entity;
 
+use App\AbsenceRequests\Domain\AbsenceEmployeeConfirmationStatus;
 use App\AbsenceRequests\Domain\AbsenceRequestStatus;
 use App\AbsenceRequests\Domain\AbsenceRequestType;
 use App\Contracts\Security\EncryptedField;
@@ -20,6 +21,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_absence_request_facility_status', columns: ['facility_id', 'status'])]
 #[ORM\Index(name: 'idx_absence_request_facility_dates', columns: ['facility_id', 'start_date', 'end_date'])]
 #[ORM\Index(name: 'idx_absence_request_facility_staff', columns: ['facility_id', 'staff_id'])]
+#[ORM\Index(name: 'idx_absence_request_emp_confirm', columns: ['facility_id', 'staff_id', 'employee_confirmation_status'])]
 class AbsenceRequestEntity
 {
     #[ORM\Id]
@@ -109,6 +111,19 @@ class AbsenceRequestEntity
     #[ORM\Column(name: 'cancellation_decided_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $cancellationDecidedAt = null;
 
+    #[ORM\Column(name: 'recorded_by_management', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $recordedByManagement = false;
+
+    #[ORM\Column(name: 'employee_confirmation_status', type: Types::STRING, length: 32, enumType: AbsenceEmployeeConfirmationStatus::class, options: ['default' => 'not_required'])]
+    private AbsenceEmployeeConfirmationStatus $employeeConfirmationStatus = AbsenceEmployeeConfirmationStatus::NotRequired;
+
+    #[ORM\Column(name: 'employee_confirmed_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $employeeConfirmedAt = null;
+
+    #[ORM\Column(name: 'employee_confirmation_note', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
+    private ?string $employeeConfirmationNote = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -194,6 +209,64 @@ class AbsenceRequestEntity
         $this->createdAt = $createdAt ?? new \DateTimeImmutable('now');
     }
 
+    public function markRecordedByManagement(
+        UserId $actorUserId,
+        string $actorDisplayName,
+        \DateTimeImmutable $recordedAt,
+        AbsenceEmployeeConfirmationStatus $confirmationStatus,
+        ?string $decisionReason = null,
+    ): void {
+        if ($this->status !== AbsenceRequestStatus::Pending) {
+            throw new \InvalidArgumentException('Nur neu angelegte Eintraege koennen als Leitungs-Direkteintragung markiert werden.');
+        }
+
+        $this->status = AbsenceRequestStatus::Approved;
+        $this->decidedByUserId = $actorUserId->toString();
+        $this->decidedByDisplayName = trim($actorDisplayName);
+        $trimmedReason = $decisionReason !== null ? trim($decisionReason) : '';
+        $this->decisionReason = $trimmedReason !== '' ? $trimmedReason : null;
+        $this->decidedAt = $recordedAt;
+        $this->recordedByManagement = true;
+        $this->employeeConfirmationStatus = $confirmationStatus;
+        $this->employeeConfirmedAt = null;
+        $this->employeeConfirmationNote = null;
+    }
+
+    public function confirmByEmployee(\DateTimeImmutable $confirmedAt): void
+    {
+        if (!$this->recordedByManagement) {
+            throw new \InvalidArgumentException('Nur direkt von der Leitung eingetragene Abwesenheiten koennen im Vier-Augen-Prinzip bestaetigt werden.');
+        }
+
+        if (!$this->employeeConfirmationStatus->requiresAction()) {
+            throw new \InvalidArgumentException('Fuer diese Abwesenheit liegt keine offene Bestaetigungsanfrage vor.');
+        }
+
+        $this->employeeConfirmationStatus = AbsenceEmployeeConfirmationStatus::Confirmed;
+        $this->employeeConfirmedAt = $confirmedAt;
+        $this->employeeConfirmationNote = null;
+    }
+
+    public function disputeByEmployee(?string $note, \DateTimeImmutable $disputedAt): void
+    {
+        if (!$this->recordedByManagement) {
+            throw new \InvalidArgumentException('Nur direkt von der Leitung eingetragene Abwesenheiten koennen im Vier-Augen-Prinzip rueckgefragt werden.');
+        }
+
+        if (!$this->employeeConfirmationStatus->requiresAction()) {
+            throw new \InvalidArgumentException('Fuer diese Abwesenheit liegt keine offene Bestaetigungsanfrage vor.');
+        }
+
+        $trimmed = $note !== null ? trim($note) : '';
+        if (mb_strlen($trimmed) > 500) {
+            throw new \InvalidArgumentException('Die Rueckfrage-Notiz darf maximal 500 Zeichen enthalten.');
+        }
+
+        $this->employeeConfirmationStatus = AbsenceEmployeeConfirmationStatus::Disputed;
+        $this->employeeConfirmedAt = $disputedAt;
+        $this->employeeConfirmationNote = $trimmed !== '' ? $trimmed : null;
+    }
+
     public function approve(
         ?UserId $decidedByUserId,
         string $decidedByDisplayName,
@@ -258,6 +331,9 @@ class AbsenceRequestEntity
         $effectiveActor = $trimmedActor !== '' ? $trimmedActor : 'System (Krankmeldung)';
         $previousStatus = $this->status;
         $this->status = AbsenceRequestStatus::Cancelled;
+        if ($this->employeeConfirmationStatus->requiresAction()) {
+            $this->employeeConfirmationStatus = AbsenceEmployeeConfirmationStatus::NotRequired;
+        }
 
         if ($previousStatus === AbsenceRequestStatus::Pending) {
             $this->decidedAt = $cancelledAt;
@@ -289,6 +365,9 @@ class AbsenceRequestEntity
         $effectiveActor = $trimmedActor !== '' ? $trimmedActor : 'System (Versetzung)';
         $previousStatus = $this->status;
         $this->status = AbsenceRequestStatus::Cancelled;
+        if ($this->employeeConfirmationStatus->requiresAction()) {
+            $this->employeeConfirmationStatus = AbsenceEmployeeConfirmationStatus::NotRequired;
+        }
 
         if ($previousStatus === AbsenceRequestStatus::Pending) {
             $this->decidedByUserId = $decidedByUserId->toString();
@@ -334,6 +413,9 @@ class AbsenceRequestEntity
         }
 
         $this->status = AbsenceRequestStatus::Cancelled;
+        if ($this->employeeConfirmationStatus->requiresAction()) {
+            $this->employeeConfirmationStatus = AbsenceEmployeeConfirmationStatus::NotRequired;
+        }
         $this->cancellationDecidedByUserId = $decidedByUserId->toString();
         $this->cancellationDecidedByDisplayName = trim($decidedByDisplayName);
         $trimmedReason = $decisionReason !== null ? trim($decisionReason) : '';
@@ -548,6 +630,26 @@ class AbsenceRequestEntity
     public function getCancellationDecidedAt(): ?\DateTimeImmutable
     {
         return $this->cancellationDecidedAt;
+    }
+
+    public function isRecordedByManagement(): bool
+    {
+        return $this->recordedByManagement;
+    }
+
+    public function getEmployeeConfirmationStatus(): AbsenceEmployeeConfirmationStatus
+    {
+        return $this->employeeConfirmationStatus;
+    }
+
+    public function getEmployeeConfirmedAt(): ?\DateTimeImmutable
+    {
+        return $this->employeeConfirmedAt;
+    }
+
+    public function getEmployeeConfirmationNote(): ?string
+    {
+        return $this->employeeConfirmationNote;
     }
 
     public function getCreatedAt(): \DateTimeImmutable

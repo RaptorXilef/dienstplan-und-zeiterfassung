@@ -53,6 +53,30 @@ test.describe('WCAG 2.1 AA accessibility audit in Light and Dark Mode', () => {
         await page.goto('/account/security');
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
         await runAxeAudit(page, `account/security [${theme}]`);
+
+        // 5b. Absence Requests Approvals (direct absence recording) & 12-Month Annual Calendar + Day Dialog
+        await page.goto(`/facilities/${fixture.facilityId}/requests?tab=approvals`);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await expect(page.locator('#ar-direct-record-card')).toBeVisible();
+        await runAxeAudit(page, `requests/approvals [${theme}]`);
+
+        await page.goto(`/facilities/${fixture.facilityId}/requests?tab=calendar&year=${fixture.year}`);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await expect(page.locator('.mgmt-cal-month-card')).toHaveCount(12);
+        await runAxeAudit(page, `requests/calendar [${theme}]`);
+
+        // Open day-detail <dialog> and audit accessibility
+        const firstWorkdayBtn = page.locator('button[data-annual-cal-day]').first();
+        await firstWorkdayBtn.click();
+        const dayDialog = page.locator('#annual-calendar-day-dialog');
+        await expect(dayDialog).toBeVisible();
+        await expect(dayDialog.locator('[data-annual-cal-dialog-body]')).not.toContainText('Lade Tagesdetails');
+        await expect(dayDialog.locator('[data-annual-cal-dialog-body]')).not.toContainText(
+          'konnten nicht geladen werden'
+        );
+        await runAxeAudit(page, `requests/calendar day dialog [${theme}]`);
+        await page.keyboard.press('Escape');
+        await expect(dayDialog).not.toBeVisible();
       } finally {
         await selectThemeInTopbar(page, 'system');
       }

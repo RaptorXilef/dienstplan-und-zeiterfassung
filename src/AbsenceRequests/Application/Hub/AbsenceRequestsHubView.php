@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AbsenceRequests\Application\Hub;
 
+use App\AbsenceRequests\Domain\AnnualCalendarProjection;
 use App\AbsenceRequests\Domain\CapacityCalendarDay;
 
 /**
@@ -33,7 +34,7 @@ final readonly class AbsenceRequestsHubView
      * @param list<TimeCorrectionItemView>                                                                           $pendingTimeCorrectionRequests
      * @param list<TimeCorrectionItemView>                                                                           $decidedTimeCorrectionRequests
      * @param list<QuotaRuleItemView>                                                                                $quotaRules
-     * @param list<array{id: string, displayName: string, areaName: ?string}>                                        $staffOptions
+     * @param list<array{id: string, displayName: string, areaName: ?string, hasLinkedAccount: bool}>                $staffOptions
      * @param list<SickLeaveItemView>                                                                                $recentSickLeaves
      * @param list<RemoteWorkRequestItemView>                                                                        $ownRemoteWorkRequests
      * @param list<RemoteWorkRequestItemView>                                                                        $pendingRemoteWorkRequests
@@ -44,6 +45,9 @@ final readonly class AbsenceRequestsHubView
      * @param list<AbsenceRequestItemView>                                                                           $pendingCancellationRequests
      * @param list<SickLeaveItemView>                                                                                $activeKarenzSickLeaves
      * @param list<array{code: string, fullName: string, cssSlug: string, isSensitive: bool, effectSummary: string}> $requestableCustomCodes
+     * @param list<AbsenceRequestItemView>                                                                           $ownPendingConfirmationAbsences
+     * @param list<AbsenceRequestItemView>                                                                           $disputedDirectAbsences
+     * @param list<array{id: string, name: string}>                                                                  $annualCalendarAreas
      */
     public function __construct(
         public string $facilityId,
@@ -89,6 +93,12 @@ final readonly class AbsenceRequestsHubView
         public bool $showRtTile = true,
         public array $requestableCustomCodes = [],
         public bool $canApproveLeadRequests = false,
+        public bool $canAccessAnnualCalendar = false,
+        public array $ownPendingConfirmationAbsences = [],
+        public array $disputedDirectAbsences = [],
+        public ?AnnualCalendarProjection $annualCalendar = null,
+        public array $annualCalendarAreas = [],
+        public ?string $selectedCalendarAreaId = null,
     ) {
     }
 }
