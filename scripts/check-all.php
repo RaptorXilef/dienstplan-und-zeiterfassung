@@ -57,9 +57,14 @@ $resolveParatestProcesses = static function (bool $isCiMode): int {
 
 $paratestProcesses = $resolveParatestProcesses($ciMode);
 
-$php = extension_loaded('xdebug')
-    ? escapeshellarg(PHP_BINARY).' -d xdebug.mode=off'
-    : escapeshellarg(PHP_BINARY);
+$phpFlags = [];
+if (extension_loaded('xdebug')) {
+    $phpFlags[] = '-d xdebug.mode=off';
+}
+if (extension_loaded('pcov')) {
+    $phpFlags[] = '-d pcov.enabled=0';
+}
+$php = escapeshellarg(PHP_BINARY).($phpFlags !== [] ? ' '.implode(' ', $phpFlags) : '');
 
 $emitLine = static function (string $line): void {
     echo $line."\n";
@@ -230,11 +235,12 @@ if (!is_array($baseEnv)) {
 $env = array_merge($baseEnv, [
     'XDEBUG_MODE' => 'off',
     'NO_COLOR' => '1',
-    'FORCE_COLOR' => '0',
     'CI' => 'true',
     'COMPOSER_NO_INTERACTION' => '1',
     'COMPOSER_PROCESS_TIMEOUT' => '0',
 ]);
+// Kein FORCE_COLOR neben NO_COLOR setzen (vermeidet Node-Warnung bei Biome/TS/Vite).
+unset($env['FORCE_COLOR']);
 
 $nullDevice = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
 $maxLinesPerFailure = 200;

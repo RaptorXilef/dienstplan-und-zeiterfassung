@@ -648,6 +648,7 @@ $env = array_merge($baseEnv, [
     'NO_COLOR' => '1',
     'COMPOSER_NO_INTERACTION' => '1',
     'COMPOSER_PROCESS_TIMEOUT' => '0',
+    'E2E_SKIP_CACHE_CLEAR' => '1',
 ]);
 // Lokal kein CI=true (sonst Playwright retries=1) und kein FORCE_COLOR neben NO_COLOR (vermeidet Node-Warnung).
 unset($env['CI'], $env['FORCE_COLOR']);
