@@ -17,6 +17,7 @@ use App\TimeTracking\Domain\CheckOutBillingPrompt;
 use App\TimeTracking\Domain\LiveDayWorkSummary;
 use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\TimeTrackingReasonPresets;
+use App\TimeTracking\Domain\WeeklyClockProgressView;
 
 final readonly class EmployeeClockDashboardView
 {
@@ -82,6 +83,7 @@ final readonly class EmployeeClockDashboardView
         public ?string $restPeriodWarningMessage = null,
         public array $checkoutableOpenPastRecordIds = [],
         public array $overlapBlockedOpenPastRecordIds = [],
+        public ?WeeklyClockProgressView $weeklyProgress = null,
     ) {
     }
 }

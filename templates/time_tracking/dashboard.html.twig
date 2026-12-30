@@ -377,6 +377,10 @@
                     canAdjustSameDayBilling: dashboard.canAdjustSameDayBilling,
                 }, false) }}
 
+                {{ include('time_tracking/_weekly_progress_strip.html.twig', {
+                    weeklyProgress: dashboard.weeklyProgress,
+                }, false) }}
+
                 {{ include('time_tracking/_day_timeline.html.twig', {
                     timeline: dashboard.dayTimeline,
                     compact: false,

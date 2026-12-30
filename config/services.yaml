@@ -70,6 +70,9 @@ services:
             - '../src/SharedKernel/Domain/Timeline/TimelineBlock.php'
             - '../src/SharedKernel/Domain/Timeline/TimelineSegment.php'
             - '../src/SharedKernel/Domain/Timeline/TimelineTick.php'
+            - '../src/TimeTracking/Domain/ClockTargetSource.php'
+            - '../src/TimeTracking/Domain/ContractualClockTargetResult.php'
+            - '../src/TimeTracking/Domain/WeeklyClockProgressView.php'
 
     App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
     App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   calculateRequiredStatutoryBreakMinutes,
   computeLiveSummaryProjection,
+  computeLiveWeeklyProgress,
   formatClockTime,
   formatDurationSeconds,
   formatMinutesHHMM,
@@ -13,6 +14,7 @@ import {
   padTwo,
   parseAdditionalBlocksJson,
   type RetroAdditionalBlockInput,
+  resolveLiveOvertimeNote,
 } from '../../assets/time-tracking/clock-ui.ts';
 
 function buildProjectionInput(overrides: Partial<LiveSummaryProjectionInput> = {}): LiveSummaryProjectionInput {
@@ -265,6 +267,43 @@ describe('clock-ui pure logic', () => {
       ];
 
       assert.deepEqual(parseAdditionalBlocksJson(raw), expected);
+    });
+  });
+
+  describe('computeLiveWeeklyProgress & resolveLiveOvertimeNote (Phase 30C)', () => {
+    it('computes live weekly worked minutes, signed balance, and KPI state across negative/neutral/positive', () => {
+      // 30h/5d contract: Mon-Thu 24:00 (1440m), Fri currently at 04:00 (240m) -> 28:00 / 30:00 (-02:00)
+      const negative = computeLiveWeeklyProgress(1440, 240, 1800);
+      assert.equal(negative.workedMinutes, 1680);
+      assert.equal(negative.balanceMinutes, -120);
+      assert.equal(negative.balanceState, 'negative');
+
+      // Fri reaches 06:00 (360m) -> 30:00 / 30:00 (+00:00)
+      const neutral = computeLiveWeeklyProgress(1440, 360, 1800);
+      assert.equal(neutral.workedMinutes, 1800);
+      assert.equal(neutral.balanceMinutes, 0);
+      assert.equal(neutral.balanceState, 'neutral');
+
+      // Sat 6th extra day: Mon-Fri 30:00 (1800m) + Sat 01:15 (75m) -> 31:15 / 30:00 (+01:15)
+      const positive = computeLiveWeeklyProgress(1800, 75, 1800);
+      assert.equal(positive.workedMinutes, 1875);
+      assert.equal(positive.balanceMinutes, 75);
+      assert.equal(positive.balanceState, 'positive');
+
+      // Clamps negative inputs defensively to 0
+      const clamped = computeLiveWeeklyProgress(-60, -30, 1800);
+      assert.equal(clamped.workedMinutes, 0);
+      assert.equal(clamped.balanceMinutes, -1800);
+      assert.equal(clamped.balanceState, 'negative');
+    });
+
+    it('renders source-aware live overtime notes for extra_day_overtime, free_day, and contractual targets', () => {
+      assert.equal(resolveLiveOvertimeNote('positive', 'extra_day_overtime'), '+Mehrzeit bei Feierabend jetzt');
+      assert.equal(resolveLiveOvertimeNote('neutral', 'extra_day_overtime'), 'Zusatztag: volle Mehrzeit');
+      assert.equal(resolveLiveOvertimeNote('neutral', 'free_day'), 'Freier Tag: volle Mehrzeit');
+      assert.equal(resolveLiveOvertimeNote('neutral', 'contract_fallback'), 'Tagessoll exakt erreicht');
+      assert.equal(resolveLiveOvertimeNote('neutral', 'planned_shift'), 'Tagessoll exakt erreicht');
+      assert.equal(resolveLiveOvertimeNote('negative', 'contract_fallback'), 'Noch offen bis Tagessoll');
     });
   });
 });

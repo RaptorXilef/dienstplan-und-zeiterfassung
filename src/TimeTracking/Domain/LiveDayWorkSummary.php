@@ -27,6 +27,8 @@ final readonly class LiveDayWorkSummary
         public ?string $physicalCheckOutLabel = null,
         public ?string $billingEndLabel = null,
         public bool $showEarlyArrivalDeficitHint = false,
+        public ClockTargetSource $targetSource = ClockTargetSource::FreeDay,
+        public ?string $targetSourceNote = null,
     ) {
     }
 

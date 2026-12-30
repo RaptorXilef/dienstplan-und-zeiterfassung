@@ -121,6 +121,52 @@ export function computeLiveSummaryProjection(input: LiveSummaryProjectionInput):
   };
 }
 
+export interface LiveWeeklyProgressProjection {
+  workedMinutes: number;
+  balanceMinutes: number;
+  balanceState: 'positive' | 'negative' | 'neutral';
+}
+
+export function computeLiveWeeklyProgress(
+  otherDaysCreditedNetMinutes: number,
+  currentDayCreditedNetMinutes: number,
+  weeklyTargetMinutes: number
+): LiveWeeklyProgressProjection {
+  const safeOther = Math.max(0, Math.trunc(otherDaysCreditedNetMinutes));
+  const safeCurrent = Math.max(0, Math.trunc(currentDayCreditedNetMinutes));
+  const safeTarget = Math.max(0, Math.trunc(weeklyTargetMinutes));
+  const workedMinutes = safeOther + safeCurrent;
+  const balanceMinutes = workedMinutes - safeTarget;
+  const balanceState: 'positive' | 'negative' | 'neutral' =
+    balanceMinutes > 0 ? 'positive' : balanceMinutes < 0 ? 'negative' : 'neutral';
+
+  return {
+    workedMinutes,
+    balanceMinutes,
+    balanceState,
+  };
+}
+
+export function resolveLiveOvertimeNote(
+  overtimeState: 'positive' | 'negative' | 'neutral',
+  targetSource: string
+): string {
+  if (overtimeState === 'positive') {
+    return '+Mehrzeit bei Feierabend jetzt';
+  }
+  if (overtimeState === 'negative') {
+    return 'Noch offen bis Tagessoll';
+  }
+  if (targetSource === 'extra_day_overtime') {
+    return 'Zusatztag: volle Mehrzeit';
+  }
+  if (targetSource === 'free_day') {
+    return 'Freier Tag: volle Mehrzeit';
+  }
+
+  return 'Tagessoll exakt erreicht';
+}
+
 function updateLiveSummaryCounters(clockRoot: HTMLElement, elapsedSecondsSinceLoad: number): void {
   const grid = clockRoot.querySelector<HTMLElement>('[data-live-summary-grid]');
   if (grid?.dataset.liveProjection !== '1') {
@@ -192,12 +238,28 @@ function updateLiveSummaryCounters(clockRoot: HTMLElement, elapsedSecondsSinceLo
     }
   }
   if (overtimeNoteEl) {
-    if (projection.overtimeState === 'positive') {
-      overtimeNoteEl.textContent = '+Mehrzeit bei Feierabend jetzt';
-    } else if (projection.overtimeState === 'negative') {
-      overtimeNoteEl.textContent = 'Noch offen bis Tagessoll';
-    } else {
-      overtimeNoteEl.textContent = 'Tagessoll exakt erreicht';
+    overtimeNoteEl.textContent = resolveLiveOvertimeNote(projection.overtimeState, grid.dataset.liveTargetSource ?? '');
+  }
+
+  const weeklyStrip = clockRoot.querySelector<HTMLElement>('[data-weekly-progress-strip]');
+  if (weeklyStrip) {
+    const otherNetMinutes = Number.parseInt(weeklyStrip.dataset.weeklyOtherNetMinutes ?? '0', 10) || 0;
+    const weeklyTargetMinutes = Number.parseInt(weeklyStrip.dataset.weeklyTargetMinutes ?? '0', 10) || 0;
+    const weekly = computeLiveWeeklyProgress(otherNetMinutes, creditedNet, weeklyTargetMinutes);
+
+    const weeklyWorkedEl = weeklyStrip.querySelector<HTMLElement>('[data-weekly-worked]');
+    const weeklyBalanceEl = weeklyStrip.querySelector<HTMLElement>('[data-weekly-balance]');
+    const weeklyBalanceCard = weeklyStrip.querySelector<HTMLElement>('[data-weekly-balance-card]');
+
+    if (weeklyWorkedEl) {
+      weeklyWorkedEl.textContent = formatMinutesHHMM(weekly.workedMinutes);
+    }
+    if (weeklyBalanceEl) {
+      weeklyBalanceEl.textContent = `${formatSignedMinutesHHMM(weekly.balanceMinutes)} h`;
+    }
+    if (weeklyBalanceCard) {
+      weeklyBalanceCard.classList.remove('tt-kpi-positive', 'tt-kpi-negative', 'tt-kpi-neutral');
+      weeklyBalanceCard.classList.add(`tt-kpi-${weekly.balanceState}`);
     }
   }
 

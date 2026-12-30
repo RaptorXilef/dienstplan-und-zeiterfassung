@@ -36,8 +36,10 @@ final readonly class LiveDayWorkSummaryCalculator
         ?string $flextimeLabel = null,
         bool $isTimeOnlyProfile = false,
         ?int $contractDailyTargetNetMinutes = null,
+        ?ClockTargetSource $targetSource = null,
+        ?string $targetSourceNote = null,
     ): LiveDayWorkSummary {
-        [$plannedWindowLabel, $plannedTargetNetMinutes, $plannedGrossMinutes] = $this->resolvePlannedShiftMetrics(
+        [$plannedWindowLabel, $plannedTargetNetMinutes, $plannedGrossMinutes, $resolvedTargetSource, $resolvedTargetSourceNote] = $this->resolvePlannedShiftMetrics(
             $plannedShift,
             $isMinor,
             $breakMode,
@@ -46,6 +48,8 @@ final readonly class LiveDayWorkSummaryCalculator
             $flextimeLabel,
             $isTimeOnlyProfile,
             $contractDailyTargetNetMinutes,
+            $targetSource,
+            $targetSourceNote,
         );
 
         $isLiveProjection = $state->status === PunchSessionStatus::Working
@@ -133,11 +137,13 @@ final readonly class LiveDayWorkSummaryCalculator
             physicalCheckOutLabel: $physicalLastSegment?->endAt?->format('H:i'),
             billingEndLabel: $billingLastSegment?->endAt?->format('H:i'),
             showEarlyArrivalDeficitHint: $showEarlyArrivalDeficitHint,
+            targetSource: $resolvedTargetSource,
+            targetSourceNote: $resolvedTargetSourceNote,
         );
     }
 
     /**
-     * @return array{0: string, 1: int, 2: ?int}
+     * @return array{0: string, 1: int, 2: ?int, 3: ClockTargetSource, 4: ?string}
      */
     private function resolvePlannedShiftMetrics(
         ?PlannedShiftForDay $plannedShift,
@@ -148,6 +154,8 @@ final readonly class LiveDayWorkSummaryCalculator
         ?string $flextimeLabel = null,
         bool $isTimeOnlyProfile = false,
         ?int $contractDailyTargetNetMinutes = null,
+        ?ClockTargetSource $targetSource = null,
+        ?string $targetSourceNote = null,
     ): array {
         if ($plannedShift === null) {
             if ($isFlextimeDay) {
@@ -158,16 +166,36 @@ final readonly class LiveDayWorkSummaryCalculator
                     ? sprintf('Gleitzeit - %s (Soll: %s)', $trimmedLabel, $formattedTarget)
                     : sprintf('Tages-Soll (Gleitzeit): %s', $formattedTarget);
 
-                return [$label, $targetMinutes, null];
+                return [$label, $targetMinutes, null, ClockTargetSource::Flextime, $targetSourceNote];
             }
 
-            if ($isTimeOnlyProfile && $contractDailyTargetNetMinutes !== null && $contractDailyTargetNetMinutes > 0) {
+            if ($targetSource === ClockTargetSource::ExtraDayOvertime) {
+                return [
+                    'Kein Soll (Zusatztag)',
+                    0,
+                    null,
+                    ClockTargetSource::ExtraDayOvertime,
+                    $targetSourceNote ?? ContractualClockTargetResolver::NOTE_EXTRA_DAY_OVERTIME,
+                ];
+            }
+
+            if (
+                ($targetSource === ClockTargetSource::ContractFallback || $isTimeOnlyProfile)
+                && $contractDailyTargetNetMinutes !== null
+                && $contractDailyTargetNetMinutes > 0
+            ) {
                 $formattedTarget = sprintf('%02d:%02d', intdiv($contractDailyTargetNetMinutes, 60), $contractDailyTargetNetMinutes % 60);
 
-                return [sprintf('Tages-Soll (Vertrag): %s', $formattedTarget), $contractDailyTargetNetMinutes, null];
+                return [
+                    sprintf('Tages-Soll (Vertrag): %s', $formattedTarget),
+                    $contractDailyTargetNetMinutes,
+                    null,
+                    ClockTargetSource::ContractFallback,
+                    $targetSourceNote ?? ContractualClockTargetResolver::NOTE_CONTRACT_FALLBACK,
+                ];
             }
 
-            return [self::NO_PLANNED_SHIFT_LABEL, 0, null];
+            return [self::NO_PLANNED_SHIFT_LABEL, 0, null, ClockTargetSource::FreeDay, $targetSourceNote];
         }
 
         $windowLabel = $plannedShift->formatBlock1Start().' - '.$plannedShift->formatBlock1End();
@@ -214,7 +242,7 @@ final readonly class LiveDayWorkSummaryCalculator
 
         $plannedGrossMinutes = $plannedShift->plannedDurationMinutes();
         if ($plannedGrossMinutes <= 0) {
-            return [$windowLabel, 0, 0];
+            return [$windowLabel, 0, 0, ClockTargetSource::PlannedShift, $targetSourceNote];
         }
 
         $plannedBreakMinutes = $this->breakCalculator->calculate(
@@ -228,6 +256,6 @@ final readonly class LiveDayWorkSummaryCalculator
 
         $plannedTargetNetMinutes = max(0, $plannedGrossMinutes - $plannedBreakMinutes);
 
-        return [$windowLabel, $plannedTargetNetMinutes, $plannedGrossMinutes];
+        return [$windowLabel, $plannedTargetNetMinutes, $plannedGrossMinutes, ClockTargetSource::PlannedShift, $targetSourceNote];
     }
 }

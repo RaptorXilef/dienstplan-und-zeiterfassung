@@ -1,0 +1,35 @@
+{% if weeklyProgress is not null %}
+  <section
+    class="punch-weekly-progress"
+    aria-label="Wochenstand {{ weeklyProgress.isoWeekLabel }}"
+    data-weekly-progress-strip
+    data-weekly-other-net-minutes="{{ weeklyProgress.otherDaysCreditedNetMinutes }}"
+    data-weekly-target-minutes="{{ weeklyProgress.weeklyTargetMinutes }}"
+  >
+    <div class="punch-weekly-progress-item">
+      <span class="punch-weekly-progress-label">Wochenstand ({{ weeklyProgress.isoWeekLabel }})</span>
+      <strong class="punch-weekly-progress-value tabular-nums">
+        <span data-weekly-worked>{{ weeklyProgress.workedFormatted }}</span>
+        /
+        <span>{{ weeklyProgress.weeklyTargetFormatted }} h</span>
+      </strong>
+    </div>
+
+    <div
+      class="punch-weekly-progress-item punch-weekly-progress-balance tt-kpi-{{ weeklyProgress.balanceStatus }}"
+      data-weekly-balance-card
+    >
+      <span class="punch-weekly-progress-label">Wochen-Saldo</span>
+      <strong class="punch-weekly-progress-value tabular-nums" data-weekly-balance>
+        {{ weeklyProgress.weeklyBalanceFormatted }} h
+      </strong>
+    </div>
+
+    <div class="punch-weekly-progress-item">
+      <span class="punch-weekly-progress-label">Arbeitstage</span>
+      <strong class="punch-weekly-progress-value tabular-nums" data-weekly-days>
+        {{ weeklyProgress.workedDaysCount }} / {{ weeklyProgress.contractWorkdays }}
+      </strong>
+    </div>
+  </section>
+{% endif %}

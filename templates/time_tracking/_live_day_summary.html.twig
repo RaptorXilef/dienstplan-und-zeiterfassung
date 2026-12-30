@@ -4,6 +4,7 @@
         data-live-summary-grid
         data-live-projection="{{ summary.isLiveProjection ? '1' : '0' }}"
         data-live-status="{{ status.value }}"
+        data-live-target-source="{{ summary.targetSource.value }}"
         data-live-planned-net-minutes="{{ summary.plannedTargetNetMinutes }}"
         data-live-base-gross-minutes="{{ summary.presenceGrossMinutes }}"
         data-live-base-stamped-break-minutes="{{ summary.stampedBreakMinutes }}"
@@ -15,10 +16,13 @@
         data-live-spontaneous-no-break="{{ todayRecord is not null and todayRecord.spontaneousOvertimeWithoutBreak ? '1' : '0' }}"
     >
         <div class="punch-metric-item">
-            <span class="punch-metric-label">Geplanter Dienst</span>
+            <span class="punch-metric-label">{{ summary.targetSource.metricLabel }}</span>
             <strong class="punch-metric-value">{{ summary.plannedWindowLabel }}</strong>
             <span class="punch-metric-meta">
-                Soll: <strong>{{ summary.plannedTargetNetFormatted }} h</strong>
+                <span>Soll: <strong>{{ summary.plannedTargetNetFormatted }} h</strong></span>
+                {% if summary.targetSourceNote is not null %}
+                    <span class="punch-target-source-note" data-live-target-source-note>{{ summary.targetSourceNote }}</span>
+                {% endif %}
             </span>
         </div>
 
@@ -73,6 +77,10 @@
                         +Mehrzeit bei Feierabend jetzt
                     {% elseif summary.overtimeDeltaMinutes < 0 %}
                         Noch offen bis Tagessoll
+                    {% elseif summary.targetSource.value == 'extra_day_overtime' %}
+                        Zusatztag: volle Mehrzeit
+                    {% elseif summary.targetSource.value == 'free_day' %}
+                        Freier Tag: volle Mehrzeit
                     {% else %}
                         Tagessoll exakt erreicht
                     {% endif %}
@@ -81,6 +89,10 @@
                         erarbeitet
                     {% elseif summary.overtimeDeltaMinutes < 0 %}
                         unter Tagessoll
+                    {% elseif summary.targetSource.value == 'extra_day_overtime' %}
+                        Zusatztag: volle Mehrzeit
+                    {% elseif summary.targetSource.value == 'free_day' %}
+                        Freier Tag: volle Mehrzeit
                     {% else %}
                         Tagessoll exakt erreicht
                     {% endif %}

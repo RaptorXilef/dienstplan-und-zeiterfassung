@@ -1,12 +1,13 @@
 # Phase 30: Praxis-Abnahme Bugfixes, Mitarbeiter-Formular & Leitungs-Jahreskalender (Pre-v1.0.0-rc.1)
 
-**Status:** `[ ]` In Arbeit (30A und 30B abgeschlossen, 30C offen)
+**Status:** `[ ]` In Arbeit (30A, 30B und 30C abgeschlossen, 30D offen)
 
 ## Checkliste
 
 - [x] **30A - Praxis-Bugfixes (Mitarbeiterauswahl Berichte/Kalender, Leitung-Selbstansicht, Eintrittswoche Overlap, Firefox beforeunload) & Mitarbeiter-Formular-Aufraeumung (3 Verteilungsmodelle + Anpassung der Wochenarbeitszeit)**
 - [x] **30B - Leitungs-Direkteintragung von Abwesenheiten (alle Mitarbeitenden inkl. Vier-Augen-Bestaetigung bei Konto) & 12-Monats-Jahreskalender mit Kontingent-Limit-Abgleich auf der Antragsseite**
-- [ ] **30C - Stempeluhr ohne Dienstplan: Wochensoll-/Verteilungs-Fallback inkl. 5./6.-Zusatztag-Ueberstundenlogik & Wochenstand-Anzeige**
+- [x] **30C - Stempeluhr ohne Dienstplan: Wochensoll-/Verteilungs-Fallback inkl. 5./6.-Zusatztag-Ueberstundenlogik & Wochenstand-Anzeige**
+- [ ] **30D - Freigabekette entdoppeln & Read-Only-Schutz fuer ROLE_LEITUNG + Abwesenheits-Kontingente sichtbar verlinken & auf alle ganztaegigen Abwesenheitscodes pruefen/erweitern**
 
 ## Umsetzungsprotokoll (append-only)
 
@@ -28,3 +29,11 @@
   3. **Audit, Benachrichtigungen & neutrale E-Mails (`NotificationType`, `NotificationMailPolicy`, `NotificationEmailBridge`):** EES-Aenderungsmeldung (`source: 'absence_requests.direct_record'`), Leitungs-Freigabe-Audit (`lead_approval.direct_absence_recorded`), drei neue Benachrichtigungstypen (`AbsenceRecordedConfirmationRequired`, `AbsenceRecordedDisputed`, `AbsenceRecordedConfirmed`) ueber `MailTriggerType::Notifications` mit strikt neutralen Betreffs/Texten an externe Mailserver.
   4. **O(1)-12-Monats-Jahreskalender & Tagesdialog (`BuildAnnualAbsenceCalendarQuery`/`Handler`, `AbsenceQuotaEvaluator::buildManagementAnnualCalendar()`, `AnnualCalendar*`-DTOs, `templates/absence_requests/_annual_calendar.html.twig`, `assets/absence-requests/annual-calendar.ts`, `assets/absence-requests/requests-ui.ts`, `assets/styles/absence-requests.css`):** Tab `?tab=calendar` mit Jahreswechsel, Bereichsfilter, Kennzahlenleiste, Live-Kontingentstatus (`none`/`open`/`tight`/`reached`/`holiday`), strenger Art.-9-DSGVO-Maskierung ohne `Permission::ScheduleViewSensitive`, Bereichs-Isolation fuer `ROLE_PLANER`, `Cache-Control: no-store`-JSON-Endpunkt `/requests/calendar/day`, CSP-sicherem `<dialog>`-Aufbau (0 `innerHTML`, `AbortController`) und reinen Variante-A-Tokens (0 Hex, 0 `!important`).
 - **Tests:** `Phase30BAnnualCalendarAndLeadAbsenceUnitTest`, `Phase30BLeadAbsencesAndCalendarWorkflowTest`, `NPlusOneQueryGuardTest::testAnnualAbsenceCalendarScalesInConstantQueries` (Budget `<= 26`), `NotificationMailPolicyTest`, `Phase29EConcurrencyOutboxUnitTest`, `SickReportOverrideAndOverlapUnitTest`, `tests/Frontend/absence-annual-calendar.test.ts` sowie Erweiterungen in `tests/E2E/accessibility-axe.spec.ts` (Light/Dark WCAG 2.1 AA inkl. Tagesdialog) und `tests/E2E/mobile-overflow.spec.ts` (`360px`).
+
+### Phase 30C - Abgeschlossen (2026-12-30)
+
+- **Umfang (0 DB-Migrationen, 100 % Kiosk-Firewall-konform):**
+  1. **Vertrags-Fallback, Zusatztag-Erkennung & Wochenstand (`ClockTargetSource`, `ContractualClockTargetResolver`, `ContractualClockTargetResult`, `WeeklyClockProgressView`, `config/services.yaml`):** Reiner Domain-Resolver fuer aktive ungeplante Arbeitstage mit fester Vorrangreihenfolge (`PlannedShift` -> `Flextime` -> `FreeDay` bei inaktivem Tag / ausgehender Abordnung / Feiertag / Ganztags-Abwesenheit -> `DailyDistributionMode::CustomFixed`, `CustomFlexiblePool` inkl. Slot-Abgleich, `Even` mit `Frei`-Divisorschutz und automatischem Wechsel auf `ExtraDayOvertime` mit `00:00 h` Soll und voller `+Mehrzeit`, sobald Wochenarbeitstage oder Wochen-Soll erfuellt sind). Exakte Paritaet mit `WeeklyBalanceCalculator` / `AnnualWorkspaceProjectionService`; trennt `otherDaysCommittedNetMinutes` von tatsaechlich gutgeschriebenen `otherDaysCreditedNetMinutes` (keine zukuenftigen ungestempelten Planschichten im Wochenstand).
+  2. **Dashboard-/Kiosk-Integration & O(1)-Wochenabfragen (`LoadEmployeeClockDashboardHandler`, `EmployeeClockDashboardView`, `LiveDayWorkSummary`, `LiveDayWorkSummaryCalculator`):** Filtert bereits geladene 14-Tage-`recentEntities` auf `[weekMondayIso .. weekSundayIso]` (nur `CheckedOut`, ohne `$activeWorkDateIso`), wertet `$activeWeekRecord`/`$activeSnapshot` im Speicher aus, prueft heutige ausgehende Abordnung via `secondmentLookup?->findActiveForStaffInRange()` und aktualisiert `weeklyProgress` live ueber `withCurrentDayCreditedNet()`.
+  3. **UI, Live-JS & Styling (`_live_day_summary.html.twig`, `_weekly_progress_strip.html.twig`, `dashboard.html.twig`, `kiosk_punch.html.twig`, `assets/time-tracking/clock-ui.ts`, `assets/styles/app.css`):** Dynamisches Soll-Label (`Vertrags-Soll` / `Zusatztag` / `Dienstfrei`), Hinweis `"Richtwert aus Wochenvertrag (kein Dienstplan)"`, kompakte **Wochenstand**-Leiste (`Wochenstand (KW XX)`, `Wochen-Saldo`, `Arbeitstage`, linkfrei am Kiosk), reine TS-Helfer `computeLiveWeeklyProgress()` / `resolveLiveOvertimeNote()` (0 `innerHTML`, 0 Inline-`style=`) und reine Variante-A-Tokens (`.punch-target-source-note`, `.punch-weekly-progress*`).
+- **Tests:** `Phase30CClockWithoutScheduleUnitTest`, `LiveDayWorkSummaryCalculatorTest`, `Phase30CClockWithoutScheduleWorkflowTest`, `tests/Frontend/clock-ui.test.ts`.

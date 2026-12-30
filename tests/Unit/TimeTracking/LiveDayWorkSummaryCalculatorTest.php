@@ -6,6 +6,8 @@ namespace App\Tests\Unit\TimeTracking;
 
 use App\Contracts\TimeTracking\PlannedShiftForDay;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
+use App\TimeTracking\Domain\ClockTargetSource;
+use App\TimeTracking\Domain\ContractualClockTargetResolver;
 use App\TimeTracking\Domain\LiveDayWorkSummaryCalculator;
 use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\PunchState;
@@ -357,5 +359,79 @@ final class LiveDayWorkSummaryCalculatorTest extends TestCase
         self::assertSame(0, $balancedSummary->overtimeDeltaMinutes);
         self::assertFalse($balancedSummary->showEarlyArrivalDeficitHint);
         self::assertNull($balancedSummary->earlyArrivalDeficitHintMessage());
+    }
+
+    public function testContractFallbackAndExtraDayOvertimeTargetSources(): void
+    {
+        $utc = new \DateTimeZone('UTC');
+        $calculator = new LiveDayWorkSummaryCalculator();
+
+        $sixHourState = new PunchState(
+            status: PunchSessionStatus::CheckedOut,
+            segments: [
+                new TimeInterval(
+                    new \DateTimeImmutable('2027-01-11 08:00:00', $utc),
+                    new \DateTimeImmutable('2027-01-11 14:00:00', $utc),
+                ),
+            ],
+            breaks: [],
+        );
+
+        $fallbackSummary = $calculator->calculate(
+            state: $sixHourState,
+            now: new \DateTimeImmutable('2027-01-11 14:00:00', $utc),
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+            plannedShift: null,
+            contractDailyTargetNetMinutes: 360,
+            targetSource: ClockTargetSource::ContractFallback,
+            targetSourceNote: ContractualClockTargetResolver::NOTE_CONTRACT_FALLBACK,
+        );
+
+        self::assertSame(ClockTargetSource::ContractFallback, $fallbackSummary->targetSource);
+        self::assertSame('Tages-Soll (Vertrag): 06:00', $fallbackSummary->plannedWindowLabel);
+        self::assertSame(360, $fallbackSummary->plannedTargetNetMinutes);
+        self::assertSame(0, $fallbackSummary->overtimeDeltaMinutes);
+        self::assertSame(ContractualClockTargetResolver::NOTE_CONTRACT_FALLBACK, $fallbackSummary->targetSourceNote);
+
+        $extraDaySummary = $calculator->calculate(
+            state: $sixHourState,
+            now: new \DateTimeImmutable('2027-01-16 14:00:00', $utc),
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+            plannedShift: null,
+            contractDailyTargetNetMinutes: 0,
+            targetSource: ClockTargetSource::ExtraDayOvertime,
+            targetSourceNote: ContractualClockTargetResolver::NOTE_EXTRA_DAY_OVERTIME,
+        );
+
+        self::assertSame(ClockTargetSource::ExtraDayOvertime, $extraDaySummary->targetSource);
+        self::assertSame('Kein Soll (Zusatztag)', $extraDaySummary->plannedWindowLabel);
+        self::assertSame(0, $extraDaySummary->plannedTargetNetMinutes);
+        self::assertSame(360, $extraDaySummary->overtimeDeltaMinutes);
+        self::assertSame('+06:00', $extraDaySummary->overtimeDeltaFormatted());
+        self::assertSame(ContractualClockTargetResolver::NOTE_EXTRA_DAY_OVERTIME, $extraDaySummary->targetSourceNote);
+
+        // Planned shift always overrides fallback target source
+        $planned = new PlannedShiftForDay(
+            date: '2027-01-11',
+            block1StartHour: 8,
+            block1StartMinute: 0,
+            block1EndHour: 13,
+            block1EndMinute: 0,
+        );
+        $plannedSummary = $calculator->calculate(
+            state: $sixHourState,
+            now: new \DateTimeImmutable('2027-01-11 14:00:00', $utc),
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+            plannedShift: $planned,
+            contractDailyTargetNetMinutes: 360,
+            targetSource: ClockTargetSource::ContractFallback,
+        );
+        self::assertSame(ClockTargetSource::PlannedShift, $plannedSummary->targetSource);
+        self::assertSame('08:00 - 13:00', $plannedSummary->plannedWindowLabel);
+        self::assertSame(300, $plannedSummary->plannedTargetNetMinutes);
+        self::assertSame(60, $plannedSummary->overtimeDeltaMinutes);
     }
 }

@@ -11,15 +11,23 @@ use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\OvertimeCreditRepositoryInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
+use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\TimeOfDay;
+use App\SharedKernel\Domain\TimeRange;
 use App\SharedKernel\Domain\WorkLocation;
+use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
+use App\ShiftPlanning\Domain\BreakCalculator;
 use App\TimeTracking\Application\OvertimeCredits\OvertimeCreditItemView;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 use App\TimeTracking\Application\Port\TimeRecordRevisionRepositoryInterface;
@@ -29,6 +37,7 @@ use App\TimeTracking\Application\TimeTrackingNotFoundException;
 use App\TimeTracking\Application\View\TimeRecordViewFormatter;
 use App\TimeTracking\Domain\BillingTimeChoice;
 use App\TimeTracking\Domain\BillingTimeChoiceEvaluator;
+use App\TimeTracking\Domain\ContractualClockTargetResolver;
 use App\TimeTracking\Domain\DayWorkTimelineBuilder;
 use App\TimeTracking\Domain\LiveDayWorkSummaryCalculator;
 use App\TimeTracking\Domain\OvernightShiftPolicy;
@@ -51,6 +60,7 @@ final readonly class LoadEmployeeClockDashboardHandler
         private ?PlannedShiftLookupInterface $plannedShiftLookup = null,
         private ?OvertimeCreditRepositoryInterface $overtimeCreditRepository = null,
         private ?RemoteWorkRequestStatusProviderInterface $remoteWorkStatusProvider = null,
+        private ?StaffSecondmentLookupInterface $secondmentLookup = null,
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
         private TimeRecordViewFormatter $formatter = new TimeRecordViewFormatter(),
         private BillingTimeChoiceEvaluator $choiceEvaluator = new BillingTimeChoiceEvaluator(),
@@ -59,6 +69,7 @@ final readonly class LoadEmployeeClockDashboardHandler
         private DayWorkTimelineBuilder $timelineBuilder = new DayWorkTimelineBuilder(),
         private OvernightShiftPolicy $overnightPolicy = new OvernightShiftPolicy(),
         private RestPeriodEvaluator $restPeriodEvaluator = new RestPeriodEvaluator(),
+        private ContractualClockTargetResolver $contractualTargetResolver = new ContractualClockTargetResolver(),
     ) {
     }
 
@@ -83,9 +94,9 @@ final readonly class LoadEmployeeClockDashboardHandler
         $canViewOverview = $this->accessPolicy->canViewAll($query->actor, $facility);
 
         $linkedStaffId = $query->actor->getLinkedStaffId();
-        [$linkedStaffMember, $todayPublishedEntry] = $linkedStaffId !== null
-            ? $this->resolveStaffAndTodayEntry($query->facilityId, $linkedStaffId, $today, $facility->planningYear)
-            : [null, null];
+        [$linkedStaffMember, $todayPublishedEntry, $todaySnapshot, $todayWeekRecord] = $linkedStaffId !== null
+            ? $this->resolveStaffAndWeekContext($query->facilityId, $linkedStaffId, $today, $facility->planningYear)
+            : [null, null, null, null];
         $linkedStaffDisplayName = $linkedStaffMember?->displayName;
         $activePeriod = $facility->annualSummaryCutoffDate->resolvePeriodForDate($today);
         $ownOvertimeCredits = [];
@@ -294,14 +305,34 @@ final readonly class LoadEmployeeClockDashboardHandler
 
         $activeWorkDate = $activeEntity !== null ? $activeEntity->getWorkDate() : $today;
         $activeWorkDateIso = $activeWorkDate->format('Y-m-d');
+        $todayIsoWeek = IsoWeek::fromDate($today);
+        $activeIsoWeek = IsoWeek::fromDate($activeWorkDate);
+        $activeDayOfWeek = (int) $activeWorkDate->format('N');
+
         $activePublishedEntry = $todayPublishedEntry;
+        $activeSnapshot = $todaySnapshot;
+        $activeWeekRecord = $todayWeekRecord;
         if ($isActiveOvernightShift) {
-            [, $activePublishedEntry] = $this->resolveStaffAndTodayEntry(
-                $query->facilityId,
-                $linkedStaffId,
-                $activeWorkDate,
-                $facility->planningYear,
-            );
+            if ($activeIsoWeek->year === $todayIsoWeek->year && $activeIsoWeek->week === $todayIsoWeek->week) {
+                $publishedSameWeek = $activeWeekRecord?->publishedAsWeekRecord();
+                $activePublishedEntry = null;
+                if ($publishedSameWeek !== null) {
+                    foreach ($publishedSameWeek->employeeRows as $row) {
+                        if ($row->staffId->equals($linkedStaffId)) {
+                            $activePublishedEntry = $row->days[$activeDayOfWeek] ?? null;
+                            break;
+                        }
+                    }
+                }
+            } else {
+                [$overnightStaff, $activePublishedEntry, $activeSnapshot, $activeWeekRecord] = $this->resolveStaffAndWeekContext(
+                    $query->facilityId,
+                    $linkedStaffId,
+                    $activeWorkDate,
+                    $facility->planningYear,
+                );
+                $linkedStaffMember ??= $overnightStaff;
+            }
         }
 
         $plannedShift = $this->plannedShiftLookup?->findForEmployeeOnDate(
@@ -316,24 +347,116 @@ final readonly class LoadEmployeeClockDashboardHandler
             $plannedShift = null;
         }
 
+        $isMinor = $linkedStaffMember !== null && $this->employmentResolver->isMinorOnDate($linkedStaffMember, $activeWorkDate);
+        $breakMode = match ($facility->breakCalculationSetting) {
+            BreakCalculationSetting::MinuteExact => BreakCalculationMode::MinuteExact,
+            BreakCalculationSetting::FullDeduction => BreakCalculationMode::FullDeduction,
+        };
+
         $flextimeDailyTargetMinutes = null;
         $flextimeLabel = null;
         $isTimeOnlyProfile = $linkedStaffMember !== null && !$linkedStaffMember->isScheduledInRoster;
         $contractDailyTargetMinutes = null;
-        if ($isFlextimeDay || ($isTimeOnlyProfile && $plannedShift === null)) {
-            $activeIsoWeek = IsoWeek::fromDate($activeWorkDate);
-            $resolvedWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($linkedStaffMember, $activeIsoWeek->monday());
-            $activeDayOfWeek = (int) $activeWorkDate->format('N');
-            $resolvedDailyTarget = $resolvedWeek->dailyTargetNetMinutes[$activeDayOfWeek] ?? 0;
+        $resolvedTargetSource = null;
+        $resolvedTargetSourceNote = null;
+        $targetResolution = null;
+
+        if ($linkedStaffMember !== null) {
+            $weekMonday = $activeIsoWeek->monday();
+            $weekMondayIso = $weekMonday->format('Y-m-d');
+            $weekSundayIso = $weekMonday->modify('+6 days')->format('Y-m-d');
+            $resolvedWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($linkedStaffMember, $weekMonday);
+
+            $publishedWeek = $activeWeekRecord?->publishedAsWeekRecord();
+            $publishedEmployeeRow = null;
+            if ($publishedWeek !== null) {
+                foreach ($publishedWeek->employeeRows as $row) {
+                    if ($row->staffId->equals($linkedStaffId)) {
+                        $publishedEmployeeRow = $row;
+                        break;
+                    }
+                }
+            }
+
+            $publishedDayEntries = $publishedEmployeeRow !== null ? $publishedEmployeeRow->days : [];
+            $facilityDayNotices = $publishedWeek !== null
+                ? $publishedWeek->facilityDayNotices
+                : ($activeWeekRecord !== null ? $activeWeekRecord->facilityDayNotices : []);
+
+            $scheduleCodeCatalog = $facility->effectiveScheduleCodeCatalog($activeSnapshot !== null ? $activeSnapshot->scheduleCodeTemplates : []);
+            $absenceCodeCatalog = new AbsenceCodeCatalog($scheduleCodeCatalog);
+
+            /** @var array<int, int> $trackedNetMinutesByDay */
+            $trackedNetMinutesByDay = [];
+            foreach ($recentEntities as $entity) {
+                $entityDateIso = $entity->getWorkDateIso();
+                if ($entityDateIso < $weekMondayIso || $entityDateIso > $weekSundayIso) {
+                    continue;
+                }
+                if ($entityDateIso === $activeWorkDateIso) {
+                    continue;
+                }
+                if ($entity->getStatus() !== PunchSessionStatus::CheckedOut) {
+                    continue;
+                }
+                $entityDayOfWeek = (int) $entity->getWorkDate()->format('N');
+                $trackedNetMinutesByDay[$entityDayOfWeek] = $entity->getNetMinutes();
+            }
+
+            $plannedNetMinutesByDay = $this->computePlannedNetMinutesByDay(
+                publishedDayEntries: $publishedDayEntries,
+                facilityDayNotices: $facilityDayNotices,
+                dailyIsMinor: $resolvedWeek->dailyIsMinor,
+                defaultIsMinor: $isMinor,
+                breakMode: $breakMode,
+                catalog: $absenceCodeCatalog,
+            );
+
+            $isSecondedOutToday = false;
+            if ($this->secondmentLookup !== null) {
+                $facilityIdStr = $query->facilityId->toString();
+                foreach ($this->secondmentLookup->findActiveForStaffInRange($linkedStaffId, $activeWorkDateIso, $activeWorkDateIso) as $sec) {
+                    if ($sec->sourceFacilityId === $facilityIdStr && $sec->coversDate($activeWorkDateIso)) {
+                        $isSecondedOutToday = true;
+                        break;
+                    }
+                }
+            }
+
+            $hasActiveDayPunch = $activeEntity !== null && (
+                $activeEntity->getStatus() !== PunchSessionStatus::NotStarted
+                || $activeEntity->getSegments() !== []
+                || $activeEntity->getPhysicalSegments() !== []
+            );
+
+            $targetResolution = $this->contractualTargetResolver->resolve(
+                staff: $linkedStaffMember,
+                resolvedWeek: $resolvedWeek,
+                activeDayOfWeek: $activeDayOfWeek,
+                isoWeekLabel: sprintf('KW %02d', $activeIsoWeek->week),
+                hasPlannedShiftToday: $plannedShift !== null,
+                isFlextimeDay: $isFlextimeDay,
+                catalog: $absenceCodeCatalog,
+                publishedDayEntries: $publishedDayEntries,
+                facilityDayNotices: $facilityDayNotices,
+                trackedNetMinutesByDay: $trackedNetMinutesByDay,
+                plannedNetMinutesByDay: $plannedNetMinutesByDay,
+                currentDayCreditedNetMinutes: 0,
+                hasCurrentDayPunch: $hasActiveDayPunch,
+                weeklyWorkDaysOverride: $publishedEmployeeRow?->weeklyWorkDaysOverride,
+                isSecondedOutToday: $isSecondedOutToday,
+            );
+
+            $resolvedTargetSource = $targetResolution->targetSource;
+            $resolvedTargetSourceNote = $targetResolution->targetSourceNote;
+
             if ($isFlextimeDay) {
-                $flextimeDailyTargetMinutes = $resolvedDailyTarget;
+                $flextimeDailyTargetMinutes = $targetResolution->dailyTargetNetMinutes;
                 $flextimeLabel = $this->employmentResolver->resolveFlextimeLabelForDay($linkedStaffMember, $activePublishedEntry, $activeWorkDate);
-            } else {
-                $contractDailyTargetMinutes = $resolvedDailyTarget;
+            } elseif ($plannedShift === null) {
+                $contractDailyTargetMinutes = $targetResolution->dailyTargetNetMinutes;
             }
         }
-
-        $isMinor = $linkedStaffMember !== null && $this->employmentResolver->isMinorOnDate($linkedStaffMember, $activeWorkDate);
 
         $checkInPrompt = null;
         if ($canCheckIn && $todayStatus === PunchSessionStatus::NotStarted && $plannedShift !== null) {
@@ -403,10 +526,6 @@ final readonly class LoadEmployeeClockDashboardHandler
             breakCalculationSetting: $facility->breakCalculationSetting,
             areaName: $linkedStaffAreaName,
         );
-        $breakMode = match ($facility->breakCalculationSetting) {
-            BreakCalculationSetting::MinuteExact => BreakCalculationMode::MinuteExact,
-            BreakCalculationSetting::FullDeduction => BreakCalculationMode::FullDeduction,
-        };
         $todayPunchState = $activeEntity !== null ? $activeEntity->toPunchState() : PunchState::initial();
         $todayPhysicalPunchState = $activeEntity !== null ? $activeEntity->toPhysicalPunchState() : PunchState::initial();
         $overrideBreak = $activeEntity !== null
@@ -431,7 +550,11 @@ final readonly class LoadEmployeeClockDashboardHandler
             flextimeLabel: $flextimeLabel,
             isTimeOnlyProfile: $isTimeOnlyProfile,
             contractDailyTargetNetMinutes: $contractDailyTargetMinutes,
+            targetSource: $resolvedTargetSource,
+            targetSourceNote: $resolvedTargetSourceNote,
         );
+
+        $weeklyProgress = $targetResolution?->weeklyProgress->withCurrentDayCreditedNet($liveDaySummary->creditedNetMinutes);
 
         $sameDayBillingBounds = $isActiveOvernightShift
             ? null
@@ -524,6 +647,7 @@ final readonly class LoadEmployeeClockDashboardHandler
             restPeriodWarningMessage: $restPeriodWarningMessage,
             checkoutableOpenPastRecordIds: $checkoutableOpenPastRecordIds,
             overlapBlockedOpenPastRecordIds: $overlapBlockedOpenPastRecordIds,
+            weeklyProgress: $weeklyProgress,
         );
     }
 
@@ -710,22 +834,108 @@ final readonly class LoadEmployeeClockDashboardHandler
     }
 
     /**
-     * @return array{0: ?StaffMemberRecord, 1: ?DayEntryRecord}
+     * @param array<int, DayEntryRecord> $publishedDayEntries
+     * @param array<int, string>         $facilityDayNotices
+     * @param array<int, bool>           $dailyIsMinor
+     *
+     * @return array<int, int>
      */
-    private function resolveStaffAndTodayEntry(
+    private function computePlannedNetMinutesByDay(
+        array $publishedDayEntries,
+        array $facilityDayNotices,
+        array $dailyIsMinor,
+        bool $defaultIsMinor,
+        BreakCalculationMode $breakMode,
+        AbsenceCodeCatalog $catalog,
+    ): array {
+        $breakCalculator = new BreakCalculator($catalog);
+        /** @var array<int, int> $plannedNetMinutesByDay */
+        $plannedNetMinutesByDay = [];
+
+        foreach ($publishedDayEntries as $dayOfWeek => $dayEntry) {
+            if ($dayEntry->isFlextimeDay || $dayEntry->allPlannedBlocks() === []) {
+                continue;
+            }
+
+            $firstBlock = $this->toTimeRange($dayEntry->block1);
+            $secondBlock = $this->toTimeRange($dayEntry->block2);
+            $additionalBlocks = [];
+            foreach ($dayEntry->additionalBlocks as $extra) {
+                $range = $this->toTimeRange($extra);
+                if ($range !== null && $range->isValid()) {
+                    $additionalBlocks[] = $range;
+                }
+            }
+
+            $grossMinutes = 0;
+            if ($firstBlock !== null && $firstBlock->isValid()) {
+                $grossMinutes += $firstBlock->duration()->toInt();
+            } else {
+                $firstBlock = null;
+            }
+            if ($secondBlock !== null && $secondBlock->isValid()) {
+                $grossMinutes += $secondBlock->duration()->toInt();
+            } else {
+                $secondBlock = null;
+            }
+            foreach ($additionalBlocks as $extraRange) {
+                $grossMinutes += $extraRange->duration()->toInt();
+            }
+
+            if ($grossMinutes <= 0) {
+                continue;
+            }
+
+            $breakMinutes = $breakCalculator->calculate(
+                firstBlock: $firstBlock,
+                secondBlock: $secondBlock,
+                isYouth: $dailyIsMinor[$dayOfWeek] ?? $defaultIsMinor,
+                mode: $breakMode,
+                note: $dayEntry->dayNote,
+                facilityDayInfo: $facilityDayNotices[$dayOfWeek] ?? null,
+                additionalBlocks: $additionalBlocks,
+            )->totalBreak->toInt();
+
+            $plannedNetMinutesByDay[$dayOfWeek] = max(0, $grossMinutes - $breakMinutes);
+        }
+
+        return $plannedNetMinutesByDay;
+    }
+
+    private function toTimeRange(?ShiftBlockRecord $block): ?TimeRange
+    {
+        if ($block === null) {
+            return null;
+        }
+
+        $start = new TimeOfDay($block->startHour, $block->startMinute);
+        if ($block->endHour === 24 && $block->endMinute === 0) {
+            return TimeRange::untilMidnight($start);
+        }
+
+        return new TimeRange(
+            $start,
+            new TimeOfDay($block->endHour, $block->endMinute),
+        );
+    }
+
+    /**
+     * @return array{0: ?StaffMemberRecord, 1: ?DayEntryRecord, 2: ?WorkspaceSnapshot, 3: ?WeekScheduleRecord}
+     */
+    private function resolveStaffAndWeekContext(
         FacilityId $facilityId,
         StaffId $staffId,
-        \DateTimeImmutable $today,
+        \DateTimeImmutable $date,
         int $fallbackYear,
     ): array {
-        $isoWeek = IsoWeek::fromDate($today);
+        $isoWeek = IsoWeek::fromDate($date);
         $snapshot = $this->workspaceRepository->load($facilityId, $isoWeek->year);
         if ($snapshot === null && $fallbackYear !== $isoWeek->year) {
             $snapshot = $this->workspaceRepository->load($facilityId, $fallbackYear);
         }
 
         if ($snapshot === null) {
-            return [null, null];
+            return [null, null, null, null];
         }
 
         $staffMember = null;
@@ -737,24 +947,26 @@ final readonly class LoadEmployeeClockDashboardHandler
         }
 
         $todayEntry = null;
-        $todayDayOfWeek = (int) $today->format('N');
+        $weekRecord = null;
+        $targetDayOfWeek = (int) $date->format('N');
         foreach ($snapshot->weeks as $week) {
             if ($week->weekNumber !== $isoWeek->week) {
                 continue;
             }
+            $weekRecord = $week;
             $published = $week->publishedAsWeekRecord();
             if ($published === null) {
                 break;
             }
             foreach ($published->employeeRows as $row) {
                 if ($row->staffId->equals($staffId)) {
-                    $todayEntry = $row->days[$todayDayOfWeek] ?? null;
+                    $todayEntry = $row->days[$targetDayOfWeek] ?? null;
                     break;
                 }
             }
             break;
         }
 
-        return [$staffMember, $todayEntry];
+        return [$staffMember, $todayEntry, $snapshot, $weekRecord];
     }
 }
