@@ -77,6 +77,12 @@ test.describe('WCAG 2.1 AA accessibility audit in Light and Dark Mode', () => {
         await runAxeAudit(page, `requests/calendar day dialog [${theme}]`);
         await page.keyboard.press('Escape');
         await expect(dayDialog).not.toBeVisible();
+
+        // 5c. 3-Tier Quota Rules tab (?tab=quotas)
+        await page.goto(`/facilities/${fixture.facilityId}/requests?tab=quotas`);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await expect(page.locator('[data-quota-form]')).toBeVisible();
+        await runAxeAudit(page, `requests/quotas [${theme}]`);
       } finally {
         await selectThemeInTopbar(page, 'system');
       }

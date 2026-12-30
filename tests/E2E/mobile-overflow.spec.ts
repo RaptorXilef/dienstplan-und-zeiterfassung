@@ -49,6 +49,11 @@ test.describe('Mobile 360px zero horizontal overflow and drawer guard', () => {
     await expect(page.locator('.mgmt-cal-month-card')).toHaveCount(12);
     await assertNoHorizontalOverflow(page, 'requests/calendar (360px)');
 
+    // 4c. 3-Tier Quota Rules tab (360px)
+    await page.goto(`/facilities/${fixture.facilityId}/requests?tab=quotas`);
+    await expect(page.locator('[data-quota-form]')).toBeVisible();
+    await assertNoHorizontalOverflow(page, 'requests/quotas (360px)');
+
     // 5. Employee Mein Dienstplan (7-day cards)
     await logoutViaTopbar(page);
     await loginAs(page, fixture.employeeEmail, fixture.employeePassword);

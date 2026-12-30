@@ -102,8 +102,18 @@ final class CarrierAccessControlTest extends DatabaseWebTestCase
         $this->client->request('GET', sprintf('/facilities/%s/staff/new', $facilityA1->getIdString()));
         self::assertResponseIsSuccessful();
 
-        // 4. Default read-only Carrier A gets 403 on write operations in own facility
-        $this->client->request('GET', sprintf('/facilities/%s/settings', $facilityA1->getIdString()));
+        // 4. Default read-only Carrier A sees ONLY the Freigabekette tab on GET /settings, and still gets 403 on write operations
+        $settingsCrawler = $this->client->request('GET', sprintf('/facilities/%s/settings', $facilityA1->getIdString()));
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $settingsCrawler->filter('#facility-tab-lead-approval'));
+        self::assertCount(1, $settingsCrawler->filter('#facility-lead-approval-form'));
+        self::assertCount(0, $settingsCrawler->filter('#facility-settings-form'));
+        self::assertCount(0, $settingsCrawler->filter('#facility-tab-general'));
+
+        $this->client->request('POST', sprintf('/facilities/%s/settings', $facilityA1->getIdString()), [
+            'name' => 'Forged Rename',
+            'planning_year' => '2026',
+        ]);
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
         $this->client->request('GET', sprintf('/facilities/%s/staff/%s/edit', $facilityA1->getIdString(), $staffA->id->toString()));
