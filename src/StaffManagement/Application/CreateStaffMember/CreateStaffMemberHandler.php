@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\StaffManagement\Application\CreateStaffMember;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
@@ -12,6 +13,7 @@ use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
+use App\StaffManagement\Application\Support\CrossYearStaffSynchronizer;
 
 final readonly class CreateStaffMemberHandler
 {
@@ -20,6 +22,7 @@ final readonly class CreateStaffMemberHandler
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private IdGeneratorInterface $idGenerator,
         private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
+        private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
     ) {
     }
 
@@ -106,6 +109,12 @@ final readonly class CreateStaffMemberHandler
         } else {
             $this->workspaceRepository->save($snapshot->withStaffMembers($staffMembers));
         }
+
+        (new CrossYearStaffSynchronizer(
+            $this->workspaceCatalog,
+            $this->workspaceRepository,
+            $scopedWriter,
+        ))->syncAfterCreate($facility, $created);
 
         return $created;
     }

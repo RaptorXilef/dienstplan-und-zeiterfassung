@@ -8,6 +8,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Workspace\InactivePeriodRecord;
 use App\Contracts\Workspace\InactivePeriodType;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ScopedWorkspaceWriterInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
@@ -16,6 +17,7 @@ use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\StaffManagement\Application\StaffMemberNotFoundException;
+use App\StaffManagement\Application\Support\CrossYearStaffSynchronizer;
 
 final readonly class UpdateStaffMemberHandler
 {
@@ -27,6 +29,7 @@ final readonly class UpdateStaffMemberHandler
         private ?ClockInterface $clock = null,
         private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
         private ?ScopedWorkspaceWriterInterface $scopedWorkspaceWriter = null,
+        private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
     ) {
     }
 
@@ -122,6 +125,12 @@ final readonly class UpdateStaffMemberHandler
         } else {
             $this->workspaceRepository->save($snapshot->withStaffMembers($updatedStaff));
         }
+
+        (new CrossYearStaffSynchronizer(
+            $this->workspaceCatalog,
+            $this->workspaceRepository,
+            $scopedWriter,
+        ))->syncAfterUpdate($facility, $previousRecord, $updatedRecord);
 
         if ($this->affectsSignedTimesheets($previousRecord, $updatedRecord)) {
             $this->signatureChangeNotifier?->notifyStaffSignedMonthsChanged(

@@ -549,6 +549,11 @@ final readonly class StaffMemberRecord
 
     public function withExitDate(?string $exitDate): self
     {
+        return $this->withEmploymentDates($this->entryDate, $exitDate);
+    }
+
+    public function withEmploymentDates(?string $entryDate, ?string $exitDate): self
+    {
         return new self(
             id: $this->id,
             displayName: $this->displayName,
@@ -572,7 +577,7 @@ final readonly class StaffMemberRecord
             educationStatus: $this->educationStatus,
             educationSpecialization: $this->educationSpecialization,
             countsAsQualifiedSpecialist: $this->countsAsQualifiedSpecialist,
-            entryDate: $this->entryDate,
+            entryDate: $entryDate,
             exitDate: $exitDate,
             contractEndDate: $this->contractEndDate,
             probationEndDate: $this->probationEndDate,

@@ -1,6 +1,6 @@
 # Phase 30: Praxis-Abnahme Bugfixes, Mitarbeiter-Formular & Leitungs-Jahreskalender (Pre-v1.0.0-rc.1)
 
-**Status:** `[x]` Abgeschlossen (30A, 30B, 30C, 30D und 30E abgeschlossen)
+**Status:** `[ ]` Offen (30A, 30B, 30C, 30D, 30E und 30F abgeschlossen; 30G offen)
 
 ## Checkliste
 
@@ -9,6 +9,8 @@
 - [x] **30C - Stempeluhr ohne Dienstplan: Wochensoll-/Verteilungs-Fallback inkl. 5./6.-Zusatztag-Ueberstundenlogik & Wochenstand-Anzeige**
 - [x] **30D - Freigabekette entdoppeln & Read-Only-Schutz fuer ROLE_LEITUNG + Abwesenheits-Kontingente sichtbar verlinken & auf alle ganztaegigen Abwesenheitscodes pruefen/erweitern + 3-stufige Kontingent-Hierarchie**
 - [x] **30E - Direkt-Bewilligung & Ablehnung offener Antraege im Tagesdetail-Dialog des 12-Monats-Jahreskalenders inkl. vollem Zeitraum, Live-Regelpruefung und expliziter Regel-Uebergehung**
+- [x] **30F - Bugfix: Jahresuebergreifende Mitarbeiter-Synchronisation bei Eintritt/Austritt ueber Planungsjahres- und KW-53-Grenzen hinweg**
+- [ ] **30G - Team-Stempelzeiten: Quittierung von Leitungs-Meldungen, konfigurierbarer Standard-Anwesenheitsfilter und Lazy-Load-Anwesenheitsdiagramme mit Deckenlinie, Tages-Soll und Fachkraft-Filter**
 
 ## Umsetzungsprotokoll (append-only)
 
@@ -55,3 +57,11 @@
   2. **Wiederverwendung von `DecideAbsenceRequestHandler` & Kalender-Redirect (`DecideAbsenceRequestCommand`, `DecideAbsenceRequestHandler`, `AbsenceRequestsController`):** Optionales Flag `confirmQuotaOverride`, zusaetzlicher `ROLE_PLANER`-Bereichsschutz im Handler, serverseitige Konflikt-Durchsetzung via `assertQuotaAllowsApproval()` (Pflicht-Bestaetigung `confirm_quota_override=1` bei Regelverletzung) sowie strikt allowlist-validierter Redirect nach `return_tab=calendar` (`return_year`, `return_area_id`).
   3. **CSP-sicheres Dialog-UI & Variante-A-Styles (`templates/absence_requests/_annual_calendar.html.twig`, `assets/absence-requests/annual-calendar.ts`, `assets/styles/absence-requests.css`):** `data-annual-cal-year`/`data-annual-cal-area-id` am Dialog, `AbortController`-Abbruch beim `close`-Event, reine DOM-Erzeugung (`createElement`/`textContent`, 0 `innerHTML`, 0 `window.confirm()`, 0 Inline-`style=`), `formatPendingQuotaStatus()`, `isSafeRelativePostUrl()`, direktes `Bewilligen` ohne Konflikt, Inline-Bestaetigungspanel `[data-cal-override-panel]` bei Konflikt, Inline-Ablehnungspanel `[data-cal-reject-panel]` mit optionaler Begruendung, wechselseitiges Einklappen inkl. `aria-expanded`, Read-Only-Hinweis bei `canDecide === false` sowie Variante-A-Karten-/Konflikt-Styles (0 Hex, 0 `!important`).
 - **Tests im Diff:** `tests/Functional/AbsenceRequests/Phase30ECalendarDayDialogDecisionsWorkflowTest.php`, `tests/Frontend/absence-annual-calendar.test.ts`, `tests/E2E/calendar-day-dialog.spec.ts` (Light/Dark WCAG 2.1 AA, `360px` ohne Overflow, 0 Konsolen-/CSP-Fehler).
+
+### Phase 30F - Abgeschlossen (2026-12-30)
+
+- **Umfang (0 DB-Migrationen, 0 zusaetzliche GET-Queries):**
+  1. **Jahresuebergreifender Synchronisations-Helfer (`CrossYearStaffSynchronizer`, `StaffMemberRecord::withEmploymentDates()`):** Neue Klasse `src/StaffManagement/Application/Support/CrossYearStaffSynchronizer.php` mit `isoYearExtendedBounds(int $year)` (z. B. `2026 => ['2025-12-29', '2027-01-03']`, `2027 => ['2027-01-01', '2028-01-02']`), `overlapsYear()`, `syncAfterCreate()` und `syncAfterUpdate()`. `StaffMemberRecord::withExitDate()` delegiert nun an `withEmploymentDates()`.
+  2. **Handler-Integration (`CreateStaffMemberHandler`, `UpdateStaffMemberHandler`):** Beide Handler injizieren optional `?MultiYearWorkspaceCatalogInterface $workspaceCatalog` und rufen nach dem Speichern im aktiven Planungsjahr `CrossYearStaffSynchronizer` auf. Persistierung erfolgt gezielt ueber `ScopedWorkspaceWriterInterface::saveStaffMembers()` (Fallback `save()`), sodass bestehende Wochenplaene, Schichteintraege, Automatisierungskonfigurationen und jahresspezifische Salden/Uebertraege unberuehrt bleiben.
+  3. **Idempotenz, Uebertraege & Bereichs-Schutz:** Bereits vorhandene `StaffId`-Zeilen in anderen Jahren werden nicht dupliziert oder geloescht und bei geaenderten `entryDate`/`exitDate`-Werten ausschliesslich via `withEmploymentDates()` aktualisiert. Neu in ein anderes Jahr uebernommene Zeilen behalten `carryoverLeaveDays`/`overtimeCarryoverMinutes` nur innerhalb derselben `AnnualSummaryPeriod` (sonst `0.0` / `0`) und uebernehmen nur im Ziel-Snapshot vorhandene `areaId`/`secondaryAreaIds`.
+- **Tests im Diff:** `tests/Unit/StaffManagement/CrossYearStaffSynchronizerTest.php`, `tests/Functional/StaffManagement/Phase30FCrossYearStaffVisibilityWorkflowTest.php`.
