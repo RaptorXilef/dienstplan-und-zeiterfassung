@@ -143,7 +143,7 @@ $flushLiveBuffer = static function (string &$buffer, bool $flushRemainder, bool 
         $clean = rtrim($clean, "\r\n");
 
         if (!$inHtmlDump && preg_match('/<!doctype\s+html\b|<html\b/i', $clean) === 1) {
-            $inHtmlDump = true;
+            $inHtmlDump = stripos($clean, '</html>') === false;
             $emitLine('    | [HTML-Antwort in Live-Ausgabe ausgeblendet]');
             $lastOutputAt = microtime(true);
             continue;

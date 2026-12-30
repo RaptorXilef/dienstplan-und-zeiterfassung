@@ -9,9 +9,10 @@ declare(strict_types=1);
  * - Deaktiviert Xdebug & PCOV und aktiviert OPcache im CLI-Modus
  * - Leert veralteten `var/cache/test/` (deaktivierbar per `E2E_SKIP_CACHE_CLEAR=1`)
  * - Fuehrt optional `scripts/e2e-bootstrap.php` aus
- * - Startet `php -S 127.0.0.1:8089` und filtert Routine-Verbindungsrauschen
- *   (`Accepted`/`Closing`/`2xx`/`3xx`/`404`), waehrend echte Fehler & 5xx sofort
- *   auf STDERR durchgereicht werden (komplettes Log in `var/e2e/server-stderr.log`).
+ * - Startet `php -S 127.0.0.1:8089` mit sauberem Ctrl+C-/SIGTERM-Shutdown und
+ *   filtert Routine-Verbindungsrauschen (`Accepted`/`Closing`/`2xx`/`3xx`/`404`),
+ *   waehrend echte Fehler & 5xx sofort auf STDERR durchgereicht werden
+ *   (komplettes Log in `var/e2e/server-stderr.log`).
  */
 set_time_limit(0);
 ob_implicit_flush(true);
@@ -236,8 +237,58 @@ $serverDescriptors = [
     2 => ['file', $serverErrLog, 'w'],
 ];
 
+/** @var resource|false|null $serverProc */
+$serverProc = null;
+$stopRequested = false;
+
+$terminateServer = static function () use (&$serverProc): void {
+    if (!is_resource($serverProc)) {
+        return;
+    }
+
+    $procStatus = @proc_get_status($serverProc);
+    if (is_array($procStatus) && $procStatus['running']) {
+        @proc_terminate($serverProc);
+        if (
+            PHP_OS_FAMILY === 'Windows'
+            && isset($procStatus['pid'])
+            && is_int($procStatus['pid'])
+            && $procStatus['pid'] > 0
+        ) {
+            usleep(50_000);
+            $afterStatus = @proc_get_status($serverProc);
+            if (is_array($afterStatus) && $afterStatus['running']) {
+                @exec(sprintf('taskkill /F /T /PID %d >NUL 2>&1', $procStatus['pid']));
+            }
+        }
+    }
+};
+
+register_shutdown_function($terminateServer);
+
+if (function_exists('sapi_windows_set_ctrl_handler')) {
+    @sapi_windows_set_ctrl_handler(static function (int $event) use (&$stopRequested, $terminateServer): void {
+        $stopRequested = true;
+        $terminateServer();
+    });
+}
+
+if (function_exists('pcntl_signal') && function_exists('pcntl_signal_dispatch')) {
+    $signalHandler = static function () use (&$stopRequested, $terminateServer): void {
+        $stopRequested = true;
+        $terminateServer();
+    };
+    if (defined('SIGTERM')) {
+        @pcntl_signal(SIGTERM, $signalHandler);
+    }
+    if (defined('SIGINT')) {
+        @pcntl_signal(SIGINT, $signalHandler);
+    }
+}
+
 $serverProc = proc_open($serverCmd, $serverDescriptors, $serverPipes, $projectRoot, $e2eEnv);
 if (!is_resource($serverProc)) {
+    $serverProc = null;
     fwrite(STDERR, sprintf("[E2E ERROR] Konnte PHP-Server auf %s:%d nicht starten.\n", $host, $port));
     exit(1);
 }
@@ -249,6 +300,15 @@ $errBuffer = '';
 $exitCode = -1;
 
 while (true) {
+    if (function_exists('pcntl_signal_dispatch')) {
+        pcntl_signal_dispatch();
+    }
+
+    if ($stopRequested) {
+        $terminateServer();
+        break;
+    }
+
     $status = proc_get_status($serverProc);
 
     $outChunk = $readAppendedBytes($serverOutLog, $outOffset);
@@ -272,6 +332,7 @@ while (true) {
 }
 
 $closeCode = proc_close($serverProc);
+$serverProc = null;
 if ($exitCode === -1) {
     $exitCode = $closeCode;
 }
@@ -288,4 +349,4 @@ if ($errChunk !== '') {
 }
 $flushErrorLines($errBuffer, true);
 
-exit($exitCode);
+exit($stopRequested ? 130 : $exitCode);

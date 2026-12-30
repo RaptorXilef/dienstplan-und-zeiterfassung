@@ -249,6 +249,17 @@ $childEnv = array_merge(is_array($baseEnv) ? $baseEnv : [], [
     'XDEBUG_MODE' => 'off',
     'NO_COLOR' => '1',
 ]);
+unset($childEnv['FORCE_COLOR']);
+
+$childPerfArgs = [];
+if (extension_loaded('xdebug')) {
+    $childPerfArgs[] = '-d';
+    $childPerfArgs[] = 'xdebug.mode=off';
+}
+if (extension_loaded('pcov')) {
+    $childPerfArgs[] = '-d';
+    $childPerfArgs[] = 'pcov.enabled=0';
+}
 
 $childExtArgs = $resolveExtensionArgs(['pdo_mysql', 'pdo_sqlite', 'zip', 'gd']);
 
@@ -264,15 +275,15 @@ $smokeTests = [
 $steps = [
     [
         'name' => 'Doctrine Migrations (MariaDB)',
-        'cmd' => array_merge([PHP_BINARY], $childExtArgs, ['bin/console', 'doctrine:migrations:migrate', '--no-interaction', '--no-ansi']),
+        'cmd' => array_merge([PHP_BINARY], $childPerfArgs, $childExtArgs, ['bin/console', 'doctrine:migrations:migrate', '--no-interaction', '--no-ansi']),
     ],
     [
         'name' => 'Doctrine Schema Validate (Full DB Sync)',
-        'cmd' => array_merge([PHP_BINARY], $childExtArgs, ['bin/console', 'doctrine:schema:validate', '--no-ansi']),
+        'cmd' => array_merge([PHP_BINARY], $childPerfArgs, $childExtArgs, ['bin/console', 'doctrine:schema:validate', '--no-ansi']),
     ],
     [
         'name' => 'MariaDB Parity Smoke Suite (PHPUnit)',
-        'cmd' => array_merge([PHP_BINARY], $childExtArgs, ['vendor/bin/phpunit', '--no-coverage', '--colors=never'], $smokeTests),
+        'cmd' => array_merge([PHP_BINARY], $childPerfArgs, $childExtArgs, ['vendor/bin/phpunit', '--no-coverage', '--colors=never'], $smokeTests),
     ],
 ];
 

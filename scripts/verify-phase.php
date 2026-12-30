@@ -72,9 +72,14 @@ $forceMariadb = in_array('--with-mariadb', $args, true);
 $forceMutation = in_array('--with-mutation', $args, true);
 $skipE2e = in_array('--skip-e2e', $args, true);
 
-$php = extension_loaded('xdebug')
-    ? escapeshellarg(PHP_BINARY).' -d xdebug.mode=off'
-    : escapeshellarg(PHP_BINARY);
+$phpFlags = [];
+if (extension_loaded('xdebug')) {
+    $phpFlags[] = '-d xdebug.mode=off';
+}
+if (extension_loaded('pcov')) {
+    $phpFlags[] = '-d pcov.enabled=0';
+}
+$php = escapeshellarg(PHP_BINARY).($phpFlags !== [] ? ' '.implode(' ', $phpFlags) : '');
 
 $emitLine = static function (string $line): void {
     echo $line."\n";
@@ -380,7 +385,7 @@ $flushLiveBuffer = static function (string &$buffer, bool $flushRemainder, bool 
         $clean = rtrim($clean, "\r\n");
 
         if (!$inHtmlDump && preg_match('/<!doctype\s+html\b|<html\b/i', $clean) === 1) {
-            $inHtmlDump = true;
+            $inHtmlDump = stripos($clean, '</html>') === false;
             $emitLine('    | [HTML-Antwort in Live-Ausgabe ausgeblendet]');
             $lastOutputAt = microtime(true);
             continue;

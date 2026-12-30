@@ -13,7 +13,7 @@ declare(strict_types=1);
  *   3. Twig CS Fixer (nur templates/*.twig; in --all per --with-twig)
  *   4. Biome (nur von biome.json erfasste Dateien)
  *
- * Alle PHP-Werkzeuge laufen mit XDEBUG_MODE=off bzw. `-d xdebug.mode=off`.
+ * Alle PHP-Werkzeuge laufen mit XDEBUG_MODE=off bzw. `-d xdebug.mode=off` und `-d pcov.enabled=0`.
  */
 set_time_limit(0);
 ob_implicit_flush(true);
@@ -44,11 +44,11 @@ Optionen:
   --with-twig  Bezieht im Modus --all zusaetzlich `twig-cs-fixer` auf templates/ ein.
                (Im Standardmodus werden geaenderte templates/*.twig automatisch korrigiert.)
 
-Reihenfolge & Routing (alle PHP-Tools mit XDEBUG_MODE=off, Live-Ausgabe):
-  1. Rector        (.php in src/, tests/ ohne tests/bootstrap.php gemaess rector.php)
-  2. PHP-CS-Fixer  (.php in config/, public/, src/, tests/ gemaess .php-cs-fixer.dist.php)
-  3. Twig CS Fixer (.twig in templates/ gemaess .twig-cs-fixer.dist.php)
-  4. Biome         (.ts, .js, .mjs, .cjs, .css, .json, .json5, Unterverzeichnis-*.md gemaess biome.json)
+Reihenfolge & Routing (alle PHP-Tools mit XDEBUG_MODE=off & pcov.enabled=0, Live-Ausgabe):
+1. Rector        (.php in src/, tests/ ohne tests/bootstrap.php gemaess rector.php)
+2. PHP-CS-Fixer  (.php in config/, public/, src/, tests/ gemaess .php-cs-fixer.dist.php)
+3. Twig CS Fixer (.twig in templates/ gemaess .twig-cs-fixer.dist.php)
+4. Biome         (.ts, .js, .mjs, .cjs, .css, .json, .json5, Unterverzeichnis-*.md gemaess biome.json)
 
 TXT;
 };
@@ -75,9 +75,14 @@ $allMode = in_array('--all', $args, true);
 $noRector = in_array('--no-rector', $args, true);
 $withTwig = in_array('--with-twig', $args, true);
 
-$php = extension_loaded('xdebug')
-    ? escapeshellarg(PHP_BINARY).' -d xdebug.mode=off'
-    : escapeshellarg(PHP_BINARY);
+$phpFlags = [];
+if (extension_loaded('xdebug')) {
+    $phpFlags[] = '-d xdebug.mode=off';
+}
+if (extension_loaded('pcov')) {
+    $phpFlags[] = '-d pcov.enabled=0';
+}
+$php = escapeshellarg(PHP_BINARY).($phpFlags !== [] ? ' '.implode(' ', $phpFlags) : '');
 
 $emitLine = static function (string $line): void {
     echo $line."\n";
