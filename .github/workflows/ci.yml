@@ -182,7 +182,7 @@ jobs:
           curl -fsSL "${BASE_URL}/gitleaks_${GITLEAKS_VERSION}_checksums.txt" -o "${TMP_DIR}/checksums.txt"
           (cd "${TMP_DIR}" && grep "[[:space:]]${ARCHIVE}$" checksums.txt | sha256sum -c -)
           tar -xzf "${TMP_DIR}/${ARCHIVE}" -C "${TMP_DIR}" gitleaks
-          "${TMP_DIR}/gitleaks" detect --source . --no-banner --redact
+          "${TMP_DIR}/gitleaks" detect --source . --no-banner --redact --verbose
 
   e2e-playwright:
     name: Playwright E2E & WCAG 2.1 AA (Chromium)

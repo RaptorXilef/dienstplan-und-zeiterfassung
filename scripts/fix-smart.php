@@ -49,7 +49,7 @@ Reihenfolge & Routing (alle PHP-Tools mit XDEBUG_MODE=off):
   1. Rector        (.php in src/, tests/ ohne tests/bootstrap.php gemaess rector.php)
   2. PHP-CS-Fixer  (.php in config/, public/, src/, tests/ gemaess .php-cs-fixer.dist.php)
   3. Twig CS Fixer (.twig in templates/ gemaess .twig-cs-fixer.dist.php)
-  4. Biome         (.ts, .js, .mjs, .cjs, .css, .json, .json5 gemaess biome.json)
+  4. Biome         (.ts, .js, .mjs, .cjs, .css, .json, .json5, Unterverzeichnis-*.md gemaess biome.json)
 
 TXT;
 };
@@ -314,12 +314,19 @@ $isTwigFile = static fn (string $file): bool => str_starts_with($file, 'template
 
 /**
  * Prueft, ob eine Datei von `biome.json` abgedeckt wird.
- * Hinweis: `*.md` sowie Lock-/Composer-Dateien sind in `biome.json` explizit ausgeschlossen.
+ * Hinweis: `!!*.md` in `biome.json` schliesst nur Root-`*.md` aus (z. B. `README.md`),
+ * waehrend verschachtelte Unterverzeichnis-.md-Dateien (z. B. in `docs/`) von Biome geprueft werden.
+ * Lock-/Composer-Dateien sind in `biome.json` ebenfalls explizit ausgeschlossen.
  */
 $isBiomeFile = static function (string $file): bool {
-    $allowedExtensions = ['ts', 'js', 'mjs', 'cjs', 'css', 'json', 'json5'];
+    $allowedExtensions = ['ts', 'js', 'mjs', 'cjs', 'css', 'json', 'json5', 'md'];
     $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
     if (!in_array($ext, $allowedExtensions, true)) {
+        return false;
+    }
+
+    // Root-level *.md ist in biome.json per "!!*.md" ausgeschlossen und wuerde mit Exit 1 abbrechen.
+    if ($ext === 'md' && !str_contains($file, '/')) {
         return false;
     }
 
@@ -511,7 +518,7 @@ if ($allMode) {
     $steps[] = [
         'label' => 'Biome',
         'commands' => [],
-        'skipReason' => 'keine geaenderten JS/TS/CSS/JSON-Dateien',
+        'skipReason' => 'keine geaenderten JS/TS/CSS/JSON/MD-Dateien',
     ];
 } else {
     $chunks = $chunkFilesForCommand($biomeFiles);

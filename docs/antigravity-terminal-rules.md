@@ -29,7 +29,7 @@ regex:php(\s+-d\s+[a-zA-Z0-9_.-]+=[^\s;|&`<>()$"']+)+\s+(vendor[/\\])?bin[/\\](p
 regex:(php\s+)?bin[/\\]console (about|cache.clear|debug.[a-z0-9.-]+|lint.[a-z0-9.-]+)(\s+.*)?
 regex:(php\s+)?(vendor[/\\])?bin[/\\]composer-dependency-analyser(\s+.*)?
 regex:php scripts[/\\](check|fix|verify)-[a-z0-9-]+\.php(\s+.*)?
-regex:php -(m|v|i)
+regex:php -(l|m|v|i)(\s+.*)?
 regex:npm (test|run (build|build.[a-z0-9-]+|chk.[a-z0-9-]+|fix|fix.[a-z0-9-]+|test|test.unit|test.e2e|test.[a-z0-9-]+|typecheck|typecheck.[a-z0-9-]+))(\s+.*)?
 
 regex:node(\s+--throw-deprecation)?\s+--test(\s+.*)?

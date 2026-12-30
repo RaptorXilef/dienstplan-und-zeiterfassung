@@ -17,3 +17,8 @@ e02776d6da0a49e8f7f17ded93ecd76c96eb7b80:tests/Functional/MailConfigurationWorkf
 510ff48d0039cccf69090063fb445b5fc7bbe152:docs/setup-und-installation.md:generic-api-key:32
 40b5f9bd612073baf58dbcc6fc7c9e72577dcc89:.env.prod.local.example:generic-api-key:9
 312294df68ca19e8baff9271e17a94913985a805:.env.dev:generic-api-key:3
+
+# Verified false positive: unit-test dummy string
+bdc372cd5eed945212869c1df99eb5b883d2bd42:tests/Unit/AbsenceRequests/Phase30BAnnualCalendarAndLeadAbsenceUnitTest.php:generic-api-key:373
+# Verified false positive: unit-test dummy string
+939c7054832ecd4c1269ac08aec75119a970b5b2:tests/Unit/Identity/DatabaseFieldEncryptorTest.php:generic-api-key:144
