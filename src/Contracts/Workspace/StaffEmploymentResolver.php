@@ -107,7 +107,7 @@ final readonly class StaffEmploymentResolver
             weeklyWorkDays: $staff->weeklyWorkDays,
             distributionMode: $staff->defaultDistributionMode,
             fixedWeekdayHours: $staff->defaultFixedWeekdayHours,
-            flexibleDailyHourPool: [],
+            flexibleDailyHourPool: $staff->defaultFlexibleDailyHourPool,
             fromPhase: false,
         );
     }

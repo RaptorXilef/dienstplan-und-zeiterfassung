@@ -129,7 +129,7 @@
                                 <label for="hub-timesheet-staff">Mitarbeiter/in</label>
                                 <select id="hub-timesheet-staff" name="staff">
                                     {% for member in timesheetStaff %}
-                                        <option value="{{ member.id }}">{{ member.displayName }}</option>
+                                        <option value="{{ member.id }}" {% if linkedStaffId == member.id %}selected{% endif %}>{{ member.displayName }}</option>
                                     {% endfor %}
                                 </select>
                             </div>
@@ -203,10 +203,34 @@
                     <p class="text-muted">
                         Druckbarer persoenlicher Dienstplan fuer 1 Woche, 4 Wochen, Monat, Quartal oder benutzerdefinierten Zeitraum.
                     </p>
-                    <div class="card-actions">
-                        {% set firstPeriodStaff = periodStaff[0] %}
-                        <a class="btn btn-primary" href="{{ path('app_reporting_employee_schedule', {facilityId: facility.id.toString, staffId: firstPeriodStaff.id, preset: 'month', year: year}) }}">Einzel-Dienstplan oeffnen</a>
-                    </div>
+                    {% set defaultPeriodStaff = periodStaff[0] %}
+                    {% for member in periodStaff %}
+                        {% if linkedStaffId == member.id %}
+                            {% set defaultPeriodStaff = member %}
+                        {% endif %}
+                    {% endfor %}
+                    {% if periodStaff|length > 1 %}
+                        <div class="form-stack">
+                            <div class="form-field">
+                                <label for="hub-period-staff">Mitarbeiter/in</label>
+                                <select id="hub-period-staff" data-report-nav-select>
+                                    {% for member in periodStaff %}
+                                        <option
+                                            value="{{ path('app_reporting_employee_schedule', {facilityId: facility.id.toString, staffId: member.id, preset: 'month', year: year}) }}"
+                                            {% if defaultPeriodStaff.id == member.id %}selected{% endif %}
+                                        >{{ member.displayName }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="card-actions">
+                                <a class="btn btn-primary" href="{{ path('app_reporting_employee_schedule', {facilityId: facility.id.toString, staffId: defaultPeriodStaff.id, preset: 'month', year: year}) }}">Einzel-Dienstplan oeffnen</a>
+                            </div>
+                        </div>
+                    {% else %}
+                        <div class="card-actions">
+                            <a class="btn btn-primary" href="{{ path('app_reporting_employee_schedule', {facilityId: facility.id.toString, staffId: defaultPeriodStaff.id, preset: 'month', year: year}) }}">Einzel-Dienstplan oeffnen</a>
+                        </div>
+                    {% endif %}
                 </article>
             {% endif %}
 

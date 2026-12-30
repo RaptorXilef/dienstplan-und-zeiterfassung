@@ -85,6 +85,7 @@ final readonly class StaffExtendedProfileCodec
             'remote_work_allowed' => $staff->remoteWorkAllowed,
             'default_distribution_mode' => $staff->defaultDistributionMode->value,
             'default_fixed_weekday_hours' => $staff->defaultFixedWeekdayHours,
+            'default_flexible_daily_hour_pool' => $staff->defaultFlexibleDailyHourPool,
             'shift_time_templates' => array_map(
                 static fn (ShiftTimeTemplateRecord $template): array => $template->toArray(),
                 $staff->shiftTimeTemplates,
@@ -108,6 +109,7 @@ final readonly class StaffExtendedProfileCodec
             || $staff->remoteWorkAllowed
             || $staff->defaultDistributionMode !== DailyDistributionMode::Even
             || $staff->defaultFixedWeekdayHours !== []
+            || $staff->defaultFlexibleDailyHourPool !== []
             || $staff->shiftTimeTemplates !== []
             || !$staff->isScheduledInRoster;
     }
@@ -129,6 +131,7 @@ final readonly class StaffExtendedProfileCodec
      *     remoteWorkAllowed: bool,
      *     defaultDistributionMode: DailyDistributionMode,
      *     defaultFixedWeekdayHours: array<int, float>,
+     *     defaultFlexibleDailyHourPool: list<float>,
      *     shiftTimeTemplates: list<ShiftTimeTemplateRecord>,
      *     isScheduledInRoster: bool,
      * }
@@ -346,6 +349,16 @@ final readonly class StaffExtendedProfileCodec
             }
         }
 
+        $defaultFlexibleDailyHourPool = [];
+        if (array_key_exists('default_flexible_daily_hour_pool', $raw) && is_array($raw['default_flexible_daily_hour_pool'])) {
+            foreach ($raw['default_flexible_daily_hour_pool'] as $hoursVal) {
+                if (!is_int($hoursVal) && !is_float($hoursVal)) {
+                    throw new InvalidWorkspaceArchiveException('Ungueltiger Eintrag in "default_flexible_daily_hour_pool".');
+                }
+                $defaultFlexibleDailyHourPool[] = (float) $hoursVal;
+            }
+        }
+
         $shiftTimeTemplates = [];
         if (array_key_exists('shift_time_templates', $raw) && $raw['shift_time_templates'] !== null) {
             if (!is_array($raw['shift_time_templates'])) {
@@ -380,6 +393,7 @@ final readonly class StaffExtendedProfileCodec
             'remoteWorkAllowed' => $remoteWorkAllowed,
             'defaultDistributionMode' => $defaultDistributionMode,
             'defaultFixedWeekdayHours' => $defaultFixedWeekdayHours,
+            'defaultFlexibleDailyHourPool' => $defaultFlexibleDailyHourPool,
             'shiftTimeTemplates' => $shiftTimeTemplates,
             'isScheduledInRoster' => $isScheduledInRoster,
         ];

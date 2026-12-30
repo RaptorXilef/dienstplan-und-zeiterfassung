@@ -81,13 +81,15 @@ function serializeFormState(form: HTMLFormElement): string {
   return serializeTrackedEntries(entries);
 }
 
+export const SUBMIT_BYPASS_RECOVERY_MS = 15_000;
+
 export function shouldBypassBeforeUnloadForSubmit(formMethod: string): boolean {
   return formMethod.trim().toLowerCase() !== 'get';
 }
 
 export interface SubmitBypassDecision {
   bypass: boolean;
-  resetAfterTick: boolean;
+  recoveryDelayMs: number | null;
 }
 
 export function evaluateSubmitBypass(
@@ -98,20 +100,73 @@ export function evaluateSubmitBypass(
   explicitBypass = false
 ): SubmitBypassDecision {
   if (defaultPrevented || !shouldBypassBeforeUnloadForSubmit(formMethod)) {
-    return { bypass: false, resetAfterTick: false };
+    return { bypass: false, recoveryDelayMs: null };
   }
 
   if (explicitBypass) {
-    return { bypass: true, resetAfterTick: true };
+    return { bypass: true, recoveryDelayMs: SUBMIT_BYPASS_RECOVERY_MS };
   }
 
   if (!isTrackedForm) {
-    return { bypass: false, resetAfterTick: false };
+    return { bypass: false, recoveryDelayMs: null };
+  }
+
+  if (hasOtherDirtyTrackedForms) {
+    return { bypass: false, recoveryDelayMs: null };
   }
 
   return {
-    bypass: !hasOtherDirtyTrackedForms,
-    resetAfterTick: !hasOtherDirtyTrackedForms,
+    bypass: true,
+    recoveryDelayMs: SUBMIT_BYPASS_RECOVERY_MS,
+  };
+}
+
+export interface SubmitBypassState {
+  isBypassing(): boolean;
+  applyDecision(decision: SubmitBypassDecision): void;
+  clear(): void;
+}
+
+export function createSubmitBypassState(
+  scheduleTimeout: (callback: () => void, delayMs: number) => number,
+  cancelTimeout: (timerId: number) => void
+): SubmitBypassState {
+  let isSubmitting = false;
+  let recoveryTimerId: number | null = null;
+
+  const clear = (): void => {
+    isSubmitting = false;
+    if (recoveryTimerId !== null) {
+      cancelTimeout(recoveryTimerId);
+      recoveryTimerId = null;
+    }
+  };
+
+  return {
+    isBypassing(): boolean {
+      return isSubmitting;
+    },
+
+    applyDecision(decision: SubmitBypassDecision): void {
+      if (!decision.bypass) {
+        return;
+      }
+
+      isSubmitting = true;
+      if (recoveryTimerId !== null) {
+        cancelTimeout(recoveryTimerId);
+        recoveryTimerId = null;
+      }
+
+      if (decision.recoveryDelayMs !== null && decision.recoveryDelayMs > 0) {
+        recoveryTimerId = scheduleTimeout(() => {
+          isSubmitting = false;
+          recoveryTimerId = null;
+        }, decision.recoveryDelayMs);
+      }
+    },
+
+    clear,
   };
 }
 
@@ -142,15 +197,10 @@ export function initUnsavedChangesGuard(): void {
   });
 
   const tracker = createDirtyTracker(initialSnapshots);
-  let isSubmitting = false;
-  let resetSubmitTimerId: number | null = null;
-  const clearSubmitBypass = (): void => {
-    isSubmitting = false;
-    if (resetSubmitTimerId !== null) {
-      window.clearTimeout(resetSubmitTimerId);
-      resetSubmitTimerId = null;
-    }
-  };
+  const submitBypass = createSubmitBypassState(
+    (callback, delayMs) => window.setTimeout(callback, delayMs),
+    (timerId) => window.clearTimeout(timerId)
+  );
 
   for (const form of trackedForms) {
     const id = formIds.get(form);
@@ -168,6 +218,8 @@ export function initUnsavedChangesGuard(): void {
 
   // Bypass beforeunload only for real non-prevented non-GET submissions of a tracked form
   // when no other tracked form on the page still has unsaved changes.
+  // Keep bypass active until the page unloads (Firefox fires beforeunload only after the
+  // server responds with redirect headers, never on the same tick as submit).
   document.addEventListener(
     'submit',
     (event: SubmitEvent) => {
@@ -192,28 +244,20 @@ export function initUnsavedChangesGuard(): void {
         explicitBypass
       );
 
-      if (!decision.bypass) {
-        return;
-      }
-
-      isSubmitting = true;
-      if (decision.resetAfterTick) {
-        if (resetSubmitTimerId !== null) {
-          window.clearTimeout(resetSubmitTimerId);
-        }
-        resetSubmitTimerId = window.setTimeout(() => {
-          isSubmitting = false;
-          resetSubmitTimerId = null;
-        }, 0);
-      }
+      submitBypass.applyDecision(decision);
     },
     false
   );
 
-  window.addEventListener('pageshow', clearSubmitBypass);
+  window.addEventListener('pageshow', () => {
+    submitBypass.clear();
+  });
+  window.addEventListener('pagehide', () => {
+    submitBypass.clear();
+  });
 
   window.addEventListener('beforeunload', (event: BeforeUnloadEvent) => {
-    if (isSubmitting || !tracker.isDirty()) {
+    if (submitBypass.isBypassing() || !tracker.isDirty()) {
       return;
     }
     event.preventDefault();

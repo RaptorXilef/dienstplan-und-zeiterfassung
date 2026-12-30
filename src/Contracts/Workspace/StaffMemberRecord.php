@@ -56,6 +56,11 @@ final readonly class StaffMemberRecord
     public array $defaultFixedWeekdayHours;
 
     /**
+     * @var list<float>
+     */
+    public array $defaultFlexibleDailyHourPool;
+
+    /**
      * @var list<ShiftTimeTemplateRecord>
      */
     public array $shiftTimeTemplates;
@@ -68,6 +73,7 @@ final readonly class StaffMemberRecord
      * @param list<StaffQualificationAssignmentRecord> $qualifications
      * @param array<int, float>                        $defaultFixedWeekdayHours
      * @param list<ShiftTimeTemplateRecord>            $shiftTimeTemplates
+     * @param list<float>                              $defaultFlexibleDailyHourPool
      */
     public function __construct(
         public StaffId $id,
@@ -108,6 +114,7 @@ final readonly class StaffMemberRecord
         array $defaultFixedWeekdayHours = [],
         array $shiftTimeTemplates = [],
         public bool $isScheduledInRoster = true,
+        array $defaultFlexibleDailyHourPool = [],
     ) {
         $trimmedName = trim($displayName);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -217,6 +224,14 @@ final readonly class StaffMemberRecord
         }
         ksort($normalizedDefaultFixed);
 
+        $normalizedDefaultPool = [];
+        foreach ($defaultFlexibleDailyHourPool as $hours) {
+            if (!is_finite($hours) || $hours <= 0.0 || $hours > 12.0) {
+                throw new \InvalidArgumentException('Tagesstunden-Pakete im Standard-Kontingent muessen groesser 0 und maximal 12,0 sein.');
+            }
+            $normalizedDefaultPool[] = round($hours, 2);
+        }
+
         if ($defaultDistributionMode === DailyDistributionMode::CustomFixed) {
             if ($normalizedDefaultFixed === []) {
                 throw new \InvalidArgumentException('Fuer ein individuelles Tagessoll muessen Wochentagsstunden angegeben werden.');
@@ -224,6 +239,20 @@ final readonly class StaffMemberRecord
             $fixedSum = array_sum($normalizedDefaultFixed);
             if (abs($fixedSum - $weeklyHours) > ContractPhaseRecord::DISTRIBUTION_SUM_TOLERANCE) {
                 throw new \InvalidArgumentException(sprintf('Summe des individuellen Tagessolls (%.2f h) muss den Wochenstunden (%.2f h) entsprechen.', $fixedSum, $weeklyHours));
+            }
+        }
+
+        if ($defaultDistributionMode === DailyDistributionMode::CustomFlexiblePool) {
+            if ($normalizedDefaultPool === [] || count($normalizedDefaultPool) > 5) {
+                throw new \InvalidArgumentException('Das flexible Tagesstunden-Kontingent muss zwischen 1 und 5 Werte enthalten.');
+            }
+            $poolSum = array_sum($normalizedDefaultPool);
+            $poolDiff = round($poolSum - $weeklyHours, 2);
+            if (
+                $poolDiff < -ContractPhaseRecord::FLEXIBLE_POOL_MAX_UNDERAGE
+                || $poolDiff > ContractPhaseRecord::FLEXIBLE_POOL_MAX_OVERAGE
+            ) {
+                throw new \InvalidArgumentException(sprintf('Summe der Tagesstunden-Pakete (%.2f h) weicht zu stark von den Wochenstunden (%.2f h) ab (erlaubt: -%.2f h bis +%.2f h).', $poolSum, $weeklyHours, ContractPhaseRecord::FLEXIBLE_POOL_MAX_UNDERAGE, ContractPhaseRecord::FLEXIBLE_POOL_MAX_OVERAGE));
             }
         }
 
@@ -242,6 +271,7 @@ final readonly class StaffMemberRecord
         $this->inactivePeriods = $sortedInactive;
         $this->qualifications = $dedupedQualifications;
         $this->defaultFixedWeekdayHours = $normalizedDefaultFixed;
+        $this->defaultFlexibleDailyHourPool = $normalizedDefaultPool;
         $this->shiftTimeTemplates = ShiftTimeTemplateRecord::normalizeList($shiftTimeTemplates);
     }
 
@@ -364,6 +394,7 @@ final readonly class StaffMemberRecord
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
             shiftTimeTemplates: $this->shiftTimeTemplates,
             isScheduledInRoster: $this->isScheduledInRoster,
+            defaultFlexibleDailyHourPool: $this->defaultFlexibleDailyHourPool,
         );
     }
 
@@ -422,6 +453,7 @@ final readonly class StaffMemberRecord
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
             shiftTimeTemplates: $this->shiftTimeTemplates,
             isScheduledInRoster: $this->isScheduledInRoster,
+            defaultFlexibleDailyHourPool: $this->defaultFlexibleDailyHourPool,
         );
     }
 
@@ -466,6 +498,7 @@ final readonly class StaffMemberRecord
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
             shiftTimeTemplates: $this->shiftTimeTemplates,
             isScheduledInRoster: $this->isScheduledInRoster,
+            defaultFlexibleDailyHourPool: $this->defaultFlexibleDailyHourPool,
         );
     }
 
@@ -510,6 +543,7 @@ final readonly class StaffMemberRecord
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
             shiftTimeTemplates: $this->shiftTimeTemplates,
             isScheduledInRoster: $this->isScheduledInRoster,
+            defaultFlexibleDailyHourPool: $this->defaultFlexibleDailyHourPool,
         );
     }
 
@@ -554,6 +588,7 @@ final readonly class StaffMemberRecord
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
             shiftTimeTemplates: $this->shiftTimeTemplates,
             isScheduledInRoster: $this->isScheduledInRoster,
+            defaultFlexibleDailyHourPool: $this->defaultFlexibleDailyHourPool,
         );
     }
 
@@ -603,6 +638,7 @@ final readonly class StaffMemberRecord
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
             shiftTimeTemplates: $this->shiftTimeTemplates,
             isScheduledInRoster: $this->isScheduledInRoster,
+            defaultFlexibleDailyHourPool: $this->defaultFlexibleDailyHourPool,
         );
     }
 
@@ -650,6 +686,7 @@ final readonly class StaffMemberRecord
             defaultFixedWeekdayHours: $this->defaultFixedWeekdayHours,
             shiftTimeTemplates: $shiftTimeTemplates,
             isScheduledInRoster: $this->isScheduledInRoster,
+            defaultFlexibleDailyHourPool: $this->defaultFlexibleDailyHourPool,
         );
     }
 

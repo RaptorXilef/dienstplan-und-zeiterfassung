@@ -324,9 +324,10 @@ final readonly class BuildFacilityDashboardHandler
                 openOwnSwapProposalsCount: $shiftChangeSummary->employeeOpenOwnProposalsCount,
                 pendingAbsenceRequestsCount: $absenceRequestsSummary->employeePendingAbsenceRequestsCount,
                 pendingTimeCorrectionRequestsCount: $absenceRequestsSummary->employeePendingTimeCorrectionRequestsCount,
-                canClockOwn: $timeTrackingEnabled && $actor->hasEffectivePermission(Permission::TimeTrackingClockOwn),
-                canSubmitRequests: $actor->hasEffectivePermission(Permission::AbsenceRequestSubmitOwn),
-                canSubmitDayEvents: $actor->hasEffectivePermission(Permission::DayEventSubmitOwn),
+                canClockOwn: $timeTrackingEnabled
+                    && $this->accessPolicy->canPerformOwnSelfServiceAction($actor, $facility->id, Permission::TimeTrackingClockOwn, $facility->carrierId),
+                canSubmitRequests: $this->accessPolicy->canPerformOwnSelfServiceAction($actor, $facility->id, Permission::AbsenceRequestSubmitOwn, $facility->carrierId),
+                canSubmitDayEvents: $this->accessPolicy->canPerformOwnSelfServiceAction($actor, $facility->id, Permission::DayEventSubmitOwn, $facility->carrierId),
                 canViewOwnTimesheet: $canViewOwnTimesheet,
                 openPastPunches: $timeTrackingEnabled ? $timeTrackingSummary->employeeOpenPastPunches : [],
                 isScheduledInRoster: $isScheduledInRoster,

@@ -224,11 +224,11 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             'Mein Dienstplan',
             'Meine Zeiterfassung (Monat)',
             'Archiv & unterschriebene Boegen',
+            'Mein Kalender',
             'Urlaub, Krank & freie Tage',
             'Diensttausch & Zeitkorrektur',
             'Mein Tag (Uebersicht)',
             'Meine Termine',
-            'Mein Kalender',
             'Mein Zeitraumplan',
             'Bereichsplan',
         ];
@@ -279,9 +279,9 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
         $myTimesheetHref = $dashCrawler->filter('nav.app-sidebar-nav a[data-nav-item="my_reporting"]')->attr('href');
         self::assertSame(sprintf('/facilities/%s/reports/timesheet?staff=%s', $id, $staffId->toString()), $myTimesheetHref);
 
-        // Verify Mein Kalender points directly to /calendar (no /reports#calendar detour)
+        // Verify Mein Kalender points directly to /calendar with own staffId (no /reports#calendar detour)
         $myCalendarHref = $dashCrawler->filter('nav.app-sidebar-nav a[data-nav-item="my_calendar"]')->attr('href');
-        self::assertSame(sprintf('/facilities/%s/calendar', $id), $myCalendarHref);
+        self::assertSame(sprintf('/facilities/%s/calendar?staffId=%s', $id, $staffId->toString()), $myCalendarHref);
 
         $this->client->followRedirects(true);
         $timesheetCrawler = $this->client->request('GET', $myTimesheetHref);

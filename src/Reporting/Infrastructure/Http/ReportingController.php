@@ -123,14 +123,15 @@ final class ReportingController extends AbstractController
 
         $areas = $this->facilityDirectory->findAreasByFacilityId($parsedFacilityId);
         $resolver = new MultiYearReportingWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
-        $snapshot = $resolver->resolveForYear($facility, $areas, $year);
-        $isDirty = $this->workspaceRepository->isDirty($parsedFacilityId, $year);
         $availableYears = $resolver->buildAvailableYears($facility, $year, $currentYear);
         $cutoff = $facility->annualSummaryCutoffDate;
         $annualPeriod = $cutoff->resolvePeriodByEndYear($year);
         $nextAnnualPeriod = $year < WorkspaceSnapshot::MAX_PLANNING_YEAR
             ? $cutoff->resolvePeriodByEndYear($year + 1)
             : null;
+        $resolvedPeriod = $resolver->resolveForPeriod($facility, $areas, $annualPeriod);
+        $snapshot = $resolvedPeriod['primarySnapshot'] ?? null;
+        $isDirty = $resolvedPeriod['isDirty'] ?? $this->workspaceRepository->isDirty($parsedFacilityId, $year);
 
         $canViewSensitive = $this->isGranted(Permission::ScheduleViewSensitive->value, $subject);
         $canViewAnnual = $this->isGranted(Permission::ReportViewAnnual->value, $subject);
@@ -165,6 +166,11 @@ final class ReportingController extends AbstractController
                 }
             }
         }
+
+        $sortByDisplayName = static fn (array $a, array $b): int => strnatcasecmp($a['displayName'], $b['displayName']);
+        usort($timesheetStaff, $sortByDisplayName);
+        usort($periodStaff, $sortByDisplayName);
+        usort($calendarStaff, $sortByDisplayName);
 
         return $this->render('reporting/index.html.twig', [
             'facility' => $facility,

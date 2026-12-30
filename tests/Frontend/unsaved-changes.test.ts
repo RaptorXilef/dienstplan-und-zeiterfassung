@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   createDirtyTracker,
+  createSubmitBypassState,
   evaluateSubmitBypass,
+  SUBMIT_BYPASS_RECOVERY_MS,
   serializeTrackedEntries,
   shouldBypassBeforeUnloadForSubmit,
 } from '../../assets/ui/unsaved-changes.ts';
@@ -70,50 +72,99 @@ describe('automation unsaved-changes dirty tracker', () => {
   });
 
   it('scopes submit bypass strictly to non-prevented tracked POST forms without other dirty forms', () => {
+    assert.ok(SUBMIT_BYPASS_RECOVERY_MS >= 10_000);
+
     // Canceled submit (validation or JS preventDefault) must never disable beforeunload
     assert.deepEqual(evaluateSubmitBypass('post', true, true, false), {
       bypass: false,
-      resetAfterTick: false,
+      recoveryDelayMs: null,
     });
 
     // Unrelated or modal <dialog> POST form must never disable beforeunload for tracked forms
     assert.deepEqual(evaluateSubmitBypass('post', false, false, false), {
       bypass: false,
-      resetAfterTick: false,
+      recoveryDelayMs: null,
     });
 
     // Tracked GET form must never bypass beforeunload
     assert.deepEqual(evaluateSubmitBypass('get', false, true, false), {
       bypass: false,
-      resetAfterTick: false,
+      recoveryDelayMs: null,
     });
 
     // Submitting one tracked form while another tracked form on the page is still dirty keeps the guard active
     assert.deepEqual(evaluateSubmitBypass('post', false, true, true), {
       bypass: false,
-      resetAfterTick: false,
+      recoveryDelayMs: null,
     });
 
-    // Real non-prevented POST submit of a tracked form with no other dirty tracked forms bypasses and schedules reset
+    // Real non-prevented POST submit of a tracked form with no other dirty tracked forms bypasses with recovery delay
     assert.deepEqual(evaluateSubmitBypass('POST', false, true, false), {
       bypass: true,
-      resetAfterTick: true,
+      recoveryDelayMs: SUBMIT_BYPASS_RECOVERY_MS,
     });
 
     // Explicit confirmed bypass (e.g. mail test submit after in-app confirmation dialog) bypasses even on untracked POST form (S4-09)
     assert.deepEqual(evaluateSubmitBypass('POST', false, false, true, true), {
       bypass: true,
-      resetAfterTick: true,
+      recoveryDelayMs: SUBMIT_BYPASS_RECOVERY_MS,
     });
 
     // Explicit bypass still respects canceled submits and GET forms
     assert.deepEqual(evaluateSubmitBypass('POST', true, false, false, true), {
       bypass: false,
-      resetAfterTick: false,
+      recoveryDelayMs: null,
     });
     assert.deepEqual(evaluateSubmitBypass('GET', false, false, false, true), {
       bypass: false,
-      resetAfterTick: false,
+      recoveryDelayMs: null,
     });
+  });
+
+  it('keeps beforeunload bypassed across async Firefox POST redirect and re-arms on pageshow or recovery timeout', () => {
+    let nextTimerId = 1;
+    const scheduled = new Map<number, { callback: () => void; delayMs: number }>();
+    const bypassState = createSubmitBypassState(
+      (callback, delayMs) => {
+        const id = nextTimerId++;
+        scheduled.set(id, { callback, delayMs });
+        return id;
+      },
+      (timerId) => {
+        scheduled.delete(timerId);
+      }
+    );
+
+    assert.equal(bypassState.isBypassing(), false);
+
+    // Invalid/prevented submission must never arm bypass
+    bypassState.applyDecision(evaluateSubmitBypass('POST', true, true, false));
+    assert.equal(bypassState.isBypassing(), false);
+    assert.equal(scheduled.size, 0);
+
+    // Legitimate POST submit arms bypass with recovery delay >= 10s (never 0ms setTimeout!)
+    bypassState.applyDecision(evaluateSubmitBypass('POST', false, true, false));
+    assert.equal(bypassState.isBypassing(), true);
+    assert.equal(scheduled.size, 1);
+    const firstTimer = Array.from(scheduled.values())[0];
+    assert.ok(firstTimer !== undefined);
+    assert.equal(firstTimer.delayMs, SUBMIT_BYPASS_RECOVERY_MS);
+    assert.ok(firstTimer.delayMs >= 10_000);
+
+    // When Firefox receives 302 redirect headers 250ms later and fires beforeunload, bypass is still active
+    assert.equal(bypassState.isBypassing(), true);
+
+    // Back-navigation via bfcache (pageshow) clears bypass and cancels recovery timer
+    bypassState.clear();
+    assert.equal(bypassState.isBypassing(), false);
+    assert.equal(scheduled.size, 0);
+
+    // If a POST returns a file download / HTTP 204 without unloading, recovery timer re-arms guard
+    bypassState.applyDecision(evaluateSubmitBypass('POST', false, true, false));
+    assert.equal(bypassState.isBypassing(), true);
+    const recoveryTimer = Array.from(scheduled.values())[0];
+    assert.ok(recoveryTimer !== undefined);
+    recoveryTimer.callback();
+    assert.equal(bypassState.isBypassing(), false);
   });
 });

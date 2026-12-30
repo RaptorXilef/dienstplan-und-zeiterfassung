@@ -375,15 +375,16 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertSame('Monats-Zeiterfassung', $otherTimesheetNav->activeSectionTitle);
         self::assertValidSubmenuInvariants($otherTimesheetNav);
 
-        // Own calendar auto-opens Block 1 Weiteres; other staff calendar highlights Berichte & Auswertungen (D4 deduped)
+        // Own calendar highlights primary Block 1 Mein Kalender; other staff calendar highlights Mitarbeiter-Kalender under Berichte
         $ownCalendarNav = $linkedBuilder->build($this->makeRequest('app_calendar_month', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OWN]));
         self::assertSame(['Mein Kalender'], $this->activeLabels($ownCalendarNav));
-        self::assertTrue($this->requireGroup($ownCalendarNav, 'self_service')->hasActiveMoreItem);
+        self::assertFalse($this->requireGroup($ownCalendarNav, 'self_service')->hasActiveMoreItem);
         self::assertFalse($this->requireItem($ownCalendarNav, 'reporting')->hasActiveChild);
         self::assertValidSubmenuInvariants($ownCalendarNav);
 
         $otherCalendarNav = $linkedBuilder->build($this->makeRequest('app_calendar_month', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OTHER]));
-        self::assertSame(['Berichte & Auswertungen'], $this->activeLabels($otherCalendarNav));
+        self::assertSame(['Mitarbeiter-Kalender'], $this->activeLabels($otherCalendarNav));
+        self::assertTrue($this->requireItem($otherCalendarNav, 'reporting')->hasActiveChild);
         self::assertFalse($this->requireGroup($otherCalendarNav, 'self_service')->hasActiveMoreItem);
         self::assertValidSubmenuInvariants($otherCalendarNav);
 
@@ -484,11 +485,12 @@ final class AppShellNavigationBuilderTest extends TestCase
             'Ein- & Ausstempeln',
             'Mein Dienstplan',
             'Meine Zeiterfassung (Monat)',
+            'Mein Kalender',
             'Urlaub, Krank & freie Tage',
             'Diensttausch & Zeitkorrektur',
         ], $this->primaryLabels($this->requireGroup($linkedNav, 'self_service')));
         self::assertSame(
-            ['Meine Termine', 'Mein Kalender'],
+            ['Meine Termine'],
             $this->moreLabels($this->requireGroup($linkedNav, 'self_service')),
         );
         self::assertStringContainsString('view=personal', $this->requireItem($linkedNav, 'my_schedule')->href);
@@ -538,13 +540,13 @@ final class AppShellNavigationBuilderTest extends TestCase
             'Ein- & Ausstempeln',
             'Mein Dienstplan',
             'Meine Zeiterfassung (Monat)',
+            'Mein Kalender',
             'Urlaub, Krank & freie Tage',
             'Diensttausch & Zeitkorrektur',
         ], $this->primaryLabels($this->requireGroup($navTeamOff, 'self_service')));
         self::assertSame([
             'Mein Tag (Uebersicht)',
             'Meine Termine',
-            'Mein Kalender',
             'Mein Zeitraumplan',
         ], $this->moreLabels($this->requireGroup($navTeamOff, 'self_service')));
         self::assertNotContains('Bereichsplan', $this->allLabels($navTeamOff));
@@ -565,18 +567,18 @@ final class AppShellNavigationBuilderTest extends TestCase
             $myReporting->children[0]->href,
         );
         self::assertSame(
-            '/app_calendar_default?facilityId='.self::FACILITY_A,
+            '/app_calendar_default?facilityId='.self::FACILITY_A.'&staffId='.self::STAFF_OWN,
             $this->requireItem($navTeamOff, 'my_calendar')->href,
         );
         self::assertNoDuplicateHrefs($navTeamOff);
         self::assertValidSubmenuInvariants($navTeamOff);
 
-        // Active item inside Weiteres sets hasActiveMoreItem
+        // Primary item Mein Kalender highlights directly without expanding Weiteres
         $employeeCalendarNav = $this->createBuilder($linkedEmployee, [$facilityTeamOff])->build(
             $this->makeRequest('app_calendar_year', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OWN]),
         );
         self::assertSame(['Mein Kalender'], $this->activeLabels($employeeCalendarNav));
-        self::assertTrue($this->requireGroup($employeeCalendarNav, 'self_service')->hasActiveMoreItem);
+        self::assertFalse($this->requireGroup($employeeCalendarNav, 'self_service')->hasActiveMoreItem);
         self::assertValidSubmenuInvariants($employeeCalendarNav);
 
         // Active parent Meine Zeiterfassung (Monat) on current-month timesheet route
@@ -619,7 +621,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         );
         self::assertSame(['self_service'], $this->groupKeys($navTeamOn));
         self::assertSame(
-            ['Mein Tag (Uebersicht)', 'Meine Termine', 'Mein Kalender', 'Mein Zeitraumplan', 'Bereichsplan'],
+            ['Mein Tag (Uebersicht)', 'Meine Termine', 'Mein Zeitraumplan', 'Bereichsplan'],
             $this->moreLabels($this->requireGroup($navTeamOn, 'self_service')),
         );
         self::assertSame(['Bereichsplan'], $this->activeLabels($navTeamOn));

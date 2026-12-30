@@ -3581,7 +3581,7 @@
     &[aria-current="step"] {
       border-color: var(--accent-primary);
       background-color: var(--accent-primary-soft);
-      color: var(--accent-primary);
+      color: var(--text-primary);
 
       & .wizard-step-num {
         border-color: var(--accent-primary);

@@ -1032,6 +1032,7 @@ final readonly class WorkspaceSnapshotSerializer
                 defaultFixedWeekdayHours: $extended['defaultFixedWeekdayHours'],
                 shiftTimeTemplates: $extended['shiftTimeTemplates'],
                 isScheduledInRoster: $extended['isScheduledInRoster'],
+                defaultFlexibleDailyHourPool: $extended['defaultFlexibleDailyHourPool'],
             );
         }
 

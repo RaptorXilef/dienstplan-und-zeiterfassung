@@ -25,6 +25,7 @@ final readonly class CreateStaffMemberCommand
      * @param list<InactivePeriodRecord>               $inactivePeriods
      * @param list<StaffQualificationAssignmentRecord> $qualifications
      * @param array<int, float>                        $defaultFixedWeekdayHours
+     * @param list<float>                              $defaultFlexibleDailyHourPool
      */
     public function __construct(
         public FacilityId $facilityId,
@@ -63,6 +64,7 @@ final readonly class CreateStaffMemberCommand
         public DailyDistributionMode $defaultDistributionMode = DailyDistributionMode::Even,
         public array $defaultFixedWeekdayHours = [],
         public bool $isScheduledInRoster = true,
+        public array $defaultFlexibleDailyHourPool = [],
     ) {
     }
 }

@@ -193,6 +193,7 @@ class StaffMemberEntity
                 'remoteWorkAllowed' => false,
                 'defaultDistributionMode' => DailyDistributionMode::Even,
                 'defaultFixedWeekdayHours' => [],
+                'defaultFlexibleDailyHourPool' => [],
                 'shiftTimeTemplates' => [],
                 'isScheduledInRoster' => true,
             ];
@@ -240,6 +241,7 @@ class StaffMemberEntity
             defaultFixedWeekdayHours: $extended['defaultFixedWeekdayHours'],
             shiftTimeTemplates: $extended['shiftTimeTemplates'],
             isScheduledInRoster: $extended['isScheduledInRoster'],
+            defaultFlexibleDailyHourPool: $extended['defaultFlexibleDailyHourPool'],
         );
     }
 

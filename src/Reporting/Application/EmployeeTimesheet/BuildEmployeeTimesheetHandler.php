@@ -216,6 +216,10 @@ final readonly class BuildEmployeeTimesheetHandler
                 ];
             }
         }
+        usort(
+            $selectableStaff,
+            static fn (array $a, array $b): int => strnatcasecmp($a['displayName'], $b['displayName']),
+        );
 
         $openPastPunchesByDate = $openByFacility[$employee->staff->id->toString()] ?? [];
 

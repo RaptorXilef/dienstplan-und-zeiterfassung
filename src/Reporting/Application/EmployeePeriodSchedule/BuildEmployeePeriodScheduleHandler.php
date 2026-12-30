@@ -50,7 +50,11 @@ final readonly class BuildEmployeePeriodScheduleHandler
     public function handle(BuildEmployeePeriodScheduleQuery $query): EmployeePeriodScheduleView
     {
         $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
-        if (!$this->accessPolicy->canAccessFacility($query->actor, $query->facilityId, $facility?->carrierId)) {
+        $hasFacilityAccess = $this->accessPolicy->canAccessFacility($query->actor, $query->facilityId, $facility?->carrierId);
+        $hasPersonalHomeAccess = !$hasFacilityAccess
+            && $this->accessPolicy->canAccessPersonalHomeFacility($query->actor, $query->facilityId, $facility?->carrierId)
+            && $this->accessPolicy->isOwnStaff($query->actor, $query->staffId);
+        if (!$hasFacilityAccess && !$hasPersonalHomeAccess) {
             throw new ReportingAccessDeniedException('Kein Zugriff auf diese Einrichtung.');
         }
 
@@ -221,6 +225,10 @@ final readonly class BuildEmployeePeriodScheduleHandler
                 ];
             }
         }
+        usort(
+            $selectableStaff,
+            static fn (array $a, array $b): int => strnatcasecmp($a['displayName'], $b['displayName']),
+        );
 
         return new EmployeePeriodScheduleView(
             facilityId: $facility->id->toString(),

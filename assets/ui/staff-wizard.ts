@@ -153,11 +153,23 @@ function buildSummaryRows(root: HTMLElement): WizardSummaryRow[] {
 
   const daysVal = daysInput?.value.trim() || '5';
   const hoursVal = hoursInput?.value.trim() || '39.0';
+  const checkedDistRadio = root.querySelector<HTMLInputElement>(
+    'input[type="radio"][name="default_distribution_mode"]:checked'
+  );
+  const distModeVal = checkedDistRadio?.value ?? 'even';
+  const poolInput = root.querySelector<HTMLInputElement>('[data-default-pool-input]');
+  let distSummary = 'gleichmaessig';
+  if (distModeVal === 'custom_fixed') {
+    distSummary = 'feste Wochentage';
+  } else if (distModeVal === 'custom_flexible_pool') {
+    const poolText = poolInput?.value.trim() ?? '';
+    distSummary = poolText !== '' ? `Tagesstunden-Pakete: ${poolText}` : 'Tagesstunden-Pakete';
+  }
   const phaseCount = root.querySelectorAll('[data-phase-list] [data-phase-row]').length;
   const contractSummary =
     phaseCount > 0
-      ? `${hoursVal} Std. / ${daysVal} Tage (${phaseCount} Vertragsphase${phaseCount === 1 ? '' : 'n'})`
-      : `${hoursVal} Std. / ${daysVal} Tage (gleichmaessig)`;
+      ? `${hoursVal} Std. / ${daysVal} Tage (${distSummary}; ${phaseCount} Anpassung${phaseCount === 1 ? '' : 'en'} der Wochenarbeitszeit)`
+      : `${hoursVal} Std. / ${daysVal} Tage (${distSummary})`;
 
   const flextimeLabel = flextimeSelect?.selectedOptions[0]?.textContent?.trim() || 'Feste Schichten';
   const remoteLabel = remoteCheckbox?.checked ? 'Homeoffice erlaubt' : 'Kein Homeoffice';
@@ -502,9 +514,9 @@ function initCreateWizard(root: HTMLElement): void {
       return;
     }
 
-    const evenChoice = getSelectedRadioValue(root, 'even-hours');
+    const phasesChoice = getSelectedRadioValue(root, 'contract-phases');
     if (phasesPanel) {
-      const hidePhases = evenChoice !== 'no';
+      const hidePhases = phasesChoice !== 'yes';
       phasesPanel.hidden = hidePhases;
       setContainerDisabled(phasesPanel, hidePhases);
     }
@@ -657,7 +669,7 @@ function initCreateWizard(root: HTMLElement): void {
         }
         const phaseCount = root.querySelectorAll('[data-phase-list] [data-phase-row]').length;
         if (phaseCount > 0) {
-          setRadioValue(root, 'even-hours', 'no');
+          setRadioValue(root, 'contract-phases', 'yes');
         }
         const roleCount = root.querySelectorAll('[data-kita-role-list] [data-kita-role-row]').length;
         if (roleCount > 0) {

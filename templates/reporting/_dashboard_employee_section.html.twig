@@ -506,6 +506,7 @@
             <a class="btn btn-secondary touch-action" href="{{ path(emp.myScheduleRouteName, emp.myScheduleRouteParams) }}">Mein Dienstplan</a>
             <a class="btn btn-secondary touch-action" href="{{ path('app_reporting_employee_schedule', {facilityId: dashboard.facilityId, staffId: emp.staffId}) }}">Mein Einzelplan</a>
           {% endif %}
+          <a class="btn btn-secondary touch-action" href="{{ path('app_calendar_default', {facilityId: dashboard.facilityId, staffId: emp.staffId}) }}">Mein Kalender</a>
           {% if emp.canViewOwnTimesheet %}
             <a class="btn btn-secondary touch-action" href="{{ path('app_reporting_timesheet_default', {facilityId: dashboard.facilityId, staff: emp.staffId}) }}">Meine Zeiterfassung</a>
           {% endif %}

@@ -13,9 +13,9 @@ enum DailyDistributionMode: string
     public function label(): string
     {
         return match ($this) {
-            self::Even => 'Gleichmaessig auf Arbeitstage',
-            self::CustomFixed => 'Individuell (feste Wochentage)',
-            self::CustomFlexiblePool => 'Individuell (flexibles Tagesstunden-Kontingent)',
+            self::Even => 'Gleichmaessig auf alle Arbeitstage aufteilen',
+            self::CustomFixed => 'Feste Stunden an festen Wochentagen',
+            self::CustomFlexiblePool => 'Feste Tagesstunden-Pakete an frei waehlbaren Tagen',
         };
     }
 }

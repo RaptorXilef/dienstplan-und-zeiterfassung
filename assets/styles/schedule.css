@@ -3483,14 +3483,20 @@
     display: grid;
     gap: var(--space-2);
     margin-top: var(--space-2);
+
+    &[hidden] {
+      display: none;
+    }
   }
 
-  [data-default-weekday-sum][data-sum-state="ok"] {
+  [data-default-weekday-sum][data-sum-state="ok"],
+  [data-default-pool-sum][data-sum-state="ok"] {
     color: var(--status-success-text);
     font-weight: 600;
   }
 
-  [data-default-weekday-sum][data-sum-state="mismatch"] {
+  [data-default-weekday-sum][data-sum-state="mismatch"],
+  [data-default-pool-sum][data-sum-state="mismatch"] {
     color: var(--status-warning-text);
     font-weight: 600;
   }

@@ -7,6 +7,8 @@ namespace App\Contracts\Workspace;
 final readonly class ContractPhaseRecord
 {
     public const float DISTRIBUTION_SUM_TOLERANCE = 0.05;
+    public const float FLEXIBLE_POOL_MAX_UNDERAGE = 0.5;
+    public const float FLEXIBLE_POOL_MAX_OVERAGE = 1.5;
 
     /**
      * @var array<int, float>
@@ -81,8 +83,9 @@ final readonly class ContractPhaseRecord
                 throw new \InvalidArgumentException('Das flexible Tagesstunden-Kontingent muss zwischen 1 und 5 Werte enthalten.');
             }
             $sum = array_sum($normalizedPool);
-            if (abs($sum - $weeklyHours) > self::DISTRIBUTION_SUM_TOLERANCE) {
-                throw new \InvalidArgumentException(sprintf('Summe des flexiblen Tagesstunden-Kontingents (%.2f h) muss den Wochenstunden (%.2f h) entsprechen.', $sum, $weeklyHours));
+            $diff = round($sum - $weeklyHours, 2);
+            if ($diff < -self::FLEXIBLE_POOL_MAX_UNDERAGE || $diff > self::FLEXIBLE_POOL_MAX_OVERAGE) {
+                throw new \InvalidArgumentException(sprintf('Summe der Tagesstunden-Pakete (%.2f h) weicht zu stark von den Wochenstunden (%.2f h) ab (erlaubt: -%.2f h bis +%.2f h).', $sum, $weeklyHours, self::FLEXIBLE_POOL_MAX_UNDERAGE, self::FLEXIBLE_POOL_MAX_OVERAGE));
             }
         }
 

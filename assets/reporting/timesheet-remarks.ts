@@ -270,6 +270,10 @@ export function initTimesheetRemarksGuard(): void {
     });
   }
 
+  window.addEventListener('pageshow', () => {
+    allowImmediateNavigation = false;
+  });
+
   window.addEventListener('beforeunload', (event: BeforeUnloadEvent) => {
     if (!isDirty()) {
       return;

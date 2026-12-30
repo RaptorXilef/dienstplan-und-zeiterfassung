@@ -389,12 +389,54 @@ export function initStaffForm(root: HTMLElement): void {
 
   initOvertimeMinutesPreviews(root);
 
-  // Default weekday target hours profile (even vs. custom_fixed with live sum check)
+  // Default daily working-time distribution (even vs. custom_fixed vs. custom_flexible_pool)
   const weeklyHoursInput = root.querySelector<HTMLInputElement>('[data-weekly-hours-input]');
-  const distModeSelect = root.querySelector<HTMLSelectElement>('[data-default-distribution-mode]');
+  const distModeControls = Array.from(
+    root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-default-distribution-mode]')
+  );
   const distWeekdayPanel = root.querySelector<HTMLElement>('[data-default-weekday-panel]');
   const distWeekdaySum = root.querySelector<HTMLElement>('[data-default-weekday-sum]');
   const distWeekdayInputs = Array.from(root.querySelectorAll<HTMLInputElement>('[data-default-weekday-input]'));
+  const distPoolPanel = root.querySelector<HTMLElement>('[data-default-pool-panel]');
+  const distPoolInput = root.querySelector<HTMLInputElement>('[data-default-pool-input]');
+  const distPoolSum = root.querySelector<HTMLElement>('[data-default-pool-sum]');
+
+  const getActiveDistributionMode = (): string => {
+    for (const control of distModeControls) {
+      if (control instanceof HTMLSelectElement) {
+        return control.value;
+      }
+      if (control instanceof HTMLInputElement && control.type === 'radio' && control.checked) {
+        return control.value;
+      }
+    }
+    return 'even';
+  };
+
+  const parsePoolValues = (raw: string): number[] => {
+    const trimmed = raw.trim();
+    if (trimmed === '') {
+      return [];
+    }
+    let parts = trimmed.split(/\s*;\s*|\s*,\s+|\s+/);
+    if (parts.length === 1 && /^\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?){2,}$/.test(parts[0] ?? '')) {
+      parts = (parts[0] ?? '').split(',');
+    }
+    const values: number[] = [];
+    for (const part of parts) {
+      const cleaned = part.replace(/^[,;\s]+|[,;\s]+$/g, '');
+      if (cleaned === '') {
+        continue;
+      }
+      const parsed = Number.parseFloat(cleaned.replace(',', '.'));
+      if (Number.isFinite(parsed) && parsed > 0 && parsed <= 12) {
+        values.push(Math.round(parsed * 100) / 100);
+      } else {
+        return [];
+      }
+    }
+    return values;
+  };
 
   const updateDefaultWeekdaySum = (): void => {
     if (!distWeekdaySum) {
@@ -418,26 +460,76 @@ export function initStaffForm(root: HTMLElement): void {
     }
   };
 
-  const syncDefaultWeekdayProfile = (): void => {
-    if (!distModeSelect || !distWeekdayPanel) {
+  const updateDefaultPoolSum = (): void => {
+    if (!distPoolSum) {
       return;
     }
-    const isCustom = distModeSelect.value === 'custom_fixed';
-    distWeekdayPanel.hidden = !isCustom;
-    setSectionDisabled(distWeekdayPanel, !isCustom);
-    if (isCustom) {
-      updateDefaultWeekdaySum();
+    const targetWeekly = parseNumber(weeklyHoursInput?.value ?? '0');
+    const values = parsePoolValues(distPoolInput?.value ?? '');
+    if (values.length === 0 || values.length > 5) {
+      distPoolSum.textContent = 'Bitte 1 bis 5 Tagesstunden-Pakete eingeben (z. B. 8, 8, 8, 8, 7.5).';
+      distPoolSum.dataset.sumState = 'mismatch';
+      return;
+    }
+    const sum = values.reduce((acc, value) => acc + value, 0);
+    const diff = Math.round((sum - targetWeekly) * 100) / 100;
+    const sumFmt = sum.toFixed(2).replace('.', ',');
+    const targetFmt = targetWeekly.toFixed(2).replace('.', ',');
+    if (diff >= -0.5 && diff <= 1.5) {
+      if (Math.abs(diff) <= 0.05) {
+        distPoolSum.textContent = `Summe (${values.length} Pakete): ${sumFmt} / ${targetFmt} h (passt genau)`;
+      } else if (diff > 0) {
+        distPoolSum.textContent = `Summe (${values.length} Pakete): ${sumFmt} / ${targetFmt} h (+${diff.toFixed(2).replace('.', ',')} h/Woche aufs Mehrzeitkonto)`;
+      } else {
+        distPoolSum.textContent = `Summe (${values.length} Pakete): ${sumFmt} / ${targetFmt} h (${diff.toFixed(2).replace('.', ',')} h/Woche vom Mehrzeitkonto)`;
+      }
+      distPoolSum.dataset.sumState = 'ok';
+    } else {
+      const sign = diff > 0 ? '+' : '';
+      distPoolSum.textContent = `Summe (${values.length} Pakete): ${sumFmt} / ${targetFmt} h (Abweichung: ${sign}${diff.toFixed(2).replace('.', ',')} h ausserhalb -0,50 bis +1,50 h)`;
+      distPoolSum.dataset.sumState = 'mismatch';
     }
   };
 
-  if (distModeSelect && distWeekdayPanel) {
-    distModeSelect.addEventListener('change', syncDefaultWeekdayProfile);
+  const syncDefaultDistributionProfile = (): void => {
+    if (distModeControls.length === 0) {
+      return;
+    }
+    const mode = getActiveDistributionMode();
+    const isFixed = mode === 'custom_fixed';
+    const isPool = mode === 'custom_flexible_pool';
+
+    if (distWeekdayPanel) {
+      distWeekdayPanel.hidden = !isFixed;
+      setSectionDisabled(distWeekdayPanel, !isFixed);
+      if (isFixed) {
+        updateDefaultWeekdaySum();
+      }
+    }
+
+    if (distPoolPanel) {
+      distPoolPanel.hidden = !isPool;
+      setSectionDisabled(distPoolPanel, !isPool);
+      if (isPool) {
+        updateDefaultPoolSum();
+      }
+    }
+  };
+
+  if (distModeControls.length > 0) {
+    for (const control of distModeControls) {
+      control.addEventListener('change', syncDefaultDistributionProfile);
+    }
     if (weeklyHoursInput) {
-      weeklyHoursInput.addEventListener('input', updateDefaultWeekdaySum);
+      weeklyHoursInput.addEventListener('input', () => {
+        updateDefaultWeekdaySum();
+        updateDefaultPoolSum();
+      });
     }
     for (const input of distWeekdayInputs) {
       input.addEventListener('input', updateDefaultWeekdaySum);
     }
-    syncDefaultWeekdayProfile();
+    distPoolInput?.addEventListener('input', updateDefaultPoolSum);
+    syncDefaultDistributionProfile();
   }
 }

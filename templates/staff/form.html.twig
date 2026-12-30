@@ -271,38 +271,98 @@
                 </div>
               </div>
 
-              <div class="setting-row" data-weekday-target-profile>
-                <div class="setting-row-meta">
-                  <div class="setting-row-title">
-                    <label for="staff-default-distribution-mode">Tagessoll je Wochentag (Standard-Verteilung)</label>
+              <div class="wizard-question-box" data-weekday-target-profile>
+                <div class="wizard-question-header">
+                  <div class="label-with-tip">
+                    <strong>Verteilung der taeglichen Arbeitszeit</strong>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'staff-create-distribution-mode-tip',
+                      label: 'Verteilung der taeglichen Arbeitszeit',
+                      text: 'Legen Sie fest, wie sich die Wochenstunden auf die einzelnen Arbeitstage verteilen: gleichmaessig, fest je Wochentag (z. B. Mo-Do 6 h, Fr 8 h) oder als feste Tagesstunden-Pakete an frei waehlbaren Tagen (z. B. 4x 8,0 h + 1x 7,5 h bei 39,4 h Vertrag - die Differenz fliesst ins Mehrzeitkonto).',
+                    }, with_context: false) }}
                   </div>
                   <p class="setting-effect">
-                    <strong>Auswirkung:</strong> Legt das taegliche Netto-Soll fuer die Dienstplanung und Auto-Dauer fest (z. B. gleichmaessig oder 4x 6,0 h + 1x 8,0 h).
+                    <strong>Auswirkung:</strong> Bestimmt das taegliche Netto-Soll und die Schichtlaengen-Vorgaben fuer Dienstplanung und Auto-Planer.
                   </p>
                 </div>
-                <div class="setting-row-control form-stack">
-                  <select id="staff-default-distribution-mode" name="default_distribution_mode" data-default-distribution-mode>
-                    <option value="even" {% if (formValues.default_distribution_mode ?? 'even') != 'custom_fixed' %}selected{% endif %}>Gleichmaessig auf Arbeitstage</option>
-                    <option value="custom_fixed" {% if (formValues.default_distribution_mode ?? 'even') == 'custom_fixed' %}selected{% endif %}>Individuelles Tagessoll je Wochentag</option>
-                  </select>
-                  <div class="weekday-target-grid" data-default-weekday-panel {% if (formValues.default_distribution_mode ?? 'even') != 'custom_fixed' %}hidden{% endif %}>
-                    <div class="form-row">
-                      {% for dayNum, dayLabel in weekdays %}
-                        <div class="form-field">
-                          <label for="staff-default-day-{{ dayNum }}">{{ dayLabel }} (Std.)</label>
-                          <input
-                            id="staff-default-day-{{ dayNum }}"
-                            type="text"
-                            name="default_fixed_weekday_hours[{{ dayNum }}]"
-                            value="{{ formValues.default_fixed_weekday_hours[dayNum] ?? '' }}"
-                            placeholder="0,0"
-                            data-default-weekday-input="{{ dayNum }}"
-                          >
-                        </div>
-                      {% endfor %}
-                    </div>
-                    <p class="text-muted tabular-nums" data-default-weekday-sum aria-live="polite"></p>
+                {% set activeDefaultDistMode = formValues.default_distribution_mode ?? 'even' %}
+                <div class="wizard-choice-grid" role="radiogroup" aria-label="Verteilung der taeglichen Arbeitszeit">
+                  <label class="wizard-choice-card">
+                    <input
+                      type="radio"
+                      name="default_distribution_mode"
+                      value="even"
+                      data-default-distribution-mode
+                      {% if activeDefaultDistMode == 'even' %}checked{% endif %}
+                    >
+                    <span class="wizard-choice-copy">
+                      <span class="wizard-choice-title">Gleichmaessig auf alle Arbeitstage aufteilen</span>
+                      <span class="wizard-choice-hint">Standard: Alle Arbeitstage erhalten dasselbe Tages-Soll (z. B. 39,0 h / 5 Tage).</span>
+                    </span>
+                  </label>
+                  <label class="wizard-choice-card">
+                    <input
+                      type="radio"
+                      name="default_distribution_mode"
+                      value="custom_fixed"
+                      data-default-distribution-mode
+                      {% if activeDefaultDistMode == 'custom_fixed' %}checked{% endif %}
+                    >
+                    <span class="wizard-choice-copy">
+                      <span class="wizard-choice-title">Feste Stunden an festen Wochentagen</span>
+                      <span class="wizard-choice-hint">z. B. Mo-Do 6,0 h und Fr 8,0 h - fest je Wochentag vorgegeben.</span>
+                    </span>
+                  </label>
+                  <label class="wizard-choice-card">
+                    <input
+                      type="radio"
+                      name="default_distribution_mode"
+                      value="custom_flexible_pool"
+                      data-default-distribution-mode
+                      {% if activeDefaultDistMode == 'custom_flexible_pool' %}checked{% endif %}
+                    >
+                    <span class="wizard-choice-copy">
+                      <span class="wizard-choice-title">Feste Tagesstunden-Pakete an frei waehlbaren Tagen</span>
+                      <span class="wizard-choice-hint">z. B. 4x 8,0 h + 1x 7,5 h bei 39,4 h - Tag frei waehlbar, Differenz aufs Mehrzeitkonto.</span>
+                    </span>
+                  </label>
+                </div>
+
+                <div class="weekday-target-grid wizard-subpanel" data-default-weekday-panel {% if activeDefaultDistMode != 'custom_fixed' %}hidden{% endif %}>
+                  <div class="form-row">
+                    {% for dayNum, dayLabel in weekdays %}
+                      <div class="form-field">
+                        <label for="staff-default-day-{{ dayNum }}">{{ dayLabel }} (Std.)</label>
+                        <input
+                          id="staff-default-day-{{ dayNum }}"
+                          type="text"
+                          name="default_fixed_weekday_hours[{{ dayNum }}]"
+                          value="{{ formValues.default_fixed_weekday_hours[dayNum] ?? '' }}"
+                          placeholder="0,0"
+                          data-default-weekday-input="{{ dayNum }}"
+                        >
+                      </div>
+                    {% endfor %}
                   </div>
+                  <p class="text-muted tabular-nums" data-default-weekday-sum aria-live="polite"></p>
+                </div>
+
+                <div class="wizard-subpanel" data-default-pool-panel {% if activeDefaultDistMode != 'custom_flexible_pool' %}hidden{% endif %}>
+                  <div class="form-field">
+                    <label for="staff-default-flexible-pool">Tagesstunden-Pakete (1 bis 5 Werte, z. B. 8, 8, 8, 8, 7.5)</label>
+                    <input
+                      id="staff-default-flexible-pool"
+                      type="text"
+                      name="default_flexible_pool"
+                      value="{{ formValues.default_flexible_pool ?? '' }}"
+                      placeholder="z. B. 8, 8, 8, 8, 7.5"
+                      data-default-pool-input
+                    >
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Hinweis:</strong> Das woechentliche Vertrags-Soll bleibt unveraendert (z. B. 39,4 h). Eine kleine Paket-Differenz (z. B. 39,5 h = +0,10 h/Woche) fliesst automatisch aufs Mehrzeitkonto.
+                  </p>
+                  <p class="text-muted tabular-nums" data-default-pool-sum aria-live="polite"></p>
                 </div>
               </div>
 
@@ -337,34 +397,34 @@
               </div>
             </div>
 
-            {# Frage 2a: Gleichmaessige Tagesstunden vs. Vertragsphasen #}
+            {# Frage 2a: Anpassung der Wochenarbeitszeit (zeitlich befristete Vertragsphasen) #}
             <div class="wizard-question-box" data-wizard-only-guided>
               <div class="wizard-question-header">
                 <div class="label-with-tip">
-                  <strong>Arbeitet die Person an allen Arbeitstagen gleich viele Stunden?</strong>
+                  <strong>Anpassung der Wochenarbeitszeit (zeitlich befristete Vertragsphasen)</strong>
                   {{ include('_partials/_info_tip.html.twig', {
                     id: 'staff-contract-phases-tip',
-                    label: 'Tagesstunden-Verteilung und Vertragsphasen',
-                    text: 'Kita-Beispiel: Bei 30 Std. auf 5 Tage sind es gleichmaessig 6 Std./Tag ("Ja"). Wenn jemand z. B. Mo-Do 6 Std. und Fr 8 Std. arbeitet oder im Mai die Stunden aendert, waehlen Sie "Nein" und tragen eine Vertragsphase ein.',
-                  }, false) }}
+                    label: 'Anpassung der Wochenarbeitszeit',
+                    text: 'Nur noetig, wenn sich die Wochenarbeitszeit im laufenden Jahr zu einem festen Datum aendert (z. B. 01.01.-30.04.: 39,4 Std., ab 01.05.: 30,0 Std.). Die normale Tagesverteilung legen Sie direkt oben fest.',
+                  }, with_context: false) }}
                 </div>
                 <p class="setting-effect">
-                  <strong>Auswirkung:</strong> Bei "Ja" werden die Wochenstunden automatisch gleichmaessig auf die Arbeitstage verteilt.
+                  <strong>Auswirkung:</strong> Aendert sich die Wochenarbeitszeit waehrend des Jahres? Ohne Eintrag gelten die oben angegebenen Wochenstunden fuer das gesamte Jahr.
                 </p>
               </div>
               <div class="wizard-choice-grid">
                 <label class="wizard-choice-card">
-                  <input type="radio" name="wizard_ui_even_hours" value="yes" data-wizard-q="even-hours" {% if not hasContractPhases %}checked{% endif %}>
+                  <input type="radio" name="wizard_ui_contract_phases" value="no" data-wizard-q="contract-phases" {% if not hasContractPhases %}checked{% endif %}>
                   <span class="wizard-choice-copy">
-                    <span class="wizard-choice-title">Ja, gleichmaessig (Standard)</span>
-                    <span class="wizard-choice-hint">Alle Arbeitstage haben dasselbe Tages-Soll.</span>
+                    <span class="wizard-choice-title">Nein, bleibt im Jahr unveraendert (Standard)</span>
+                    <span class="wizard-choice-hint">Die oben angegebenen Wochenstunden gelten durchgehend.</span>
                   </span>
                 </label>
                 <label class="wizard-choice-card">
-                  <input type="radio" name="wizard_ui_even_hours" value="no" data-wizard-q="even-hours" {% if hasContractPhases %}checked{% endif %}>
+                  <input type="radio" name="wizard_ui_contract_phases" value="yes" data-wizard-q="contract-phases" {% if hasContractPhases %}checked{% endif %}>
                   <span class="wizard-choice-copy">
-                    <span class="wizard-choice-title">Nein, individuelle Tage oder Phasen</span>
-                    <span class="wizard-choice-hint">z. B. Mo-Do 6 Std., Fr 8 Std. oder Stundenwechsel im Jahr.</span>
+                    <span class="wizard-choice-title">Ja, Anpassung der Wochenarbeitszeit eintragen</span>
+                    <span class="wizard-choice-hint">z. B. Stundenwechsel ab einem Stichtag im laufenden Jahr.</span>
                   </span>
                 </label>
               </div>
@@ -372,9 +432,9 @@
 
             <div class="wizard-subpanel" data-wizard-phases-panel>
               <div>
-                <strong>Zeitlich befristete Vertragsphasen &amp; Tagesstunden-Verteilung</strong>
+                <strong>Anpassung der Wochenarbeitszeit (befristete Vertragsphasen)</strong>
                 <p class="setting-effect">
-                  <strong>Auswirkung:</strong> Hinterlegen Sie Stundenwechsel im laufenden Jahr (z. B. 01.01.-30.04.: 35h, 01.05.-31.12.: 30h) oder ungleichmaessige Tagesstunden (z. B. 4x 6h + 1x 8h).
+                  <strong>Auswirkung:</strong> Hinterlegen Sie zeitlich befristete Aenderungen der Wochenstunden im laufenden Jahr (z. B. 01.01.-30.04.: 35h, 01.05.-31.12.: 30h).
                 </p>
               </div>
 
@@ -2022,38 +2082,98 @@
                   </div>
                 </div>
 
-                <div class="setting-row" data-weekday-target-profile>
-                  <div class="setting-row-meta">
-                    <div class="setting-row-title">
-                      <label for="staff-edit-default-distribution-mode">Tagessoll je Wochentag (Standard-Verteilung)</label>
+                <div class="wizard-question-box" data-weekday-target-profile>
+                  <div class="wizard-question-header">
+                    <div class="label-with-tip">
+                      <strong>Verteilung der taeglichen Arbeitszeit</strong>
+                      {{ include('_partials/_info_tip.html.twig', {
+                        id: 'staff-edit-distribution-mode-tip',
+                        label: 'Verteilung der taeglichen Arbeitszeit',
+                        text: 'Legen Sie fest, wie sich die Basis-Wochenstunden auf die einzelnen Arbeitstage verteilen: gleichmaessig, fest je Wochentag (z. B. Mo-Do 6 h, Fr 8 h) oder als feste Tagesstunden-Pakete an frei waehlbaren Tagen (z. B. 4x 8,0 h + 1x 7,5 h bei 39,4 h Vertrag - Differenz aufs Mehrzeitkonto).',
+                      }, with_context: false) }}
                     </div>
                     <p class="setting-effect">
-                      <strong>Auswirkung:</strong> Legt das taegliche Netto-Soll fuer die Dienstplanung und Auto-Dauer fest (z. B. gleichmaessig oder 4x 6,0 h + 1x 8,0 h), sofern keine befristete Vertragsphase greift.
+                      <strong>Auswirkung:</strong> Bestimmt das taegliche Netto-Soll und die Schichtlaengen-Vorgaben fuer Dienstplanung und Auto-Planer, sofern keine zeitlich befristete Anpassung der Wochenarbeitszeit greift.
                     </p>
                   </div>
-                  <div class="setting-row-control form-stack">
-                    <select id="staff-edit-default-distribution-mode" name="default_distribution_mode" data-default-distribution-mode>
-                      <option value="even" {% if (formValues.default_distribution_mode ?? 'even') != 'custom_fixed' %}selected{% endif %}>Gleichmaessig auf Arbeitstage</option>
-                      <option value="custom_fixed" {% if (formValues.default_distribution_mode ?? 'even') == 'custom_fixed' %}selected{% endif %}>Individuelles Tagessoll je Wochentag</option>
-                    </select>
-                    <div class="weekday-target-grid" data-default-weekday-panel {% if (formValues.default_distribution_mode ?? 'even') != 'custom_fixed' %}hidden{% endif %}>
-                      <div class="form-row">
-                        {% for dayNum, dayLabel in weekdays %}
-                          <div class="form-field">
-                            <label for="staff-edit-default-day-{{ dayNum }}">{{ dayLabel }} (Std.)</label>
-                            <input
-                              id="staff-edit-default-day-{{ dayNum }}"
-                              type="text"
-                              name="default_fixed_weekday_hours[{{ dayNum }}]"
-                              value="{{ formValues.default_fixed_weekday_hours[dayNum] ?? '' }}"
-                              placeholder="0,0"
-                              data-default-weekday-input="{{ dayNum }}"
-                            >
-                          </div>
-                        {% endfor %}
-                      </div>
-                      <p class="text-muted tabular-nums" data-default-weekday-sum aria-live="polite"></p>
+                  {% set activeEditDefaultDistMode = formValues.default_distribution_mode ?? 'even' %}
+                  <div class="wizard-choice-grid" role="radiogroup" aria-label="Verteilung der taeglichen Arbeitszeit">
+                    <label class="wizard-choice-card">
+                      <input
+                        type="radio"
+                        name="default_distribution_mode"
+                        value="even"
+                        data-default-distribution-mode
+                        {% if activeEditDefaultDistMode == 'even' %}checked{% endif %}
+                      >
+                      <span class="wizard-choice-copy">
+                        <span class="wizard-choice-title">Gleichmaessig auf alle Arbeitstage aufteilen</span>
+                        <span class="wizard-choice-hint">Standard: Alle Arbeitstage erhalten dasselbe Tages-Soll (z. B. 39,0 h / 5 Tage).</span>
+                      </span>
+                    </label>
+                    <label class="wizard-choice-card">
+                      <input
+                        type="radio"
+                        name="default_distribution_mode"
+                        value="custom_fixed"
+                        data-default-distribution-mode
+                        {% if activeEditDefaultDistMode == 'custom_fixed' %}checked{% endif %}
+                      >
+                      <span class="wizard-choice-copy">
+                        <span class="wizard-choice-title">Feste Stunden an festen Wochentagen</span>
+                        <span class="wizard-choice-hint">z. B. Mo-Do 6,0 h und Fr 8,0 h - fest je Wochentag vorgegeben.</span>
+                      </span>
+                    </label>
+                    <label class="wizard-choice-card">
+                      <input
+                        type="radio"
+                        name="default_distribution_mode"
+                        value="custom_flexible_pool"
+                        data-default-distribution-mode
+                        {% if activeEditDefaultDistMode == 'custom_flexible_pool' %}checked{% endif %}
+                      >
+                      <span class="wizard-choice-copy">
+                        <span class="wizard-choice-title">Feste Tagesstunden-Pakete an frei waehlbaren Tagen</span>
+                        <span class="wizard-choice-hint">z. B. 4x 8,0 h + 1x 7,5 h bei 39,4 h - Tag frei waehlbar, Differenz aufs Mehrzeitkonto.</span>
+                      </span>
+                    </label>
+                  </div>
+
+                  <div class="weekday-target-grid wizard-subpanel" data-default-weekday-panel {% if activeEditDefaultDistMode != 'custom_fixed' %}hidden{% endif %}>
+                    <div class="form-row">
+                      {% for dayNum, dayLabel in weekdays %}
+                        <div class="form-field">
+                          <label for="staff-edit-default-day-{{ dayNum }}">{{ dayLabel }} (Std.)</label>
+                          <input
+                            id="staff-edit-default-day-{{ dayNum }}"
+                            type="text"
+                            name="default_fixed_weekday_hours[{{ dayNum }}]"
+                            value="{{ formValues.default_fixed_weekday_hours[dayNum] ?? '' }}"
+                            placeholder="0,0"
+                            data-default-weekday-input="{{ dayNum }}"
+                          >
+                        </div>
+                      {% endfor %}
                     </div>
+                    <p class="text-muted tabular-nums" data-default-weekday-sum aria-live="polite"></p>
+                  </div>
+
+                  <div class="wizard-subpanel" data-default-pool-panel {% if activeEditDefaultDistMode != 'custom_flexible_pool' %}hidden{% endif %}>
+                    <div class="form-field">
+                      <label for="staff-edit-default-flexible-pool">Tagesstunden-Pakete (1 bis 5 Werte, z. B. 8, 8, 8, 8, 7.5)</label>
+                      <input
+                        id="staff-edit-default-flexible-pool"
+                        type="text"
+                        name="default_flexible_pool"
+                        value="{{ formValues.default_flexible_pool ?? '' }}"
+                        placeholder="z. B. 8, 8, 8, 8, 7.5"
+                        data-default-pool-input
+                      >
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Hinweis:</strong> Das woechentliche Vertrags-Soll bleibt unveraendert (z. B. 39,4 h). Eine kleine Paket-Differenz (z. B. 39,5 h = +0,10 h/Woche) fliesst automatisch aufs Mehrzeitkonto.
+                    </p>
+                    <p class="text-muted tabular-nums" data-default-pool-sum aria-live="polite"></p>
                   </div>
                 </div>
 
@@ -2403,16 +2523,16 @@
 
             <section class="card">
               <details class="settings-advanced" {% if formValues.contract_phases is not empty %}open{% endif %}>
-                <summary>Zeitlich befristete Vertragsphasen &amp; Tagesstunden-Verteilung ({{ formValues.contract_phases|length }})</summary>
+                <summary>Anpassung der Wochenarbeitszeit (zeitlich befristete Vertragsphasen) ({{ formValues.contract_phases|length }})</summary>
                 <div class="settings-advanced-body">
                   <div class="label-with-tip">
                     <p class="setting-effect">
-                      <strong>Auswirkung:</strong> Hinterlegen Sie Stundenwechsel im laufenden Jahr (z. B. 01.01.-30.04.: 35h, 01.05.-31.12.: 30h) oder ungleichmaessige Tagesstunden (z. B. 4x 6h + 1x 8h).
+                      <strong>Auswirkung:</strong> Hinterlegen Sie zeitlich befristete Aenderungen der Wochenstunden im laufenden Jahr (z. B. 01.01.-30.04.: 39,4 h, ab 01.05.: 30,0 h). Die regulaere Tagesverteilung stellen Sie oben im Basis-Vertrag ein.
                     </p>
                     {{ include('_partials/_info_tip.html.twig', {
                       id: 'staff-edit-contract-phases-tip',
-                      label: 'Vertragsphasen und Tagesstunden',
-                      text: 'Ohne Eintraege gelten die Basis-Wochenstunden gleichmaessig fuer das gesamte Jahr. Vertragsphasen duerfen sich zeitlich nicht ueberlappen.',
+                      label: 'Anpassung der Wochenarbeitszeit',
+                      text: 'Ohne Eintraege gelten die Basis-Wochenstunden und deren Tagesverteilung fuer das gesamte Jahr. Zeitraeume duerfen sich nicht ueberlappen.',
                     }, with_context: false) }}
                   </div>
 

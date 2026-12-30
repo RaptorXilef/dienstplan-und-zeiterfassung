@@ -465,6 +465,25 @@ final readonly class ReportingAccessPolicy
         return $linkedStaffId !== null && $linkedStaffId->equals($staffId);
     }
 
+    public function canPerformOwnSelfServiceAction(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        Permission $permission,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if ($this->canAccessFacility($actor, $facilityId, $facilityCarrierId) && $actor->hasEffectivePermission($permission)) {
+            return true;
+        }
+
+        return $this->personalHomeGuard()->canPerformOwnSelfService(
+            actor: $actor,
+            facilityId: $facilityId,
+            permission: $permission,
+            facilityCarrierId: $facilityCarrierId,
+            targetStaffId: $actor->getLinkedStaffId(),
+        );
+    }
+
     public function shouldMaskSensitiveNote(
         AuthenticatedActorInterface $actor,
         FacilityId $facilityId,

@@ -98,6 +98,28 @@ final readonly class MultiYearScheduleWorkspaceResolver
             );
         }
 
+        $facilityPlanningSnapshot = null;
+        if ($facility->planningYear !== $targetYear) {
+            $facilityPlanningSnapshot = $fallbackSnapshot !== null && $fallbackSnapshot->planningYear === $facility->planningYear
+                ? $fallbackSnapshot
+                : (
+                    ($this->workspaceCatalog === null || in_array($facility->planningYear, $persistedYears, true))
+                        ? $this->workspaceRepository->load($facility->id, $facility->planningYear)
+                        : null
+                );
+
+            if ($facilityPlanningSnapshot !== null && $facilityPlanningSnapshot->staffMembers !== []) {
+                $samePeriod = in_array($facilityPlanningSnapshot->planningYear, $period->involvedCalendarYears(), true);
+                $targetSnapshot = $this->mergeOverlappingStaffForWeek(
+                    targetSnapshot: $targetSnapshot,
+                    sourceRoster: $facilityPlanningSnapshot->staffMembers,
+                    weekMondayIso: $isoWeek->monday()->format('Y-m-d'),
+                    weekSundayIso: $isoWeek->sunday()->format('Y-m-d'),
+                    preserveOpeningBalances: $samePeriod,
+                );
+            }
+        }
+
         /** @var array<int, WorkspaceSnapshot> $snapshotsByYear */
         $snapshotsByYear = [
             $targetYear => $targetSnapshot,
@@ -107,7 +129,9 @@ final readonly class MultiYearScheduleWorkspaceResolver
             if (isset($snapshotsByYear[$periodYear])) {
                 continue;
             }
-            $otherSnapshot = $this->workspaceRepository->load($facility->id, $periodYear);
+            $otherSnapshot = $facilityPlanningSnapshot !== null && $facilityPlanningSnapshot->planningYear === $periodYear
+                ? $facilityPlanningSnapshot
+                : $this->workspaceRepository->load($facility->id, $periodYear);
             if ($otherSnapshot !== null) {
                 $snapshotsByYear[$periodYear] = $otherSnapshot;
             }
@@ -221,6 +245,44 @@ final readonly class MultiYearScheduleWorkspaceResolver
     }
 
     /**
+     * Merges staff members from the facility's planning year into a target-year snapshot
+     * when their employment interval overlaps the requested ISO week [weekMondayIso..weekSundayIso].
+     *
+     * @param list<StaffMemberRecord> $sourceRoster
+     */
+    private function mergeOverlappingStaffForWeek(
+        WorkspaceSnapshot $targetSnapshot,
+        array $sourceRoster,
+        string $weekMondayIso,
+        string $weekSundayIso,
+        bool $preserveOpeningBalances,
+    ): WorkspaceSnapshot {
+        $existingIds = [];
+        foreach ($targetSnapshot->staffMembers as $member) {
+            $existingIds[$member->id->toString()] = true;
+        }
+
+        $mergedStaff = $targetSnapshot->staffMembers;
+        $added = false;
+        foreach ($sourceRoster as $candidate) {
+            if (isset($existingIds[$candidate->id->toString()])) {
+                continue;
+            }
+
+            $overlapsWeek = ($candidate->entryDate === null || $candidate->entryDate <= $weekSundayIso)
+                && ($candidate->exitDate === null || $candidate->exitDate >= $weekMondayIso);
+            if (!$overlapsWeek) {
+                continue;
+            }
+
+            $mergedStaff[] = $this->cloneMemberForYear($candidate, $preserveOpeningBalances);
+            $added = true;
+        }
+
+        return $added ? $targetSnapshot->withStaffMembers($mergedStaff) : $targetSnapshot;
+    }
+
+    /**
      * @param list<StaffMemberRecord> $sourceRoster
      *
      * @return list<StaffMemberRecord>
@@ -232,14 +294,23 @@ final readonly class MultiYearScheduleWorkspaceResolver
         }
 
         return array_map(
-            static fn (StaffMemberRecord $member): StaffMemberRecord => $member->withOpeningBalances(
-                carryoverLeaveDays: 0.0,
-                overtimeCarryoverMinutes: 0,
-                azvDays: $member->azvDays,
-                regenerationDays: $member->regenerationDays,
-                sortOrder: $member->sortOrder,
-            ),
+            fn (StaffMemberRecord $member): StaffMemberRecord => $this->cloneMemberForYear($member, false),
             $sourceRoster,
+        );
+    }
+
+    private function cloneMemberForYear(StaffMemberRecord $member, bool $preserveOpeningBalances): StaffMemberRecord
+    {
+        if ($preserveOpeningBalances) {
+            return $member;
+        }
+
+        return $member->withOpeningBalances(
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: $member->azvDays,
+            regenerationDays: $member->regenerationDays,
+            sortOrder: $member->sortOrder,
         );
     }
 }

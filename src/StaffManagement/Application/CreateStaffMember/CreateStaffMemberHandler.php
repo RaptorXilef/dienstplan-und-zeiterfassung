@@ -93,6 +93,7 @@ final readonly class CreateStaffMemberHandler
             defaultDistributionMode: $command->defaultDistributionMode,
             defaultFixedWeekdayHours: $command->defaultFixedWeekdayHours,
             isScheduledInRoster: $command->isScheduledInRoster,
+            defaultFlexibleDailyHourPool: $command->defaultFlexibleDailyHourPool,
         );
 
         $staffMembers = $snapshot->staffMembers;

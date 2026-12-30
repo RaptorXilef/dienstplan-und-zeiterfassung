@@ -115,7 +115,11 @@ final readonly class PersonalCalendarProjectionLoader
         }
 
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
-        if (!$this->accessPolicy->canAccessFacility($actor, $facilityId, $facility?->carrierId)) {
+        $hasFacilityAccess = $this->accessPolicy->canAccessFacility($actor, $facilityId, $facility?->carrierId);
+        $hasPersonalHomeAccess = !$hasFacilityAccess
+            && $this->accessPolicy->canAccessPersonalHomeFacility($actor, $facilityId, $facility?->carrierId)
+            && $this->accessPolicy->isOwnStaff($actor, $staffId);
+        if (!$hasFacilityAccess && !$hasPersonalHomeAccess) {
             throw new ReportingAccessDeniedException('Kein Zugriff auf diese Einrichtung.');
         }
 
@@ -134,8 +138,8 @@ final readonly class PersonalCalendarProjectionLoader
         $publishedOnly = $actor->highestRole() === UserRole::Mitarbeiter;
         $canViewTimesheet = $this->accessPolicy->canViewTimesheet($actor, $facilityId, $staffId, $facility->carrierId);
         $canAccessAbsenceRequests = (
-            ($actor->hasEffectivePermission(Permission::AbsenceRequestSubmitOwn) && $actor->getLinkedStaffId() !== null)
-            || $actor->hasEffectivePermission(Permission::AbsenceRequestManage)
+            ($this->accessPolicy->canPerformOwnSelfServiceAction($actor, $facilityId, Permission::AbsenceRequestSubmitOwn, $facility->carrierId) && $actor->getLinkedStaffId() !== null)
+            || ($hasFacilityAccess && $actor->hasEffectivePermission(Permission::AbsenceRequestManage))
         );
 
         if ($resolved === null) {
@@ -218,6 +222,10 @@ final readonly class PersonalCalendarProjectionLoader
                 ];
             }
         }
+        usort(
+            $selectableStaff,
+            static fn (array $a, array $b): int => strnatcasecmp($a['displayName'], $b['displayName']),
+        );
 
         $flextimeModeLabel = match (true) {
             $staff->flextimeConfig->isFullFlextime() => 'Voll-Gleitzeit',

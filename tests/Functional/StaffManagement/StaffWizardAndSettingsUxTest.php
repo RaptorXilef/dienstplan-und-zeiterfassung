@@ -39,8 +39,9 @@ final class StaffWizardAndSettingsUxTest extends DatabaseWebTestCase
         self::assertCount(4, $crawler->filter('[data-wizard-step-btn]'));
         self::assertCount(1, $crawler->filter('[data-wizard-summary]'));
 
-        // Guided Yes/No and model question radios
-        self::assertGreaterThanOrEqual(2, $crawler->filter('input[data-wizard-q="even-hours"]')->count());
+        // 3-option daily working-time distribution & detached contract-phase question + model radios
+        self::assertCount(3, $crawler->filter('input[type="radio"][name="default_distribution_mode"]'));
+        self::assertGreaterThanOrEqual(2, $crawler->filter('input[data-wizard-q="contract-phases"]')->count());
         self::assertGreaterThanOrEqual(2, $crawler->filter('input[data-wizard-q="non-facility"]')->count());
         self::assertGreaterThanOrEqual(3, $crawler->filter('input[data-wizard-q="flextime"]')->count());
         self::assertGreaterThanOrEqual(2, $crawler->filter('input[data-wizard-q="remote-work"]')->count());

@@ -268,6 +268,8 @@ final class StaffMobilityAndPromotionWorkflowTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
 
         // 6. Future transfer (deferred account relink via retention processor on effectiveDate)
+        $this->client->disableReboot();
+        $this->setClock('2026-02-01 09:00:00');
         $this->client->loginUser($carrierWriter);
         $futureCrawler = $this->client->request('GET', sprintf('/facilities/%s/staff/%s/mobility', $facA->getIdString(), $staffFuture->id->toString()));
         self::assertResponseIsSuccessful();
@@ -278,6 +280,7 @@ final class StaffMobilityAndPromotionWorkflowTest extends DatabaseWebTestCase
             'target_facility_id' => $facB->getIdString(),
             'effective_date' => '2026-12-30',
         ]);
+        $this->client->enableReboot();
         self::assertResponseRedirects(sprintf('/facilities/%s/staff', $facB->getIdString()));
 
         // Before 2026-12-30: user still linked to Facility A!

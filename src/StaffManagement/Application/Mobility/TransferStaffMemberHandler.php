@@ -169,6 +169,7 @@ final readonly class TransferStaffMemberHandler
             defaultFixedWeekdayHours: $sourceStaff->defaultFixedWeekdayHours,
             shiftTimeTemplates: $sourceStaff->shiftTimeTemplates,
             isScheduledInRoster: $sourceStaff->isScheduledInRoster,
+            defaultFlexibleDailyHourPool: $sourceStaff->defaultFlexibleDailyHourPool,
         );
 
         $linkedUserSummary = $this->userTransferPort->findLinkedUserSummaryByStaff($sourceFacility->id, $sourceStaff->id);
@@ -345,6 +346,7 @@ final readonly class TransferStaffMemberHandler
                             defaultFixedWeekdayHours: $successorStaff->defaultFixedWeekdayHours,
                             shiftTimeTemplates: $successorStaff->shiftTimeTemplates,
                             isScheduledInRoster: $successorStaff->isScheduledInRoster,
+                            defaultFlexibleDailyHourPool: $successorStaff->defaultFlexibleDailyHourPool,
                         );
 
                     if ($scopedWriter !== null) {

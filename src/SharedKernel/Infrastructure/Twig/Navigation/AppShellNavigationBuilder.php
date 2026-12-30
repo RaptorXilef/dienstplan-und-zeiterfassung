@@ -179,7 +179,6 @@ final readonly class AppShellNavigationBuilder
             && $personalFacility->timeTrackingEnabled
             && $canClockOwn;
         $hasMyChangesOnSameFacility = $sameFacility && $canViewHomeFacility;
-        $hasOwnCalendarOnSameFacility = $sameFacility && $canViewHomeFacility;
 
         $linkedStaffIdString = $linkedStaffId?->toString();
 
@@ -289,7 +288,6 @@ final readonly class AppShellNavigationBuilder
                 canViewSensitive: $canViewActiveSensitive,
                 hasTopLevelAccountsItem: $hasTopLevelAccountsItem,
                 hasOwnTimeTrackingOnSameFacility: $hasOwnTimeTrackingOnSameFacility,
-                hasOwnCalendarOnSameFacility: $hasOwnCalendarOnSameFacility,
                 isOwnCalendarActiveInSelfService: $isOwnCalendarActiveInSelfService,
                 isOwnTimesheetActiveInSelfService: $isOwnTimesheetActiveInSelfService,
                 terms: $terms,
@@ -553,7 +551,21 @@ final readonly class AppShellNavigationBuilder
             $items[] = $this->withChildren($reportingParent, [$archiveChild], 'my_reporting');
         }
 
-        // L2 #4: Urlaub, Krank & freie Tage
+        // L2 #4: Mein Kalender
+        if ($canViewHomeFacility) {
+            $items[] = new NavItem(
+                key: 'my_calendar',
+                label: 'Mein Kalender',
+                href: $this->urlGenerator->generate('app_calendar_default', [
+                    'facilityId' => $homeId,
+                    'staffId' => $linkedStaffIdString,
+                ]),
+                icon: 'calendar',
+                isActive: $isOwnCalendarActive,
+            );
+        }
+
+        // L2 #5: Urlaub, Krank & freie Tage
         if ($canSubmitOwnAbsence) {
             $items[] = new NavItem(
                 key: 'my_requests',
@@ -598,16 +610,6 @@ final readonly class AppShellNavigationBuilder
                 href: $this->urlGenerator->generate('app_schedule_my_events', ['facilityId' => $homeId]),
                 icon: 'sparkles',
                 isActive: $isOnPersonalFacility && str_starts_with($route, 'app_schedule_my_events'),
-            );
-        }
-
-        if ($canViewHomeFacility) {
-            $moreItems[] = new NavItem(
-                key: 'my_calendar',
-                label: 'Mein Kalender',
-                href: $this->urlGenerator->generate('app_calendar_default', ['facilityId' => $homeId]),
-                icon: 'calendar',
-                isActive: $isOwnCalendarActive,
             );
         }
 
@@ -866,7 +868,6 @@ final readonly class AppShellNavigationBuilder
         bool $canViewSensitive,
         bool $hasTopLevelAccountsItem,
         bool $hasOwnTimeTrackingOnSameFacility,
-        bool $hasOwnCalendarOnSameFacility,
         bool $isOwnCalendarActiveInSelfService,
         bool $isOwnTimesheetActiveInSelfService,
         OrganizationTerminology $terms,
@@ -975,7 +976,7 @@ final readonly class AppShellNavigationBuilder
                 );
             }
 
-            if (($canViewSensitive || $role === UserRole::Planer) && !$hasOwnCalendarOnSameFacility) {
+            if ($canViewSensitive || $role === UserRole::Planer) {
                 $reportingChildren[] = new NavItem(
                     key: 'reporting_calendar',
                     label: 'Mitarbeiter-Kalender',

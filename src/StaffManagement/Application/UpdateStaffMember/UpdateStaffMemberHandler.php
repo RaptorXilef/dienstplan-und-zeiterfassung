@@ -103,6 +103,7 @@ final readonly class UpdateStaffMemberHandler
                     defaultFixedWeekdayHours: $command->defaultFixedWeekdayHours,
                     shiftTimeTemplates: $member->shiftTimeTemplates,
                     isScheduledInRoster: $command->isScheduledInRoster,
+                    defaultFlexibleDailyHourPool: $command->defaultFlexibleDailyHourPool,
                 );
                 $updatedStaff[] = $updatedRecord;
             } else {
@@ -219,6 +220,7 @@ final readonly class UpdateStaffMemberHandler
             || $before->isScheduledInRoster !== $after->isScheduledInRoster
             || $before->defaultDistributionMode !== $after->defaultDistributionMode
             || $before->defaultFixedWeekdayHours !== $after->defaultFixedWeekdayHours
+            || $before->defaultFlexibleDailyHourPool !== $after->defaultFlexibleDailyHourPool
             || $before->contractPhases != $after->contractPhases
             || $before->inactivePeriods != $after->inactivePeriods
             || $before->nonFacilityDayRule != $after->nonFacilityDayRule

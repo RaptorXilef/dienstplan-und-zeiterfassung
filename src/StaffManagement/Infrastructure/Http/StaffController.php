@@ -264,7 +264,7 @@ final class StaffController extends AbstractController
                     rawLegacyQualification: $formValues['qualification'],
                 );
 
-                [$defaultDistributionMode, $defaultFixedWeekdayHours] = $this->parseDefaultWeekdayProfile($formValues);
+                [$defaultDistributionMode, $defaultFixedWeekdayHours, $defaultFlexibleDailyHourPool] = $this->parseDefaultWeekdayProfile($formValues);
 
                 $createdStaff = $this->createHandler->handle(new CreateStaffMemberCommand(
                     facilityId: $facility->id,
@@ -303,6 +303,7 @@ final class StaffController extends AbstractController
                     defaultDistributionMode: $defaultDistributionMode,
                     defaultFixedWeekdayHours: $defaultFixedWeekdayHours,
                     isScheduledInRoster: (bool) $formValues['is_scheduled_in_roster'],
+                    defaultFlexibleDailyHourPool: $defaultFlexibleDailyHourPool,
                 ));
 
                 if ($accountDraft !== null) {
@@ -402,7 +403,7 @@ final class StaffController extends AbstractController
                     rawLegacyQualification: $formValues['qualification'],
                 );
 
-                [$defaultDistributionMode, $defaultFixedWeekdayHours] = $this->parseDefaultWeekdayProfile($formValues);
+                [$defaultDistributionMode, $defaultFixedWeekdayHours, $defaultFlexibleDailyHourPool] = $this->parseDefaultWeekdayProfile($formValues);
 
                 $this->updateHandler->handle(new UpdateStaffMemberCommand(
                     facilityId: $facility->id,
@@ -443,6 +444,7 @@ final class StaffController extends AbstractController
                     defaultDistributionMode: $defaultDistributionMode,
                     defaultFixedWeekdayHours: $defaultFixedWeekdayHours,
                     isScheduledInRoster: (bool) $formValues['is_scheduled_in_roster'],
+                    defaultFlexibleDailyHourPool: $defaultFlexibleDailyHourPool,
                 ));
 
                 $this->addFlash('success', 'Mitarbeiterdaten wurden gespeichert.');
@@ -770,6 +772,7 @@ final class StaffController extends AbstractController
             'weekly_hours' => '39.0',
             'default_distribution_mode' => DailyDistributionMode::Even->value,
             'default_fixed_weekday_hours' => [1 => '', 2 => '', 3 => '', 4 => '', 5 => ''],
+            'default_flexible_pool' => '',
             'annual_leave_days' => '30.0',
             'additional_leave_days' => '0.0',
             'carryover_leave_days' => '0.0',
@@ -898,6 +901,7 @@ final class StaffController extends AbstractController
             'weekly_hours' => (string) $existing->weeklyHours,
             'default_distribution_mode' => $existing->defaultDistributionMode->value,
             'default_fixed_weekday_hours' => $defaultFixedWeekdayHours,
+            'default_flexible_pool' => implode(', ', array_map(static fn (float $h): string => (string) $h, $existing->defaultFlexibleDailyHourPool)),
             'annual_leave_days' => (string) $existing->annualLeaveDays,
             'additional_leave_days' => $canManageSensitiveData ? (string) $existing->additionalLeaveDays : '0.0',
             'carryover_leave_days' => (string) $existing->carryoverLeaveDays,
@@ -1111,8 +1115,9 @@ final class StaffController extends AbstractController
         }
 
         $rawDefaultMode = trim($request->request->getString('default_distribution_mode', DailyDistributionMode::Even->value));
-        $defaultDistributionModeValue = $rawDefaultMode === DailyDistributionMode::CustomFixed->value
-            ? DailyDistributionMode::CustomFixed->value
+        $parsedDefaultMode = DailyDistributionMode::tryFrom($rawDefaultMode);
+        $defaultDistributionModeValue = $parsedDefaultMode !== null
+            ? $parsedDefaultMode->value
             : DailyDistributionMode::Even->value;
 
         $hasSpecialistFlagSubmitted = $request->request->has('counts_as_qualified_specialist_present');
@@ -1142,6 +1147,7 @@ final class StaffController extends AbstractController
             'weekly_hours' => trim($request->request->getString('weekly_hours')),
             'default_distribution_mode' => $defaultDistributionModeValue,
             'default_fixed_weekday_hours' => $defaultFixedWeekdayHours,
+            'default_flexible_pool' => trim($request->request->getString('default_flexible_pool')),
             'annual_leave_days' => trim($request->request->getString('annual_leave_days', '0')),
             'additional_leave_days' => $canManageSensitiveData ? trim($request->request->getString('additional_leave_days', '0')) : '0',
             'carryover_leave_days' => trim($request->request->getString('carryover_leave_days', '0')),
@@ -1183,30 +1189,67 @@ final class StaffController extends AbstractController
     /**
      * @param array<string, mixed> $formValues
      *
-     * @return array{0: DailyDistributionMode, 1: array<int, float>}
+     * @return array{0: DailyDistributionMode, 1: array<int, float>, 2: list<float>}
      */
     private function parseDefaultWeekdayProfile(array $formValues): array
     {
         $rawMode = is_string($formValues['default_distribution_mode'] ?? null)
             ? $formValues['default_distribution_mode']
             : DailyDistributionMode::Even->value;
+        $mode = DailyDistributionMode::tryFrom($rawMode) ?? DailyDistributionMode::Even;
 
-        if ($rawMode !== DailyDistributionMode::CustomFixed->value) {
-            return [DailyDistributionMode::Even, []];
+        if ($mode === DailyDistributionMode::CustomFixed) {
+            $fixedHours = [];
+            $rawFixed = is_array($formValues['default_fixed_weekday_hours'] ?? null)
+                ? $formValues['default_fixed_weekday_hours']
+                : [];
+            for ($d = 1; $d <= 5; ++$d) {
+                $rawVal = is_string($rawFixed[$d] ?? null) ? trim($rawFixed[$d]) : '';
+                if ($rawVal !== '') {
+                    $fixedHours[$d] = $this->parseFloatField($rawVal, sprintf('Individuelles Tagessoll Tag %d', $d));
+                }
+            }
+
+            return [DailyDistributionMode::CustomFixed, $fixedHours, []];
         }
 
-        $fixedHours = [];
-        $rawFixed = is_array($formValues['default_fixed_weekday_hours'] ?? null)
-            ? $formValues['default_fixed_weekday_hours']
-            : [];
-        for ($d = 1; $d <= 5; ++$d) {
-            $rawVal = is_string($rawFixed[$d] ?? null) ? trim($rawFixed[$d]) : '';
-            if ($rawVal !== '') {
-                $fixedHours[$d] = $this->parseFloatField($rawVal, sprintf('Individuelles Tagessoll Tag %d', $d));
+        if ($mode === DailyDistributionMode::CustomFlexiblePool) {
+            $rawPool = is_string($formValues['default_flexible_pool'] ?? null) ? trim($formValues['default_flexible_pool']) : '';
+
+            return [DailyDistributionMode::CustomFlexiblePool, [], $this->parseFlexibleHourPool($rawPool)];
+        }
+
+        return [DailyDistributionMode::Even, [], []];
+    }
+
+    /**
+     * Parses a comma/semicolon/whitespace-separated list of daily hour packages,
+     * supporting both dot decimals ("8, 8, 8, 8, 7.5") and German comma decimals
+     * ("8; 8; 8; 8; 7,5" or "8, 8, 8, 8, 7,5").
+     *
+     * @return list<float>
+     */
+    private function parseFlexibleHourPool(string $rawPool): array
+    {
+        $trimmedPool = trim($rawPool);
+        if ($trimmedPool === '') {
+            return [];
+        }
+
+        $parts = preg_split('/\s*;\s*|\s*,\s+|\s+/', $trimmedPool) ?: [];
+        if (count($parts) === 1 && preg_match('/^\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?){2,}$/', $parts[0])) {
+            $parts = explode(',', $parts[0]);
+        }
+
+        $pool = [];
+        foreach ($parts as $part) {
+            $trimmed = trim($part, " \t\n\r\0\x0B,;");
+            if ($trimmed !== '') {
+                $pool[] = $this->parseFloatField($trimmed, 'Flexibles Tagesstunden-Kontingent');
             }
         }
 
-        return [DailyDistributionMode::CustomFixed, $fixedHours];
+        return $pool;
     }
 
     private function parseOptionalEducationStatus(string $raw): ?EducationStatus
@@ -1251,15 +1294,7 @@ final class StaffController extends AbstractController
             $pool = [];
             if ($mode === DailyDistributionMode::CustomFlexiblePool) {
                 $rawPool = is_string($phase['flexible_pool'] ?? null) ? trim($phase['flexible_pool']) : '';
-                if ($rawPool !== '') {
-                    $parts = preg_split('/[;,\s]+/', $rawPool) ?: [];
-                    foreach ($parts as $part) {
-                        $trimmed = trim($part);
-                        if ($trimmed !== '') {
-                            $pool[] = $this->parseFloatField($trimmed, 'Flexibles Tagesstunden-Kontingent');
-                        }
-                    }
-                }
+                $pool = $this->parseFlexibleHourPool($rawPool);
             }
 
             $phases[] = new ContractPhaseRecord(
