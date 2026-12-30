@@ -7,14 +7,19 @@ namespace App\AbsenceRequests\Application\DecideAbsenceRequest;
 use App\AbsenceRequests\Application\AbsenceRequestsAccessDeniedException;
 use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
 use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
+use App\AbsenceRequests\Application\Port\AbsenceQuotaRuleRepositoryInterface;
 use App\AbsenceRequests\Application\Port\AbsenceRequestRepositoryInterface;
 use App\AbsenceRequests\Application\Port\SickLeaveRecordRepositoryInterface;
 use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
 use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
+use App\AbsenceRequests\Domain\AbsenceQuotaEvaluator;
 use App\AbsenceRequests\Domain\AbsenceRequestStatus;
+use App\AbsenceRequests\Domain\QuotaRuleDefinition;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceQuotaRuleEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
@@ -22,6 +27,7 @@ use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
+use App\Contracts\Security\UserRole;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
@@ -46,6 +52,8 @@ final readonly class DecideAbsenceRequestHandler
         private WorkdayRangeExpander $rangeExpander = new WorkdayRangeExpander(),
         private ?EntityManagerInterface $entityManager = null,
         private ?LoggerInterface $logger = null,
+        private ?AbsenceQuotaRuleRepositoryInterface $quotaRuleRepository = null,
+        private AbsenceQuotaEvaluator $quotaEvaluator = new AbsenceQuotaEvaluator(),
     ) {
     }
 
@@ -73,6 +81,22 @@ final readonly class DecideAbsenceRequestHandler
                 throw new AbsenceRequestsAccessDeniedException($requiresLeadApproval ? 'Antraege der Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber entschieden werden.' : 'Keine Berechtigung zum Genehmigen oder Ablehnen von Antraegen.');
             }
 
+            if (
+                $command->actor->highestRole() === UserRole::Planer
+                && $command->actor->getAllowedAreaIds() !== []
+            ) {
+                $isoYears = $this->rangeExpander->resolveIsoYears($request->getStartDateIso(), $request->getEndDateIso());
+                $snapshotsByYear = $this->workspaceSupport->loadSnapshotsForYears($facility->id, $isoYears);
+                $staff = $this->workspaceSupport->findStaffMember($snapshotsByYear, $request->getStaffId());
+                if ($staff === null) {
+                    $fallbackSnapshots = $this->workspaceSupport->loadSnapshotsForYears($facility->id, [$facility->planningYear]);
+                    $staff = $this->workspaceSupport->findStaffMember($fallbackSnapshots, $request->getStaffId());
+                }
+                if (!$this->accessPolicy->isWithinPlanerAreaScope($command->actor, $staff?->areaId)) {
+                    throw new AbsenceRequestsAccessDeniedException('Kein Zugriff auf Antraege ausserhalb der zugewiesenen Bereiche.');
+                }
+            }
+
             try {
                 if ($command->decision === DecideAbsenceRequestCommand::DECISION_APPROVE) {
                     if ($request->getStatus() !== AbsenceRequestStatus::Pending) {
@@ -80,6 +104,7 @@ final readonly class DecideAbsenceRequestHandler
                     }
 
                     $this->assertNoApprovalOverlaps($facility->id, $request);
+                    $this->assertQuotaAllowsApproval($facility, $request, $command->confirmQuotaOverride);
 
                     $request->approve(
                         decidedByUserId: $command->actor->getActorUserId(),
@@ -288,6 +313,75 @@ final readonly class DecideAbsenceRequestHandler
                     }
                 }
             }
+        }
+    }
+
+    private function assertQuotaAllowsApproval(
+        FacilitySummary $facility,
+        AbsenceRequestEntity $request,
+        bool $confirmQuotaOverride,
+    ): void {
+        if ($request->getType()->isHourly() || $this->quotaRuleRepository === null) {
+            return;
+        }
+
+        $isoYears = $this->rangeExpander->resolveIsoYears($request->getStartDateIso(), $request->getEndDateIso());
+        $snapshotsByYear = $this->workspaceSupport->loadSnapshotsForYears($facility->id, $isoYears);
+        if ($snapshotsByYear === []) {
+            return;
+        }
+
+        $noticesByYearWeek = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);
+        $workdays = $this->rangeExpander->expand($request->getStartDateIso(), $request->getEndDateIso(), $noticesByYearWeek);
+        if ($workdays === []) {
+            return;
+        }
+
+        $staff = $this->workspaceSupport->findStaffMember($snapshotsByYear, $request->getStaffId());
+        if ($staff === null) {
+            $fallbackSnapshots = $this->workspaceSupport->loadSnapshotsForYears($facility->id, [$facility->planningYear]);
+            $staff = $this->workspaceSupport->findStaffMember($fallbackSnapshots, $request->getStaffId());
+        }
+
+        $areaName = null;
+        if ($staff?->areaId !== null) {
+            foreach ($this->facilityDirectory->findAreasByFacilityId($facility->id) as $area) {
+                if ($area->id->equals($staff->areaId)) {
+                    $areaName = $area->name;
+                    break;
+                }
+            }
+        }
+
+        $primarySnapshot = $snapshotsByYear[$facility->planningYear] ?? reset($snapshotsByYear);
+        $effectiveScheduleCatalog = $facility->effectiveScheduleCodeCatalog($primarySnapshot->scheduleCodeTemplates);
+
+        $occupied = $this->workspaceSupport->collectOccupiedAbsences(
+            facilityId: $facility->id,
+            fromDateIso: $request->getStartDateIso(),
+            toDateIso: $request->getEndDateIso(),
+            snapshotsByYear: $snapshotsByYear,
+            facilityDayNoticesByYearWeek: $noticesByYearWeek,
+            effectiveScheduleCodeCatalog: $effectiveScheduleCatalog,
+        );
+
+        $ruleDefinitions = array_map(
+            static fn (AbsenceQuotaRuleEntity $rule): QuotaRuleDefinition => $rule->toDefinition(),
+            $this->quotaRuleRepository->findByFacility($facility->id),
+        );
+
+        $quotaResult = $this->quotaEvaluator->evaluate(
+            requestedWorkdays: $workdays,
+            requesterStaffId: $request->getStaffId(),
+            requesterAreaId: $staff?->areaId,
+            requesterAreaName: $areaName,
+            existingAbsences: $occupied,
+            rules: $ruleDefinitions,
+        );
+
+        if ($quotaResult->hasQuotaConflict && !$confirmQuotaOverride) {
+            $detail = $quotaResult->warningSummary ?? 'Kontingent-Limit ueberschritten.';
+            throw new AbsenceRequestsValidationException(sprintf('Kontingent-Warnung: %s. Bitte bestaetigen Sie "Regel wirklich uebergehen und trotzdem bewilligen", um den Antrag dennoch zu genehmigen.', $detail));
         }
     }
 }

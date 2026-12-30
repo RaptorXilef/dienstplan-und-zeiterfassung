@@ -810,6 +810,26 @@ Alle 11 Befunde der Etappe 4 sowie die 3 Live-Kiosk-Funde sind in Phase 29F umge
 - **Deterministischer Kiosk-Idle-E2E-Test (`tests/E2E/kiosk.spec.ts`):**
   - Ersetzt die starren `49_000`/`1_000` ms `fastForward`-Spruenge durch die serverseitigen Zeitstempel-Attribute `data-idle-expires-at-ms` und `data-idle-server-now-ms` (`remainingMs = expiresAtMs - serverNowMs`; erst `remainingMs - 12_000` -> Dialog versteckt, dann `+2_500` -> Dialog sichtbar), um 1-Sekunden-Rundungs-Flakes dauerhaft auszuschliessen.
 
+### Phase 30E: CSP-sichere Direkt-Entscheidungen im Tagesdetail-Dialog (`annual-calendar.ts`, `absence-requests.css`)
+
+- **Rueckkehrkontext im Template (`templates/absence_requests/_annual_calendar.html.twig`):**
+  - `#annual-calendar-day-dialog` traegt `data-annual-cal-year="{{ cal.year }}"` und `data-annual-cal-area-id="{{ hub.selectedCalendarAreaId ?? '' }}"`. `initAnnualCalendarDialog()` liest beide Werte als `AnnualCalendarReturnContext` aus und bricht laufende `fetch()`-Abrufe per `AbortController.abort()` auch beim `close`-Event des `<dialog>` deterministisch ab.
+- **CSP-sicheres DOM-Rendering ohne `innerHTML` & ohne `window.confirm()` (`assets/absence-requests/annual-calendar.ts`):**
+  - Exportiert `AnnualCalendarQuotaEvaluationPayload`, `AnnualCalendarReturnContext` und den reinen Helfer `formatPendingQuotaStatus()` (`Keine Regelverletzung` / `badge-success-soft` vs. `Regelverletzung` / `badge-danger-soft` samt Konfliktmeldungen).
+  - `isSafeRelativePostUrl()` erzwingt relative Form-Action-URLs (`url.startsWith('/') && !url.startsWith('//')`).
+  - `appendPendingEntryList()` und `createDecisionForm()` erzeugen saemtliche Karten, Badges, `Zeitraum: ...`-Zeilen, Konfliktlisten, Hidden-Inputs (`_token`, `decision`, optional `confirm_quota_override=1`, `return_tab=calendar`, `return_year`, `return_area_id`), Buttons und `<textarea name="decision_reason" maxlength="500">` ausschliesslich per `document.createElement()`, `textContent`, `setAttribute()`, `addEventListener()` und `replaceChildren()` (0 `innerHTML`, 0 `window.confirm()`, 0 Inline-`style=`).
+  - **Inline-Panels mit wechselseitigem Einklappen & `aria-expanded`:**
+    - Bei `hasConflict === false`: direktes `Bewilligen`-POST-Formular ohne `confirm_quota_override`.
+    - Bei `hasConflict === true`: `Bewilligen`-Trigger (`[data-cal-approve-trigger]`) oeffnet `[data-cal-override-panel]` (`"Regel wirklich uebergehen und trotzdem bewilligen?"`, Submit `Trotzdem bewilligen` mit `confirm_quota_override=1`, `Abbrechen`).
+    - `Ablehnen`-Trigger (`[data-cal-reject-trigger]`) oeffnet `[data-cal-reject-panel]` (optionale `Begruendung (optional)`, `Ablehnung bestaetigen`, `Abbrechen`). Oeffnen eines Panels schliesst das jeweils andere und aktualisiert `aria-expanded`.
+    - Bei `canDecide === false`: 0 `<form>`-, 0 `<button>`-, 0 `<input>`-Elemente; lediglich der Hinweis `Entscheidung nur durch berechtigte Freigeber.`
+- **Variante-A-Styling (`assets/styles/absence-requests.css`):**
+  - `.mgmt-cal-day-dialog` auf `width: min(96vw, 42rem)` erweitert.
+  - Neue Klassen `.mgmt-cal-pending-card`, `.mgmt-cal-pending-card-conflict` (`border-left: 3px solid var(--status-danger)`), `.mgmt-cal-pending-range`, `.mgmt-cal-dialog-conflict-box` (`--status-danger-bg` / `--status-danger-border` / `--status-danger-text`), `.mgmt-cal-dialog-conflict-list`, `.mgmt-cal-pending-actions`, `.mgmt-cal-decision-form`, `.mgmt-cal-inline-panel`, `.mgmt-cal-inline-panel-warning` (`--status-warning-bg` / `--status-warning-border` / `--status-warning-text`), `.mgmt-cal-inline-panel-title`, `.mgmt-cal-inline-panel-text` und `.mgmt-cal-readonly-hint` (0 hartcodierte Hex-Farben, 0 `!important`, `min-width: 0`, `overflow-wrap: anywhere` fuer `360px`-Mobilgeraete).
+- **TS-Unit- & E2E-Abdeckung (Phase 30E):**
+  - `tests/Frontend/absence-annual-calendar.test.ts`: prueft konfliktfreies Direkt-`Bewilligen`-Formular inkl. `return_tab=calendar`/`return_year`/`return_area_id` und verstecktem Ablehnen-Panel, Konflikt-Badge inkl. `confirm_quota_override=1` / wechselseitigem Panel-Toggle / `aria-expanded` / XSS-Klartext-Absicherung (`<script>alert(1)</script>`) sowie `canDecide: false` (0 Formulare, 0 Buttons, 0 Inputs, 0 Tokens).
+  - `tests/E2E/calendar-day-dialog.spec.ts`: prueft in `light` und `dark` Mode (per abgefangener `/requests/calendar/day`-JSON-Antwort ohne Veraenderung gemeinsamer E2E-Fixtures) den vollen Zeitraum, den Konflikt-Hinweis, das Override-Panel und das Ablehnen-Panel mittels `@axe-core/playwright` (WCAG 2.1 AA), `360px` ohne horizontalen Overflow auf Dialog und Dokument, `Escape`-Schliessen sowie 0 Konsolen-/CSP-Fehler.
+
 ---
 
 **Zurueck:** [03 - Sicherheit & Verschluesselung](03-sicherheit-authentifizierung-und-verschluesselung.md) | **Weiter:** [05 - Entwicklung, Tests, Migrationen & Deployment](05-entwicklung-tests-migrationen-und-deployment.md)

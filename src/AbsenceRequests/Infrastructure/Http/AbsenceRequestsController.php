@@ -52,6 +52,8 @@ use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\Permission;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
@@ -62,6 +64,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 final class AbsenceRequestsController extends AbstractController
 {
@@ -85,6 +88,7 @@ final class AbsenceRequestsController extends AbstractController
         private readonly RecordDirectAbsenceHandler $recordDirectAbsenceHandler,
         private readonly RespondToAbsenceEntryHandler $respondToAbsenceEntryHandler,
         private readonly BuildAnnualAbsenceCalendarHandler $annualCalendarHandler,
+        private readonly CsrfTokenManagerInterface $csrfTokenManager,
         private readonly ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
     ) {
     }
@@ -269,6 +273,7 @@ final class AbsenceRequestsController extends AbstractController
 
         $decision = trim($request->request->getString('decision'));
         $reason = $request->request->getString('decision_reason');
+        $confirmQuotaOverride = $request->request->getBoolean('confirm_quota_override', false);
 
         try {
             $this->decideAbsenceHandler->handle(new DecideAbsenceRequestCommand(
@@ -277,6 +282,7 @@ final class AbsenceRequestsController extends AbstractController
                 decision: $decision,
                 decisionReason: $reason !== '' ? $reason : null,
                 actor: $actor,
+                confirmQuotaOverride: $confirmQuotaOverride,
             ));
 
             if ($decision === DecideAbsenceRequestCommand::DECISION_APPROVE) {
@@ -290,6 +296,35 @@ final class AbsenceRequestsController extends AbstractController
             throw new NotFoundHttpException($exception->getMessage(), $exception);
         } catch (AbsenceRequestsValidationException $exception) {
             $this->addFlash('error', $exception->getMessage());
+        }
+
+        $returnTab = trim($request->request->getString('return_tab', LoadAbsenceRequestsHubQuery::TAB_APPROVALS));
+        if ($returnTab === LoadAbsenceRequestsHubQuery::TAB_CALENDAR) {
+            $routeParams = [
+                'facilityId' => $parsedFacilityId->toString(),
+                'tab' => LoadAbsenceRequestsHubQuery::TAB_CALENDAR,
+            ];
+
+            $rawReturnYear = trim($request->request->getString('return_year'));
+            if (ctype_digit($rawReturnYear)) {
+                $parsedYear = (int) $rawReturnYear;
+                if ($parsedYear >= WorkspaceSnapshot::MIN_PLANNING_YEAR && $parsedYear <= WorkspaceSnapshot::MAX_PLANNING_YEAR) {
+                    $routeParams['year'] = $parsedYear;
+                }
+            } elseif ($facility !== null) {
+                $routeParams['year'] = $facility->planningYear;
+            }
+
+            $rawReturnAreaId = trim($request->request->getString('return_area_id'));
+            if ($rawReturnAreaId !== '') {
+                try {
+                    $routeParams['areaId'] = AreaId::fromString($rawReturnAreaId)->toString();
+                } catch (\InvalidArgumentException) {
+                    // Ignore invalid area IDs on redirect (strict allowlist).
+                }
+            }
+
+            return $this->redirectToRoute('app_absence_requests_hub', $routeParams);
         }
 
         return $this->redirectToRoute('app_absence_requests_hub', [
@@ -966,6 +1001,25 @@ final class AbsenceRequestsController extends AbstractController
             throw new NotFoundHttpException($exception->getMessage(), $exception);
         } catch (AbsenceRequestsValidationException $exception) {
             throw new BadRequestHttpException($exception->getMessage(), $exception);
+        }
+
+        if (isset($payload['entries']) && is_array($payload['entries'])) {
+            foreach ($payload['entries'] as &$entry) {
+                if (
+                    is_array($entry)
+                    && ($entry['isPending'] ?? false) === true
+                    && ($entry['canDecide'] ?? false) === true
+                    && is_string($entry['requestId'] ?? null)
+                    && $entry['requestId'] !== ''
+                ) {
+                    $entry['csrfToken'] = $this->csrfTokenManager
+                        ->getToken('absence_request_decide_'.$entry['requestId'])
+                        ->getValue();
+                } elseif (is_array($entry)) {
+                    $entry['csrfToken'] = null;
+                }
+            }
+            unset($entry);
         }
 
         $response = new JsonResponse($payload);

@@ -29,12 +29,14 @@ use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
+use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffSecondmentLookupInterface;
 use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
 
 final readonly class BuildAnnualAbsenceCalendarHandler
 {
@@ -165,7 +167,7 @@ final readonly class BuildAnnualAbsenceCalendarHandler
         )));
         $snapshotsByYear = $this->workspaceSupport->loadSnapshotsForYears($facilityId, $isoYears);
 
-        $projection = $this->computeProjection(
+        $dayBundle = $this->computeProjectionWithContext(
             facility: $facility,
             actor: $actor,
             year: $year,
@@ -179,12 +181,30 @@ final readonly class BuildAnnualAbsenceCalendarHandler
             toDateIso: $dateIso,
         );
 
+        $projection = $dayBundle['projection'];
         $day = $projection->daysByDateIso[$dateIso] ?? null;
         if ($day === null) {
             throw new AbsenceRequestsNotFoundException('Tag wurde im Jahreskalender nicht gefunden.');
         }
 
-        return $this->serializeDayPayload($facilityId, $day, $projection->canViewSensitive);
+        $pendingDecisionsByRequestId = $this->buildPendingDecisionMetadata(
+            facility: $facility,
+            actor: $actor,
+            dateIso: $dateIso,
+            day: $day,
+            requestEntities: $dayBundle['requestEntities'],
+            ruleDefinitions: $dayBundle['ruleDefinitions'],
+            primarySnapshotsByYear: $snapshotsByYear,
+            areasById: $areasById,
+            effectiveScheduleCatalog: $dayBundle['effectiveScheduleCatalog'],
+        );
+
+        return $this->serializeDayPayload(
+            facilityId: $facilityId,
+            day: $day,
+            canViewSensitive: $projection->canViewSensitive,
+            pendingDecisionsByRequestId: $pendingDecisionsByRequestId,
+        );
     }
 
     /**
@@ -205,6 +225,46 @@ final readonly class BuildAnnualAbsenceCalendarHandler
         string $fromDateIso,
         string $toDateIso,
     ): AnnualCalendarProjection {
+        return $this->computeProjectionWithContext(
+            facility: $facility,
+            actor: $actor,
+            year: $year,
+            selectedAreaId: $selectedAreaId,
+            allowedAreaIds: $allowedAreaIds,
+            snapshotsByYear: $snapshotsByYear,
+            areasById: $areasById,
+            fromDate: $fromDate,
+            toDate: $toDate,
+            fromDateIso: $fromDateIso,
+            toDateIso: $toDateIso,
+        )['projection'];
+    }
+
+    /**
+     * @param list<AreaId>                  $allowedAreaIds
+     * @param array<int, WorkspaceSnapshot> $snapshotsByYear
+     * @param array<string, string>         $areasById
+     *
+     * @return array{
+     *     projection: AnnualCalendarProjection,
+     *     requestEntities: list<AbsenceRequestEntity>,
+     *     ruleDefinitions: list<QuotaRuleDefinition>,
+     *     effectiveScheduleCatalog: ScheduleCodeCatalog,
+     * }
+     */
+    private function computeProjectionWithContext(
+        FacilitySummary $facility,
+        AuthenticatedActorInterface $actor,
+        int $year,
+        ?AreaId $selectedAreaId,
+        array $allowedAreaIds,
+        array $snapshotsByYear,
+        array $areasById,
+        \DateTimeImmutable $fromDate,
+        \DateTimeImmutable $toDate,
+        string $fromDateIso,
+        string $toDateIso,
+    ): array {
         $canViewSensitive = $actor->hasEffectivePermission(Permission::ScheduleViewSensitive);
         $noticesByYearWeek = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);
 
@@ -268,7 +328,7 @@ final readonly class BuildAnnualAbsenceCalendarHandler
         $primarySnapshot = $snapshotsByYear[$year] ?? $snapshotsByYear[$facility->planningYear] ?? reset($snapshotsByYear) ?: null;
         $effectiveScheduleCatalog = $facility->effectiveScheduleCodeCatalog($primarySnapshot->scheduleCodeTemplates ?? []);
 
-        return $this->quotaEvaluator->buildManagementAnnualCalendar(
+        $projection = $this->quotaEvaluator->buildManagementAnnualCalendar(
             year: $year,
             selectedAreaId: $selectedAreaId,
             allowedAreaIds: $allowedAreaIds,
@@ -283,6 +343,250 @@ final readonly class BuildAnnualAbsenceCalendarHandler
             todayIso: $this->clock->today()->format('Y-m-d'),
             effectiveScheduleCodeCatalog: $effectiveScheduleCatalog,
         );
+
+        return [
+            'projection' => $projection,
+            'requestEntities' => $requestEntities,
+            'ruleDefinitions' => $ruleDefinitions,
+            'effectiveScheduleCatalog' => $effectiveScheduleCatalog,
+        ];
+    }
+
+    /**
+     * Computes decision permissions, full date ranges, and live 3-tier quota checks across ALL
+     * request workdays in O(1) batched DB queries for pending entries visible on the clicked day.
+     *
+     * @param list<AbsenceRequestEntity>    $requestEntities
+     * @param list<QuotaRuleDefinition>     $ruleDefinitions
+     * @param array<int, WorkspaceSnapshot> $primarySnapshotsByYear
+     * @param array<string, string>         $areasById
+     *
+     * @return array<string, array{
+     *     startDateIso: string,
+     *     endDateIso: string,
+     *     dateRangeLabel: string,
+     *     canDecide: bool,
+     *     decideUrl: ?string,
+     *     quotaEvaluation: array{
+     *         hasConflict: bool,
+     *         conflictSummary: ?string,
+     *         conflicts: list<array{
+     *             dateIso: string,
+     *             dateGerman: string,
+     *             tier: string,
+     *             ruleName: string,
+     *             scopeLabel: string,
+     *             currentCount: int,
+     *             maxAllowed: int,
+     *             message: string,
+     *         }>,
+     *     },
+     * }>
+     */
+    private function buildPendingDecisionMetadata(
+        FacilitySummary $facility,
+        AuthenticatedActorInterface $actor,
+        string $dateIso,
+        AnnualCalendarDay $day,
+        array $requestEntities,
+        array $ruleDefinitions,
+        array $primarySnapshotsByYear,
+        array $areasById,
+        ScheduleCodeCatalog $effectiveScheduleCatalog,
+    ): array {
+        /** @var array<string, AbsenceRequestEntity> $pendingEntitiesById */
+        $pendingEntitiesById = [];
+        foreach ($requestEntities as $req) {
+            if ($req->getStatus() === AbsenceRequestStatus::Pending) {
+                $pendingEntitiesById[$req->getId()] = $req;
+            }
+        }
+
+        /** @var list<AbsenceRequestEntity> $visiblePendingEntities */
+        $visiblePendingEntities = [];
+        foreach ($day->entries as $entry) {
+            if ($entry->isPending && $entry->requestId !== null && isset($pendingEntitiesById[$entry->requestId])) {
+                $visiblePendingEntities[] = $pendingEntitiesById[$entry->requestId];
+            }
+        }
+
+        if ($visiblePendingEntities === []) {
+            return [];
+        }
+
+        $unionStartIso = $dateIso;
+        $unionEndIso = $dateIso;
+        $hasNonHourly = false;
+        foreach ($visiblePendingEntities as $req) {
+            $reqStart = $req->getStartDateIso();
+            $reqEnd = $req->getEndDateIso();
+            if ($reqStart < $unionStartIso) {
+                $unionStartIso = $reqStart;
+            }
+            if ($reqEnd > $unionEndIso) {
+                $unionEndIso = $reqEnd;
+            }
+            if (!$req->getType()->isHourly()) {
+                $hasNonHourly = true;
+            }
+        }
+
+        $unionSnapshotsByYear = $primarySnapshotsByYear;
+        $unionIsoYears = $this->rangeExpander->resolveIsoYears($unionStartIso, $unionEndIso);
+        $missingYears = array_values(array_diff($unionIsoYears, array_keys($unionSnapshotsByYear)));
+        if ($missingYears !== []) {
+            foreach ($this->workspaceSupport->loadSnapshotsForYears($facility->id, $missingYears) as $yr => $snap) {
+                $unionSnapshotsByYear[$yr] = $snap;
+            }
+        }
+
+        /** @var array<string, StaffMemberRecord> $staffById */
+        $staffById = [];
+        foreach ($unionSnapshotsByYear as $snapshot) {
+            foreach ($snapshot->staffMembers as $member) {
+                $memberKey = $member->id->toString();
+                if (!isset($staffById[$memberKey])) {
+                    $staffById[$memberKey] = $member;
+                }
+            }
+        }
+
+        $noticesByYearWeek = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($unionSnapshotsByYear);
+        $occupiedAbsences = $hasNonHourly
+            ? $this->workspaceSupport->collectOccupiedAbsences(
+                facilityId: $facility->id,
+                fromDateIso: $unionStartIso,
+                toDateIso: $unionEndIso,
+                snapshotsByYear: $unionSnapshotsByYear,
+                facilityDayNoticesByYearWeek: $noticesByYearWeek,
+                effectiveScheduleCodeCatalog: $effectiveScheduleCatalog,
+            )
+            : [];
+
+        $metadata = [];
+        foreach ($visiblePendingEntities as $req) {
+            $staff = $staffById[$req->getStaffIdString()] ?? null;
+            $areaId = $staff?->areaId;
+            $areaName = $areaId !== null ? ($areasById[$areaId->toString()] ?? null) : null;
+            $areaDisplay = ($areaName !== null && trim($areaName) !== '') ? trim($areaName) : 'Bereich';
+
+            $canDecide = $this->accessPolicy->canDecideAbsenceRequestForStaff($actor, $facility, $req->getStaffId())
+                && $this->accessPolicy->isWithinPlanerAreaScope($actor, $areaId);
+
+            $startDateIso = $req->getStartDateIso();
+            $endDateIso = $req->getEndDateIso();
+            $startGerman = $req->getStartDate()->format('d.m.Y');
+            $endGerman = $req->getEndDate()->format('d.m.Y');
+            $dateRangeLabel = $startDateIso === $endDateIso
+                ? $startGerman
+                : sprintf('%s - %s', $startGerman, $endGerman);
+
+            if ($req->getType()->isHourly()) {
+                $quotaEvaluation = [
+                    'hasConflict' => false,
+                    'conflictSummary' => null,
+                    'conflicts' => [],
+                ];
+            } else {
+                $workdays = $this->rangeExpander->expand($startDateIso, $endDateIso, $noticesByYearWeek);
+                $result = $this->quotaEvaluator->evaluate(
+                    requestedWorkdays: $workdays,
+                    requesterStaffId: $req->getStaffId(),
+                    requesterAreaId: $areaId,
+                    requesterAreaName: $areaName,
+                    existingAbsences: $occupiedAbsences,
+                    rules: $ruleDefinitions,
+                );
+
+                /** @var list<array{dateIso: string, dateGerman: string, tier: string, ruleName: string, scopeLabel: string, currentCount: int, maxAllowed: int, message: string}> $conflicts */
+                $conflicts = [];
+                foreach ($workdays as $index => $slot) {
+                    $dayEval = $result->days[$index] ?? null;
+                    if ($dayEval === null) {
+                        continue;
+                    }
+
+                    $dateGerman = WorkdayRangeExpander::parseIsoDate($slot->dateIso, 'Datum')->format('d.m.Y');
+
+                    if ($dayEval->isAreaOverQuota && $dayEval->areaMaxAllowed !== null) {
+                        $ruleName = $dayEval->areaRuleName ?? $dayEval->activeRuleName ?? 'Kontingent';
+                        $scopeLabel = $dayEval->isAreaOverride
+                            ? sprintf('Bereich %s (Bereichs-Ausnahme)', $areaDisplay)
+                            : sprintf('Bereich %s', $areaDisplay);
+                        $conflicts[] = [
+                            'dateIso' => $slot->dateIso,
+                            'dateGerman' => $dateGerman,
+                            'tier' => $dayEval->isAreaOverride ? 'area_specific' : 'general_area',
+                            'ruleName' => $ruleName,
+                            'scopeLabel' => $scopeLabel,
+                            'currentCount' => $dayEval->areaCurrentCount,
+                            'maxAllowed' => $dayEval->areaMaxAllowed,
+                            'message' => sprintf(
+                                "Verletzt Regel '%s' am %s - %s (%d/%d belegt)",
+                                $ruleName,
+                                $dateGerman,
+                                $scopeLabel,
+                                $dayEval->areaCurrentCount,
+                                $dayEval->areaMaxAllowed,
+                            ),
+                        ];
+                    }
+
+                    if ($dayEval->isFacilityOverQuota && $dayEval->facilityMaxAllowed !== null) {
+                        $ruleName = $dayEval->facilityRuleName ?? $dayEval->activeRuleName ?? 'Haus-Limit';
+                        $conflicts[] = [
+                            'dateIso' => $slot->dateIso,
+                            'dateGerman' => $dateGerman,
+                            'tier' => 'global_facility',
+                            'ruleName' => $ruleName,
+                            'scopeLabel' => 'Haus gesamt',
+                            'currentCount' => $dayEval->facilityCurrentCount,
+                            'maxAllowed' => $dayEval->facilityMaxAllowed,
+                            'message' => sprintf(
+                                "Verletzt Regel '%s' am %s - Haus gesamt (%d/%d belegt)",
+                                $ruleName,
+                                $dateGerman,
+                                $dayEval->facilityCurrentCount,
+                                $dayEval->facilityMaxAllowed,
+                            ),
+                        ];
+                    }
+                }
+
+                $conflictSummary = null;
+                if ($conflicts !== []) {
+                    $messages = array_column($conflicts, 'message');
+                    if (count($messages) <= 2) {
+                        $conflictSummary = implode(' | ', $messages);
+                    } else {
+                        $conflictSummary = sprintf(
+                            '%s (+ %d weitere Verstoesse)',
+                            implode(' | ', array_slice($messages, 0, 2)),
+                            count($messages) - 2,
+                        );
+                    }
+                }
+
+                $quotaEvaluation = [
+                    'hasConflict' => $conflicts !== [],
+                    'conflictSummary' => $conflictSummary,
+                    'conflicts' => $conflicts,
+                ];
+            }
+
+            $metadata[$req->getId()] = [
+                'startDateIso' => $startDateIso,
+                'endDateIso' => $endDateIso,
+                'dateRangeLabel' => $dateRangeLabel,
+                'canDecide' => $canDecide,
+                'decideUrl' => $canDecide
+                    ? sprintf('/facilities/%s/requests/%s/decide', $facility->id->toString(), $req->getId())
+                    : null,
+                'quotaEvaluation' => $quotaEvaluation,
+            ];
+        }
+
+        return $metadata;
     }
 
     /**
@@ -344,10 +648,36 @@ final readonly class BuildAnnualAbsenceCalendarHandler
     }
 
     /**
+     * @param array<string, array{
+     *     startDateIso: string,
+     *     endDateIso: string,
+     *     dateRangeLabel: string,
+     *     canDecide: bool,
+     *     decideUrl: ?string,
+     *     quotaEvaluation: array{
+     *         hasConflict: bool,
+     *         conflictSummary: ?string,
+     *         conflicts: list<array{
+     *             dateIso: string,
+     *             dateGerman: string,
+     *             tier: string,
+     *             ruleName: string,
+     *             scopeLabel: string,
+     *             currentCount: int,
+     *             maxAllowed: int,
+     *             message: string,
+     *         }>,
+     *     },
+     * }> $pendingDecisionsByRequestId
+     *
      * @return array<string, mixed>
      */
-    private function serializeDayPayload(FacilityId $facilityId, AnnualCalendarDay $day, bool $canViewSensitive): array
-    {
+    private function serializeDayPayload(
+        FacilityId $facilityId,
+        AnnualCalendarDay $day,
+        bool $canViewSensitive,
+        array $pendingDecisionsByRequestId = [],
+    ): array {
         $ruleStatusPayload = null;
         if ($day->ruleStatus !== null) {
             $ruleStatusPayload = [
@@ -370,19 +700,33 @@ final readonly class BuildAnnualAbsenceCalendarHandler
         }
 
         $entriesPayload = array_map(
-            static fn (AnnualCalendarAbsenceEntry $entry): array => [
-                'staffDisplayName' => $entry->staffDisplayName,
-                'areaName' => $entry->areaName,
-                'category' => $entry->category,
-                'typeLabel' => $entry->typeLabel,
-                'shortCode' => $entry->shortCode,
-                'isPending' => $entry->isPending,
-                'isSick' => $canViewSensitive && $entry->isSick,
-                'recordedByManagement' => $entry->recordedByManagement,
-                'confirmationStatus' => $entry->confirmationStatus,
-                'confirmationLabel' => $entry->confirmationLabel,
-                'hourlyWindow' => $entry->hourlyWindow,
-            ],
+            static function (AnnualCalendarAbsenceEntry $entry) use ($canViewSensitive, $pendingDecisionsByRequestId): array {
+                $pendingMeta = ($entry->isPending && $entry->requestId !== null)
+                    ? ($pendingDecisionsByRequestId[$entry->requestId] ?? null)
+                    : null;
+
+                return [
+                    'staffDisplayName' => $entry->staffDisplayName,
+                    'areaName' => $entry->areaName,
+                    'category' => $entry->category,
+                    'typeLabel' => $entry->typeLabel,
+                    'shortCode' => $entry->shortCode,
+                    'isPending' => $entry->isPending,
+                    'isSick' => $canViewSensitive && $entry->isSick,
+                    'recordedByManagement' => $entry->recordedByManagement,
+                    'confirmationStatus' => $entry->confirmationStatus,
+                    'confirmationLabel' => $entry->confirmationLabel,
+                    'hourlyWindow' => $entry->hourlyWindow,
+                    'requestId' => $entry->isPending ? $entry->requestId : null,
+                    'startDateIso' => $pendingMeta['startDateIso'] ?? null,
+                    'endDateIso' => $pendingMeta['endDateIso'] ?? null,
+                    'dateRangeLabel' => $pendingMeta['dateRangeLabel'] ?? null,
+                    'canDecide' => $pendingMeta['canDecide'] ?? false,
+                    'decideUrl' => $pendingMeta['decideUrl'] ?? null,
+                    'csrfToken' => null,
+                    'quotaEvaluation' => $pendingMeta['quotaEvaluation'] ?? null,
+                ];
+            },
             $day->entries,
         );
 

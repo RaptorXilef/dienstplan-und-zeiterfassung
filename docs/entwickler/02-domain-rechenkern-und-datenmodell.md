@@ -510,4 +510,19 @@ Phase 30B erweitert den Slice `AbsenceRequests` um zwei zentrale Workflows samt 
 
 ---
 
+## 12. Phase 30E: Direkt-Entscheidungen im Tagesdetail-Dialog & Gesamtzeitraum-Kontingentpruefung
+
+- **O(1)-Gesamtzeitraum-Bewertung fuer offene Antraege in `GET /facilities/{facilityId}/requests/calendar/day` (`BuildAnnualAbsenceCalendarHandler`):**
+  - `loadDayPayload()` nutzt `computeProjectionWithContext()` (teilt sich vorgeladene `requestEntities`, `ruleDefinitions` und `effectiveScheduleCatalog`) und delegiert sichtbare offene Eintraege an `buildPendingDecisionMetadata()`.
+  - Bestimmt einmalig das Vereinigungsintervall `[unionStartIso .. unionEndIso]` ueber alle sichtbaren offenen Antraege des angeklickten Tages, laedt nur eventuell fehlende ISO-Jahres-Snapshots nach und ruft `WorkspaceAbsenceSupport::collectOccupiedAbsences()` genau **einmal** gebuendelt auf (O(1)-Query-Budget unabhaengig von der Anzahl offener Antraege am Tag; bei ausschliesslich stundenweisen Antraegen `0` Zusatz-Lookups).
+  - Bewertet jeden nicht-stundenweisen Antrag per `AbsenceQuotaEvaluator::evaluate()` ueber **alle** seine Werktage (`startDateIso .. endDateIso`), liefert `dateRangeLabel` (`TT.MM.JJJJ` bzw. `TT.MM.JJJJ - TT.MM.JJJJ`) sowie `quotaEvaluation` (`hasConflict`, `conflictSummary`, `conflicts[]` mit `tier` in `area_specific`/`general_area`/`global_facility`, `ruleName`, `scopeLabel`, `currentCount`, `maxAllowed`, `message`). Stundenweise Antraege (`isHourly()`) liefern `hasConflict: false` ohne Konflikte.
+  - **Fail-Closed-Berechtigung & CSRF-Token:** `canDecide` prueft kombiniert `AbsenceRequestsAccessPolicy::canDecideAbsenceRequestForStaff()` (inkl. Leitungs-Freigabekette) und `isWithinPlanerAreaScope()`. Nur bei `isPending && canDecide` werden `decideUrl` (`/facilities/{facilityId}/requests/{requestId}/decide`) und in `AbsenceRequestsController` das antragsbezogene CSRF-Token (`absence_request_decide_<requestId>`) ausgeliefert; andernfalls bleiben beide `null`.
+- **Wiederverwendung von `DecideAbsenceRequestHandler` & Redirect-Allowlist (`DecideAbsenceRequestCommand`, `DecideAbsenceRequestHandler`, `AbsenceRequestsController`):**
+  - `DecideAbsenceRequestCommand` erweitert die Signatur abwaertskompatibel um `public bool $confirmQuotaOverride = false`.
+  - `DecideAbsenceRequestHandler::handle()` prueft fuer bereichseingeschraenkte `ROLE_PLANER` zusaetzlich `isWithinPlanerAreaScope()` (Fallback auf `$facility->planningYear`) und ruft vor dem Genehmigen `assertQuotaAllowsApproval()` auf: Bei aktivem Kontingentkonflikt (`hasQuotaConflict`) und `!$confirmQuotaOverride` wird eine `AbsenceRequestsValidationException` mit klarem Hinweis auf die bewusste Uebergehung ausgeloest; stundenweise Antraege bleiben ausgenommen.
+  - `AbsenceRequestsController` uebernimmt `confirm_quota_override` per `getBoolean()` und unterstuetzt `return_tab=calendar` mit strikter Allowlist fuer `return_year` (`MIN_PLANNING_YEAR .. MAX_PLANNING_YEAR`, Fallback `planningYear`) und `return_area_id` (validiert via `AreaId::fromString()`, ungueltige IDs werden verworfen).
+  - Abgesichert durch `tests/Functional/AbsenceRequests/Phase30ECalendarDayDialogDecisionsWorkflowTest.php` (Mehrtages-Stufe-3-Konflikt an anderem Tag als dem angeklickten Datum, Override-Zwang vs. `confirm_quota_override=1`, stundenweiser Antrag konfliktfrei, Ablehnung mit `decision_reason`, `ROLE_PLANER`-Bereichsisolation & `403`, Leitungs-Freigabeketten-Sperre & `403`, `ROLE_MITARBEITER` `403` sowie identischer SQL-Query-Count bei 1 vs. 4 offenen Antraegen).
+
+---
+
 **Zurueck:** [01 - Architektur & Vertical Slices](01-architektur-und-slices.md) | **Weiter:** [03 - Sicherheit, Authentifizierung & Verschluesselung](03-sicherheit-authentifizierung-und-verschluesselung.md)

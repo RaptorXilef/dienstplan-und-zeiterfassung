@@ -18,6 +18,7 @@ final readonly class DecideAbsenceRequestCommand
         public string $decision,
         public ?string $decisionReason,
         public AuthenticatedActorInterface $actor,
+        public bool $confirmQuotaOverride = false,
     ) {
     }
 }

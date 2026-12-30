@@ -16,6 +16,28 @@ export interface AnnualCalendarRuleStatusPayload {
   isFacilityTight: boolean;
 }
 
+interface AnnualCalendarQuotaConflictPayload {
+  dateIso: string;
+  dateGerman: string;
+  tier: 'global_facility' | 'general_area' | 'area_specific' | string;
+  ruleName: string;
+  scopeLabel: string;
+  currentCount: number;
+  maxAllowed: number;
+  message: string;
+}
+
+export interface AnnualCalendarQuotaEvaluationPayload {
+  hasConflict: boolean;
+  conflictSummary: string | null;
+  conflicts: ReadonlyArray<AnnualCalendarQuotaConflictPayload>;
+}
+
+export interface AnnualCalendarReturnContext {
+  year: string;
+  areaId: string;
+}
+
 interface AnnualCalendarEntryPayload {
   staffDisplayName: string;
   areaName: string | null;
@@ -28,6 +50,14 @@ interface AnnualCalendarEntryPayload {
   confirmationStatus: string;
   confirmationLabel: string;
   hourlyWindow: string | null;
+  requestId?: string | null;
+  startDateIso?: string | null;
+  endDateIso?: string | null;
+  dateRangeLabel?: string | null;
+  canDecide?: boolean;
+  decideUrl?: string | null;
+  csrfToken?: string | null;
+  quotaEvaluation?: AnnualCalendarQuotaEvaluationPayload | null;
 }
 
 export interface AnnualCalendarDayPayload {
@@ -141,13 +171,358 @@ export function resolveDirectAbsenceHourlyVisible(typeValue: string): boolean {
   return typeValue === 'overtime_reduction_hourly';
 }
 
+export function formatPendingQuotaStatus(evaluation: AnnualCalendarQuotaEvaluationPayload | null | undefined): {
+  hasConflict: boolean;
+  badgeText: string;
+  badgeClass: string;
+  messages: string[];
+} {
+  if (!evaluation?.hasConflict) {
+    return {
+      hasConflict: false,
+      badgeText: 'Keine Regelverletzung',
+      badgeClass: 'badge badge-success-soft',
+      messages: [],
+    };
+  }
+
+  const messages = evaluation.conflicts.map((conflict) => conflict.message);
+  if (messages.length === 0 && evaluation.conflictSummary) {
+    messages.push(evaluation.conflictSummary);
+  }
+
+  return {
+    hasConflict: true,
+    badgeText: 'Regelverletzung',
+    badgeClass: 'badge badge-danger-soft',
+    messages,
+  };
+}
+
+function isSafeRelativePostUrl(url: string): boolean {
+  return url.startsWith('/') && !url.startsWith('//');
+}
+
 interface MinimalDomNode {
   textContent: string | null;
   className: string;
+  hidden?: boolean | 'until-found';
+  setAttribute?(name: string, value: string): void;
+  addEventListener?(type: string, listener: () => void): void;
 }
 
 interface MinimalDomDocument<TNode extends MinimalDomNode> {
   createElement(tagName: string): TNode;
+}
+
+function setAttr<TNode extends MinimalDomNode>(node: TNode, name: string, value: string): void {
+  if (typeof node.setAttribute === 'function') {
+    node.setAttribute(name, value);
+  }
+}
+
+function onEvent<TNode extends MinimalDomNode>(node: TNode, type: string, listener: () => void): void {
+  if (typeof node.addEventListener === 'function') {
+    node.addEventListener(type, listener);
+  }
+}
+
+function appendHiddenInput<TNode extends MinimalDomNode & { appendChild(node: TNode): unknown }>(
+  doc: MinimalDomDocument<TNode>,
+  form: TNode,
+  name: string,
+  value: string
+): void {
+  const input = doc.createElement('input');
+  setAttr(input, 'type', 'hidden');
+  setAttr(input, 'name', name);
+  setAttr(input, 'value', value);
+  appendChildNode(form, input);
+}
+
+function createDecisionForm<TNode extends MinimalDomNode & { appendChild(node: TNode): unknown }>(
+  doc: MinimalDomDocument<TNode>,
+  actionUrl: string,
+  csrfToken: string,
+  decision: 'approve' | 'reject',
+  returnContext: AnnualCalendarReturnContext,
+  confirmQuotaOverride: boolean
+): TNode {
+  const form = doc.createElement('form');
+  form.className = 'mgmt-cal-decision-form';
+  setAttr(form, 'method', 'post');
+  setAttr(form, 'action', actionUrl);
+
+  appendHiddenInput(doc, form, '_token', csrfToken);
+  appendHiddenInput(doc, form, 'decision', decision);
+  if (confirmQuotaOverride) {
+    appendHiddenInput(doc, form, 'confirm_quota_override', '1');
+  }
+  appendHiddenInput(doc, form, 'return_tab', 'calendar');
+  if (returnContext.year !== '') {
+    appendHiddenInput(doc, form, 'return_year', returnContext.year);
+  }
+  if (returnContext.areaId !== '') {
+    appendHiddenInput(doc, form, 'return_area_id', returnContext.areaId);
+  }
+
+  return form;
+}
+
+function appendPendingEntryList<TNode extends MinimalDomNode & { appendChild(node: TNode): unknown }>(
+  doc: MinimalDomDocument<TNode>,
+  container: TNode,
+  items: ReadonlyArray<AnnualCalendarEntryPayload>,
+  returnContext: AnnualCalendarReturnContext
+): void {
+  const list = doc.createElement('ul');
+  list.className = 'mgmt-cal-dialog-list';
+
+  items.forEach((item, index) => {
+    const quotaStatus = formatPendingQuotaStatus(item.quotaEvaluation);
+
+    const li = doc.createElement('li');
+    li.className = quotaStatus.hasConflict
+      ? 'mgmt-cal-pending-card mgmt-cal-pending-card-conflict'
+      : 'mgmt-cal-pending-card';
+
+    const headerRow = doc.createElement('div');
+    headerRow.className = 'mgmt-cal-dialog-item-main';
+
+    const nameEl = doc.createElement('strong');
+    nameEl.textContent = item.staffDisplayName;
+    appendChildNode(headerRow, nameEl);
+
+    if (item.areaName !== null && item.areaName !== '') {
+      const areaBadge = doc.createElement('span');
+      areaBadge.className = 'badge badge-muted';
+      areaBadge.textContent = item.areaName;
+      appendChildNode(headerRow, areaBadge);
+    }
+
+    const typeBadge = doc.createElement('span');
+    typeBadge.className = 'badge badge-warning';
+    typeBadge.textContent = item.typeLabel;
+    appendChildNode(headerRow, typeBadge);
+
+    if (item.hourlyWindow !== null && item.hourlyWindow !== '') {
+      const timeSpan = doc.createElement('span');
+      timeSpan.className = 'text-muted tabular-nums';
+      timeSpan.textContent = `(${item.hourlyWindow})`;
+      appendChildNode(headerRow, timeSpan);
+    }
+
+    appendChildNode(li, headerRow);
+
+    if (item.dateRangeLabel && item.dateRangeLabel !== '') {
+      const rangeEl = doc.createElement('p');
+      rangeEl.className = 'mgmt-cal-pending-range';
+      rangeEl.textContent = `Zeitraum: ${item.dateRangeLabel}`;
+      appendChildNode(li, rangeEl);
+    }
+
+    if (item.quotaEvaluation) {
+      if (quotaStatus.hasConflict) {
+        const conflictBox = doc.createElement('div');
+        conflictBox.className = 'mgmt-cal-dialog-conflict-box';
+
+        const conflictHeader = doc.createElement('div');
+        const conflictBadge = doc.createElement('span');
+        conflictBadge.className = quotaStatus.badgeClass;
+        conflictBadge.textContent = quotaStatus.badgeText;
+        appendChildNode(conflictHeader, conflictBadge);
+        appendChildNode(conflictBox, conflictHeader);
+
+        const conflictList = doc.createElement('ul');
+        conflictList.className = 'mgmt-cal-dialog-conflict-list';
+        for (const msg of quotaStatus.messages) {
+          const conflictItem = doc.createElement('li');
+          conflictItem.className = 'tabular-nums';
+          conflictItem.textContent = msg;
+          appendChildNode(conflictList, conflictItem);
+        }
+        appendChildNode(conflictBox, conflictList);
+        appendChildNode(li, conflictBox);
+      } else {
+        const okRow = doc.createElement('div');
+        const okBadge = doc.createElement('span');
+        okBadge.className = quotaStatus.badgeClass;
+        okBadge.textContent = quotaStatus.badgeText;
+        appendChildNode(okRow, okBadge);
+        appendChildNode(li, okRow);
+      }
+    }
+
+    const canSubmitDecision =
+      item.canDecide === true &&
+      typeof item.decideUrl === 'string' &&
+      isSafeRelativePostUrl(item.decideUrl) &&
+      typeof item.csrfToken === 'string' &&
+      item.csrfToken !== '';
+
+    if (canSubmitDecision && item.decideUrl && item.csrfToken) {
+      const actionsRow = doc.createElement('div');
+      actionsRow.className = 'mgmt-cal-pending-actions';
+
+      const rejectPanel = doc.createElement('div');
+      rejectPanel.className = 'mgmt-cal-inline-panel';
+      rejectPanel.hidden = true;
+      setAttr(rejectPanel, 'data-cal-reject-panel', item.requestId ?? String(index));
+
+      let overridePanel: TNode | null = null;
+      let approveTriggerBtn: TNode | null = null;
+
+      const rejectTriggerBtn = doc.createElement('button');
+      rejectTriggerBtn.className = 'btn btn-danger touch-action';
+      rejectTriggerBtn.textContent = 'Ablehnen';
+      setAttr(rejectTriggerBtn, 'type', 'button');
+      setAttr(rejectTriggerBtn, 'aria-expanded', 'false');
+      setAttr(rejectTriggerBtn, 'data-cal-reject-trigger', item.requestId ?? String(index));
+
+      if (quotaStatus.hasConflict) {
+        overridePanel = doc.createElement('div');
+        overridePanel.className = 'mgmt-cal-inline-panel mgmt-cal-inline-panel-warning';
+        overridePanel.hidden = true;
+        setAttr(overridePanel, 'data-cal-override-panel', item.requestId ?? String(index));
+
+        approveTriggerBtn = doc.createElement('button');
+        approveTriggerBtn.className = 'btn btn-primary touch-action';
+        approveTriggerBtn.textContent = 'Bewilligen';
+        setAttr(approveTriggerBtn, 'type', 'button');
+        setAttr(approveTriggerBtn, 'aria-expanded', 'false');
+        setAttr(approveTriggerBtn, 'data-cal-approve-trigger', item.requestId ?? String(index));
+        appendChildNode(actionsRow, approveTriggerBtn);
+
+        const confirmText = doc.createElement('p');
+        confirmText.className = 'mgmt-cal-inline-panel-title';
+        confirmText.textContent = 'Regel wirklich uebergehen und trotzdem bewilligen?';
+        appendChildNode(overridePanel, confirmText);
+
+        if (item.quotaEvaluation?.conflictSummary) {
+          const summaryText = doc.createElement('p');
+          summaryText.className = 'mgmt-cal-inline-panel-text tabular-nums';
+          summaryText.textContent = item.quotaEvaluation.conflictSummary;
+          appendChildNode(overridePanel, summaryText);
+        }
+
+        const overrideForm = createDecisionForm(doc, item.decideUrl, item.csrfToken, 'approve', returnContext, true);
+        const overrideActions = doc.createElement('div');
+        overrideActions.className = 'mgmt-cal-pending-actions';
+
+        const overrideSubmitBtn = doc.createElement('button');
+        overrideSubmitBtn.className = 'btn btn-primary touch-action';
+        overrideSubmitBtn.textContent = 'Trotzdem bewilligen';
+        setAttr(overrideSubmitBtn, 'type', 'submit');
+        appendChildNode(overrideActions, overrideSubmitBtn);
+
+        const overrideCancelBtn = doc.createElement('button');
+        overrideCancelBtn.className = 'btn btn-secondary touch-action';
+        overrideCancelBtn.textContent = 'Abbrechen';
+        setAttr(overrideCancelBtn, 'type', 'button');
+        appendChildNode(overrideActions, overrideCancelBtn);
+
+        appendChildNode(overrideForm, overrideActions);
+        appendChildNode(overridePanel, overrideForm);
+
+        const currentOverridePanel = overridePanel;
+        const currentApproveBtn = approveTriggerBtn;
+        onEvent(currentApproveBtn, 'click', () => {
+          const nextHidden = currentOverridePanel.hidden !== true;
+          currentOverridePanel.hidden = nextHidden;
+          setAttr(currentApproveBtn, 'aria-expanded', nextHidden ? 'false' : 'true');
+          if (!nextHidden) {
+            rejectPanel.hidden = true;
+            setAttr(rejectTriggerBtn, 'aria-expanded', 'false');
+          }
+        });
+        onEvent(overrideCancelBtn, 'click', () => {
+          currentOverridePanel.hidden = true;
+          setAttr(currentApproveBtn, 'aria-expanded', 'false');
+        });
+      } else {
+        const directApproveForm = createDecisionForm(
+          doc,
+          item.decideUrl,
+          item.csrfToken,
+          'approve',
+          returnContext,
+          false
+        );
+        const directApproveBtn = doc.createElement('button');
+        directApproveBtn.className = 'btn btn-primary touch-action';
+        directApproveBtn.textContent = 'Bewilligen';
+        setAttr(directApproveBtn, 'type', 'submit');
+        appendChildNode(directApproveForm, directApproveBtn);
+        appendChildNode(actionsRow, directApproveForm);
+      }
+
+      appendChildNode(actionsRow, rejectTriggerBtn);
+      appendChildNode(li, actionsRow);
+
+      if (overridePanel !== null) {
+        appendChildNode(li, overridePanel);
+      }
+
+      const rejectForm = createDecisionForm(doc, item.decideUrl, item.csrfToken, 'reject', returnContext, false);
+      const reasonId = `cal-reject-reason-${item.requestId ?? String(index)}`;
+
+      const reasonLabel = doc.createElement('label');
+      reasonLabel.className = 'mgmt-cal-inline-panel-title';
+      reasonLabel.textContent = 'Begruendung (optional)';
+      setAttr(reasonLabel, 'for', reasonId);
+      appendChildNode(rejectForm, reasonLabel);
+
+      const reasonTextarea = doc.createElement('textarea');
+      setAttr(reasonTextarea, 'id', reasonId);
+      setAttr(reasonTextarea, 'name', 'decision_reason');
+      setAttr(reasonTextarea, 'rows', '2');
+      setAttr(reasonTextarea, 'maxlength', '500');
+      setAttr(reasonTextarea, 'placeholder', 'Optionale Begruendung...');
+      appendChildNode(rejectForm, reasonTextarea);
+
+      const rejectActions = doc.createElement('div');
+      rejectActions.className = 'mgmt-cal-pending-actions';
+
+      const rejectSubmitBtn = doc.createElement('button');
+      rejectSubmitBtn.className = 'btn btn-danger touch-action';
+      rejectSubmitBtn.textContent = 'Ablehnung bestaetigen';
+      setAttr(rejectSubmitBtn, 'type', 'submit');
+      appendChildNode(rejectActions, rejectSubmitBtn);
+
+      const rejectCancelBtn = doc.createElement('button');
+      rejectCancelBtn.className = 'btn btn-secondary touch-action';
+      rejectCancelBtn.textContent = 'Abbrechen';
+      setAttr(rejectCancelBtn, 'type', 'button');
+      appendChildNode(rejectActions, rejectCancelBtn);
+
+      appendChildNode(rejectForm, rejectActions);
+      appendChildNode(rejectPanel, rejectForm);
+      appendChildNode(li, rejectPanel);
+
+      onEvent(rejectTriggerBtn, 'click', () => {
+        const nextHidden = rejectPanel.hidden !== true;
+        rejectPanel.hidden = nextHidden;
+        setAttr(rejectTriggerBtn, 'aria-expanded', nextHidden ? 'false' : 'true');
+        if (!nextHidden && overridePanel !== null && approveTriggerBtn !== null) {
+          overridePanel.hidden = true;
+          setAttr(approveTriggerBtn, 'aria-expanded', 'false');
+        }
+      });
+      onEvent(rejectCancelBtn, 'click', () => {
+        rejectPanel.hidden = true;
+        setAttr(rejectTriggerBtn, 'aria-expanded', 'false');
+      });
+    } else if (item.canDecide === false) {
+      const readonlyHint = doc.createElement('p');
+      readonlyHint.className = 'text-muted mgmt-cal-readonly-hint';
+      readonlyHint.textContent = 'Entscheidung nur durch berechtigte Freigeber.';
+      appendChildNode(li, readonlyHint);
+    }
+
+    appendChildNode(list, li);
+  });
+
+  appendChildNode(container, list);
 }
 
 function appendChildNode<TNode extends MinimalDomNode>(
@@ -237,7 +612,8 @@ function appendEntryList<TNode extends MinimalDomNode & { appendChild(node: TNod
 export function renderAnnualCalendarDialogBody<TNode extends MinimalDomNode & { appendChild(node: TNode): unknown }>(
   doc: MinimalDomDocument<TNode>,
   container: TNode & { replaceChildren?: () => void },
-  payload: AnnualCalendarDayPayload
+  payload: AnnualCalendarDayPayload,
+  returnContext: AnnualCalendarReturnContext = { year: '', areaId: '' }
 ): AnnualCalendarDialogSections {
   if (typeof container.replaceChildren === 'function') {
     container.replaceChildren();
@@ -298,7 +674,7 @@ export function renderAnnualCalendarDialogBody<TNode extends MinimalDomNode & { 
 
   if (sections.pendingItems.length > 0) {
     appendSectionHeading(doc, container, `Offene Antraege (${sections.pendingItems.length})`);
-    appendEntryList(doc, container, sections.pendingItems, 'badge-warning');
+    appendPendingEntryList(doc, container, sections.pendingItems, returnContext);
   }
 
   if (sections.approvedItems.length === 0 && sections.sickItems.length === 0 && sections.pendingItems.length === 0) {
@@ -327,6 +703,18 @@ export function initAnnualCalendarDialog(): void {
   }
 
   let activeAbortController: AbortController | null = null;
+
+  dialogEl.addEventListener('close', () => {
+    if (activeAbortController !== null) {
+      activeAbortController.abort();
+      activeAbortController = null;
+    }
+  });
+
+  const returnContext: AnnualCalendarReturnContext = {
+    year: dialogEl.dataset.annualCalYear ?? '',
+    areaId: dialogEl.dataset.annualCalAreaId ?? '',
+  };
 
   const dayButtons = root.querySelectorAll<HTMLButtonElement>('button[data-annual-cal-day]');
   for (const btn of dayButtons) {
@@ -370,7 +758,7 @@ export function initAnnualCalendarDialog(): void {
           return (await response.json()) as AnnualCalendarDayPayload;
         })
         .then((payload) => {
-          const sections = renderAnnualCalendarDialogBody(document, bodyEl, payload);
+          const sections = renderAnnualCalendarDialogBody(document, bodyEl, payload, returnContext);
           titleEl.textContent = sections.title;
           if (approvalsLink) {
             approvalsLink.hidden = !sections.showApprovalsLink;

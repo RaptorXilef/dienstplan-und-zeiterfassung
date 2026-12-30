@@ -1,6 +1,6 @@
 # Phase 30: Praxis-Abnahme Bugfixes, Mitarbeiter-Formular & Leitungs-Jahreskalender (Pre-v1.0.0-rc.1)
 
-**Status:** `[ ]` In Arbeit (30A, 30B, 30C und 30D abgeschlossen, 30E offen)
+**Status:** `[x]` Abgeschlossen (30A, 30B, 30C, 30D und 30E abgeschlossen)
 
 ## Checkliste
 
@@ -8,7 +8,7 @@
 - [x] **30B - Leitungs-Direkteintragung von Abwesenheiten (alle Mitarbeitenden inkl. Vier-Augen-Bestaetigung bei Konto) & 12-Monats-Jahreskalender mit Kontingent-Limit-Abgleich auf der Antragsseite**
 - [x] **30C - Stempeluhr ohne Dienstplan: Wochensoll-/Verteilungs-Fallback inkl. 5./6.-Zusatztag-Ueberstundenlogik & Wochenstand-Anzeige**
 - [x] **30D - Freigabekette entdoppeln & Read-Only-Schutz fuer ROLE_LEITUNG + Abwesenheits-Kontingente sichtbar verlinken & auf alle ganztaegigen Abwesenheitscodes pruefen/erweitern + 3-stufige Kontingent-Hierarchie**
-- [ ] **30E - Direkt-Bewilligung & Ablehnung offener Antraege im Tagesdetail-Dialog des 12-Monats-Jahreskalenders inkl. vollem Zeitraum, Live-Regelpruefung und expliziter Regel-Uebergehung**
+- [x] **30E - Direkt-Bewilligung & Ablehnung offener Antraege im Tagesdetail-Dialog des 12-Monats-Jahreskalenders inkl. vollem Zeitraum, Live-Regelpruefung und expliziter Regel-Uebergehung**
 
 ## Umsetzungsprotokoll (append-only)
 
@@ -47,3 +47,11 @@
   3. **3-stufige Kontingent-Hierarchie (`migrations/Version20270111100000.php`, `QuotaRuleDefinition`, `ResolvedQuotaCaps`, `QuotaDayEvaluation`, `AnnualCalendarRuleStatus`, `AbsenceQuotaRuleEntity`, `DoctrineAbsenceRequestsExportProvider`, `SaveQuotaRuleCommand`, `ManageAbsenceQuotaRuleHandler`, `QuotaRuleItemView`, `LoadAbsenceRequestsHubHandler`, `BuildAnnualAbsenceCalendarHandler`, `AbsenceRequestsController`, `templates/absence_requests/index.html.twig`, `assets/absence-requests/requests-ui.ts`, `assets/absence-requests/annual-calendar.ts`):** Saubere additive Spalten `scope`, `target_area_id`, nullable Caps und Index `idx_absence_quota_facility_scope_area` auf `absence_quota_rules` (Option B, MariaDB/MySQL & SQLite, 100 % `legacy_combined`-kompatibel), deterministische 3-Ebenen-Aufloesung (Stufe 1 Global stets verbindlich), Progressive-Disclosure-Formular mit deaktivierten versteckten Feldern sowie `(Bereichs-Ausnahme)`-Kennzeichnung im Jahreskalender-Tagesdialog.
   4. **E2E-Hygiene (`tests/E2E/kiosk.spec.ts`):** Zeitstempel-relativer `fastForward`-Fix (`expiresAtMs - serverNowMs`) gegen 1-Sekunden-Rundungs-Flakes.
 - **Verifikation:** `Phase30DQuotaHierarchyUnitTest` 4/4 OK, `Phase30DGovernanceAndQuotasWorkflowTest` 2/2 OK, `DoctrineLeadApprovalPolicyTest` 4/4 OK, `AppShellNavigationBuilderTest` 11/11 OK, `Phase29DEngineRulesSwapsUnitTest` 8/8 OK, `LeadApprovalChainWorkflowTest` 5/5 OK, `MigrationsSchemaSyncTest` 1/1 OK, `NPlusOneQueryGuardTest` 12/12 OK, `Phase26BWorkflowTest` 4/4 OK, `Phase27AWorkflowTest` 3/3 OK, `FacilitySubnavConsistencyTest` 3/3 OK, `composer fix-all` OK, `composer check-fast` **17/17 OK**, `composer db-migrate` OK, `composer cache-clear` OK. Offen fuer lokalen Lauf: `composer check-all`, `composer test-mariadb`, `npm run test:e2e`, `composer test-coverage-domain`.
+
+### Phase 30E - Abgeschlossen (2026-12-30)
+
+- **Umfang (0 DB-Migrationen, 100 % CSP-konform & O(1)-gebatcht):**
+  1. **O(1)-Gesamtzeitraum-Kontingentpruefung im Tagesdetail-Endpunkt (`BuildAnnualAbsenceCalendarHandler`, `AbsenceRequestsController`):** `loadDayPayload()` nutzt `computeProjectionWithContext()` und `buildPendingDecisionMetadata()`, laedt belegte Abwesenheiten einmalig ueber das Vereinigungsintervall `[unionStartIso .. unionEndIso]`, bewertet nicht-stundenweise offene Antraege per `AbsenceQuotaEvaluator::evaluate()` gegen alle 3 Kontingent-Ebenen ueber saemtliche Werktage (`dateRangeLabel`, `quotaEvaluation`), prueft `canDecide` fail-closed (`canDecideAbsenceRequestForStaff()` + `isWithinPlanerAreaScope()`) und haengt im Controller nur fuer entscheidbare offene Eintraege das CSRF-Token `absence_request_decide_<requestId>` an.
+  2. **Wiederverwendung von `DecideAbsenceRequestHandler` & Kalender-Redirect (`DecideAbsenceRequestCommand`, `DecideAbsenceRequestHandler`, `AbsenceRequestsController`):** Optionales Flag `confirmQuotaOverride`, zusaetzlicher `ROLE_PLANER`-Bereichsschutz im Handler, serverseitige Konflikt-Durchsetzung via `assertQuotaAllowsApproval()` (Pflicht-Bestaetigung `confirm_quota_override=1` bei Regelverletzung) sowie strikt allowlist-validierter Redirect nach `return_tab=calendar` (`return_year`, `return_area_id`).
+  3. **CSP-sicheres Dialog-UI & Variante-A-Styles (`templates/absence_requests/_annual_calendar.html.twig`, `assets/absence-requests/annual-calendar.ts`, `assets/styles/absence-requests.css`):** `data-annual-cal-year`/`data-annual-cal-area-id` am Dialog, `AbortController`-Abbruch beim `close`-Event, reine DOM-Erzeugung (`createElement`/`textContent`, 0 `innerHTML`, 0 `window.confirm()`, 0 Inline-`style=`), `formatPendingQuotaStatus()`, `isSafeRelativePostUrl()`, direktes `Bewilligen` ohne Konflikt, Inline-Bestaetigungspanel `[data-cal-override-panel]` bei Konflikt, Inline-Ablehnungspanel `[data-cal-reject-panel]` mit optionaler Begruendung, wechselseitiges Einklappen inkl. `aria-expanded`, Read-Only-Hinweis bei `canDecide === false` sowie Variante-A-Karten-/Konflikt-Styles (0 Hex, 0 `!important`).
+- **Tests im Diff:** `tests/Functional/AbsenceRequests/Phase30ECalendarDayDialogDecisionsWorkflowTest.php`, `tests/Frontend/absence-annual-calendar.test.ts`, `tests/E2E/calendar-day-dialog.spec.ts` (Light/Dark WCAG 2.1 AA, `360px` ohne Overflow, 0 Konsolen-/CSP-Fehler).
