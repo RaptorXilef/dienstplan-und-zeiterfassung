@@ -31,7 +31,10 @@ use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\Tests\Support\MutableIdleTimeoutClock;
 use App\Tests\Support\TestDatabaseCleaner;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\Tools\SchemaTool;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -40,6 +43,11 @@ use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
 
 abstract class DatabaseWebTestCase extends WebTestCase
 {
+    /** @var array<string, string> */
+    private static array $sqliteTemplatePaths = [];
+
+    private static ?string $sqliteSchemaHash = null;
+
     protected KernelBrowser $client;
     protected EntityManagerInterface $entityManager;
 
@@ -53,8 +61,7 @@ abstract class DatabaseWebTestCase extends WebTestCase
         $this->entityManager = $entityManager;
 
         $metadata = $this->entityManager->getMetadataFactory()->getAllMetadata();
-        TestDatabaseCleaner::dropAllTables($this->entityManager->getConnection());
-        (new SchemaTool($this->entityManager))->createSchema($metadata);
+        $this->resetDatabase($this->entityManager->getConnection(), $metadata);
 
         $cachePool = static::getContainer()->get('cache.app');
         if ($cachePool instanceof CacheItemPoolInterface) {
@@ -212,5 +219,139 @@ abstract class DatabaseWebTestCase extends WebTestCase
         return $configId !== null
             ? $processor->processConfig($configId)
             : $processor->processGlobal(purge: false);
+    }
+
+    /**
+     * @param list<ClassMetadata<object>> $metadata
+     */
+    private function resetDatabase(Connection $connection, array $metadata): void
+    {
+        if ($connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            $sqliteDbPath = $this->resolveFileBackedSqlitePath($connection);
+            if ($sqliteDbPath !== null) {
+                $this->resetSqliteFromTemplate($connection, $metadata, $sqliteDbPath);
+
+                return;
+            }
+        }
+
+        TestDatabaseCleaner::dropAllTables($connection);
+        (new SchemaTool($this->entityManager))->createSchema($metadata);
+    }
+
+    private function resolveFileBackedSqlitePath(Connection $connection): ?string
+    {
+        $rows = $connection->fetchAllAssociative('PRAGMA database_list');
+        foreach ($rows as $row) {
+            if (($row['name'] ?? null) !== 'main') {
+                continue;
+            }
+
+            $file = $row['file'] ?? null;
+            if (is_string($file) && $file !== '' && $file !== ':memory:') {
+                return $file;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param list<ClassMetadata<object>> $metadata
+     */
+    private function resetSqliteFromTemplate(Connection $connection, array $metadata, string $dbPath): void
+    {
+        $templatePath = self::$sqliteTemplatePaths[$dbPath] ?? null;
+        if ($templatePath === null) {
+            $schemaHash = self::$sqliteSchemaHash ??= $this->computeSchemaHash($metadata);
+            $templatePath = sprintf('%s.%s.template.db', $dbPath, substr($schemaHash, 0, 16));
+            self::$sqliteTemplatePaths[$dbPath] = $templatePath;
+        }
+
+        if (!$this->isUsableFile($templatePath)) {
+            $this->buildSqliteTemplate($connection, $metadata, $dbPath, $templatePath);
+            $this->applySqliteTestPragmas($connection);
+
+            return;
+        }
+
+        $connection->close();
+        $this->removeSqliteSidecarFiles($dbPath);
+
+        if (!copy($templatePath, $dbPath)) {
+            throw new \RuntimeException(sprintf('Could not copy SQLite template "%s" to "%s".', $templatePath, $dbPath));
+        }
+
+        clearstatcache(true, $dbPath);
+        $this->applySqliteTestPragmas($connection);
+    }
+
+    /**
+     * @param list<ClassMetadata<object>> $metadata
+     */
+    private function computeSchemaHash(array $metadata): string
+    {
+        $schemaSql = (new SchemaTool($this->entityManager))->getCreateSchemaSql($metadata);
+
+        return hash('sha256', implode(";\n", $schemaSql));
+    }
+
+    /**
+     * @param list<ClassMetadata<object>> $metadata
+     */
+    private function buildSqliteTemplate(
+        Connection $connection,
+        array $metadata,
+        string $dbPath,
+        string $templatePath,
+    ): void {
+        $connection->executeQuery('PRAGMA journal_mode = DELETE')->free();
+        TestDatabaseCleaner::dropAllTables($connection);
+        (new SchemaTool($this->entityManager))->createSchema($metadata);
+        $connection->close();
+        $this->removeSqliteSidecarFiles($dbPath);
+
+        $tmpTemplatePath = $templatePath.'.'.getmypid().'.tmp';
+        if (!copy($dbPath, $tmpTemplatePath)) {
+            throw new \RuntimeException(sprintf('Could not copy SQLite schema "%s" to temp template "%s".', $dbPath, $tmpTemplatePath));
+        }
+
+        if (!@rename($tmpTemplatePath, $templatePath)) {
+            @unlink($tmpTemplatePath);
+            if (!$this->isUsableFile($templatePath)) {
+                throw new \RuntimeException(sprintf('Could not promote temp SQLite template to "%s".', $templatePath));
+            }
+        }
+
+        clearstatcache(true, $dbPath);
+        clearstatcache(true, $templatePath);
+    }
+
+    private function isUsableFile(string $path): bool
+    {
+        if (!is_file($path)) {
+            return false;
+        }
+
+        $size = filesize($path);
+
+        return $size !== false && $size > 0;
+    }
+
+    private function removeSqliteSidecarFiles(string $dbPath): void
+    {
+        foreach (['-wal', '-shm', '-journal'] as $suffix) {
+            $sidecar = $dbPath.$suffix;
+            if (is_file($sidecar)) {
+                @unlink($sidecar);
+            }
+        }
+    }
+
+    private function applySqliteTestPragmas(Connection $connection): void
+    {
+        $connection->executeStatement('PRAGMA synchronous = OFF');
+        $connection->executeQuery('PRAGMA journal_mode = MEMORY')->free();
+        $connection->executeStatement('PRAGMA temp_store = MEMORY');
     }
 }

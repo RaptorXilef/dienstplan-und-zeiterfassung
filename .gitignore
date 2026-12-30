@@ -32,6 +32,9 @@ npm-debug.log*
 /data/
 *.xlsb
 *.xlsx
+*.zip
+*.7z
+*.rar
 
 # OS & Editor
 .DS_Store
@@ -49,3 +52,4 @@ debug.txt
 projekt-uebersicht.md
 projekt-kontext.md
 https_dienstplan-und-zeiterfassung.local.url
+GEMINI-notiz.md

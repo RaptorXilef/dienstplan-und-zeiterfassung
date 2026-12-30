@@ -29,26 +29,45 @@ if (!is_dir($logDir) && !mkdir($logDir, 0775, true) && !is_dir($logDir)) {
     exit(1);
 }
 
-$command = [
-    PHP_BINARY,
-    '-d', 'pcov.enabled=1',
-    '-d', 'pcov.directory=src',
-];
-if (extension_loaded('xdebug')) {
+$baseEnv = getenv();
+$childEnv = is_array($baseEnv) ? $baseEnv : [];
+$command = [PHP_BINARY];
+$driverLabel = 'PCOV';
+
+if (extension_loaded('pcov')) {
+    if (extension_loaded('xdebug')) {
+        $command[] = '-d';
+        $command[] = 'xdebug.mode=off';
+    }
     $command[] = '-d';
-    $command[] = 'xdebug.mode=off';
+    $command[] = 'pcov.enabled=1';
+    $command[] = '-d';
+    $command[] = 'pcov.directory=src';
+    $childEnv['XDEBUG_MODE'] = 'off';
+} elseif (extension_loaded('xdebug')) {
+    $driverLabel = 'Xdebug fallback';
+    $command[] = '-d';
+    $command[] = 'xdebug.mode=coverage';
+    $childEnv['XDEBUG_MODE'] = 'coverage';
+} else {
+    fwrite(STDERR, "No code coverage driver loaded (requires pcov or xdebug).\n");
+    exit(1);
 }
+
 $command[] = $projectDir.'/bin/phpunit';
 $command[] = 'tests/Unit';
 $command[] = '--coverage-clover='.$cloverPath;
 
-$process = proc_open($command, [STDIN, STDOUT, STDERR], $pipes, $projectDir);
+echo sprintf("Running domain coverage via %s...\n", $driverLabel);
+$startTime = microtime(true);
+$process = proc_open($command, [STDIN, STDOUT, STDERR], $pipes, $projectDir, $childEnv);
 if (!is_resource($process)) {
-    fwrite(STDERR, "Failed to run PHPUnit with PCOV.\n");
+    fwrite(STDERR, sprintf("Failed to run PHPUnit with %s.\n", $driverLabel));
     exit(1);
 }
 
 $exitCode = proc_close($process);
+$elapsedSeconds = microtime(true) - $startTime;
 if ($exitCode !== 0) {
     exit($exitCode);
 }
@@ -151,5 +170,5 @@ if ($overallPercent + 0.0001 < $minCoverage) {
     exit(1);
 }
 
-echo sprintf("\n[OK] Domain coverage %.2f%% meets target >= %.2f%%.\n", $overallPercent, $minCoverage);
+echo sprintf("\n[OK] Domain coverage %.2f%% meets target >= %.2f%% (%.1fs, %s).\n", $overallPercent, $minCoverage, $elapsedSeconds, $driverLabel);
 exit(0);

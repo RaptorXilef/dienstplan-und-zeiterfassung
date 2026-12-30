@@ -46,6 +46,16 @@ $resolveExtensionArgs = static function (array $requiredExtensions): array {
 
 $extArgs = $resolveExtensionArgs(['pdo_sqlite', 'sqlite3', 'intl', 'mbstring', 'openssl', 'gd', 'zip', 'fileinfo']);
 
+$perfArgs = [];
+if (extension_loaded('xdebug')) {
+    $perfArgs[] = '-d';
+    $perfArgs[] = 'xdebug.mode=off';
+}
+if (extension_loaded('Zend OPcache')) {
+    $perfArgs[] = '-d';
+    $perfArgs[] = 'opcache.enable_cli=1';
+}
+
 $dbPath = $projectRoot.'/var/e2e/e2e.sqlite';
 $normalizedDbPath = str_replace('\\', '/', $dbPath);
 $databaseUrl = str_starts_with($normalizedDbPath, '/')
@@ -56,12 +66,13 @@ $baseEnv = getenv();
 $e2eEnv = array_merge(is_array($baseEnv) ? $baseEnv : [], [
     'APP_ENV' => 'test',
     'APP_DEBUG' => '0',
+    'XDEBUG_MODE' => 'off',
     'DATABASE_URL' => $databaseUrl,
     'DOCTRINE_TEST_DBNAME_SUFFIX' => '',
 ]);
 
 // 1. Seed isolated E2E SQLite database and verify public/build/.vite/manifest.json
-$bootstrapCmd = array_merge([PHP_BINARY], $extArgs, [$projectRoot.'/scripts/e2e-bootstrap.php']);
+$bootstrapCmd = array_merge([PHP_BINARY], $perfArgs, $extArgs, [$projectRoot.'/scripts/e2e-bootstrap.php']);
 $bootstrapProc = proc_open($bootstrapCmd, [STDIN, STDOUT, STDERR], $bootstrapPipes, $projectRoot, $e2eEnv);
 if (!is_resource($bootstrapProc)) {
     fwrite(STDERR, "[E2E ERROR] Konnte scripts/e2e-bootstrap.php nicht starten.\n");
@@ -76,6 +87,7 @@ if ($bootstrapExit !== 0) {
 // 2. Start isolated PHP built-in server on 127.0.0.1:8089 with custom router
 $serverCmd = array_merge(
     [PHP_BINARY, '-d', 'variables_order=EGPCS'],
+    $perfArgs,
     $extArgs,
     [
         '-S',

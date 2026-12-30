@@ -22,9 +22,44 @@ if (in_array('--help', $args, true)) {
 
 $runFrontend = !$onlyBackend;
 $runBackend = !$onlyFrontend;
-$paratestProcesses = $ciMode ? 4 : 8;
 
-$php = escapeshellarg(PHP_BINARY);
+$resolveParatestProcesses = static function (bool $isCiMode): int {
+    $override = getenv('PARATEST_PROCESSES');
+    if (is_string($override)) {
+        $trimmed = trim($override);
+        if ($trimmed !== '' && ctype_digit($trimmed) && (int) $trimmed >= 1) {
+            return (int) $trimmed;
+        }
+    }
+
+    if ($isCiMode) {
+        return 4;
+    }
+
+    $cores = 0;
+    $winCores = getenv('NUMBER_OF_PROCESSORS');
+    if (is_string($winCores) && ctype_digit(trim($winCores))) {
+        $cores = (int) trim($winCores);
+    } elseif (is_readable('/proc/cpuinfo')) {
+        $cpuinfo = @file_get_contents('/proc/cpuinfo');
+        if (is_string($cpuinfo)) {
+            $matches = [];
+            $cores = (int) preg_match_all('/^processor\s*:/m', $cpuinfo, $matches);
+        }
+    }
+
+    if ($cores < 1) {
+        $cores = 8;
+    }
+
+    return min(16, max(4, intdiv($cores, 2)));
+};
+
+$paratestProcesses = $resolveParatestProcesses($ciMode);
+
+$php = extension_loaded('xdebug')
+    ? escapeshellarg(PHP_BINARY).' -d xdebug.mode=off'
+    : escapeshellarg(PHP_BINARY);
 
 $emitLine = static function (string $line): void {
     echo $line."\n";
@@ -284,7 +319,14 @@ if (is_dir($logDir) || @mkdir($logDir, 0775, true)) {
     $logLines = ['Check-Lauf: '.date('c').' ('.sprintf('%.1fs', $totalDuration).")\n"];
     foreach ($results as $r) {
         $status = $r['exitCode'] === 0 ? 'OK' : 'FAIL('.$r['exitCode'].')';
-        $logLines[] = "=== [{$status}] {$r['name']} ({$r['cmd']}) ===\n".($r['output'] !== '' ? $r['output'] : '(keine Ausgabe)')."\n";
+        $logLines[] = sprintf(
+            "=== [%s] %s (%.1fs) (%s) ===\n%s\n",
+            $status,
+            $r['name'],
+            $r['duration'],
+            $r['cmd'],
+            $r['output'] !== '' ? $r['output'] : '(keine Ausgabe)',
+        );
     }
     @file_put_contents($logFile, implode("\n", $logLines));
 }

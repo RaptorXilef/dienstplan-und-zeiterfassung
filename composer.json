@@ -179,29 +179,57 @@
     "test-mutation": [
       "Composer\\Config::disableProcessTimeout",
       "@putenv XDEBUG_MODE=off",
-      "@php -d pcov.enabled=1 -d pcov.directory=src vendor/bin/infection --configuration=infection.json5 --threads=8 --min-msi=80 --min-covered-msi=85 --show-mutations=0"
+      "@php -d xdebug.mode=off -d pcov.enabled=1 -d pcov.directory=src vendor/bin/infection --configuration=infection.json5 --threads=12 --min-msi=80 --min-covered-msi=85 --show-mutations=0"
     ],
-    "analyse": "phpstan analyse --memory-limit=1G",
-    "deptrac": "deptrac analyse --config-file=deptrac.yaml",
-    "cs-check": "php-cs-fixer fix --dry-run --diff",
+    "test-mutation-diff": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
+      "@php -d xdebug.mode=off -d pcov.enabled=1 -d pcov.directory=src vendor/bin/infection --configuration=infection.json5 --git-diff-lines --git-diff-base=HEAD --threads=12 --min-msi=80 --min-covered-msi=85 --show-mutations=0"
+    ],
+    "analyse": [
+      "@putenv XDEBUG_MODE=off",
+      "phpstan analyse --memory-limit=1G"
+    ],
+    "deptrac": [
+      "@putenv XDEBUG_MODE=off",
+      "deptrac analyse --config-file=deptrac.yaml"
+    ],
+    "cs-check": [
+      "@putenv XDEBUG_MODE=off",
+      "php-cs-fixer fix --dry-run --diff"
+    ],
     "cs-fix": "php-cs-fixer fix",
     "rector-check": [
       "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
       "rector process --dry-run"
     ],
     "rector-check-nocache": [
       "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
       "rector process --dry-run --clear-cache"
     ],
     "rector-fix": [
       "Composer\\Config::disableProcessTimeout",
       "rector process"
     ],
-    "lint-twig": "php bin/console lint:twig templates --show-deprecations",
-    "twig-cs-check": "twig-cs-fixer lint templates --no-ansi",
+    "lint-twig": [
+      "@putenv XDEBUG_MODE=off",
+      "php bin/console lint:twig templates --show-deprecations"
+    ],
+    "twig-cs-check": [
+      "@putenv XDEBUG_MODE=off",
+      "twig-cs-fixer lint templates --no-ansi"
+    ],
     "twig-cs-fix": "twig-cs-fixer fix templates --no-ansi",
-    "lint-yaml": "php bin/console lint:yaml config deptrac.yaml --parse-tags",
-    "lint-container": "php bin/console lint:container",
+    "lint-yaml": [
+      "@putenv XDEBUG_MODE=off",
+      "php bin/console lint:yaml config deptrac.yaml --parse-tags"
+    ],
+    "lint-container": [
+      "@putenv XDEBUG_MODE=off",
+      "php bin/console lint:container"
+    ],
     "db-migrate": "php bin/console doctrine:migrations:migrate --no-interaction",
     "db-migrate-dry-run": "php bin/console doctrine:migrations:migrate --dry-run --no-interaction",
     "db-migrate-status": "php bin/console doctrine:migrations:status",
