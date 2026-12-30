@@ -124,6 +124,7 @@
       "Composer\\Config::disableProcessTimeout",
       "@php scripts/check-release.php"
     ],
+    "// ---- Vor Schrit 2,5 ----": "",
     "verify-phase": [
       "Composer\\Config::disableProcessTimeout",
       "@php scripts/verify-phase.php"
@@ -145,6 +146,7 @@
       "Composer\\Config::disableProcessTimeout",
       "@php scripts/test-mariadb.php"
     ],
+    "// ---- Vor Schrit 2,5 -----": "",
     "fix": [
       "Composer\\Config::disableProcessTimeout",
       "@php scripts/fix-smart.php"

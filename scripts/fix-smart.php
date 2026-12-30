@@ -434,6 +434,10 @@ if ($noRector) {
 }
 
 // Step 2: PHP-CS-Fixer (immer NACH Rector!)
+$phpCsConfigFlag = is_file($root.'/.php-cs-fixer.php')
+    ? ' --config=.php-cs-fixer.php'
+    : (is_file($root.'/.php-cs-fixer.dist.php') ? ' --config=.php-cs-fixer.dist.php' : '');
+
 if (!is_file($root.'/vendor/bin/php-cs-fixer')) {
     $steps[] = [
         'label' => 'PHP-CS-Fixer',
@@ -443,7 +447,7 @@ if (!is_file($root.'/vendor/bin/php-cs-fixer')) {
 } elseif ($allMode) {
     $steps[] = [
         'label' => 'PHP-CS-Fixer (vollstaendiger Lauf)',
-        'commands' => [$php.' vendor/bin/php-cs-fixer fix --show-progress=none --no-ansi --no-interaction'],
+        'commands' => [$php.' vendor/bin/php-cs-fixer fix'.$phpCsConfigFlag.' --show-progress=none --no-ansi --no-interaction'],
         'skipReason' => null,
     ];
 } elseif ($phpCsFiles === []) {
@@ -455,7 +459,7 @@ if (!is_file($root.'/vendor/bin/php-cs-fixer')) {
 } else {
     $chunks = $chunkFilesForCommand($phpCsFiles);
     $commands = array_map(
-        static fn (array $chunk): string => $php.' vendor/bin/php-cs-fixer fix --path-mode=intersection --show-progress=none --no-ansi --no-interaction -- '.implode(' ', array_map('escapeshellarg', $chunk)),
+        static fn (array $chunk): string => $php.' vendor/bin/php-cs-fixer fix'.$phpCsConfigFlag.' --path-mode=intersection --show-progress=none --no-ansi --no-interaction -- '.implode(' ', array_map('escapeshellarg', $chunk)),
         $chunks,
     );
     $chunkSuffix = count($chunks) > 1 ? sprintf(', %d Chunks', count($chunks)) : '';
