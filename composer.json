@@ -124,6 +124,10 @@
       "Composer\\Config::disableProcessTimeout",
       "@php scripts/check-release.php"
     ],
+    "verify-phase": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/verify-phase.php"
+    ],
     "check-fast": [
       "Composer\\Config::disableProcessTimeout",
       "@php scripts/check-all.php --fast"
