@@ -100,6 +100,10 @@ export function canEraseCell(isLocked: boolean): boolean {
   return !isLocked;
 }
 
+export function isInactiveLockedCell(dataset: { inactiveDay?: string }): boolean {
+  return dataset.inactiveDay === '1';
+}
+
 export interface BulkPinCandidate {
   status: CellPlanningStatus;
   hasShiftContent: boolean;

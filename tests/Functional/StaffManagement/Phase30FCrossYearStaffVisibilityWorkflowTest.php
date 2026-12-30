@@ -25,6 +25,7 @@ use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
 use App\StaffManagement\Application\UpdateStaffMember\UpdateStaffMemberCommand;
 use App\StaffManagement\Application\UpdateStaffMember\UpdateStaffMemberHandler;
 use App\Tests\Functional\DatabaseWebTestCase;
+use Symfony\Component\HttpFoundation\Response;
 
 final class Phase30FCrossYearStaffVisibilityWorkflowTest extends DatabaseWebTestCase
 {
@@ -134,9 +135,97 @@ final class Phase30FCrossYearStaffVisibilityWorkflowTest extends DatabaseWebTest
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('Beta KW53', (string) $this->client->getResponse()->getContent());
 
-        $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/53', $facility->getIdString()));
+        // KW 10/2026 and KW 52/2026 lie strictly before entryDate 2026-12-29 -> Beta must be hidden
+        foreach ([10, 52] as $hiddenWeek) {
+            $hiddenView = $loadWeek->handle(new LoadWeekScheduleQuery(
+                facilityId: $facility->getId(),
+                year: 2026,
+                weekNumber: $hiddenWeek,
+                actor: $leitung,
+            ));
+            self::assertNull(
+                $this->findWeekRowByStaffId($hiddenView->rows, $beta->id),
+                sprintf('Beta KW53 must be hidden in KW %d/2026.', $hiddenWeek),
+            );
+
+            $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/%d', $facility->getIdString(), $hiddenWeek));
+            self::assertResponseIsSuccessful();
+            self::assertStringNotContainsString(
+                'Beta KW53',
+                (string) $this->client->getResponse()->getContent(),
+                sprintf('Beta KW53 HTML row must not render in KW %d/2026.', $hiddenWeek),
+            );
+        }
+
+        // KW 53/2026: Beta visible, Mon 2026-12-28 disabled, Tue 2026-12-29 enabled
+        $crawler = $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/53', $facility->getIdString()));
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Beta KW53');
+
+        $betaIdStr = $beta->id->toString();
+        $day1Cell = $crawler->filter(sprintf('[data-day-cell][data-staff-id="%s"][data-day="1"]', $betaIdStr));
+        self::assertCount(1, $day1Cell);
+        self::assertSame('1', $day1Cell->attr('data-cell-locked'));
+        self::assertSame('1', $day1Cell->attr('data-inactive-day'));
+        foreach (['input[data-field="block1Start"]', 'input[data-field="block1End"]', 'input[data-field="dayNote"]', 'button[data-day-detail-open]'] as $selector) {
+            $control = $day1Cell->filter($selector);
+            self::assertCount(1, $control, sprintf('Missing day 1 control %s.', $selector));
+            self::assertNotNull($control->attr('disabled'), sprintf('Day 1 control %s must be disabled before entryDate.', $selector));
+        }
+
+        $day2Cell = $crawler->filter(sprintf('[data-day-cell][data-staff-id="%s"][data-day="2"]', $betaIdStr));
+        self::assertCount(1, $day2Cell);
+        self::assertSame('0', $day2Cell->attr('data-cell-locked'));
+        self::assertSame('0', $day2Cell->attr('data-inactive-day'));
+        foreach (['input[data-field="block1Start"]', 'input[data-field="block1End"]', 'input[data-field="dayNote"]', 'button[data-day-detail-open]'] as $selector) {
+            $control = $day2Cell->filter($selector);
+            self::assertCount(1, $control, sprintf('Missing day 2 control %s.', $selector));
+            self::assertNull($control->attr('disabled'), sprintf('Day 2 control %s must be enabled from entryDate onward.', $selector));
+        }
+
+        $csrfToken = (string) $crawler->filter('[data-schedule-matrix]')->attr('data-csrf-token');
+        self::assertNotSame('', $csrfToken);
+
+        // Server-side guard: crafted POST on Mon 2026-12-28 (< entryDate) must be rejected (422) and not persisted
+        $this->postScheduleSave($facility->getIdString(), 2026, 53, $csrfToken, [
+            'detailLevel' => 3,
+            'facilityDayNotices' => [],
+            'rows' => [[
+                'staffId' => $betaIdStr,
+                'days' => [
+                    '1' => ['dayOfWeek' => 1, 'block1Start' => '08:00', 'block1End' => '16:00'],
+                ],
+            ]],
+        ]);
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        self::assertStringContainsString('Eintrittsdatum', (string) $this->client->getResponse()->getContent());
+
+        // Same guard for dayNote on pre-entry day
+        $this->postScheduleSave($facility->getIdString(), 2026, 53, $csrfToken, [
+            'detailLevel' => 3,
+            'facilityDayNotices' => [],
+            'rows' => [[
+                'staffId' => $betaIdStr,
+                'days' => [
+                    '1' => ['dayOfWeek' => 1, 'dayNote' => 'Urlaub'],
+                ],
+            ]],
+        ]);
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+
+        // Empty day 1 + valid shift on Tue 2026-12-29 (>= entryDate) succeeds and persists
+        $this->postScheduleSave($facility->getIdString(), 2026, 53, $csrfToken, [
+            'detailLevel' => 3,
+            'facilityDayNotices' => [],
+            'rows' => [[
+                'staffId' => $betaIdStr,
+                'days' => [
+                    '1' => ['dayOfWeek' => 1],
+                    '2' => ['dayOfWeek' => 2, 'block1Start' => '08:00', 'block1End' => '16:00'],
+                ],
+            ]],
+        ]);
+        self::assertResponseIsSuccessful();
 
         $weekView2026 = $loadWeek->handle(new LoadWeekScheduleQuery(
             facilityId: $facility->getId(),
@@ -148,9 +237,99 @@ final class Phase30FCrossYearStaffVisibilityWorkflowTest extends DatabaseWebTest
         self::assertNotNull($betaRowOn2026);
         self::assertTrue($betaRowOn2026->days[1]->isInactiveDay);
         self::assertSame('Vor Eintritt', $betaRowOn2026->days[1]->inactiveReason);
+        self::assertNull($betaRowOn2026->days[1]->block1);
+        self::assertNotNull($betaRowOn2026->days[2]->block1);
+        self::assertSame('08:00', $betaRowOn2026->days[2]->block1->start);
+        self::assertSame('16:00', $betaRowOn2026->days[2]->block1->end);
         for ($d = 2; $d <= 7; ++$d) {
             self::assertFalse($betaRowOn2026->days[$d]->isInactiveDay, sprintf('Day %d must be active after switching back to 2026.', $d));
         }
+
+        // Legacy safety: pre-existing shift on pre-entry day 1 may stay unchanged or be cleared, never modified
+        $snapWithLegacy = $workspaceRepo->load($facility->getId(), 2026);
+        self::assertNotNull($snapWithLegacy);
+        $alphaLegacyRow = new EmployeeWeekRecord(
+            staffId: $alpha->id,
+            days: [2 => new DayEntryRecord(dayOfWeek: 2, block1: new ShiftBlockRecord(8, 0, 16, 0))],
+        );
+        $scopedWriter->saveWeek(
+            facilityId: $facility->getId(),
+            planningYear: 2026,
+            week: new WeekScheduleRecord(
+                weekNumber: 53,
+                facilityDayNotices: [],
+                employeeRows: [
+                    $alphaLegacyRow,
+                    new EmployeeWeekRecord(
+                        staffId: $beta->id,
+                        days: [
+                            1 => new DayEntryRecord(dayOfWeek: 1, block1: new ShiftBlockRecord(8, 0, 16, 0)),
+                            2 => new DayEntryRecord(dayOfWeek: 2, block1: new ShiftBlockRecord(8, 0, 16, 0)),
+                        ],
+                    ),
+                ],
+            ),
+        );
+
+        // Unchanged legacy day 1 + edited day 2 succeeds
+        $this->postScheduleSave($facility->getIdString(), 2026, 53, $csrfToken, [
+            'detailLevel' => 3,
+            'facilityDayNotices' => [],
+            'rows' => [[
+                'staffId' => $betaIdStr,
+                'days' => [
+                    '1' => ['dayOfWeek' => 1, 'block1Start' => '08:00', 'block1End' => '16:00'],
+                    '2' => ['dayOfWeek' => 2, 'block1Start' => '09:00', 'block1End' => '17:00'],
+                ],
+            ]],
+        ]);
+        self::assertResponseIsSuccessful();
+
+        // Modifying legacy day 1 fails with 422
+        $this->postScheduleSave($facility->getIdString(), 2026, 53, $csrfToken, [
+            'detailLevel' => 3,
+            'facilityDayNotices' => [],
+            'rows' => [[
+                'staffId' => $betaIdStr,
+                'days' => [
+                    '1' => ['dayOfWeek' => 1, 'block1Start' => '09:00', 'block1End' => '17:00'],
+                    '2' => ['dayOfWeek' => 2, 'block1Start' => '09:00', 'block1End' => '17:00'],
+                ],
+            ]],
+        ]);
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+
+        // Clearing legacy day 1 succeeds and deletes it from DB
+        $this->postScheduleSave($facility->getIdString(), 2026, 53, $csrfToken, [
+            'detailLevel' => 3,
+            'facilityDayNotices' => [],
+            'rows' => [[
+                'staffId' => $betaIdStr,
+                'days' => [
+                    '1' => ['dayOfWeek' => 1],
+                    '2' => ['dayOfWeek' => 2, 'block1Start' => '09:00', 'block1End' => '17:00'],
+                ],
+            ]],
+        ]);
+        self::assertResponseIsSuccessful();
+
+        /** @var array{ok: bool, schedule: array<string, mixed>} $afterClearJson */
+        $afterClearJson = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertTrue($afterClearJson['ok']);
+
+        /** @var LoadWeekScheduleHandler $freshLoadWeek */
+        $freshLoadWeek = static::getContainer()->get(LoadWeekScheduleHandler::class);
+        $afterClear = $freshLoadWeek->handle(new LoadWeekScheduleQuery(
+            facilityId: $facility->getId(),
+            year: 2026,
+            weekNumber: 53,
+            actor: $leitung,
+        ));
+        $betaAfterClear = $this->findWeekRowByStaffId($afterClear->rows, $beta->id);
+        self::assertNotNull($betaAfterClear);
+        self::assertNull($betaAfterClear->days[1]->block1);
+        self::assertNotNull($betaAfterClear->days[2]->block1);
+        self::assertSame('09:00', $betaAfterClear->days[2]->block1->start);
     }
 
     public function testReverseCrossYearCreateAndRetroactiveEntryDateEdit(): void
@@ -426,6 +605,52 @@ final class Phase30FCrossYearStaffVisibilityWorkflowTest extends DatabaseWebTest
             self::assertSame('Nach Austritt', $midExitRow->days[$d]->inactiveReason);
         }
 
+        // Server-side post-exit guard: day 4 (2026-12-31 > 2026-12-30) rejected with 422; day 3 allowed
+        $this->client->loginUser($leitung);
+        $exitCrawler = $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/53', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        $exitCsrf = (string) $exitCrawler->filter('[data-schedule-matrix]')->attr('data-csrf-token');
+        self::assertNotSame('', $exitCsrf);
+
+        $this->postScheduleSave($facility->getIdString(), 2026, 53, $exitCsrf, [
+            'detailLevel' => 3,
+            'facilityDayNotices' => [],
+            'rows' => [[
+                'staffId' => $midExit->id->toString(),
+                'days' => [
+                    '4' => ['dayOfWeek' => 4, 'block1Start' => '08:00', 'block1End' => '16:00'],
+                ],
+            ]],
+        ]);
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        self::assertStringContainsString('Austrittsdatum', (string) $this->client->getResponse()->getContent());
+
+        $this->postScheduleSave($facility->getIdString(), 2026, 53, $exitCsrf, [
+            'detailLevel' => 3,
+            'facilityDayNotices' => [],
+            'rows' => [[
+                'staffId' => $midExit->id->toString(),
+                'days' => [
+                    '3' => ['dayOfWeek' => 3, 'block1Start' => '08:00', 'block1End' => '16:00'],
+                    '4' => ['dayOfWeek' => 4],
+                ],
+            ]],
+        ]);
+        self::assertResponseIsSuccessful();
+
+        /** @var LoadWeekScheduleHandler $freshLoadWeek2 */
+        $freshLoadWeek2 = static::getContainer()->get(LoadWeekScheduleHandler::class);
+        $week53AfterExitSave = $freshLoadWeek2->handle(new LoadWeekScheduleQuery(
+            facilityId: $facility->getId(),
+            year: 2026,
+            weekNumber: 53,
+            actor: $leitung,
+        ));
+        $midExitRowAfter = $this->findWeekRowByStaffId($week53AfterExitSave->rows, $midExit->id);
+        self::assertNotNull($midExitRowAfter);
+        self::assertNotNull($midExitRowAfter->days[3]->block1);
+        self::assertNull($midExitRowAfter->days[4]->block1);
+
         // Moving dual-year Alpha's exitDate to 2026-12-30 syncs exitDate to 2027 without deleting row
         $updateStaff->handle(new UpdateStaffMemberCommand(
             facilityId: $facility->getId(),
@@ -457,6 +682,22 @@ final class Phase30FCrossYearStaffVisibilityWorkflowTest extends DatabaseWebTest
         }
         self::assertNotNull($alpha2027);
         self::assertSame('2026-12-30', $alpha2027->exitDate);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function postScheduleSave(string $facilityId, int $year, int $week, string $csrfToken, array $payload): void
+    {
+        $this->client->request(
+            'POST',
+            sprintf('/facilities/%s/schedule/%d/%d/save', $facilityId, $year, $week),
+            server: [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_X_CSRF_TOKEN' => $csrfToken,
+            ],
+            content: json_encode($payload, JSON_THROW_ON_ERROR),
+        );
     }
 
     private function switchPlanningYear(FacilityId $facilityId, string $facilityName, int $targetYear): void

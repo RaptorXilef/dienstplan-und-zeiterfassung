@@ -32,6 +32,7 @@ use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\StartPagePreference;
 use App\SharedKernel\Domain\UserId;
 use App\SharedKernel\Domain\WorkLocation;
+use App\ShiftPlanning\Application\View\EmployeeWeekView;
 use App\ShiftPlanning\Application\WeekScheduleCalculatorService;
 use PHPUnit\Framework\TestCase;
 
@@ -267,6 +268,102 @@ final class WeekScheduleCalculatorServiceTest extends TestCase
         self::assertSame('Ruhend', $junePlaner->rows[1]->days[1]->inactiveReason);
     }
 
+    public function testEmploymentIntervalHidesWeeksStrictlyOutsideEntryAndExitDates(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000000021');
+        $areaId = AreaId::fromString('0195b6a0-0000-7000-8000-000000000121');
+        $facility = $this->makeFacility($facilityId, 2026);
+        $areas = [new FacilityAreaSummary($areaId, $facilityId, 'Gruppe A', 0)];
+
+        $entryStaff = $this->makeStaff(
+            id: StaffId::fromString('0195b6a0-0000-7000-8000-000000001121'),
+            name: 'Eintritt KW53',
+            areaId: $areaId,
+            entryDate: '2026-12-29',
+        );
+        $exitStaff = $this->makeStaff(
+            id: StaffId::fromString('0195b6a0-0000-7000-8000-000000001122'),
+            name: 'Austritt KW53',
+            areaId: $areaId,
+            entryDate: '2026-01-01',
+            exitDate: '2026-12-30',
+        );
+        $elternzeitStaff = $this->makeStaff(
+            id: StaffId::fromString('0195b6a0-0000-7000-8000-000000001123'),
+            name: 'Elternzeit Aktiv',
+            areaId: $areaId,
+            entryDate: '2025-01-01',
+            inactivePeriods: [
+                new InactivePeriodRecord(InactivePeriodType::Elternzeit, '2026-01-01', '2026-12-31'),
+            ],
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Test',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: $areas,
+            staffMembers: [$entryStaff, $exitStaff, $elternzeitStaff],
+            weeks: [],
+        );
+        $actor = $this->makeActor(UserRole::Leitung, $facilityId);
+
+        $kw10 = $this->calculator->calculateWeekView(
+            facility: $facility,
+            areas: $areas,
+            snapshot: $snapshot,
+            isoWeek: new IsoWeek(2026, 10),
+            actor: $actor,
+            selectedAreaId: null,
+            requestedDetailLevel: 3,
+            isDirty: false,
+        );
+        $kw10Names = array_map(static fn (EmployeeWeekView $row): string => $row->displayName, $kw10->rows);
+        self::assertNotContains('Eintritt KW53', $kw10Names);
+        self::assertContains('Austritt KW53', $kw10Names);
+        self::assertContains('Elternzeit Aktiv', $kw10Names);
+
+        $kw53 = $this->calculator->calculateWeekView(
+            facility: $facility,
+            areas: $areas,
+            snapshot: $snapshot,
+            isoWeek: new IsoWeek(2026, 53),
+            actor: $actor,
+            selectedAreaId: null,
+            requestedDetailLevel: 3,
+            isDirty: false,
+        );
+        $kw53ByName = [];
+        foreach ($kw53->rows as $row) {
+            $kw53ByName[$row->displayName] = $row;
+        }
+        self::assertArrayHasKey('Eintritt KW53', $kw53ByName);
+        self::assertTrue($kw53ByName['Eintritt KW53']->days[1]->isInactiveDay);
+        self::assertSame('Vor Eintritt', $kw53ByName['Eintritt KW53']->days[1]->inactiveReason);
+        self::assertFalse($kw53ByName['Eintritt KW53']->days[2]->isInactiveDay);
+
+        self::assertArrayHasKey('Austritt KW53', $kw53ByName);
+        self::assertFalse($kw53ByName['Austritt KW53']->days[3]->isInactiveDay);
+        self::assertTrue($kw53ByName['Austritt KW53']->days[4]->isInactiveDay);
+        self::assertSame('Nach Austritt', $kw53ByName['Austritt KW53']->days[4]->inactiveReason);
+
+        $kw01NextYear = $this->calculator->calculateWeekView(
+            facility: $facility,
+            areas: $areas,
+            snapshot: $snapshot,
+            isoWeek: new IsoWeek(2027, 1),
+            actor: $actor,
+            selectedAreaId: null,
+            requestedDetailLevel: 3,
+            isDirty: false,
+        );
+        $kw01Names = array_map(static fn (EmployeeWeekView $row): string => $row->displayName, $kw01NextYear->rows);
+        self::assertContains('Eintritt KW53', $kw01Names);
+        self::assertNotContains('Austritt KW53', $kw01Names);
+    }
+
     private function makeFacility(FacilityId $id, int $planningYear): FacilitySummary
     {
         return new FacilitySummary(
@@ -296,6 +393,8 @@ final class WeekScheduleCalculatorServiceTest extends TestCase
         ?NonFacilityDayRuleRecord $nonFacilityDayRule = null,
         array $inactivePeriods = [],
         int $sortOrder = 0,
+        ?string $entryDate = null,
+        ?string $exitDate = null,
     ): StaffMemberRecord {
         return new StaffMemberRecord(
             id: $id,
@@ -312,6 +411,8 @@ final class WeekScheduleCalculatorServiceTest extends TestCase
             regenerationDays: 0.0,
             sortOrder: $sortOrder,
             isActive: true,
+            entryDate: $entryDate,
+            exitDate: $exitDate,
             birthDate: $birthDate,
             additionalLeaveDays: $additionalLeaveDays,
             contractPhases: $contractPhases,

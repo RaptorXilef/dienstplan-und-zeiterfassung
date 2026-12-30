@@ -58,6 +58,7 @@ import {
   canEraseCell,
   countEditablePinnedCells,
   createInitialPlanningToolState,
+  isInactiveLockedCell,
   nextStatusAfterPinClick,
   type PlanningToolState,
   resetPlanningToolState,
@@ -4771,6 +4772,10 @@ export function initScheduleMatrix(root: HTMLElement): void {
   );
   for (const input of allTimeInputs) {
     attachTimeInputBehaviors(input, allTimeInputs, () => {
+      const cell = input.closest<HTMLElement>('[data-day-cell]');
+      if (cell && isInactiveLockedCell(cell.dataset)) {
+        return;
+      }
       tryApplyAutoDuration(input);
       clearCellAutoFlagOnManualEdit(input);
       const row = input.closest<HTMLTableRowElement>('[data-employee-row]');
@@ -4782,6 +4787,10 @@ export function initScheduleMatrix(root: HTMLElement): void {
       markEditedAndSchedulePreview();
     });
     input.addEventListener('change', () => {
+      const cell = input.closest<HTMLElement>('[data-day-cell]');
+      if (cell && isInactiveLockedCell(cell.dataset)) {
+        return;
+      }
       const normalized = normalizeTimeInput(input.value);
       if (normalized !== input.value) {
         input.value = normalized;
@@ -4797,6 +4806,10 @@ export function initScheduleMatrix(root: HTMLElement): void {
       markEditedAndSchedulePreview();
     });
     input.addEventListener('input', () => {
+      const cell = input.closest<HTMLElement>('[data-day-cell]');
+      if (cell && isInactiveLockedCell(cell.dataset)) {
+        return;
+      }
       clearCellAutoFlagOnManualEdit(input);
       const row = input.closest<HTMLTableRowElement>('[data-employee-row]');
       if (row) {
@@ -4811,6 +4824,10 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const noteInputs = root.querySelectorAll<HTMLInputElement>('[data-field="dayNote"]');
   for (const noteInput of noteInputs) {
     noteInput.addEventListener('input', () => {
+      const cell = noteInput.closest<HTMLElement>('[data-day-cell]');
+      if (cell && isInactiveLockedCell(cell.dataset)) {
+        return;
+      }
       const matched = matchKeywordGroup(noteInput.value, keywordGroups);
       applyNoteTint(noteInput, matched?.key ?? null, matched?.color ?? null);
       clearCellAutoFlagOnManualEdit(noteInput);
@@ -4818,6 +4835,10 @@ export function initScheduleMatrix(root: HTMLElement): void {
       markEditedAndSchedulePreview();
     });
     noteInput.addEventListener('change', () => {
+      const cell = noteInput.closest<HTMLElement>('[data-day-cell]');
+      if (cell && isInactiveLockedCell(cell.dataset)) {
+        return;
+      }
       refreshLivePlanningIntelligence();
       pushUndoSnapshot();
     });
@@ -4835,6 +4856,10 @@ export function initScheduleMatrix(root: HTMLElement): void {
         const cell = trigger.closest<HTMLElement>('[data-day-cell]');
         const row = trigger.closest<HTMLTableRowElement>('[data-employee-row]');
         if (!cell || !row) {
+          return;
+        }
+        if (isInactiveLockedCell(cell.dataset)) {
+          showToast('Gesperrter Tag (Vor Eintritt / Nach Austritt / Ruhend) kann nicht bearbeitet werden.', 'error');
           return;
         }
 

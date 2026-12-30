@@ -5,6 +5,7 @@ import {
   canEraseCell,
   countEditablePinnedCells,
   createInitialPlanningToolState,
+  isInactiveLockedCell,
   nextStatusAfterPinClick,
   resetPlanningToolState,
   resolveBulkPinAction,
@@ -67,6 +68,12 @@ describe('planning-tools pure transitions', () => {
   it('guards eraser against locked cells', () => {
     assert.equal(canEraseCell(false), true);
     assert.equal(canEraseCell(true), false);
+  });
+
+  it('detects inactive locked day cells from data-inactive-day attribute', () => {
+    assert.equal(isInactiveLockedCell({ inactiveDay: '1' }), true);
+    assert.equal(isInactiveLockedCell({ inactiveDay: '0' }), false);
+    assert.equal(isInactiveLockedCell({}), false);
   });
 
   it('resolves bulk pin vs unpin actions across editable cells only', () => {

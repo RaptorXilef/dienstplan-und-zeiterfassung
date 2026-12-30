@@ -415,6 +415,12 @@ final readonly class WeekScheduleCalculatorService
                 continue;
             }
 
+            $isOutsideEmploymentInterval = ($staff->entryDate !== null && $weekToIso < $staff->entryDate)
+                || ($staff->exitDate !== null && $weekFromIso > $staff->exitDate);
+            if ($isOutsideEmploymentInterval && $targetPersistedRow === null && $targetOverrideInput === null) {
+                continue;
+            }
+
             if ($selectedAreaId !== null && ($staff->areaId === null || !$staff->areaId->equals($selectedAreaId))) {
                 continue;
             }

@@ -1628,6 +1628,13 @@
 
   .schedule-cell-inactive {
     background-color: color-mix(in srgb, var(--status-neutral) 10%, var(--surface-card));
+
+    .schedule-time-input:disabled,
+    .schedule-note-input:disabled,
+    .schedule-detail-btn:disabled {
+      cursor: not-allowed;
+      opacity: 0.65;
+    }
   }
 
   .schedule-cell-external {

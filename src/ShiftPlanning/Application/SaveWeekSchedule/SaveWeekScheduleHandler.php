@@ -242,6 +242,15 @@ final readonly class SaveWeekScheduleHandler
                 validAreaIdSet: $validAreaIdSet,
             );
 
+            if (!$isSecondedInRow) {
+                $this->assertNoEntriesOutsideEmploymentRange(
+                    newRecord: $newRecord,
+                    existingRow: $existingRow,
+                    staff: $staff,
+                    allDays: $allDays,
+                );
+            }
+
             if ($newRecord === null) {
                 unset($updatedRowsByStaffId[$staffIdString]);
             } else {
@@ -759,6 +768,142 @@ final readonly class SaveWeekScheduleHandler
             endHour: $blockInput->end->hour,
             endMinute: $blockInput->end->minute,
         );
+    }
+
+    /**
+     * Rejects newly added or modified entries strictly before entryDate or strictly after exitDate.
+     * Empty payloads and clearing or keeping unchanged legacy entries are allowed so planners
+     * are never blocked when cleaning up pre-existing data.
+     *
+     * @param list<\DateTimeImmutable> $allDays
+     */
+    private function assertNoEntriesOutsideEmploymentRange(
+        ?EmployeeWeekRecord $newRecord,
+        ?EmployeeWeekRecord $existingRow,
+        StaffMemberRecord $staff,
+        array $allDays,
+    ): void {
+        if ($staff->entryDate === null && $staff->exitDate === null) {
+            return;
+        }
+
+        for ($day = 1; $day <= 7; ++$day) {
+            $newDay = $newRecord?->days[$day] ?? null;
+            if ($newDay === null) {
+                continue;
+            }
+
+            $dateObj = $allDays[$day - 1];
+            $dateIso = $dateObj->format('Y-m-d');
+            $isBeforeEntry = $staff->entryDate !== null && $dateIso < $staff->entryDate;
+            $isAfterExit = $staff->exitDate !== null && $dateIso > $staff->exitDate;
+            if (!$isBeforeEntry && !$isAfterExit) {
+                continue;
+            }
+
+            $existingDay = $existingRow?->days[$day] ?? null;
+            if ($existingDay !== null && $this->hasIdenticalDayEntryContent($newDay, $existingDay)) {
+                continue;
+            }
+
+            if ($isBeforeEntry) {
+                $entryDateObj = \DateTimeImmutable::createFromFormat('Y-m-d', $staff->entryDate);
+                $entryDateLabel = $entryDateObj !== false ? $entryDateObj->format('d.m.Y') : $staff->entryDate;
+
+                throw new ScheduleInputValidationException(sprintf('%s: Am %s liegt der Tag vor dem Eintrittsdatum (%s) - eine Buchung ist nicht zulaessig.', $staff->displayName, $dateObj->format('d.m.Y'), $entryDateLabel));
+            }
+
+            $exitDateStr = (string) $staff->exitDate;
+            $exitDateObj = \DateTimeImmutable::createFromFormat('Y-m-d', $exitDateStr);
+            $exitDateLabel = $exitDateObj !== false ? $exitDateObj->format('d.m.Y') : $exitDateStr;
+
+            throw new ScheduleInputValidationException(sprintf('%s: Am %s liegt der Tag nach dem Austrittsdatum (%s) - eine Buchung ist nicht zulaessig.', $staff->displayName, $dateObj->format('d.m.Y'), $exitDateLabel));
+        }
+    }
+
+    private function hasIdenticalDayEntryContent(DayEntryRecord $left, DayEntryRecord $right): bool
+    {
+        if (
+            !$this->areShiftBlocksEqual($left->block1, $right->block1)
+            || !$this->areShiftBlocksEqual($left->block2, $right->block2)
+            || !$this->areShiftBlockListsEqual($left->additionalBlocks, $right->additionalBlocks)
+            || !$this->areShiftBlocksEqual($left->actualBlock1, $right->actualBlock1)
+            || !$this->areShiftBlocksEqual($left->actualBlock2, $right->actualBlock2)
+            || !$this->areShiftBlockListsEqual($left->actualAdditionalBlocks, $right->actualAdditionalBlocks)
+            || $left->dayNote !== $right->dayNote
+            || $left->manualBreakCorrectionMinutes !== $right->manualBreakCorrectionMinutes
+            || abs($left->manualOvertimeCorrectionDecimal - $right->manualOvertimeCorrectionDecimal) > 0.0001
+            || $left->manualOvertimeCorrectionMinutes !== $right->manualOvertimeCorrectionMinutes
+            || $left->weeklyHoursOverride !== $right->weeklyHoursOverride
+            || $left->timesheetRemarkOverride !== $right->timesheetRemarkOverride
+            || $left->actualBreakCorrectionMinutes !== $right->actualBreakCorrectionMinutes
+            || $left->actualCorrectionReason !== $right->actualCorrectionReason
+            || $left->isFlextimeDay !== $right->isFlextimeDay
+            || $left->flextimeLabel !== $right->flextimeLabel
+        ) {
+            return false;
+        }
+
+        if (count($left->dayEvents) !== count($right->dayEvents)) {
+            return false;
+        }
+
+        foreach ($left->dayEvents as $idx => $leftEvent) {
+            $rightEvent = $right->dayEvents[$idx];
+            if (
+                $leftEvent->id !== $rightEvent->id
+                || $leftEvent->templateId !== $rightEvent->templateId
+                || $leftEvent->code !== $rightEvent->code
+                || $leftEvent->title !== $rightEvent->title
+                || $leftEvent->startHour !== $rightEvent->startHour
+                || $leftEvent->startMinute !== $rightEvent->startMinute
+                || $leftEvent->endHour !== $rightEvent->endHour
+                || $leftEvent->endMinute !== $rightEvent->endMinute
+                || $leftEvent->countsInGroupCoverage !== $rightEvent->countsInGroupCoverage
+                || $leftEvent->targetAreaId?->toString() !== $rightEvent->targetAreaId?->toString()
+                || $leftEvent->note !== $rightEvent->note
+                || $leftEvent->privateNote !== $rightEvent->privateNote
+                || $leftEvent->enteredByEmployee !== $rightEvent->enteredByEmployee
+            ) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function areShiftBlocksEqual(?ShiftBlockRecord $left, ?ShiftBlockRecord $right): bool
+    {
+        if ($left === null && $right === null) {
+            return true;
+        }
+        if ($left === null || $right === null) {
+            return false;
+        }
+
+        return $left->startHour === $right->startHour
+            && $left->startMinute === $right->startMinute
+            && $left->endHour === $right->endHour
+            && $left->endMinute === $right->endMinute;
+    }
+
+    /**
+     * @param list<ShiftBlockRecord> $left
+     * @param list<ShiftBlockRecord> $right
+     */
+    private function areShiftBlockListsEqual(array $left, array $right): bool
+    {
+        if (count($left) !== count($right)) {
+            return false;
+        }
+
+        foreach ($left as $idx => $leftBlock) {
+            if (!$this->areShiftBlocksEqual($leftBlock, $right[$idx])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
