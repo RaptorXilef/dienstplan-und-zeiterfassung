@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.16.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.15.0...v0.16.0) (2026-12-31)
+
+### 🚀 Features
+
+* **absences:** add direct pending request decisions in annual calendar day dialog ([28e25ac](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/28e25ac0237816441765b960b4fcc56bdcb5a578))
+* **absences:** add lead direct absence recording with four-eyes confirmation and 12-month ... ([bdc372c](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/bdc372cd5eed945212869c1df99eb5b883d2bd42))
+* **ci:** add verify-phase and smart fix runners ([62d50da](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/62d50dadf1a3641d6984a40fe3b0b525f4fa74e3))
+* **ci:** add verify-phase runner and streamline agent quality workflow ([22994b9](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/22994b98357753ad6760e1c991d9bff489b723f1))
+* **governance,absences:** centralize lead approval and add 3-tier quota hierarchy ([45ac68e](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/45ac68ec7bb558537471837796a7e09c9b179910))
+* **time-tracking:** add alert acknowledgments, default presence filter, and lazy-load ... ([178e6d3](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/178e6d31304d0df3dfd1cf6ec231aa19d76e00e2))
+* **time-tracking:** add contractual weekly target fallback, extra-day overtime, and ... ([da3d0a8](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/da3d0a818a8b7cc3bdfc4c5888b66f918c12a3a7))
+
+### 🐛 Bug Fixes
+
+* **concurrency,mail,db:** harden transactions, row locks, mail outbox, caches, ... ([75a48b8](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/75a48b81f209f12bd5a09ad2215978a3956b8098))
+* **domain,ees,concurrency:** resolve pre-1.0 audit findings RB-01..03, H-05, M-01/02/04, L-02 & ... ([068efff](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/068efff9da867842c43ca97488a7198a5496140e))
+* **domain,payroll:** harden ArbZG/JArbSchG math, tracked-time parity, and Phase 29B docs ([71a8668](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/71a8668764fd1986182f8d60462c32e8ca9eacff))
+* **domain,reporting,schedule:** resolve 5 Phase 28C delta-verify findings pre-1.0-rc.1 ([dc6d16b](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/dc6d16b22da34b86ede7aa694ea013f2acb53b1f))
+* **ees,mobility,rollover:** harden EES history, mobility lifecycle and year rollover (Phase 29C) ([d6a4608](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/d6a4608d0a749347b9fd56daf3899fbf5fc0c03b))
+* fix fix-smart.php ([461877b](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/461877b5f9ab344385d21059e8718102c9d328fd))
+* **frontend,kiosk,pdf:** complete Phase 29F stage-4 hardening, live kiosk fixes and Phase 29 docs ([bf49226](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/bf4922695a19407c80e4f0e7f8f11271a6831925))
+* new LICENSE ([c333de6](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/c333de62171d366111aef775745da097447c3379))
+* php scripts ([5e5ee5f](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/5e5ee5f1439f7ee7a7adbca3003012300c1ae041))
+* **schedule,automation,absences:** harden schedule engine, swaps, area publishing, ... ([fc78199](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/fc78199ed38191c1031e1fb8452d12c32d6f4ae2))
+* **schedule:** enforce employment date interval in weekly schedule (30F-Fix) ([39a780d](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/39a780d2da47569013f045e98b0e1dc502444ef6))
+* **security,dsgvo:** harden Art. 9 DSGVO, SSRF, RBAC, re-auth, encryption and rate limits ... ([d03493e](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/d03493e16d359f856c8dc897dfe0649c736af47e))
+* **security,rbac,crypto:** harden field encryption, auth/RBAC boundaries, ... ([939c705](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/939c7054832ecd4c1269ac08aec75119a970b5b2))
+* **security,schedule,perf:** harden kiosk PIN setup, weekly PDF RBAC, planning logic, ... ([b8b24ea](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/b8b24ea0b262d1074f178f62698b93880766fa8b))
+* **staff,reporting,frontend:** resolve Phase 30A bugs, unify staff distribution form and sync docs ([f0d924e](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/f0d924e868e0ae095d007a3cc163d6a353247501))
+* **staff:** sync staff across overlapping planning years and ISO week 53 ([ae9d376](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/ae9d37636f9bb29a6ee04c8ac7375c4610a53a46))
+* **time-tracking:** allow post-midnight checkout for split shifts and >16h yesterday punches ([deb65d2](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/deb65d2c048cf56fc2be20c1168b191aba4845f5))
+* **time-tracking:** guard explicit yesterday checkout against today overlaps and ... ([8006a88](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/8006a88bbfe4ecb4371e8e053ab1820718fecbfa))
+* **ui,a11y:** harden schedule matrix contrast and global WCAG 1.4.11/1.4.3 tokens ([2e23a45](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/2e23a45b1c4cea2c618068f71f46538890fd5292))
+
+### ⚡ Performance
+
+* **scripts:** add live progress streaming, noise filtering, and cache hygiene to QA runners ([1ca292d](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/1ca292dbdb111cd8eb82ac27816440311986e788))
+* **scripts:** harden live streaming, shutdown cleanup, and pcov/xdebug guards ([eb190ac](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/eb190ac3821216c06ed96fe63b20f28534eb1ba6))
+* **tests:** speed up local test and quality-gate runs with SQLite template copy and Xdebug guards ([797a6fa](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/797a6fa6b8e993ad5bd245099e4ae67001a8b3b8))
+
+### 🧪 Tests
+
+* **governance,absences:** align carrier access test, add quotas E2E and sync migration ... ([a5d01d1](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/a5d01d1ca0d279733cca8bb341ed723b0fa6ce82))
+
+### 📚 Dokumentation
+
+* **readme:** add GitHub README with docs index, setup, and license ([ab5e2d0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/ab5e2d066ef363c3773b2206096d73e9b017a03d))
+* **todo:** close stale archive headers and mark kiosk enforcement post-1.0 ([fefb9e5](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/fefb9e50d1341690e531f6cde2c90af67b1fb243))
+
+### 🧹 Chore / Maintenance
+
+* **ci:** allowlist gitleaks test dummies, enable verbose scan, and format nested md in fix-smart ([8f3a171](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/8f3a171dbf8b5cc2d1becd07d874b9ee765bc138))
+* update composer Pakete ([eb56b43](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/eb56b43c394226a83a61e4af336e27604d254f0d))
+
 ## [0.15.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.14.0...v0.15.0) (2026-12-28)
 
 ### 🚀 Features
