@@ -1,6 +1,6 @@
 # Phase 21: Organisations- & Einrichtungs-Logos sowie Funktionsuebersicht (Web, Druck & PDF)
 
-**Status:** `[ ]` Geplant (nach Phase 20)
+**Status:** [x] Abgeschlossen
 **Fokus:** Individuelles Branding durch hochladbare Logos mit Transparenz (Organisation + optional Einrichtung) in Web, Druck und PDFs sowie eine filterbare Funktionsuebersicht auf Einrichtungs-, Regional- und Organisationsebene inkl. optionalem Profilbild, Druck und PDF-Export.
 
 ---

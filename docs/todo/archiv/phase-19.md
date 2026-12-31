@@ -1,6 +1,6 @@
 # Phase 19: Mail-System 2.0, Outbox-Queue, Mandanten-Cronjobs & Double-Opt-In
 
-**Status:** `[ ]` Geplant (nach Phase 17E und Phase 18A/18B)
+**Status:** [x] Abgeschlossen
 **Fokus:** Zuverlaessiger, gedrosselter E-Mail-Versand ohne Provider-Limit-Abbrueche, garantierte 1-aus-3-Absenderaufloesung ohne Doppelversand, optionaler eigener Mail-Cronjob je Organisation/Einrichtung mit Step-Up-Schutz, Double-Opt-In bei Eigen-Aenderung der E-Mail-Adresse sowie zentrale Cronjob- und Spam-Schutz-Dokumentation.
 
 ---

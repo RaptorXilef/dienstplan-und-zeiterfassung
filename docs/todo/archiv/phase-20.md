@@ -1,6 +1,6 @@
 # Phase 20: Flexible Organisations-Begriffe, Regionalleitung, Freigabekette & Personalmobilitaet
 
-**Status:** `[ ]` Geplant (nach Phase 19)
+**Status:** [x] Abgeschlossen
 **Fokus:** Branchenneutrale, frei anpassbare Ebenen-Bezeichnungen pro Organisation, optionale Rollenstufe `Regionalleitung`, vollstaendige Anlage-Hierarchie, gesperrte Organisationswahl bei Einrichtungsanlage, aktivierbare Freigabekette fuer Einrichtungsleitungen sowie Mitarbeiter-Versetzung, befristete Abordnung und Rollen-Aufstieg innerhalb einer Organisation.
 
 ---
