@@ -979,6 +979,30 @@
                                     >
                                 </div>
                             </div>
+
+                            <div class="setting-row" data-time-tracking-dependent>
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-default-team-presence-filter" class="label-with-tip">
+                                            <span>Standard-Filter Team-Stempelzeiten</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'settings-default-team-presence-filter-tip',
+                                                label: 'Standard-Filter Team-Stempelzeiten',
+                                                text: 'Legt fest, mit welchem Filter die Team-Stempelzeiten-Uebersicht standardmaessig geoeffnet wird. Nutzer koennen den Filter in der Uebersicht jederzeit manuell umschalten.',
+                                            }, false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Bestimmt die vorausgewaehlte Ansicht beim Oeffnen von Team-Stempelzeiten ohne expliziten Filter-Parameter.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <select id="settings-default-team-presence-filter" name="default_team_presence_filter">
+                                        <option value="present_only" {% if facility.defaultTeamPresenceFilter != 'all' %}selected{% endif %}>Nur gerade Anwesende (Standard)</option>
+                                        <option value="all" {% if facility.defaultTeamPresenceFilter == 'all' %}selected{% endif %}>Alle</option>
+                                    </select>
+                                </div>
+                            </div>
                         </div>
 
                         <details class="settings-advanced" data-time-tracking-dependent>

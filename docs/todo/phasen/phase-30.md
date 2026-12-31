@@ -1,6 +1,6 @@
 # Phase 30: Praxis-Abnahme Bugfixes, Mitarbeiter-Formular & Leitungs-Jahreskalender (Pre-v1.0.0-rc.1)
 
-**Status:** `[ ]` Offen (30A, 30B, 30C, 30D, 30E und 30F abgeschlossen; 30G offen)
+**Status:** `[x]` Abgeschlossen (30A, 30B, 30C, 30D, 30E, 30F und 30G abgeschlossen)
 
 ## Checkliste
 
@@ -10,7 +10,7 @@
 - [x] **30D - Freigabekette entdoppeln & Read-Only-Schutz fuer ROLE_LEITUNG + Abwesenheits-Kontingente sichtbar verlinken & auf alle ganztaegigen Abwesenheitscodes pruefen/erweitern + 3-stufige Kontingent-Hierarchie**
 - [x] **30E - Direkt-Bewilligung & Ablehnung offener Antraege im Tagesdetail-Dialog des 12-Monats-Jahreskalenders inkl. vollem Zeitraum, Live-Regelpruefung und expliziter Regel-Uebergehung**
 - [x] **30F - Bugfix: Jahresuebergreifende Mitarbeiter-Synchronisation bei Eintritt/Austritt ueber Planungsjahres- und KW-53-Grenzen hinweg**
-- [ ] **30G - Team-Stempelzeiten: Quittierung von Leitungs-Meldungen, konfigurierbarer Standard-Anwesenheitsfilter und Lazy-Load-Anwesenheitsdiagramme mit Deckenlinie, Tages-Soll und Fachkraft-Filter**
+- [x] **30G - Team-Stempelzeiten: Quittierung von Leitungs-Meldungen, konfigurierbarer Standard-Anwesenheitsfilter und Lazy-Load-Anwesenheitsdiagramme mit Deckenlinie, Tages-Soll und Fachkraft-Filter**
 
 ## Umsetzungsprotokoll (append-only)
 
@@ -73,3 +73,11 @@
   2. **UI- & Client-Sperre (`templates/schedule/week.html.twig`, `assets/schedule/planning-tools.ts`, `assets/schedule/schedule-matrix.ts`, `assets/styles/schedule.css`):** `data-inactive-day`-Attribut, `isHardBlockedDay`-`disabled` auf Zeit-/Notiz-Eingaben und Detail-Button (`.schedule-cell-inactive` mit `cursor: not-allowed; opacity: 0.65`) sowie `isInactiveLockedCell()`-Guards in Event-Handlern und Detail-Dialog inkl. Fehlermeldungs-Toast.
   3. **Serverseitiger Guard (`SaveWeekScheduleHandler`):** `assertNoEntriesOutsideEmploymentRange()` lehnt neue oder veraenderte Tageseintraege vor `entryDate` bzw. nach `exitDate` fuer regulaere Zeilen (`!$isSecondedInRow`) mit `ScheduleInputValidationException` ab; leere Payloads sowie unveraenderte oder geleerte Altdaten (`hasIdenticalDayEntryContent()`) bleiben erlaubt.
 - **Tests im Diff:** `tests/Unit/ShiftPlanning/WeekScheduleCalculatorServiceTest.php`, `tests/Functional/StaffManagement/Phase30FCrossYearStaffVisibilityWorkflowTest.php`, `tests/Frontend/planning-tools.test.ts`.
+
+### Phase 30G - Abgeschlossen (2026-12-31)
+
+- **Umfang (1 Multi-Plattform-Migration `migrations/Version20270112100000.php`, 100 % CSP-konform & Variante-A-Tokens):**
+  1. **Schema, Standard-Filter & Quittierungs-Persistenz (`Version20270112100000.php`, `FacilityEntity`, `FacilitySummary`, `UpdateFacilitySettings*`, `FacilityController`, `FacilityDataExporter`, `TimeTrackingAlertAcknowledgmentEntity`, `DoctrineTimeTrackingAlertAcknowledgmentRepository`, `config/services.yaml`):** Neue Spalte `facility.default_team_presence_filter` (`'present_only'` | `'all'`, Standard `'present_only'`, in `templates/facility/settings.html.twig` konfigurierbar und in `facility.json` exportiert) sowie Tabelle `time_tracking_alert_acknowledgments` (`uniq_tt_alert_ack_facility_key`, `idx_tt_alert_ack_facility`, MariaDB/MySQL & SQLite).
+  2. **Deterministische Alert-Quittierung (`ManagementTimeTrackingAlert::buildKey()`, `ManagementAlertEvaluator`, `LoadFacilityTimeTrackingOverviewHandler`, `DoctrineTimeTrackingDashboardProvider`, `TimeTrackingController`, `templates/time_tracking/overview.html.twig`):** SHA-256-Schluessel (`v1|type|staffId|latestTriggerDate|observedValue`), POST-Routen `alerts/acknowledge` & `alerts/reopen` (CSRF `time_tracking_alerts_{facilityId}`, `ROLE_PLANER`-Bereichsschutz), Toggle `Erledigte anzeigen (N)` / `Erledigte ausblenden (N)` (`?show_ack=1`) sowie Ausschluss quittierter Meldungen vom Dashboard-Warnzaehler.
+  3. **Anwesenheitsverlauf-Projektion & Lazy-Load/Unload-SVG-Renderer (`TeamPresenceChartCalculator`, `TeamPresenceChartSeries`, `TeamPresenceQualificationFilter`, `BuildTeamPresenceChartQuery`/`Handler`, `GET /time-tracking/team/presence-chart`, `assets/time-tracking/team-presence-charts.ts`, `assets/app.ts`, `assets/styles/app.css`):** Standardmaessig eingeklappt (`0` Fetch, `0` SVG), laedt beim Aufklappen (`Cache-Control: no-store`), entlaedt beim Zuklappen via `AbortController.abort()` + `replaceChildren()`; vollbreite Haus-/Bereichs-Diagramme (`employedCeiling` inkl. Abwesenheiten, `scheduledTarget` aus `publishedAsWeekRecord()`, 15-Minuten-Ist-Kurve, Filter `all | specialist | non_specialist`, `ROLE_PLANER`-Scope ohne `house`/`unassigned`), reines `createElementNS()`/`textContent` (0 `innerHTML`, 0 Inline-`style=`) und Variante-A-Tokens (0 Hex, 0 `!important`).
+- **Tests im Diff:** `tests/Unit/TimeTracking/Phase30GPresenceChartAndAlertsUnitTest.php`, `tests/Functional/TimeTracking/Phase30GTeamTimeTrackingAlertsAndChartsWorkflowTest.php`, `tests/Frontend/team-presence-charts.test.ts`, `tests/E2E/team-presence-charts.spec.ts` (Light/Dark WCAG 2.1 AA, `360px` ohne Overflow, Lazy-Load & Unload).

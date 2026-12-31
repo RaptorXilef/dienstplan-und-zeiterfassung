@@ -64,6 +64,7 @@ final readonly class UpdateFacilitySettingsCommand
         public bool $updateBuEnabledOverride = false,
         public bool $eesVisibleToFacilityLead = true,
         public bool $updateEesVisibleToFacilityLead = false,
+        public string $defaultTeamPresenceFilter = 'present_only',
     ) {
         $this->type = FacilityType::normalizeCode($type);
     }

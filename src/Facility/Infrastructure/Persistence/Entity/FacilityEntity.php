@@ -53,6 +53,9 @@ class FacilityEntity
     public const int MIN_SPONTANEOUS_OVERTIME_ALERT_MINUTES = 15;
     public const int MAX_SPONTANEOUS_OVERTIME_ALERT_MINUTES = 1200;
     public const int DEFAULT_SPONTANEOUS_OVERTIME_ALERT_MINUTES = 120;
+    public const string TEAM_PRESENCE_FILTER_PRESENT_ONLY = 'present_only';
+    public const string TEAM_PRESENCE_FILTER_ALL = 'all';
+    public const string DEFAULT_TEAM_PRESENCE_FILTER = self::TEAM_PRESENCE_FILTER_PRESENT_ONLY;
     public const string KIOSK_SORT_ALPHABETICAL = 'alphabetical';
     public const string KIOSK_SORT_RECENT = 'recent';
     public const int DEFAULT_KIOSK_PIN_RETENTION_DAYS = 30;
@@ -140,6 +143,9 @@ class FacilityEntity
 
     #[ORM\Column(name: 'spontaneous_overtime_alert_threshold_minutes', type: Types::SMALLINT, options: ['default' => self::DEFAULT_SPONTANEOUS_OVERTIME_ALERT_MINUTES])]
     private int $spontaneousOvertimeAlertThresholdMinutes = self::DEFAULT_SPONTANEOUS_OVERTIME_ALERT_MINUTES;
+
+    #[ORM\Column(name: 'default_team_presence_filter', type: Types::STRING, length: 24, options: ['default' => self::DEFAULT_TEAM_PRESENCE_FILTER])]
+    private string $defaultTeamPresenceFilter = self::DEFAULT_TEAM_PRESENCE_FILTER;
 
     #[ORM\Column(name: 'employees_can_view_team_schedule', type: Types::BOOLEAN, options: ['default' => true])]
     private bool $employeesCanViewTeamSchedule = true;
@@ -603,6 +609,11 @@ class FacilityEntity
         return $this->spontaneousOvertimeAlertThresholdMinutes;
     }
 
+    public function getDefaultTeamPresenceFilter(): string
+    {
+        return $this->defaultTeamPresenceFilter;
+    }
+
     public function employeesCanViewTeamSchedule(): bool
     {
         return $this->employeesCanViewTeamSchedule;
@@ -910,6 +921,7 @@ class FacilityEntity
         bool $updateBuEnabledOverride = false,
         bool $eesVisibleToFacilityLead = true,
         bool $updateEesVisibleToFacilityLead = false,
+        string $defaultTeamPresenceFilter = self::DEFAULT_TEAM_PRESENCE_FILTER,
     ): void {
         $trimmedName = trim($name);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -957,6 +969,10 @@ class FacilityEntity
             throw new \InvalidArgumentException(sprintf('Ungueltige Kiosk-Sortierung "%s".', $kioskCardSortOrder));
         }
 
+        if (!in_array($defaultTeamPresenceFilter, [self::TEAM_PRESENCE_FILTER_PRESENT_ONLY, self::TEAM_PRESENCE_FILTER_ALL], true)) {
+            throw new \InvalidArgumentException(sprintf('Ungueltiger Standard-Filter fuer Team-Stempelzeiten "%s".', $defaultTeamPresenceFilter));
+        }
+
         if ($kioskPinRetentionDays !== null && ($kioskPinRetentionDays < self::MIN_KIOSK_PIN_RETENTION_DAYS || $kioskPinRetentionDays > self::MAX_KIOSK_PIN_RETENTION_DAYS)) {
             throw new \InvalidArgumentException(sprintf('Die Kiosk-Speicherdauer muss zwischen %d und %d Tagen liegen (oder unbegrenzt sein).', self::MIN_KIOSK_PIN_RETENTION_DAYS, self::MAX_KIOSK_PIN_RETENTION_DAYS));
         }
@@ -989,6 +1005,7 @@ class FacilityEntity
         $this->alertWindowDays = $alertWindowDays;
         $this->breakWarningAlertThresholdCount = $breakWarningAlertThresholdCount;
         $this->spontaneousOvertimeAlertThresholdMinutes = $spontaneousOvertimeAlertThresholdMinutes;
+        $this->defaultTeamPresenceFilter = $defaultTeamPresenceFilter;
         $this->employeesCanViewTeamSchedule = $employeesCanViewTeamSchedule;
         $this->employeesCanViewLivePresence = $employeesCanViewLivePresence;
         $this->kioskCardSortOrder = $kioskCardSortOrder;

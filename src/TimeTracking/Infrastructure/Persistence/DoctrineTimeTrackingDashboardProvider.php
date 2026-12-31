@@ -17,8 +17,10 @@ use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\WorkLocation;
+use App\TimeTracking\Application\Port\TimeTrackingAlertAcknowledgmentRepositoryInterface;
 use App\TimeTracking\Domain\ManagementAlertEvaluator;
 use App\TimeTracking\Domain\ManagementAlertRecordInput;
+use App\TimeTracking\Domain\ManagementTimeTrackingAlert;
 use App\TimeTracking\Domain\OvernightShiftPolicy;
 use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\RestPeriodEvaluator;
@@ -36,6 +38,7 @@ final readonly class DoctrineTimeTrackingDashboardProvider implements TimeTracki
         private OvernightShiftPolicy $overnightPolicy = new OvernightShiftPolicy(),
         private RestPeriodEvaluator $restPeriodEvaluator = new RestPeriodEvaluator(),
         private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
+        private ?TimeTrackingAlertAcknowledgmentRepositoryInterface $alertAcknowledgmentRepository = null,
     ) {
     }
 
@@ -184,6 +187,13 @@ final readonly class DoctrineTimeTrackingDashboardProvider implements TimeTracki
                     breakWarningAlertThresholdCount: $facility->breakWarningAlertThresholdCount,
                     spontaneousOvertimeAlertThresholdMinutes: $facility->spontaneousOvertimeAlertThresholdMinutes,
                 );
+                if ($alerts !== [] && $this->alertAcknowledgmentRepository !== null) {
+                    $ackMap = $this->alertAcknowledgmentRepository->findAcknowledgedByFacility($facilityId);
+                    $alerts = array_filter(
+                        $alerts,
+                        static fn (ManagementTimeTrackingAlert $alert): bool => !isset($ackMap[$alert->alertKey]),
+                    );
+                }
                 $activeManagementAlertsCount = count($alerts);
             }
 

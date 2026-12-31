@@ -22,8 +22,9 @@ final readonly class LoadFacilityTimeTrackingOverviewQuery
         public int $year,
         public int $month,
         public ?AreaId $selectedAreaId,
-        public string $statusFilter,
+        public ?string $statusFilter,
         public AuthenticatedActorInterface $actor,
+        public bool $showAcknowledgedAlerts = false,
     ) {
     }
 }

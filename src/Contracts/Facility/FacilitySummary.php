@@ -87,6 +87,7 @@ final readonly class FacilitySummary
         public bool $eesVisibleToFacilityLead = true,
         public array $shiftTimeTemplates = [],
         public array $ruleTemplates = [],
+        public string $defaultTeamPresenceFilter = 'present_only',
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')

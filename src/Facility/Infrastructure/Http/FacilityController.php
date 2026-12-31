@@ -616,6 +616,9 @@ final class FacilityController extends AbstractController
         $spontaneousOvertimeAlertMinutes = $request->request->has('spontaneous_overtime_alert_threshold_minutes')
             ? $request->request->getInt('spontaneous_overtime_alert_threshold_minutes')
             : ($facility?->getSpontaneousOvertimeAlertThresholdMinutes() ?? 120);
+        $defaultTeamPresenceFilter = $request->request->has('default_team_presence_filter')
+            ? trim($request->request->getString('default_team_presence_filter'))
+            : ($facility?->getDefaultTeamPresenceFilter() ?? FacilityEntity::DEFAULT_TEAM_PRESENCE_FILTER);
         $kioskCardSortOrder = $request->request->has('kiosk_card_sort_order')
             ? trim($request->request->getString('kiosk_card_sort_order'))
             : ($facility?->getKioskCardSortOrder() ?? 'alphabetical');
@@ -792,6 +795,7 @@ final class FacilityController extends AbstractController
                 updateBuEnabledOverride: $updateBuEnabledOverride,
                 eesVisibleToFacilityLead: $eesVisibleToFacilityLead,
                 updateEesVisibleToFacilityLead: $updateEesVisibleToFacilityLead,
+                defaultTeamPresenceFilter: $defaultTeamPresenceFilter,
             ));
 
             if ($updateEesVisibleToFacilityLead && $previousEesVisibleToFacilityLead !== $eesVisibleToFacilityLead) {

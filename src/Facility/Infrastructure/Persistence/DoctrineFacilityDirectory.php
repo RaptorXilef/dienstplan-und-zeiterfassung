@@ -300,6 +300,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             eesVisibleToFacilityLead: $facility->isEesVisibleToFacilityLead(),
             shiftTimeTemplates: $facility->getShiftTimeTemplates(),
             ruleTemplates: $facility->getRuleTemplates(),
+            defaultTeamPresenceFilter: $facility->getDefaultTeamPresenceFilter(),
         );
     }
 }

@@ -148,21 +148,29 @@ final readonly class ManagementAlertEvaluator
 
                 if ($restEntries !== []) {
                     usort($restEntries, static fn (array $a, array $b): int => strcmp($b['dateIso'], $a['dateIso']));
+                    $observedCount = count($restEntries);
+                    $latestTriggerDate = $restEntries[0]['dateIso'];
 
                     $alerts[] = new ManagementTimeTrackingAlert(
                         staffId: $bucket['staffId'],
                         staffDisplayName: $bucket['staffDisplayName'],
                         areaName: $bucket['areaName'],
                         type: ManagementAlertType::RestPeriodViolation,
-                        observedValue: count($restEntries),
+                        observedValue: $observedCount,
                         thresholdValue: 1,
                         windowDays: $safeWindowDays,
                         recentEntries: array_slice($restEntries, 0, self::MAX_RECENT_ENTRIES),
                         summaryMessage: sprintf(
                             '%d Ruhezeit-Unterschreitung(en) in den letzten %d Tagen (gesetzlich mind. %d Std.).',
-                            count($restEntries),
+                            $observedCount,
                             $safeWindowDays,
                             $requiredHours,
+                        ),
+                        alertKey: ManagementTimeTrackingAlert::buildKey(
+                            ManagementAlertType::RestPeriodViolation,
+                            $bucket['staffId'],
+                            $latestTriggerDate,
+                            $observedCount,
                         ),
                     );
                 }
@@ -171,6 +179,7 @@ final readonly class ManagementAlertEvaluator
             if ($bucket['breakWarningCount'] >= $safeBreakThreshold) {
                 $entries = $bucket['breakWarningEntries'];
                 usort($entries, static fn (array $a, array $b): int => strcmp($b['dateIso'], $a['dateIso']));
+                $latestTriggerDate = $entries[0]['dateIso'] ?? '';
 
                 $alerts[] = new ManagementTimeTrackingAlert(
                     staffId: $bucket['staffId'],
@@ -187,12 +196,19 @@ final readonly class ManagementAlertEvaluator
                         $safeWindowDays,
                         $safeBreakThreshold,
                     ),
+                    alertKey: ManagementTimeTrackingAlert::buildKey(
+                        ManagementAlertType::BreakWarningFrequency,
+                        $bucket['staffId'],
+                        $latestTriggerDate,
+                        $bucket['breakWarningCount'],
+                    ),
                 );
             }
 
             if ($bucket['spontaneousMinutesTotal'] >= $safeOvertimeThreshold) {
                 $entries = $bucket['spontaneousEntries'];
                 usort($entries, static fn (array $a, array $b): int => strcmp($b['dateIso'], $a['dateIso']));
+                $latestTriggerDate = $entries[0]['dateIso'] ?? '';
 
                 $alerts[] = new ManagementTimeTrackingAlert(
                     staffId: $bucket['staffId'],
@@ -208,6 +224,12 @@ final readonly class ManagementAlertEvaluator
                         $bucket['spontaneousMinutesTotal'],
                         $safeWindowDays,
                         $safeOvertimeThreshold,
+                    ),
+                    alertKey: ManagementTimeTrackingAlert::buildKey(
+                        ManagementAlertType::SpontaneousOvertimeVolume,
+                        $bucket['staffId'],
+                        $latestTriggerDate,
+                        $bucket['spontaneousMinutesTotal'],
                     ),
                 );
             }

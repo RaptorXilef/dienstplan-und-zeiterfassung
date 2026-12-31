@@ -130,7 +130,7 @@ final class Phase27BWorkflowTest extends DatabaseWebTestCase
         $this->loginUserWithMfa($leitung);
         $crawler = $this->client->request(
             'GET',
-            sprintf('/facilities/%s/time-tracking/overview?year=2026&m=4', $facility->getIdString()),
+            sprintf('/facilities/%s/time-tracking/overview?year=2026&m=4&status=all', $facility->getIdString()),
         );
         self::assertResponseIsSuccessful();
 

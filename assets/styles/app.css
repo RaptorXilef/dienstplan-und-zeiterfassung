@@ -1372,8 +1372,44 @@
     }
   }
 
-  .tt-alert-card-break_warning_frequency {
+  .tt-alert-card-break_warning_frequency,
+  .tt-alert-card-rest_period_violation {
     border-color: var(--status-danger-border);
+  }
+
+  .tt-alert-card-acknowledged {
+    border-color: var(--border-subtle);
+    background-color: var(--surface-subtle);
+  }
+
+  .tt-alerts-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .tt-alerts-all-done {
+    margin: 0.6rem 0 0;
+  }
+
+  .tt-alert-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+  }
+
+  .tt-acknowledged-alerts-block {
+    margin-top: 1.1rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .tt-acknowledged-alerts-heading {
+    margin: 0;
+    font-size: 0.95rem;
+    color: var(--text-secondary);
   }
 
   .tt-alert-card-header {
@@ -1390,6 +1426,218 @@
     font-size: 0.84rem;
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
+  }
+
+  .tt-presence-chart-card {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .tt-presence-chart-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+
+    & h2 {
+      margin: 0;
+    }
+
+    & p {
+      margin: 0.2rem 0 0;
+      font-size: 0.88rem;
+    }
+  }
+
+  .tt-presence-chart-toggle {
+    min-height: 2.75rem;
+  }
+
+  .tt-presence-charts-body {
+    margin-top: 1rem;
+    display: grid;
+    gap: 0.9rem;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .tt-presence-chart-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .tt-presence-chart-qual-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .tt-chart-qual-btn {
+    min-height: 2.75rem;
+
+    &.is-active {
+      border-color: var(--accent-primary);
+      background-color: var(--accent-primary);
+      color: var(--text-on-accent);
+    }
+  }
+
+  .tt-presence-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+  }
+
+  .tt-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .tt-legend-swatch {
+    display: inline-block;
+    width: 1.5rem;
+    height: 0;
+    border-top-width: 2px;
+  }
+
+  .tt-legend-actual {
+    border-top: 3px solid var(--accent-primary);
+  }
+
+  .tt-legend-target {
+    border-top: 2px dashed var(--accent-action);
+  }
+
+  .tt-legend-ceiling {
+    border-top: 2px dotted var(--status-warning);
+  }
+
+  .tt-presence-chart-status {
+    margin: 0;
+    font-size: 0.88rem;
+
+    &.is-error {
+      color: var(--status-danger-text);
+    }
+  }
+
+  .tt-presence-chart-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .tt-presence-chart-item {
+    min-width: 0;
+    max-width: 100%;
+    padding: 0.9rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
+    display: grid;
+    gap: 0.65rem;
+  }
+
+  .tt-presence-chart-house {
+    border-color: var(--accent-primary);
+    background-color: var(--surface-card);
+  }
+
+  .tt-presence-chart-item-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .tt-presence-chart-title {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--text-primary);
+  }
+
+  .tt-presence-chart-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .tt-presence-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-width: 100%;
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-card);
+    border: 1px solid var(--border-subtle);
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 2px;
+    }
+  }
+
+  .tt-chart-grid-line {
+    stroke: var(--border-subtle);
+    stroke-width: 1;
+  }
+
+  .tt-chart-axis-line {
+    stroke: var(--border-strong);
+    stroke-width: 1.25;
+  }
+
+  .tt-chart-axis-text {
+    fill: var(--text-muted);
+    font-size: 11px;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tt-chart-actual-area {
+    fill: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+    stroke: none;
+  }
+
+  .tt-chart-actual-line {
+    fill: none;
+    stroke: var(--accent-primary);
+    stroke-width: 2.25;
+    stroke-linejoin: round;
+  }
+
+  .tt-chart-target-line {
+    stroke: var(--accent-action);
+    stroke-width: 2;
+    stroke-dasharray: 6 3;
+  }
+
+  .tt-chart-ceiling-line {
+    stroke: var(--status-warning);
+    stroke-width: 1.75;
+    stroke-dasharray: 3 4;
+  }
+
+  .tt-chart-cursor-line {
+    stroke: var(--text-primary);
+    stroke-width: 1;
+    stroke-dasharray: 2 2;
+  }
+
+  .tt-presence-chart-readout {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
   }
 
   .tt-choice-list {

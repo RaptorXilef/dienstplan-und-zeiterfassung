@@ -46,6 +46,7 @@ import { initStaffListFilter } from './staff/staff-list-filter.ts';
 import { initStaffMobilityForm } from './staff/staff-mobility.ts';
 import { initTimeTrackingUi } from './time-tracking/clock-ui.ts';
 import { initOvertimeCreditsUi } from './time-tracking/overtime-credits.ts';
+import { initTeamPresenceCharts } from './time-tracking/team-presence-charts.ts';
 import { initAppShell } from './ui/app-shell.ts';
 import { initInfoPopovers } from './ui/info-popover.ts';
 import { initSecondsPreviews } from './ui/seconds-preview.ts';
@@ -213,6 +214,7 @@ function initWorkspace(): void {
   initPasskeyControls();
   initStepUpControls();
   initTimeTrackingUi();
+  initTeamPresenceCharts();
   initOvertimeCreditsUi();
   initAbsenceRequestsUi();
   initNotificationsUi();

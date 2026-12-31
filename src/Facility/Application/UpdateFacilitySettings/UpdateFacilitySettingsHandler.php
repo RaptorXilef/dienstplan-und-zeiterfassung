@@ -118,6 +118,7 @@ final readonly class UpdateFacilitySettingsHandler
             updateBuEnabledOverride: $command->updateBuEnabledOverride,
             eesVisibleToFacilityLead: $command->eesVisibleToFacilityLead,
             updateEesVisibleToFacilityLead: $command->updateEesVisibleToFacilityLead,
+            defaultTeamPresenceFilter: $command->defaultTeamPresenceFilter,
         );
 
         $previousCarrierIdString = $facility->getCarrierIdString();

@@ -133,7 +133,7 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
 
         // Leitung overview displays both early-start reasons AND fires spontaneous overtime alert symmetrically!
         $this->loginUserWithMfa($leitung);
-        $overviewCrawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking/overview?month=2026-06');
+        $overviewCrawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking/overview?month=2026-06&status=all');
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('[data-management-alerts]');
 
@@ -302,7 +302,7 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
 
         // Leitung sees both the badge and the immutable self-adjustment revision in /time-tracking/overview!
         $this->loginUserWithMfa($leitung);
-        $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking/overview?month=2026-06');
+        $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking/overview?month=2026-06&status=all');
         self::assertResponseIsSuccessful();
         $overviewHtml = (string) $this->client->getResponse()->getContent();
         self::assertStringContainsString('Eigenanpassung (tagesgleich)', $overviewHtml);

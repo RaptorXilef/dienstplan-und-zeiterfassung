@@ -447,7 +447,7 @@ final class OvernightPunchWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('Nachtuebergreifend (Vortag)', $jan01Row);
 
         // 2. Retroactive edit: 20:00-04:30 WITHOUT checkbox rejected; WITH block1_ends_next_day=1 succeeds!
-        $overview = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking/overview?month=2027-01');
+        $overview = $this->client->request('GET', '/facilities/'.$facilityIdStr.'/time-tracking/overview?month=2027-01&status=all');
         self::assertResponseIsSuccessful();
         $editToken = (string) $overview->filter('form[data-retro-edit-form] input[name="_token"]')->attr('value');
 
@@ -473,6 +473,8 @@ final class OvernightPunchWorkflowTest extends DatabaseWebTestCase
             'block1_ends_next_day' => '1',
             'stamped_break_minutes' => '30',
             'reason' => 'Nachtschicht am 03.01. vollstaendig nachgetragen',
+            'return_month' => '2027-01',
+            'return_status' => 'all',
         ]);
         self::assertResponseRedirects();
         $afterAccept = $this->client->followRedirect();

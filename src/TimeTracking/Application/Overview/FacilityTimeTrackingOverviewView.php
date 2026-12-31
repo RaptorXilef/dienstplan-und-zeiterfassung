@@ -15,6 +15,7 @@ final readonly class FacilityTimeTrackingOverviewView
      * @param list<array{id: string, name: string}>                           $availableAreas
      * @param list<array{id: string, displayName: string, areaName: ?string}> $editableStaffOptions
      * @param list<ManagementTimeTrackingAlert>                               $managementAlerts
+     * @param list<ManagementTimeTrackingAlert>                               $acknowledgedManagementAlerts
      * @param list<TimeRecordView>                                            $openPastRecords
      * @param list<TimeRecordView>                                            $activeOvernightRecords
      * @param list<int>                                                       $availableYears
@@ -49,6 +50,9 @@ final readonly class FacilityTimeTrackingOverviewView
         public array $activeOvernightRecords = [],
         public int $presentCount = 0,
         public array $availableYears = [],
+        public array $acknowledgedManagementAlerts = [],
+        public int $acknowledgedAlertsCount = 0,
+        public bool $showAcknowledgedAlerts = false,
     ) {
     }
 }

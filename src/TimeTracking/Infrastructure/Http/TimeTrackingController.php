@@ -8,6 +8,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
@@ -19,9 +20,12 @@ use App\TimeTracking\Application\Dashboard\LoadEmployeeClockDashboardHandler;
 use App\TimeTracking\Application\Dashboard\LoadEmployeeClockDashboardQuery;
 use App\TimeTracking\Application\EmployeeResponse\RespondToTimeRecordEditCommand;
 use App\TimeTracking\Application\EmployeeResponse\RespondToTimeRecordEditHandler;
+use App\TimeTracking\Application\Overview\BuildTeamPresenceChartHandler;
+use App\TimeTracking\Application\Overview\BuildTeamPresenceChartQuery;
 use App\TimeTracking\Application\Overview\LoadFacilityTimeTrackingOverviewHandler;
 use App\TimeTracking\Application\Overview\LoadFacilityTimeTrackingOverviewQuery;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
+use App\TimeTracking\Application\Port\TimeTrackingAlertAcknowledgmentRepositoryInterface;
 use App\TimeTracking\Application\RetroactiveEdit\RetroactivelyEditTimeRecordCommand;
 use App\TimeTracking\Application\RetroactiveEdit\RetroactivelyEditTimeRecordHandler;
 use App\TimeTracking\Application\SameDayAdjustment\AdjustSameDayBillingCommand;
@@ -35,8 +39,10 @@ use App\TimeTracking\Domain\InvalidPunchTransitionException;
 use App\TimeTracking\Domain\PunchAction;
 use App\TimeTracking\Domain\RetroactiveEditValidationException;
 use App\TimeTracking\Domain\SameDayBillingAdjustmentValidationException;
+use App\TimeTracking\Domain\TeamPresenceQualificationFilter;
 use App\TimeTracking\Domain\TrackedWorkTimeCalculator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -57,6 +63,9 @@ final class TimeTrackingController extends AbstractController
         private readonly AdjustSameDayBillingHandler $sameDayAdjustmentHandler,
         private readonly TimeRecordRepositoryInterface $timeRecordRepository,
         private readonly TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
+        private readonly ?TimeTrackingAlertAcknowledgmentRepositoryInterface $alertAcknowledgmentRepository = null,
+        private readonly ?BuildTeamPresenceChartHandler $presenceChartHandler = null,
+        private readonly ?PlanningWorkspaceRepositoryInterface $workspaceRepository = null,
     ) {
     }
 
@@ -306,7 +315,13 @@ final class TimeTrackingController extends AbstractController
 
         $rawArea = trim($request->query->getString('area'));
         $selectedAreaId = $rawArea !== '' ? $this->parseAreaId($rawArea) : null;
-        $statusFilter = trim($request->query->getString('status', LoadFacilityTimeTrackingOverviewQuery::FILTER_ALL));
+        $statusFilter = $request->query->has('status')
+            ? trim($request->query->getString('status'))
+            : null;
+        if ($statusFilter === '') {
+            $statusFilter = null;
+        }
+        $showAcknowledgedAlerts = $request->query->getBoolean('show_ack', false);
 
         try {
             $view = $this->overviewHandler->handle(new LoadFacilityTimeTrackingOverviewQuery(
@@ -316,6 +331,7 @@ final class TimeTrackingController extends AbstractController
                 selectedAreaId: $selectedAreaId,
                 statusFilter: $statusFilter,
                 actor: $actor,
+                showAcknowledgedAlerts: $showAcknowledgedAlerts,
             ));
         } catch (TimeTrackingAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
@@ -329,6 +345,7 @@ final class TimeTrackingController extends AbstractController
         return $this->render('time_tracking/overview.html.twig', [
             'overview' => $view,
             'editCsrfTokenId' => 'time_tracking_edit_'.$view->facilityId,
+            'alertCsrfTokenId' => 'time_tracking_alerts_'.$view->facilityId,
             'canClockOwn' => $facility !== null && $this->accessPolicy->canClockOwn($actor, $facility),
             'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
             'canViewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
@@ -417,6 +434,142 @@ final class TimeTrackingController extends AbstractController
         return $this->redirectToRoute('app_time_tracking_overview', $redirectParams);
     }
 
+    #[Route('/facilities/{facilityId}/time-tracking/alerts/acknowledge', name: 'app_time_tracking_alert_acknowledge', methods: ['POST'])]
+    public function acknowledgeAlert(string $facilityId, Request $request): Response
+    {
+        return $this->handleAlertAcknowledgmentAction($facilityId, $request, acknowledge: true);
+    }
+
+    #[Route('/facilities/{facilityId}/time-tracking/alerts/reopen', name: 'app_time_tracking_alert_reopen', methods: ['POST'])]
+    public function reopenAlert(string $facilityId, Request $request): Response
+    {
+        return $this->handleAlertAcknowledgmentAction($facilityId, $request, acknowledge: false);
+    }
+
+    #[Route('/facilities/{facilityId}/time-tracking/team/presence-chart', name: 'app_time_tracking_presence_chart', methods: ['GET'])]
+    public function presenceChart(string $facilityId, Request $request): JsonResponse
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        $rawDate = trim($request->query->getString('date'));
+        $dateIso = $rawDate !== '' ? $rawDate : null;
+        $qualification = TeamPresenceQualificationFilter::tryParse($request->query->getString('qualification'));
+
+        if ($this->presenceChartHandler === null) {
+            throw new \LogicException('Presence chart handler is not configured.');
+        }
+
+        try {
+            $payload = $this->presenceChartHandler->handle(new BuildTeamPresenceChartQuery(
+                facilityId: $parsedFacilityId,
+                dateIso: $dateIso,
+                qualification: $qualification,
+                actor: $actor,
+            ));
+        } catch (TimeTrackingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (TimeTrackingNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (TimeTrackingDisabledException $exception) {
+            $response = new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_CONFLICT);
+            $response->headers->set('Cache-Control', 'no-store');
+
+            return $response;
+        } catch (\InvalidArgumentException $exception) {
+            $response = new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_BAD_REQUEST);
+            $response->headers->set('Cache-Control', 'no-store');
+
+            return $response;
+        }
+
+        $response = new JsonResponse($payload, Response::HTTP_OK);
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+
+    private function handleAlertAcknowledgmentAction(string $facilityId, Request $request, bool $acknowledge): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $actor = $this->actorProvider->requireCurrentActor();
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        if (!$this->accessPolicy->canViewAll($actor, $facility)) {
+            throw $this->createAccessDeniedException('Keine Berechtigung fuer Leitungs-Meldungen dieser Einrichtung.');
+        }
+
+        $this->assertValidCsrfToken('time_tracking_alerts_'.$parsedFacilityId->toString(), $request->request->getString('_token'));
+
+        $redirectParams = $this->buildOverviewRedirectParams($parsedFacilityId, $request);
+        $alertKey = trim($request->request->getString('alert_key'));
+        $rawStaffId = trim($request->request->getString('staff_id'));
+
+        if (preg_match('/^[a-f0-9]{64}$/', $alertKey) !== 1) {
+            $this->addFlash('error', 'Ungueltiger Meldungs-Schluessel.');
+
+            return $this->redirectToRoute('app_time_tracking_overview', $redirectParams);
+        }
+
+        try {
+            $staffId = StaffId::fromString($rawStaffId);
+        } catch (\InvalidArgumentException) {
+            $this->addFlash('error', 'Ungueltige Mitarbeiter-ID fuer die Leitungs-Meldung.');
+
+            return $this->redirectToRoute('app_time_tracking_overview', $redirectParams);
+        }
+
+        $year = (int) $this->clock->today()->format('Y');
+        $returnMonth = trim($request->request->getString('return_month'));
+        if (preg_match('/^(\d{4})-(\d{2})$/', $returnMonth, $matches) === 1) {
+            $year = (int) $matches[1];
+        }
+
+        $staffAreaId = null;
+        $staffFound = false;
+        if ($this->workspaceRepository !== null) {
+            $snapshot = $this->workspaceRepository->load($parsedFacilityId, $year);
+            if ($snapshot === null && $facility->planningYear !== $year) {
+                $snapshot = $this->workspaceRepository->load($parsedFacilityId, $facility->planningYear);
+            }
+            if ($snapshot !== null) {
+                foreach ($snapshot->staffMembers as $member) {
+                    if ($member->id->equals($staffId)) {
+                        $staffAreaId = $member->areaId;
+                        $staffFound = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!$staffFound || !$this->accessPolicy->canViewStaffInOverview($actor, $facility, $staffAreaId)) {
+            throw $this->createAccessDeniedException('Keine Berechtigung fuer Leitungs-Meldungen dieses Bereichs.');
+        }
+
+        if ($this->alertAcknowledgmentRepository === null) {
+            throw new \LogicException('Alert acknowledgment repository is not configured.');
+        }
+
+        if ($acknowledge) {
+            $this->alertAcknowledgmentRepository->acknowledge(
+                facilityId: $parsedFacilityId,
+                alertKey: $alertKey,
+                actorUserId: $actor->getActorUserId(),
+                nowUtc: $this->clock->now()->setTimezone(new \DateTimeZone('UTC')),
+            );
+            $this->addFlash('success', 'Leitungs-Meldung wurde als erledigt markiert.');
+        } else {
+            $this->alertAcknowledgmentRepository->reopen($parsedFacilityId, $alertKey);
+            $this->addFlash('success', 'Leitungs-Meldung wurde wieder geoeffnet.');
+        }
+
+        return $this->redirectToRoute('app_time_tracking_overview', $redirectParams);
+    }
+
     /**
      * @return array<string, string>
      */
@@ -437,6 +590,11 @@ final class TimeTrackingController extends AbstractController
         $returnStatus = trim($request->request->getString('return_status'));
         if ($returnStatus !== '') {
             $params['status'] = $returnStatus;
+        }
+
+        $returnShowAck = trim($request->request->getString('return_show_ack'));
+        if ($returnShowAck === '1') {
+            $params['show_ack'] = '1';
         }
 
         return $params;

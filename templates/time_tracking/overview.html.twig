@@ -170,7 +170,7 @@
             </section>
         {% endif %}
 
-        {% if overview.managementAlerts is not empty %}
+        {% if overview.managementAlerts is not empty or overview.acknowledgedAlertsCount > 0 %}
             <section class="card tt-alerts-section" aria-labelledby="tt-alerts-heading" data-management-alerts>
                 <div class="card-header">
                     <h2 id="tt-alerts-heading">
@@ -181,43 +181,205 @@
                           text: 'Ab dieser Anzahl Pausen-Hinweisen oder spontanen Mehrzeit-Minuten innerhalb des Zeitfensters hebt das System den Eintrag fuer die Leitung hervor.',
                         }, with_context: false) }}
                     </h2>
-                    <span class="badge badge-danger-soft">{{ overview.managementAlerts|length }} aktiv</span>
+                    <div class="tt-alerts-header-actions">
+                        <span class="badge {{ overview.managementAlerts is not empty ? 'badge-danger-soft' : 'badge-success-soft' }}">{{ overview.managementAlerts|length }} aktiv</span>
+                        {% if overview.acknowledgedAlertsCount > 0 or overview.showAcknowledgedAlerts %}
+                            <a
+                                class="release-filter-pill touch-action{% if overview.showAcknowledgedAlerts %} is-active{% endif %}"
+                                href="{{ path('app_time_tracking_overview', {
+                                  facilityId: overview.facilityId,
+                                  year: overview.year,
+                                  m: overview.month,
+                                  area: overview.selectedAreaId,
+                                  status: overview.statusFilter,
+                                  show_ack: overview.showAcknowledgedAlerts ? null : '1',
+                                }) }}"
+                                data-toggle-acknowledged-alerts
+                                {% if overview.showAcknowledgedAlerts %}aria-current="true"{% endif %}
+                            >
+                                {{ overview.showAcknowledgedAlerts ? 'Erledigte ausblenden' : 'Erledigte anzeigen' }} ({{ overview.acknowledgedAlertsCount }})
+                            </a>
+                        {% endif %}
+                    </div>
                 </div>
                 <p class="text-muted">
                     Konfigurierte Schwellen: ab {{ overview.breakWarningAlertThresholdCount }} Pausen-Hinweisen oder ab {{ overview.spontaneousOvertimeAlertThresholdMinutes }} Min. spontaner Mehrzeit in {{ overview.alertWindowDays }} Tagen.
                 </p>
-                <div class="tt-alert-grid">
-                    {% for alert in overview.managementAlerts %}
-                        <article class="tt-alert-card tt-alert-card-{{ alert.type.value }}" data-management-alert-card>
-                            <div class="tt-alert-card-header">
-                                <div>
-                                    <strong>{{ alert.staffDisplayName }}</strong>
-                                    {% if alert.areaName %}
-                                        <span class="badge">{{ alert.areaName }}</span>
-                                    {% endif %}
+                {% if overview.managementAlerts is not empty %}
+                    <div class="tt-alert-grid" data-active-alerts-grid>
+                        {% for alert in overview.managementAlerts %}
+                            <article class="tt-alert-card tt-alert-card-{{ alert.type.value }}" data-management-alert-card>
+                                <div class="tt-alert-card-header">
+                                    <div>
+                                        <strong>{{ alert.staffDisplayName }}</strong>
+                                        {% if alert.areaName %}
+                                            <span class="badge">{{ alert.areaName }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <span class="badge {{ alert.type.value in ['break_warning_frequency', 'rest_period_violation'] ? 'badge-danger-soft' : 'badge-warning' }}">
+                                        {{ alert.type.label }}
+                                    </span>
                                 </div>
-                                <span class="badge {{ alert.type.value in ['break_warning_frequency', 'rest_period_violation'] ? 'badge-danger-soft' : 'badge-warning' }}">
-                                    {{ alert.type.label }}
-                                </span>
-                            </div>
-                            <p>{{ alert.summaryMessage }}</p>
-                            {% if alert.recentEntries is not empty %}
-                                <ul class="tt-alert-entries">
-                                    {% for entry in alert.recentEntries %}
-                                        <li>
-                                            <strong>{{ entry.dateLabel }}</strong>{% if entry.minutes > 0 %} (+{{ entry.minutes }} min){% endif %}{% if entry.reason %}: {{ entry.reason }}{% endif %}
-                                        </li>
-                                    {% endfor %}
-                                </ul>
-                            {% endif %}
-                        </article>
-                    {% endfor %}
-                </div>
+                                <p>{{ alert.summaryMessage }}</p>
+                                {% if alert.recentEntries is not empty %}
+                                    <ul class="tt-alert-entries">
+                                        {% for entry in alert.recentEntries %}
+                                            <li>
+                                                <strong>{{ entry.dateLabel }}</strong>{% if entry.minutes > 0 %} (+{{ entry.minutes }} min){% endif %}{% if entry.reason %}: {{ entry.reason }}{% endif %}
+                                            </li>
+                                        {% endfor %}
+                                    </ul>
+                                {% endif %}
+                                <div class="tt-alert-card-actions">
+                                    <form method="post" action="{{ path('app_time_tracking_alert_acknowledge', {facilityId: overview.facilityId}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token(alertCsrfTokenId) }}">
+                                        <input type="hidden" name="alert_key" value="{{ alert.alertKey }}">
+                                        <input type="hidden" name="staff_id" value="{{ alert.staffId }}">
+                                        <input type="hidden" name="return_month" value="{{ overview.selectedMonthValue }}">
+                                        <input type="hidden" name="return_area" value="{{ overview.selectedAreaId ?? '' }}">
+                                        <input type="hidden" name="return_status" value="{{ overview.statusFilter }}">
+                                        <input type="hidden" name="return_show_ack" value="{{ overview.showAcknowledgedAlerts ? '1' : '0' }}">
+                                        <button type="submit" class="btn btn-secondary touch-action" data-alert-ack-button>
+                                            Als erledigt markieren
+                                        </button>
+                                    </form>
+                                </div>
+                            </article>
+                        {% endfor %}
+                    </div>
+                {% elseif overview.acknowledgedAlertsCount > 0 %}
+                    <p class="text-muted tt-alerts-all-done">Alle aktuellen Leitungs-Meldungen sind als erledigt markiert.</p>
+                {% endif %}
+
+                {% if overview.showAcknowledgedAlerts and overview.acknowledgedManagementAlerts is not empty %}
+                    <div class="tt-acknowledged-alerts-block">
+                        <h3 class="tt-acknowledged-alerts-heading">Erledigte Meldungen ({{ overview.acknowledgedAlertsCount }})</h3>
+                        <div class="tt-alert-grid" data-acknowledged-alerts-grid>
+                            {% for alert in overview.acknowledgedManagementAlerts %}
+                                <article class="tt-alert-card tt-alert-card-acknowledged" data-acknowledged-alert-card>
+                                    <div class="tt-alert-card-header">
+                                        <div>
+                                            <strong>{{ alert.staffDisplayName }}</strong>
+                                            {% if alert.areaName %}
+                                                <span class="badge">{{ alert.areaName }}</span>
+                                            {% endif %}
+                                        </div>
+                                        <span class="badge badge-muted">Erledigt</span>
+                                    </div>
+                                    <p>{{ alert.summaryMessage }}</p>
+                                    {% if alert.recentEntries is not empty %}
+                                        <ul class="tt-alert-entries">
+                                            {% for entry in alert.recentEntries %}
+                                                <li>
+                                                    <strong>{{ entry.dateLabel }}</strong>{% if entry.minutes > 0 %} (+{{ entry.minutes }} min){% endif %}{% if entry.reason %}: {{ entry.reason }}{% endif %}
+                                                </li>
+                                            {% endfor %}
+                                        </ul>
+                                    {% endif %}
+                                    <div class="tt-alert-card-actions">
+                                        <form method="post" action="{{ path('app_time_tracking_alert_reopen', {facilityId: overview.facilityId}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token(alertCsrfTokenId) }}">
+                                            <input type="hidden" name="alert_key" value="{{ alert.alertKey }}">
+                                            <input type="hidden" name="staff_id" value="{{ alert.staffId }}">
+                                            <input type="hidden" name="return_month" value="{{ overview.selectedMonthValue }}">
+                                            <input type="hidden" name="return_area" value="{{ overview.selectedAreaId ?? '' }}">
+                                            <input type="hidden" name="return_status" value="{{ overview.statusFilter }}">
+                                            <input type="hidden" name="return_show_ack" value="1">
+                                            <button type="submit" class="btn btn-secondary touch-action" data-alert-reopen-button>
+                                                Wieder oeffnen
+                                            </button>
+                                        </form>
+                                    </div>
+                                </article>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endif %}
             </section>
         {% endif %}
 
+        <section
+            class="card tt-presence-chart-card"
+            aria-labelledby="tt-presence-chart-heading"
+            data-presence-charts
+            data-chart-endpoint="{{ path('app_time_tracking_presence_chart', {facilityId: overview.facilityId}) }}"
+            data-default-date="{{ overview.defaultEditDateIso }}"
+        >
+            <div class="card-header tt-presence-chart-card-header">
+                <div>
+                    <h2 id="tt-presence-chart-heading">Anwesenheitsverlauf (Diagramme)</h2>
+                    <p class="text-muted">Wird erst beim Aufklappen geladen und beim Zuklappen wieder vollstaendig entladen.</p>
+                </div>
+                <button
+                    type="button"
+                    class="btn btn-secondary touch-action tt-presence-chart-toggle"
+                    aria-expanded="false"
+                    aria-controls="tt-presence-charts-body"
+                    data-presence-charts-toggle
+                >
+                    Anwesenheitsverlauf anzeigen
+                </button>
+            </div>
+            <div id="tt-presence-charts-body" class="tt-presence-charts-body" hidden data-presence-charts-body>
+                <div class="tt-presence-chart-toolbar">
+                    <div class="form-field">
+                        <label for="tt-presence-chart-date">Stichtag</label>
+                        <input
+                            id="tt-presence-chart-date"
+                            type="date"
+                            value="{{ overview.defaultEditDateIso }}"
+                            data-presence-charts-date
+                        >
+                    </div>
+                    <div class="tt-presence-chart-qual-group" role="group" aria-label="Qualifikationsfilter">
+                        <button
+                            type="button"
+                            class="btn btn-secondary touch-action tt-chart-qual-btn is-active"
+                            aria-pressed="true"
+                            data-presence-charts-qual="all"
+                        >
+                            Alle
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-secondary touch-action tt-chart-qual-btn"
+                            aria-pressed="false"
+                            data-presence-charts-qual="specialist"
+                        >
+                            Nur Fachkraefte
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-secondary touch-action tt-chart-qual-btn"
+                            aria-pressed="false"
+                            data-presence-charts-qual="non_specialist"
+                        >
+                            Nur Nicht-Fachkraefte
+                        </button>
+                    </div>
+                </div>
+                <div class="tt-presence-chart-legend" aria-label="Legende">
+                    <span class="tt-legend-item">
+                        <span class="tt-legend-swatch tt-legend-actual" aria-hidden="true"></span>
+                        Tatsaechlich anwesend (ohne Pausen)
+                    </span>
+                    <span class="tt-legend-item">
+                        <span class="tt-legend-swatch tt-legend-target" aria-hidden="true"></span>
+                        Tages-Soll (Dienstplan)
+                    </span>
+                    <span class="tt-legend-item">
+                        <span class="tt-legend-swatch tt-legend-ceiling" aria-hidden="true"></span>
+                        Aktiv angestellt (Max, inkl. Abwesenheiten)
+                    </span>
+                </div>
+                <p class="tt-presence-chart-status text-muted" role="status" aria-live="polite" data-presence-charts-status></p>
+                <div class="tt-presence-chart-grid" data-presence-charts-grid></div>
+            </div>
+        </section>
+
         <section class="card">
             <form method="get" action="{{ path('app_time_tracking_overview', {facilityId: overview.facilityId}) }}" class="inline-form">
+                <input type="hidden" name="show_ack" value="{{ overview.showAcknowledgedAlerts ? '1' : '0' }}">
                 <div class="form-field">
                     <label for="tt-filter-month-select">Monat</label>
                     <select id="tt-filter-month-select" name="m">
@@ -274,9 +436,10 @@
                       m: overview.month,
                       area: overview.selectedAreaId,
                       status: overview.statusFilter == 'present' ? 'all' : 'present',
+                      show_ack: overview.showAcknowledgedAlerts ? '1' : null,
                     }) }}"
                     data-tt-present-filter
-                    aria-pressed="{{ overview.statusFilter == 'present' ? 'true' : 'false' }}"
+                    {% if overview.statusFilter == 'present' %}aria-current="true"{% endif %}
                 >Nur gerade Anwesende ({{ overview.presentCount }})</a>
                 <span class="badge badge-muted">Gesamt: {{ overview.totalCount }}</span>
                 <span class="badge">Bearbeitet: {{ overview.editedCount }}</span>

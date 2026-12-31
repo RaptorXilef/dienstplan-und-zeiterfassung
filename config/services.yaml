@@ -73,6 +73,9 @@ services:
             - '../src/TimeTracking/Domain/ClockTargetSource.php'
             - '../src/TimeTracking/Domain/ContractualClockTargetResult.php'
             - '../src/TimeTracking/Domain/WeeklyClockProgressView.php'
+            - '../src/TimeTracking/Domain/TeamPresenceChartSeries.php'
+            - '../src/TimeTracking/Domain/TeamPresenceRecordInput.php'
+            - '../src/TimeTracking/Domain/TeamPresenceStaffInput.php'
 
     App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
     App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
@@ -104,6 +107,7 @@ services:
     App\Contracts\Automation\AutoScheduleFillPortInterface: '@App\Automation\Application\AutoSchedule\AutoScheduleFillAdapter'
     App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineTrackedWorkTimeProvider'
     App\Contracts\TimeTracking\TimeTrackingDashboardProviderInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineTimeTrackingDashboardProvider'
+    App\TimeTracking\Application\Port\TimeTrackingAlertAcknowledgmentRepositoryInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineTimeTrackingAlertAcknowledgmentRepository'
     App\Contracts\TimeTracking\TimeTrackingDayPreviewProviderInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineTimeTrackingDayPreviewProvider'
     App\Contracts\TimeTracking\ApplyApprovedTimeCorrectionInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineApprovedTimeCorrectionApplier'
     App\Contracts\TimeTracking\PlannedShiftLookupInterface: '@App\WorkspaceStorage\Infrastructure\WorkspacePlannedShiftLookup'

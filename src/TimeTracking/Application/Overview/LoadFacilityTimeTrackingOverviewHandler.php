@@ -13,6 +13,7 @@ use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 use App\TimeTracking\Application\Port\TimeRecordRevisionRepositoryInterface;
+use App\TimeTracking\Application\Port\TimeTrackingAlertAcknowledgmentRepositoryInterface;
 use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
 use App\TimeTracking\Application\TimeTrackingAccessDeniedException;
 use App\TimeTracking\Application\TimeTrackingNotFoundException;
@@ -59,6 +60,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
         private OvernightShiftPolicy $overnightPolicy = new OvernightShiftPolicy(),
         private RestPeriodEvaluator $restPeriodEvaluator = new RestPeriodEvaluator(),
         private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
+        private ?TimeTrackingAlertAcknowledgmentRepositoryInterface $alertAcknowledgmentRepository = null,
     ) {
     }
 
@@ -120,6 +122,9 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
 
         $canEditAny = $isEnabled && $this->accessPolicy->canEditAnyRetroactive($query->actor, $facility) && $editableStaffOptions !== [];
 
+        $defaultStatusFilter = $facility->defaultTeamPresenceFilter === 'all'
+            ? LoadFacilityTimeTrackingOverviewQuery::FILTER_ALL
+            : LoadFacilityTimeTrackingOverviewQuery::FILTER_PRESENT;
         $statusFilter = in_array($query->statusFilter, [
             LoadFacilityTimeTrackingOverviewQuery::FILTER_ALL,
             LoadFacilityTimeTrackingOverviewQuery::FILTER_PRESENT,
@@ -127,7 +132,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             LoadFacilityTimeTrackingOverviewQuery::FILTER_PENDING,
             LoadFacilityTimeTrackingOverviewQuery::FILTER_DISPUTED,
             LoadFacilityTimeTrackingOverviewQuery::FILTER_CONFIRMED,
-        ], true) ? $query->statusFilter : LoadFacilityTimeTrackingOverviewQuery::FILTER_ALL;
+        ], true) ? $query->statusFilter : $defaultStatusFilter;
 
         $records = $isEnabled
             ? $this->timeRecordRepository->findByFacilityInRange($query->facilityId, $monthStart, $monthEnd)
@@ -226,6 +231,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
 
         $now = $this->clock->now();
         $managementAlerts = [];
+        $acknowledgedManagementAlerts = [];
         if ($isEnabled) {
             $today = $this->clock->today()->setTime(0, 0, 0);
             $alertWindowStart = $today->modify(sprintf('-%d days', max(1, $facility->alertWindowDays) + 2));
@@ -271,13 +277,26 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
                 );
             }
 
-            $managementAlerts = $this->alertEvaluator->evaluate(
+            $evaluatedAlerts = $this->alertEvaluator->evaluate(
                 records: $alertInputs,
                 referenceDate: $today,
                 alertWindowDays: $facility->alertWindowDays,
                 breakWarningAlertThresholdCount: $facility->breakWarningAlertThresholdCount,
                 spontaneousOvertimeAlertThresholdMinutes: $facility->spontaneousOvertimeAlertThresholdMinutes,
             );
+
+            $acknowledgmentsByKey = ($evaluatedAlerts !== [] && $this->alertAcknowledgmentRepository !== null)
+                ? $this->alertAcknowledgmentRepository->findAcknowledgedByFacility($query->facilityId)
+                : [];
+
+            foreach ($evaluatedAlerts as $alert) {
+                $ack = $acknowledgmentsByKey[$alert->alertKey] ?? null;
+                if ($ack !== null) {
+                    $acknowledgedManagementAlerts[] = $alert->withAcknowledgment($ack->getAcknowledgedAtUtc());
+                } else {
+                    $managementAlerts[] = $alert;
+                }
+            }
         }
 
         $pendingRemoteWorkRequestCount = ($isEnabled && $this->remoteWorkStatusProvider !== null)
@@ -363,6 +382,9 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             activeOvernightRecords: $activeOvernightRecords,
             presentCount: $presentCount,
             availableYears: $availableYears,
+            acknowledgedManagementAlerts: $acknowledgedManagementAlerts,
+            acknowledgedAlertsCount: count($acknowledgedManagementAlerts),
+            showAcknowledgedAlerts: $query->showAcknowledgedAlerts,
         );
     }
 }

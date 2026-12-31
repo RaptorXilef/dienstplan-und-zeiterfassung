@@ -332,7 +332,7 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
 
         // Leitung overview displays both billed Ist (07:30-16:00) and immutable physical presence (07:20-16:20)
         $this->loginUserWithMfa($leitung);
-        $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking/overview?month=2026-06');
+        $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking/overview?month=2026-06&status=all');
         self::assertResponseIsSuccessful();
         $overviewHtml = (string) $this->client->getResponse()->getContent();
         self::assertStringContainsString('07:30-16:00', $overviewHtml);

@@ -247,6 +247,7 @@ final readonly class FacilityDataExporter
             'alert_window_days' => $facility->alertWindowDays,
             'break_warning_alert_threshold_count' => $facility->breakWarningAlertThresholdCount,
             'spontaneous_overtime_alert_threshold_minutes' => $facility->spontaneousOvertimeAlertThresholdMinutes,
+            'default_team_presence_filter' => $facility->defaultTeamPresenceFilter,
             'employees_can_view_team_schedule' => $facility->employeesCanViewTeamSchedule,
             'employees_can_view_live_presence' => $facility->employeesCanViewLivePresence,
             'kiosk_card_sort_order' => $facility->kioskCardSortOrder,
