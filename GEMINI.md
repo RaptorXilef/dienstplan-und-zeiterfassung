@@ -29,6 +29,7 @@
 
 ## Terminal, Tools & Kontext-Effizienz
 
+- **Serena Multi-Projekt:** Pruefe vor der ersten `s.lsp`-Nutzung, ob dieses Repo aktiv ist - falls nicht, rufe zuerst `activate_project` fuer `C:/xampp/htdocs/dienstplan-und-zeiterfassung` auf.
 - **Serena MCP (LSP):** Fuer Symbol-, Referenz- und Implementierungssuchen in `src/`, `tests/`, `assets/` bevorzugt `s.lsp` nutzen (via `serena_repl`: `get_symbols_overview`, `find_symbol`, `find_referencing_symbols`, `find_implementations`).
 - **Sparsames Lesen:** Dateien `> 400 Zeilen` bei bekannten Zeilenbereichen (z. B. aus Briefings) nicht komplett einlesen, sondern gezielt `+/-40` Zeilen um die Zielstellen.
 - **Integrierte Datei-Tools:** Immer `find_by_name`, `view_file`, `grep_search` statt Shell-Befehlen (`dir`, `ls`, `cat`, `Get-Content`, `Select-String`, `node -e`) - Ausnahme: Dateien in `.gitignore`.
